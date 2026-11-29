@@ -211,19 +211,42 @@ public class DemoAccountService {
         }
     }
 
-    /** The account as the Filters panel shows it. */
+    /**
+     * The account as the Filters panel shows it.
+     *
+     * <p>{@code @Transactional} is on THIS method and not only on {@link #balance}, and that is
+     * the whole point. Spring's transaction advice lives on a proxy, so it applies only to calls
+     * that arrive through it. {@code summary()} calls {@code balance()} on {@code this}, which
+     * bypasses the proxy entirely - so {@code balance()}'s own annotation was skipped and its
+     * INSERT ran with no transaction. The server log shows the result twice on 2026-11-29:
+     *
+     * <pre>
+     *   TransactionRequiredException: Executing an update/delete query
+     *     at DemoAccountService.balance(DemoAccountService.java:64)
+     *     at DemoAccountService.summary(DemoAccountService.java:222)
+     * </pre>
+     *
+     * <p>Annotating the OUTER method opens the transaction at the boundary the proxy actually
+     * sees; the inner call then joins it. Self-invocation is the one case where an annotation
+     * that looks correct does nothing at all.
+     */
+    @Transactional
     public Map<String, Object> summary(Long userId, Long institutionId) {
         long u = userId == null ? 1L : userId;
         long i = institutionId == null ? 1L : institutionId;
+        // Read once. This called balance() twice - available_balance and buying_power - and each
+        // call is an insert-if-missing plus a select, so the endpoint did double the database
+        // work to produce two copies of one number.
+        double available = balance(u, i);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("account_type", "DEMO");
         out.put("label", "Demo Account (virtual)");
         out.put("currency", "INR");
-        out.put("available_balance", balance(u, i));
+        out.put("available_balance", available);
         out.put("opening_balance", openingBalanceOf(u, i));
         // A demo account has no margin facility: its buying power is its cash and nothing more.
         out.put("used_margin", 0.0);
-        out.put("buying_power", balance(u, i));
+        out.put("buying_power", available);
         out.put("is_real", false);
         return out;
     }
