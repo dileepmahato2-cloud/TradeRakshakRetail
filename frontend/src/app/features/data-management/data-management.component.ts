@@ -42,11 +42,39 @@ type DependentSection = {
   usage: string;
 };
 
+/** The Data Warehouse sections, in the order the navigation lists them. */
+export type DwSection =
+  | 'overview' | 'exchange' | 'instruments' | 'technical' | 'fundamental'
+  | 'import' | 'monitor' | 'quality' | 'manual' | 'cleaning'
+  | 'backup' | 'restore' | 'api' | 'history';
+
 @Component({
   selector: 'app-data-management',
   standalone: true,
   imports: [CommonModule, FormsModule],
   styles: [`
+    /* ── Data Warehouse section navigation ──────────────────────────────────
+       Wraps instead of scrolling horizontally: 14 items do not fit one row on a
+       laptop, and a nav you have to scroll to discover hides its own contents. */
+    .dw-nav { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px;
+              padding:10px; border:1px solid #203650; border-radius:8px;
+              background:#0d1b2a; }
+    .dw-nav-btn { display:inline-flex; align-items:center; gap:6px;
+                  background:#132334; color:#cbd5e1; border:1px solid #203650;
+                  border-radius:6px; padding:6px 10px; font-size:11px;
+                  font-weight:600; cursor:pointer; transition:background .12s,
+                  border-color .12s, color .12s; }
+    .dw-nav-btn:hover { background:#18293c; color:#fff; border-color:#2b4a6e; }
+    .dw-nav-btn.active { background:#1d4ed8; color:#fff; border-color:#3b82f6; }
+    .dw-nav-num { display:inline-flex; align-items:center; justify-content:center;
+                  min-width:16px; height:16px; border-radius:4px;
+                  background:#0b1725; color:#7f9cc0; font-size:9px; font-weight:800; }
+    .dw-nav-btn.active .dw-nav-num { background:#0b2a6b; color:#dbeafe; }
+    @media (max-width: 640px) {
+      .dw-nav { gap:4px; padding:8px; }
+      .dw-nav-btn { font-size:10px; padding:5px 8px; }
+    }
+
     :host { display:block; min-height:100vh; background:#0b1e3d; color:#e2e8f0; }
     .page { padding:20px; max-width:100%; }
     .title { font-size:22px; font-weight:800; color:#fff; margin-bottom:4px; }
@@ -159,6 +187,7 @@ type DependentSection = {
   <!-- The sticky "Dhan Historical OHLCV Backfill" status banner was removed: every control it carried (Refresh Status, View Failed / Skipped, Retry, Stop) already exists in the main backfill panel below, so it duplicated buttons and screen space. Its two most-used buttons now sit in the Skipped & Failed Stocks panel, which is where you go when a fetch has gone wrong. -->
 
   <!-- Dashboard Cards -->
+  @if (dwSection === 'overview') {
   <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(160px, 1fr)); gap:10px; margin-bottom:16px;">
     <div class="dash-card"><div class="dash-val text-blue">{{ dashStats?.todayFetchCount || 0 }}</div><div class="dash-label">Today's Fetches</div></div>
     <div class="dash-card"><div class="dash-val text-green">{{ dashStats?.completedJobs || 0 }}</div><div class="dash-label">Completed Jobs</div></div>
@@ -168,6 +197,7 @@ type DependentSection = {
     <div class="dash-card"><div class="dash-val text-purple">{{ dashStats?.databaseSize || 'N/A' }}</div><div class="dash-label">Database Size</div></div>
     <div class="dash-card"><div class="dash-val text-slate" style="font-size:11px;">{{ dashStats?.lastSync || 'Never' }}</div><div class="dash-label">Last Sync</div></div>
   </div>
+  }
 
   <!-- Live Fetch Progress -->
   @if (fetchProgress?.status === 'running') {
@@ -256,12 +286,32 @@ type DependentSection = {
     </div>
   }
 
-  <!-- Tab Navigation -->
-  <div style="display:flex; gap:2px; margin-bottom:14px;">
-    <button class="tab-btn" [class.active]="warehouseTab === 'technical'" (click)="warehouseTab = 'technical'">Technical Data Fetch</button>
-    <button class="tab-btn" [class.active]="warehouseTab === 'fundamental'" (click)="warehouseTab = 'fundamental'">Fundamental Data Fetch</button>
+  <!-- ══ Data Warehouse navigation ════════════════════════════════════════════
+       Replaces the two-button Technical/Fundamental strip. That strip is NOT gone -
+       it still exists below, scoped to the sections that actually fetch, because
+       warehouseTab still drives which fetch list the Data Type panel shows and which
+       branch loadPreview() takes. This is the section chooser, which is a different
+       question from which data category you are fetching. -->
+  <div class="dw-nav">
+    @for (s of dwSections; track s.key) {
+      <button class="dw-nav-btn" [class.active]="dwSection === s.key"
+              (click)="setSection(s.key)" [title]="s.hint">
+        <span class="dw-nav-num">{{ s.num }}</span>{{ s.label }}
+      </button>
+    }
   </div>
 
+  <!-- Still needed by the fetch panels below, so it is rendered only where it means
+       something rather than on every section. -->
+  @if (dwSection === 'import' || dwSection === 'technical' || dwSection === 'fundamental') {
+    <div style="display:flex; gap:2px; margin-bottom:14px;">
+      <button class="tab-btn" [class.active]="warehouseTab === 'technical'" (click)="warehouseTab = 'technical'">Technical Data Fetch</button>
+      <button class="tab-btn" [class.active]="warehouseTab === 'fundamental'" (click)="warehouseTab = 'fundamental'">Fundamental Data Fetch</button>
+    </div>
+  }
+
+
+  @if (dwSection === 'import') {
   <div class="panel">
     <div class="table-wrap">
       <table>
@@ -366,8 +416,10 @@ type DependentSection = {
       </table>
     </div>
   </div>
+  }
 
   <!-- INDEX MEMBERSHIP - which stocks come under which index -->
+  @if (dwSection === 'exchange') {
   <div class="panel" style="margin-top:14px; padding:14px;">
     <div style="display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:flex-start;">
       <div>
@@ -496,7 +548,9 @@ type DependentSection = {
       }
     </div>
   </div>
+  }
 
+  @if (dwSection === 'monitor') {
   <div class="panel" style="margin-top:14px; padding:14px;">
     <div style="display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:flex-start;">
       <div>
@@ -832,7 +886,9 @@ type DependentSection = {
       </div>
     }
   </div>
+  }
 
+  @if (dwSection === 'technical') {
   @if (warehouseTab === 'technical') {
   <div class="panel" style="margin-top:14px;">
     <div style="padding:14px; border-bottom:1px solid #203650; display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap;">
@@ -890,9 +946,24 @@ type DependentSection = {
       </div>
     </div>
   </div>
+  @if (dwSection === 'fundamental') {
+    <div class="panel" style="margin-top:14px; padding:16px;">
+      <div style="font-weight:800; color:#fff; margin-bottom:6px;">Fundamental Data Management</div>
+      <div class="subtle" style="font-size:12px; line-height:1.7;">Company profile, P&amp;L, balance sheet, cash flow, ratios, quarterly and annual results, shareholding, corporate actions and dividend history. The three existing fundamentals tables are empty and lack a publication date, a consolidated/standalone flag and restatement history, so point-in-time screening is not yet possible &mdash; see DATA-WAREHOUSE-AUDIT.md.</div>
+      <div class="note note-warn" style="margin-top:12px; font-size:11px;">
+        Not built yet &mdash; scheduled for Phase 6. This section is listed so the navigation is
+        complete and honest about what it does not do yet. It deliberately shows no cards or
+        tables, because an empty table implies a working screen with no data, and that is a
+        different statement from "this is not implemented".
+      </div>
+    </div>
+  }
+
+  }
   }
 
   <!-- Stock Master Preview - Redesigned -->
+  @if (dwSection === 'instruments') {
   <div class="panel" style="margin-top:14px;">
     <div style="padding:14px; border-bottom:1px solid #203650;">
       <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap;">
@@ -1175,8 +1246,36 @@ type DependentSection = {
         </div>
       </div>
     }
-  </div>
+  @if (dwSection === 'manual') {
+    <div class="panel" style="margin-top:14px; padding:16px;">
+      <div style="font-weight:800; color:#fff; margin-bottom:6px;">Manual Data Management</div>
+      <div class="subtle" style="font-size:12px; line-height:1.7;">Single-record entry, bulk Excel/CSV upload with row-level validation, evidence capture and maker-checker approval for corrections to market prices and financial data.</div>
+      <div class="note note-warn" style="margin-top:12px; font-size:11px;">
+        Not built yet &mdash; scheduled for Phase 6. This section is listed so the navigation is
+        complete and honest about what it does not do yet. It deliberately shows no cards or
+        tables, because an empty table implies a working screen with no data, and that is a
+        different statement from "this is not implemented".
+      </div>
+    </div>
+  }
 
+  @if (dwSection === 'quality') {
+    <div class="panel" style="margin-top:14px; padding:16px;">
+      <div style="font-weight:800; color:#fff; margin-bottom:6px;">Data Quality &amp; Validation</div>
+      <div class="subtle" style="font-size:12px; line-height:1.7;">Issue register for missing sessions, duplicate rows, invalid OHLC relationships, instrument-mapping errors and financial-period mismatches, each with a severity and a recommended action. Detection is read-only; corrections route through Manual Data Management so nothing is silently rewritten.</div>
+      <div class="note note-warn" style="margin-top:12px; font-size:11px;">
+        Not built yet &mdash; scheduled for Phase 7. This section is listed so the navigation is
+        complete and honest about what it does not do yet. It deliberately shows no cards or
+        tables, because an empty table implies a working screen with no data, and that is a
+        different statement from "this is not implemented".
+      </div>
+    </div>
+  }
+
+  </div>
+  }
+
+  @if (dwSection === 'cleaning') {
   <div class="panel" style="margin-top:14px; padding:14px;">
     <div style="font-weight:800; color:#fff; margin-bottom:4px;">Data Cleanup</div>
     <p class="subtle" style="line-height:1.6;">Review data quality and clean duplicate Stock Master records. Cleanup activity is limited to this user screen and shows a clear result after completion.</p>
@@ -1198,7 +1297,9 @@ type DependentSection = {
       <button class="btn btn-primary" (click)="cleanupDuplicates()" [disabled]="isActivityRunning()">Clean Stock Master Duplicates</button>
     </div>
   </div>
+  }
 
+  @if (dwSection === 'backup' || dwSection === 'restore') {
   <div class="panel" style="margin-top:14px; padding:14px; border-color:#7f1d1d;">
     <div style="font-weight:800; color:#fff; margin-bottom:4px;">Database Backup, Upload and Removal</div>
     <p class="subtle" style="line-height:1.6;">
@@ -1247,7 +1348,34 @@ type DependentSection = {
         </button>
       </div>
     </div>
+  @if (dwSection === 'history') {
+    <div class="panel" style="margin-top:14px; padding:16px;">
+      <div style="font-weight:800; color:#fff; margin-bottom:6px;">Operation History &amp; Logs</div>
+      <div class="subtle" style="font-size:12px; line-height:1.7;">Full audit trail of every operation and its linked recovery attempts. The existing fetch log is already available from the View Fetch Logs button in the page header, and per-job history is in the Data Fetching Monitor.</div>
+      <div class="note note-warn" style="margin-top:12px; font-size:11px;">
+        Not built yet &mdash; scheduled for Phase 4. This section is listed so the navigation is
+        complete and honest about what it does not do yet. It deliberately shows no cards or
+        tables, because an empty table implies a working screen with no data, and that is a
+        different statement from "this is not implemented".
+      </div>
+    </div>
+  }
+
+  @if (dwSection === 'api') {
+    <div class="panel" style="margin-top:14px; padding:16px;">
+      <div style="font-weight:800; color:#fff; margin-bottom:6px;">API &amp; Data Source Management</div>
+      <div class="subtle" style="font-size:12px; line-height:1.7;">Provider registry, credential health, rate-limit policy and per-source fetch history. Today the only configured market-data provider is Dhan, and its connection state is shown on the Overview and in the backfill panel.</div>
+      <div class="note note-warn" style="margin-top:12px; font-size:11px;">
+        Not built yet &mdash; scheduled for Phase 3. This section is listed so the navigation is
+        complete and honest about what it does not do yet. It deliberately shows no cards or
+        tables, because an empty table implies a working screen with no data, and that is a
+        different statement from "this is not implemented".
+      </div>
+    </div>
+  }
+
   </div>
+  }
 
   @if (shouldShowProgressModal()) {
     <div class="status-backdrop">
@@ -1529,6 +1657,56 @@ export class DataManagementComponent implements OnInit, OnDestroy {
   dhanDataTypeMessage = '';
   private dhanContinuePromptedFor: any = null;
   warehouseTab: 'technical' | 'fundamental' = 'technical';
+
+  /**
+   * The 14 Data Warehouse sections.
+   *
+   * <p>Every existing panel on this page is reachable from here - nothing was removed to
+   * make room for the navigation. Sections whose backing work is not built yet say so in
+   * their own panel rather than showing an empty table, because an empty table reads as
+   * "a working screen with no data", which is a different and misleading statement.
+   *
+   * <p>The section is kept in the URL fragment so a refresh, a bookmark or a link back from
+   * a dashboard card lands on the same place. Operations run on the backend, so changing
+   * section never interrupts a fetch.
+   */
+  readonly dwSections: { key: DwSection; num: number; label: string; hint: string }[] = [
+    { key: 'overview',    num: 1,  label: 'Overview',          hint: 'Counts, health and recent activity for the whole warehouse' },
+    { key: 'exchange',    num: 2,  label: 'Exchange & Market', hint: 'Exchanges, segments and index membership. NSE today; the model carries exchange on every row' },
+    { key: 'instruments', num: 3,  label: 'Instrument Master', hint: 'The tracked universe: stock master preview, stats and import logs' },
+    { key: 'technical',   num: 4,  label: 'Technical Data',    hint: 'OHLCV and indicator storage, table by table' },
+    { key: 'fundamental', num: 5,  label: 'Fundamental Data',  hint: 'Financials, ratios, shareholding and corporate actions' },
+    { key: 'import',      num: 6,  label: 'Import & Sync',     hint: 'Choose a data type and fetch, full or incremental' },
+    { key: 'monitor',     num: 7,  label: 'Fetching Monitor',  hint: 'Running, completed, interrupted and failed operations' },
+    { key: 'quality',     num: 8,  label: 'Data Quality',      hint: 'Missing, duplicate and invalid records, with a recommended action each' },
+    { key: 'manual',      num: 9,  label: 'Manual Data',       hint: 'Manual entry, bulk upload and approved corrections for exceptional cases' },
+    { key: 'cleaning',    num: 10, label: 'Cleaning',          hint: 'Duplicate removal and housekeeping that never touches valid history' },
+    { key: 'backup',      num: 11, label: 'Backup',            hint: 'Database backup, verification and retention' },
+    { key: 'restore',     num: 12, label: 'Restore',           hint: 'Controlled restore, with a pre-restore backup first' },
+    { key: 'api',         num: 13, label: 'API & Sources',     hint: 'Providers, credentials and rate limits' },
+    { key: 'history',     num: 14, label: 'History & Logs',    hint: 'Audit trail of operations and recovery attempts' },
+  ];
+
+  dwSection: DwSection = 'overview';
+
+  setSection(key: DwSection): void {
+    this.dwSection = key;
+    // Replace rather than push: the section is a view, not a navigation step, so the
+    // browser Back button should leave the Data Warehouse instead of walking back through
+    // every section the user clicked.
+    try {
+      history.replaceState(null, '', '#' + key);
+    } catch { /* a blocked history API must not stop the section from changing */ }
+  }
+
+  /** Restore the section from the URL fragment, so a refresh does not throw the user back
+   *  to Overview. An unknown fragment falls back to Overview rather than a blank screen. */
+  private restoreSectionFromUrl(): void {
+    const raw = (location.hash || '').replace(/^#/, '').trim();
+    if (raw && this.dwSections.some(s => s.key === raw)) {
+      this.dwSection = raw as DwSection;
+    }
+  }
   showFetchLogs = false;
   fetchLogs: any[] = [];
   recentFetchLogs: any[] = [];
@@ -1539,6 +1717,9 @@ export class DataManagementComponent implements OnInit, OnDestroy {
   constructor(private api: ApiService, private http: HttpClient) {}
 
   ngOnInit() {
+    // Before the first request, so a refresh or a bookmarked #section lands where the
+    // user left off instead of snapping back to Overview while data loads.
+    this.restoreSectionFromUrl();
     this.api.get<any>('/data').subscribe({
       next: r => {
         this.rows = r.data?.dataTypes || this.defaultRows();
