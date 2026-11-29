@@ -12,6 +12,8 @@ import com.traderakshak.service.DataWarehouseOperationService;
 import com.traderakshak.service.ManualDataService;
 import com.traderakshak.service.DataQualityService;
 import com.traderakshak.service.BackupCatalogueService;
+import com.traderakshak.service.StorageMonitorService;
+import com.traderakshak.service.InstitutionalActivityService;
 import com.traderakshak.util.DateUtil;
 import com.traderakshak.util.UserMessage;
 import com.traderakshak.util.InrUtil;
@@ -60,6 +62,8 @@ public class DataController {
     private final ManualDataService manualData;
     private final DataQualityService dataQuality;
     private final BackupCatalogueService backupCatalogue;
+    private final StorageMonitorService storageMonitor;
+    private final InstitutionalActivityService institutional;
     private final PlatformTransactionManager transactionManager;
     @PersistenceContext private EntityManager em;
     private static final int MAX_MANUAL_FILES = 300;
@@ -735,6 +739,92 @@ public class DataController {
             @RequestParam(required = false) String dump,
             @RequestParam(required = false) String database) {
         return ResponseEntity.ok(ApiResponse.ok(backupCatalogue.restorePlan(dump, database)));
+    }
+
+    // ═════════════════════════════════════════════════════════════════════════
+    //  Storage monitoring (section 6)
+    // ═════════════════════════════════════════════════════════════════════════
+
+    @GetMapping("/storage/overview")
+    @Operation(summary = "Database size by category, index weight, unused indexes and bloat")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> storageOverview() {
+        return ResponseEntity.ok(ApiResponse.ok(storageMonitor.overview()));
+    }
+
+    // ═════════════════════════════════════════════════════════════════════════
+    //  FII / DII institutional activity
+    //
+    //  One table for both categories and both segments, codes stored as SMALLINT
+    //  against a master, and net_investment computed by a view rather than stored.
+    //  Every write is an upsert on the natural key, so a daily re-fetch cannot
+    //  duplicate and a restatement leaves a revision trail.
+    // ═════════════════════════════════════════════════════════════════════════
+
+    @GetMapping("/institutional/dashboard")
+    @Operation(summary = "Latest FII/DII net investment, cumulative trend and unverified rows")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> institutionalDashboard() {
+        return ResponseEntity.ok(ApiResponse.ok(institutional.dashboard()));
+    }
+
+    @GetMapping("/institutional/activity")
+    @Operation(summary = "FII/DII activity rows for a date range, category and segment")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> institutionalActivity(
+            @RequestParam(required = false) String fromDate,
+            @RequestParam(required = false) String toDate,
+            @RequestParam(required = false) Integer category,
+            @RequestParam(required = false) Integer segment,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "60") int size) {
+        return ResponseEntity.ok(ApiResponse.ok(
+            institutional.list(fromDate, toDate, category, segment, page, size)));
+    }
+
+    /** Record or correct one day. Idempotent; a changed figure is logged as a revision. */
+    @PostMapping("/institutional/activity")
+    @Operation(summary = "Record or correct one day's FII/DII figures (idempotent upsert)")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> saveInstitutional(
+            @RequestBody Map<String, Object> body,
+            @AuthenticationPrincipal User u) {
+        try {
+            Map<String, Object> r = institutional.upsert(u.getId(), body);
+            String action = String.valueOf(r.get("action"));
+            return ResponseEntity.ok(ApiResponse.ok(switch (action) {
+                case "INSERTED" -> "Recorded.";
+                case "REVISED"  -> "Updated. The previous values are kept as a revision.";
+                default         -> "No change - the stored figures already match.";
+            }, r));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("DW-FII-SAVE", friendly(ex)));
+        }
+    }
+
+    /** Bulk import, reporting what was new, revised and unchanged. */
+    @PostMapping("/institutional/import")
+    @Operation(summary = "Import FII/DII rows, counting inserted, revised and unchanged")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> importInstitutional(
+            @RequestBody List<Map<String, Object>> rows,
+            @AuthenticationPrincipal User u) {
+        try {
+            Map<String, Object> r = institutional.importRows(u.getId(), rows);
+            return ResponseEntity.ok(ApiResponse.ok(
+                r.get("inserted") + " new, " + r.get("revised") + " revised, "
+              + r.get("unchanged") + " unchanged, " + r.get("failed") + " failed.", r));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("DW-FII-IMPORT", friendly(ex)));
+        }
+    }
+
+    @GetMapping("/institutional/missing")
+    @Operation(summary = "Trading sessions with market data but no FII/DII figures")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> institutionalMissing(
+            @RequestParam(required = false) String fromDate) {
+        return ResponseEntity.ok(ApiResponse.ok(institutional.missingSessions(fromDate)));
+    }
+
+    @GetMapping("/institutional/codes")
+    @Operation(summary = "Category, segment, instrument, source and unit code master")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> institutionalCodes() {
+        return ResponseEntity.ok(ApiResponse.ok(institutional.codes()));
     }
 
     @PostMapping("/dhan/instruments/refresh")
