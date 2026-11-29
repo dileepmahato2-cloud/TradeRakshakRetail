@@ -107,8 +107,27 @@ INSTALL.bat
                     │
                     ├── Serves Angular frontend at  http://localhost:8080/
                     ├── Serves REST API at          http://localhost:8080/api/
-                    ├── SQLite database at          data/app.db
+                    ├── PostgreSQL database at      localhost:5432/traderakshak
                     └── Flyway auto-migrates DB on start
 ```
 
 The single JAR contains everything: frontend, backend, and database driver.
+
+---
+
+## Database: environments, backups, recovery
+
+- **[DATABASE-ENVIRONMENTS.md](DATABASE-ENVIRONMENTS.md)** — which database a run talks
+  to, the environment variables that decide it, and how to switch between local and
+  production without changing any code.
+- **[DATABASE-RECOVERY.md](DATABASE-RECOVERY.md)** — the scheduled backup, how to prove
+  a backup actually restores, step-by-step recovery, and the procedure for applying
+  the schema to a production server.
+
+Local PostgreSQL is for all development, testing and debugging. The server database
+is for production only.
+
+| Task | Command |
+|---|---|
+| Back up now | `BACKUP-DATABASE.bat` |
+| Prove the newest backup restores | `VERIFY-BACKUP.bat` |

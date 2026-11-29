@@ -56,11 +56,74 @@ export DB_POOL_MIN="${DB_POOL_MIN:-2}"
 
 mkdir -p logs
 
+# ---------------------------------------------------------------------------
+#  Database environment guard.
+#
+#  SPRING_PROFILE is deliberately NOT set by this script - the operator chooses
+#  it, because this same script is used to run a local jar as well. The guard
+#  below only checks that the choice is coherent.
+#
+#  Under prod, application.yml requires DATABASE_URL, POSTGRES_USER and
+#  POSTGRES_PASSWORD with no defaults. Spring would stop on a missing one, but
+#  with "Could not resolve placeholder" and a stack trace. Checking here costs
+#  nothing and says what to do about it.
+# ---------------------------------------------------------------------------
+PROFILE="${SPRING_PROFILE:-dev}"
+
+if [ "$PROFILE" = "prod" ]; then
+  MISSING=""
+  for V in DATABASE_URL POSTGRES_USER POSTGRES_PASSWORD; do
+    eval "VAL=\${$V:-}"
+    [ -n "$VAL" ] || MISSING="$MISSING $V"
+  done
+  if [ -n "$MISSING" ]; then
+    {
+      echo ""
+      echo "  [!] SPRING_PROFILE=prod, but these required variables are not set:"
+      echo "        ${MISSING# }"
+      echo ""
+      echo "      The production profile has no fallback for them on purpose. Until"
+      echo "      2026-11-29 it inherited the committed development credentials, so a"
+      echo "      production host that had not set them connected as user 'postgres'"
+      echo "      to localhost:5432/traderakshak - possibly a different database than"
+      echo "      the one intended, with no warning at all."
+      echo ""
+      echo "      Set them for this host and start again, for example:"
+      echo "        export DATABASE_URL='jdbc:postgresql://127.0.0.1:5432/traderakshak'"
+      echo "        export POSTGRES_USER='traderakshak_app'"
+      echo "        export POSTGRES_PASSWORD='<this server's password>'"
+      echo ""
+      echo "      Keep them in a root-owned file sourced before launch (chmod 600),"
+      echo "      not in the repository. See DATABASE-ENVIRONMENTS.md."
+      echo ""
+    } >&2
+    exit 1
+  fi
+else
+  # Not fatal: the dev profile is a legitimate way to run this jar. But the dev
+  # profile DOES fall back to localhost/postgres/postgres, so if DATABASE_URL
+  # names a remote host the operator almost certainly meant prod.
+  case "${DATABASE_URL:-}" in
+    ""|*localhost*|*127.0.0.1*|*"[::1]"*) : ;;
+    *)
+      echo "  [!] WARNING: profile is '$PROFILE' but DATABASE_URL points off-box." >&2
+      echo "      The dev profile falls back to committed credentials when" >&2
+      echo "      POSTGRES_USER/POSTGRES_PASSWORD are unset. For a real deployment" >&2
+      echo "      use SPRING_PROFILE=prod. See DATABASE-ENVIRONMENTS.md." >&2
+      echo "" >&2
+      ;;
+  esac
+fi
+
 echo "  Starting TradeRakshak"
 echo "    jar       : $JAR"
 echo "    heap      : $JAVA_HEAP_OPTS"
 echo "    db pool   : max=$DB_POOL_MAX min=$DB_POOL_MIN"
-echo "    profile   : ${SPRING_PROFILE:-dev}"
+echo "    profile   : $PROFILE"
+if [ "$PROFILE" = "prod" ]; then
+  # Host and database only - never the user or password.
+  echo "    database  : $(printf '%s' "$DATABASE_URL" | sed -e 's#^jdbc:postgresql://##' -e 's#?.*$##')"
+fi
 echo ""
 
 exec java $JAVA_HEAP_OPTS $JAVA_DIAG_OPTS -jar "$JAR"

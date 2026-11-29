@@ -213,20 +213,69 @@ spring:
     activate:
       on-profile: prod
   datasource:
+    # Production supplies its OWN connection details. Nothing here may fall through to
+    # the development defaults in the document above (localhost:5432/traderakshak as
+    # user "postgres"). Before this, `prod` overrode only the url, so a production host
+    # that forgot to set POSTGRES_USER/POSTGRES_PASSWORD connected with committed
+    # development credentials - and, worse, could reach a local database on that host
+    # that it was never meant to touch, while logging nothing unusual.
+    #
+    # Required on a prod host: DATABASE_URL, POSTGRES_USER, POSTGRES_PASSWORD.
+    # start-server.sh checks all three before the JVM starts and prints a readable
+    # error naming the missing ones; what follows is the backstop for a launch that
+    # bypasses that script.
     url: ${DATABASE_URL}
-    driver-class-name: org.postgresql.Driver
+    # The sentinel defaults are NOT a fallback to anything that could work - that is
+    # the whole point. An unset variable used to land on the dev credentials above;
+    # now it lands on a role that cannot exist, so the connection is refused and the
+    # log says which variable to set:
+    #   FATAL: password authentication failed for user "UNSET-POSTGRES_USER-..."
+    # Without them the literal "${POSTGRES_USER}" reaches PostgreSQL instead, which
+    # reads like an application bug rather than a missing setting. start-server.sh
+    # catches all three before the JVM starts; this is the backstop for a bare
+    # `java -jar` launch.
+    username: ${POSTGRES_USER:UNSET-POSTGRES_USER-set-it-on-this-host}
+    password: ${POSTGRES_PASSWORD:UNSET-POSTGRES_PASSWORD-set-it-on-this-host}
+    driver-class-name: ${DB_DRIVER:org.postgresql.Driver}
     hikari:
-      maximum-pool-size: 20
-      minimum-idle: 5
+      # Honour the same variables the dev document uses, so one deployment knob works
+      # in both environments. start-server.sh exports DB_POOL_MAX=6/DB_POOL_MIN=2 for a
+      # 2 GB box; before this, prod hardcoded 20/5 and silently ignored that sizing.
+      maximum-pool-size: ${DB_POOL_MAX:20}
+      minimum-idle: ${DB_POOL_MIN:5}
   flyway:
     locations: classpath:db/migration/postgresql
+    # The default document sets baseline-on-migrate: true, which is right for a laptop
+    # that gets reset but dangerous here: against a POPULATED production database that
+    # has no flyway_schema_history, it stamps whatever schema it finds as the baseline
+    # and marks every earlier migration as skipped - so the schema silently diverges
+    # from the code with no error. false makes Flyway stop and say so instead, leaving
+    # the decision to a human. See DATABASE-RECOVERY.md for the deliberate
+    # first-time baseline step.
+    baseline-on-migrate: false
+    validate-on-migrate: true
+    # Never allow `flyway clean` (drops every object in the schema) against production.
+    clean-disabled: true
 
 server:
   # Let Spring run shutdown hooks instead of dying on the spot. LiveCandleAggregator holds up to
   # one full bar of ticks in memory, so an abrupt exit loses them - see flushOnShutdown().
   shutdown: graceful
   ssl:
-    enabled: true
+    # Verified 2026-11-29: with this hardcoded to true and no key-store configured
+    # anywhere, the prod profile could not start at all - it died with "SSL is enabled
+    # but no trust material is configured for the default host". That is the clearest
+    # evidence that production has never actually run on SPRING_PROFILE=prod.
+    #
+    # The default stays true, because HTTPS is the intent for production. Spelling the
+    # override out here does not create it - an env var already outranks application.yml
+    # in Spring - it records that the choice has to be made, and which way:
+    #   TLS terminated by nginx/ALB in front of the app  -> SERVER_SSL_ENABLED=false
+    #   TLS terminated by the JVM itself                 -> leave true and set
+    #       SERVER_SSL_KEY_STORE, SERVER_SSL_KEY_STORE_PASSWORD, SERVER_SSL_KEY_STORE_TYPE
+    #     (Spring's relaxed binding maps those env vars onto server.ssl.*, so they
+    #      need no entry here.)
+    enabled: ${SERVER_SSL_ENABLED:true}
 
 # Live candle aggregation. The width is NOT a free number: the Stock Upload price lookups seek
 # forward to the first bar at or after a configured time, so every buy/sell time in use must fall
