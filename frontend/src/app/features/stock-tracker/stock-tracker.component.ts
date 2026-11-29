@@ -4017,18 +4017,23 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
    * sent by the tables AND the bars or the two describe different populations.
    */
   /**
-   * Cap on how far above its base price a stock may trade and still be screened.
+   * Current Price may be at the Base Price or above it, but no more than 10% above:
+   * {@code base <= current <= base * 1.10}. Inclusive at exactly 10%.
    *
-   * <p>0 = no cap, which is what both RSI 45 sections now use: the universe is every uploaded
-   * stock, and the only things that may exclude one are the strategy's own stated conditions.
-   * This cap was not among them, and it could hide a genuine crossing - a stock that gaps
-   * straight through its base price by more than the cap has still crossed it. Measured on the
-   * 2026-11-23 local session: the 10% cap dropped 365 of 608 stocks holding at or above base,
-   * of which 1 was a true crossing the sections could never show.
+   * <p>This is a STATED ENTRY CONDITION, not an optimisation. The "with Volume" section's own
+   * strategy modal lists it as condition 4, and the user confirmed the reading on 2026-11-29.
+   * It was briefly set to 0 here on the strength of the "with Volume & Stochastic" modal,
+   * which lists four conditions and does not mention it - that modal is incomplete, and the
+   * two have since been reconciled. Both sections apply the cap.
    *
-   * <p>Kept as a constant rather than deleted so a section that wants a ceiling can pass one.
+   * <p>What it costs is real and worth knowing: on the 2026-11-23 local session, 608 uploaded
+   * stocks were holding at or above base and the cap excluded 365 of them. Only one of those
+   * was a genuine crossing - HITECH, 10.3% above its base - so the cap is doing what it is
+   * meant to do, which is to keep out stocks whose base price has gone stale rather than
+   * stocks whose setup is weak. Those exclusions are now COUNTED and reported in the funnel
+   * as too_far_above_base, where before they vanished silently.
    */
-  readonly MAX_PCT_ABOVE_BASE = 0;
+  readonly MAX_PCT_ABOVE_BASE = 10;
 
   /**
    * Whether stochastic %K crossing above %D is also required to qualify.
