@@ -2377,8 +2377,9 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
         trading day's close. The volume tested is that day's <strong>closing volume</strong>.
         While the market is open neither has settled yet, so the section shows the session
         so far - the latest traded price and the volume accumulated to this point - and
-        refreshes every 60 seconds. Both become final at the close, and a stock can therefore
-        qualify later in the day that did not earlier.
+        refreshes every 60 seconds while the market is open. Both become final at the close,
+        and a stock can therefore qualify later in the day that did not earlier. Once the
+        session has closed nothing here can move, so the refresh stops until the next one.
       </p>
 
       <div style="font-size:11.5px; font-weight:800; color:#e2e8f0; margin-bottom:6px;">Listing</div>
@@ -2442,8 +2443,9 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
         trading day's close. The volume tested is that day's <strong>closing volume</strong>.
         While the market is open neither has settled yet, so the section shows the session
         so far - the latest traded price and the volume accumulated to this point - and
-        refreshes every 60 seconds. Both become final at the close, and a stock can therefore
-        qualify later in the day that did not earlier.
+        refreshes every 60 seconds while the market is open. Both become final at the close,
+        and a stock can therefore qualify later in the day that did not earlier. Once the
+        session has closed nothing here can move, so the refresh stops until the next one.
       </p>
 
       <div style="font-size:11.5px; font-weight:800; color:#e2e8f0; margin-bottom:6px;">Shortlist</div>
@@ -2799,6 +2801,11 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
     // indefinitely - each one making the next slower. Skipping a tick costs one minute of
     // staleness; queueing them costs the server.
     this.rsi45Timer = setInterval(() => {
+      // Live market only. Outside the session neither the closing price nor the closing
+      // volume can move, so a refresh would re-run an 8-13 second identify pass to fetch an
+      // answer that cannot have changed. After a backfill the user refreshes the section
+      // themselves, which is the moment the data actually changed.
+      if (this.dash?.market_status !== 'OPEN') return;
       // Only once the section has actually been opened. Refreshing one the user has never
       // looked at would run the whole identify pass for nothing.
       if (this.lowTop && !this.lowTopLoading) this.loadBelowPriceTop10();
