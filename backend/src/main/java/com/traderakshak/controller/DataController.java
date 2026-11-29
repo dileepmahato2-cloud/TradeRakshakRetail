@@ -9,6 +9,7 @@ import com.traderakshak.service.IndexMembershipService;
 import com.traderakshak.service.IndexHistoryFetchService;
 import com.traderakshak.service.DataFetchEngine;
 import com.traderakshak.service.DataWarehouseOperationService;
+import com.traderakshak.service.ManualDataService;
 import com.traderakshak.util.DateUtil;
 import com.traderakshak.util.UserMessage;
 import com.traderakshak.util.InrUtil;
@@ -54,6 +55,7 @@ public class DataController {
     private final IndexHistoryFetchService indexHistoryFetchService;
     private final DataFetchEngine dataFetchEngine;
     private final DataWarehouseOperationService dwOperations;
+    private final ManualDataService manualData;
     private final PlatformTransactionManager transactionManager;
     @PersistenceContext private EntityManager em;
     private static final int MAX_MANUAL_FILES = 300;
@@ -452,6 +454,188 @@ public class DataController {
         return ResponseEntity.ok(ApiResponse.ok(
             "Stop requested. The operation will stop at the next safe point and its completed "
           + "work will be preserved.", dwOperations.detail(id)));
+    }
+
+    // ═════════════════════════════════════════════════════════════════════════
+    //  Manual data management (section 10)
+    //
+    //  The write path of last resort, for when the provider has a gap, a figure has to
+    //  be read off a filing by eye, or a stored record is simply wrong. Every change is
+    //  a PROPOSAL first, carrying its evidence and its before-image, so the alternative
+    //  - someone editing the database directly with no validation and no audit trail -
+    //  stops being the only option.
+    // ═════════════════════════════════════════════════════════════════════════
+
+    /** Record one manual entry or correction as a draft, validating it first. */
+    @PostMapping("/manual/entries")
+    @Operation(summary = "Create a manual data entry or correction (validated, saved as DRAFT)")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> createManualEntry(
+            @RequestBody Map<String, Object> body,
+            @AuthenticationPrincipal User u) {
+        try {
+            Map<String, Object> e = manualData.createEntry(u.getId(), u.getInstitutionId(), body);
+            boolean valid = Boolean.TRUE.equals(e == null ? null : e.get("validation_valid"));
+            // 200 either way: an invalid row is deliberately KEPT with its reasons so the user
+            // can see and fix it. The brief forbids silently modifying what fails validation,
+            // and silently discarding it is no more helpful.
+            return ResponseEntity.ok(ApiResponse.ok(valid
+                ? "Entry saved as a draft and passed validation."
+                : "Entry saved as a draft, but it fails validation and cannot be submitted "
+                + "until the listed problems are fixed.", e));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(
+                ApiResponse.error("DW-MAN-CREATE", friendly(ex)));
+        }
+    }
+
+    @PostMapping("/manual/entries/{id}/submit")
+    @Operation(summary = "Submit a manual entry for review")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> submitManualEntry(
+            @PathVariable long id, @AuthenticationPrincipal User u) {
+        try {
+            return ResponseEntity.ok(ApiResponse.ok("Submitted for review.",
+                manualData.submit(u.getId(), id)));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("DW-MAN-SUBMIT", friendly(ex)));
+        }
+    }
+
+    /**
+     * Approve or reject. Maker-checker is enforced HERE, not only in the UI - a hidden
+     * button is not a control, because this endpoint is reachable without it.
+     */
+    @PostMapping("/manual/entries/{id}/review")
+    @Operation(summary = "Approve or reject a manual entry (maker-checker enforced server-side)")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> reviewManualEntry(
+            @PathVariable long id,
+            @RequestParam boolean approve,
+            @RequestParam(required = false) String remarks,
+            @AuthenticationPrincipal User u) {
+        try {
+            Map<String, Object> e = manualData.review(u.getId(), id, approve, remarks);
+            return ResponseEntity.ok(ApiResponse.ok(approve
+                ? "Approved. It is not applied yet - use Apply to write it to the data."
+                : "Rejected. The existing record is unchanged.", e));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("DW-MAN-REVIEW", friendly(ex)));
+        }
+    }
+
+    /** Write an approved entry to the master data, capturing what it overwrote. */
+    @PostMapping("/manual/entries/{id}/apply")
+    @Operation(summary = "Apply an approved manual entry, recording its before-image")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> applyManualEntry(
+            @PathVariable long id, @AuthenticationPrincipal User u) {
+        try {
+            Map<String, Object> e = manualData.apply(u.getId(), id);
+            return ResponseEntity.ok(ApiResponse.ok(
+                "Applied. The previous values are stored with the entry, so this can be "
+              + "reversed.", e));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("DW-MAN-APPLY", friendly(ex)));
+        }
+    }
+
+    /** Put back exactly what an applied entry overwrote. */
+    @PostMapping("/manual/entries/{id}/reverse")
+    @Operation(summary = "Reverse an applied manual entry from its before-image")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> reverseManualEntry(
+            @PathVariable long id,
+            @RequestParam(required = false) String remarks,
+            @AuthenticationPrincipal User u) {
+        try {
+            return ResponseEntity.ok(ApiResponse.ok(
+                "Reversed. The record holds the values it had before this entry was applied.",
+                manualData.reverse(u.getId(), id, remarks)));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("DW-MAN-REVERSE", friendly(ex)));
+        }
+    }
+
+    @GetMapping("/manual/entries")
+    @Operation(summary = "List manual entries, filtered by status, category, symbol or batch")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> listManualEntries(
+            @RequestParam(defaultValue = "ALL") String status,
+            @RequestParam(defaultValue = "ALL") String category,
+            @RequestParam(required = false) String symbol,
+            @RequestParam(required = false) Long batchId,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "25") int size,
+            @AuthenticationPrincipal User u) {
+        return ResponseEntity.ok(ApiResponse.ok(manualData.list(
+            u.getInstitutionId(), status, category, symbol, batchId, page, size)));
+    }
+
+    @GetMapping("/manual/dashboard")
+    @Operation(summary = "Manual data dashboard: counts by status and what awaits a human")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> manualDashboard(
+            @AuthenticationPrincipal User u) {
+        return ResponseEntity.ok(ApiResponse.ok(manualData.dashboard(u.getInstitutionId())));
+    }
+
+    /** The CSV template for a data category, so an upload starts from the right columns. */
+    @GetMapping("/manual/template")
+    @Operation(summary = "Download the bulk-upload CSV template for a data category")
+    public ResponseEntity<byte[]> manualTemplate(
+            @RequestParam(defaultValue = "TECHNICAL") String category) {
+        String csv = manualData.template(category);
+        String name = "TradeRakshak_Manual_" + category.toUpperCase(java.util.Locale.ROOT)
+                    + "_Template.csv";
+        // Same shape as this controller's other CSV downloads, rather than borrowing the
+        // tracker controller's private helper.
+        return ResponseEntity.ok()
+            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + name + "\"")
+            .header(HttpHeaders.CONTENT_TYPE, "text/csv; charset=UTF-8")
+            .body(csv.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    /**
+     * Upload a CSV for preview. NOTHING is imported here.
+     *
+     * <p>Each row becomes a draft entry carrying its own line number from the user's file, so a
+     * validation error names the line they have to fix. The batch then goes through the same
+     * approval as any other manual change.
+     */
+    @PostMapping(value = "/manual/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Upload a manual-data CSV and return the row-level validation preview")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> uploadManualCsv(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(defaultValue = "TECHNICAL") String category,
+            @RequestParam(defaultValue = "DAILY_OHLCV") String dataType,
+            @RequestParam(defaultValue = "NSE") String exchange,
+            @AuthenticationPrincipal User u) {
+        if (file == null || file.isEmpty()) {
+            return ResponseEntity.badRequest().body(
+                ApiResponse.error("DW-MAN-EMPTY", "No file was uploaded, or it was empty."));
+        }
+        try {
+            String content = new String(file.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            Map<String, Object> preview = manualData.uploadBatch(
+                u.getId(), u.getInstitutionId(), category, dataType, exchange,
+                file.getOriginalFilename(), content);
+            return ResponseEntity.ok(ApiResponse.ok(
+                "Validated " + preview.get("total_rows") + " row(s). Nothing has been imported.",
+                preview));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("DW-MAN-UPLOAD", friendly(ex)));
+        }
+    }
+
+    /**
+     * The message to show a user when a manual operation is refused.
+     *
+     * <p>The service raises IllegalStateException with text written for a person - "the person
+     * who proposed this change cannot approve it" - so that text is passed through rather than
+     * replaced by a generic failure. Anything else gets a generic line, because an unexpected
+     * exception's message is for a log, not a user.
+     */
+    private static String friendly(Exception ex) {
+        if (ex instanceof IllegalStateException || ex instanceof IllegalArgumentException) {
+            String m = ex.getMessage();
+            if (m != null && !m.isBlank()) return m;
+        }
+        return "The manual data operation could not be completed. Please check the entry and "
+             + "try again; the details are in the application log.";
     }
 
     @PostMapping("/dhan/instruments/refresh")

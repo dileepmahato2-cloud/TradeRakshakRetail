@@ -53,6 +53,13 @@ export type DwSection =
   standalone: true,
   imports: [CommonModule, FormsModule],
   styles: [`
+    /* Manual-entry form fields: label above input, so a long label never squeezes the
+       field it belongs to on a narrow screen. */
+    .mf { display:flex; flex-direction:column; gap:4px; font-size:10px; color:#94a3b8; }
+    .mf > span { font-weight:600; }
+    .mf input, .mf select { background:#0b1725; color:#e2e8f0; border:1px solid #203650;
+                            border-radius:4px; padding:5px 7px; font-size:11px; width:100%; }
+    .mf input:focus, .mf select:focus { outline:none; border-color:#3b82f6; }
     /* Indeterminate progress: used whenever the backend has not told us the total.
        A sliding sweep says "working, length unknown" without implying a measured
        fraction, which a part-filled bar would. */
@@ -1491,14 +1498,274 @@ export type DwSection =
       </div>
     }
   @if (dwSection === 'manual') {
-    <div class="panel" style="margin-top:14px; padding:16px;">
-      <div style="font-weight:800; color:#fff; margin-bottom:6px;">Manual Data Management</div>
-      <div class="subtle" style="font-size:12px; line-height:1.7;">Single-record entry, bulk Excel/CSV upload with row-level validation, evidence capture and maker-checker approval for corrections to market prices and financial data.</div>
-      <div class="note note-warn" style="margin-top:12px; font-size:11px;">
-        Not built yet &mdash; scheduled for Phase 6. This section is listed so the navigation is
-        complete and honest about what it does not do yet. It deliberately shows no cards or
-        tables, because an empty table implies a working screen with no data, and that is a
-        different statement from "this is not implemented".
+    <!-- Manual Data Management.
+         The write path of last resort: a provider gap, a figure that has to be read off a
+         filing by eye, or a stored record that is simply wrong. Every change is a proposal
+         first, carrying its evidence and its before-image, so that editing the database by
+         hand stops being the only option. -->
+    <div class="panel" style="margin-top:14px;">
+      <div style="padding:14px; border-bottom:1px solid #203650; display:flex;
+                  justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:center;">
+        <div>
+          <div style="font-weight:800; color:#fff; margin-bottom:4px;">Manual Data Management</div>
+          <div class="subtle" style="font-size:11px;">
+            Single entry and bulk upload, with validation, evidence and maker-checker approval.
+            Nothing reaches the data until it is approved and applied.
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn btn-secondary" style="font-size:11px;"
+                  (click)="manualShowForm = !manualShowForm">
+            {{ manualShowForm ? 'Hide' : 'New' }} Entry
+          </button>
+          <button class="btn btn-secondary" style="font-size:11px;"
+                  (click)="loadManual()" [disabled]="manualLoading">
+            {{ manualLoading ? 'Loading...' : 'Refresh' }}
+          </button>
+        </div>
+      </div>
+
+      <div style="padding:14px; display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px;">
+        <div class="dash-card"><div class="dash-val text-cyan">{{ manualDash?.total_entries || 0 }}</div><div class="dash-label">Total Entries</div></div>
+        <div class="dash-card"><div class="dash-val text-amber">{{ manualDash?.pending_approval || 0 }}</div><div class="dash-label">Pending Approval</div></div>
+        <div class="dash-card"><div class="dash-val text-green">{{ manualStatusCount('APPROVED') }}</div><div class="dash-label">Approved</div></div>
+        <div class="dash-card"><div class="dash-val text-red">{{ manualStatusCount('REJECTED') }}</div><div class="dash-label">Rejected</div></div>
+        <div class="dash-card"><div class="dash-val text-blue">{{ manualStatusCount('IMPORTED') }}</div><div class="dash-label">Imported</div></div>
+        <div class="dash-card">
+          <div class="dash-val text-purple">{{ manualDash?.imported_but_unverified || 0 }}</div>
+          <!-- Section 10F: saving manual data does not make it verified. This card exists so
+               that distinction is visible rather than assumed. -->
+          <div class="dash-label" title="Applied to the data but not independently checked against its source.">
+            Awaiting Verification
+          </div>
+        </div>
+      </div>
+
+      @if (manualShowForm) {
+        <div style="padding:0 14px 14px;">
+          <div class="panel" style="padding:12px; background:#0d1b2a;">
+            <div style="font-weight:700; color:#cbd5e1; font-size:12px; margin-bottom:10px;">
+              Manual technical entry &mdash; correct an existing session, or add one that is missing
+            </div>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px;">
+              <label class="mf"><span>Entry kind</span>
+                <select [(ngModel)]="manualForm.entryKind">
+                  <option value="CORRECTION">Correction (update what is there)</option>
+                  <option value="NEW_RECORD">New record (session is missing)</option>
+                </select>
+              </label>
+              <label class="mf"><span>Exchange</span><input [(ngModel)]="manualForm.exchange" placeholder="NSE"></label>
+              <label class="mf"><span>Symbol *</span><input [(ngModel)]="manualForm.symbol" placeholder="RELIANCE"></label>
+              <label class="mf"><span>Trading date *</span><input [(ngModel)]="manualForm.trade_date" placeholder="2026-11-23"></label>
+              <label class="mf"><span>Timeframe *</span>
+                <select [(ngModel)]="manualForm.timeframe">
+                  <option value="1d">1d (daily)</option>
+                  <option value="1w">1w (weekly)</option>
+                  <option value="1mo">1mo (monthly)</option>
+                </select>
+              </label>
+              <label class="mf"><span>Open *</span><input [(ngModel)]="manualForm.open"></label>
+              <label class="mf"><span>High *</span><input [(ngModel)]="manualForm.high"></label>
+              <label class="mf"><span>Low *</span><input [(ngModel)]="manualForm.low"></label>
+              <label class="mf"><span>Close *</span><input [(ngModel)]="manualForm.close"></label>
+              <label class="mf"><span>Previous close</span><input [(ngModel)]="manualForm.previous_close"></label>
+              <label class="mf"><span>Volume</span><input [(ngModel)]="manualForm.volume"></label>
+              <label class="mf"><span>VWAP</span><input [(ngModel)]="manualForm.vwap"></label>
+              <label class="mf"><span>Source *</span><input [(ngModel)]="manualForm.source" placeholder="NSE bhavcopy"></label>
+              <label class="mf"><span>Source type</span>
+                <select [(ngModel)]="manualForm.source_type">
+                  <option value="EXCHANGE_FILE">Exchange file</option>
+                  <option value="BROKER">Broker</option>
+                  <option value="ANNUAL_REPORT">Annual report</option>
+                  <option value="SCREENSHOT">Screenshot</option>
+                  <option value="OTHER">Other</option>
+                </select>
+              </label>
+              <label class="mf" style="grid-column:1 / -1;"><span>Reason for change *</span>
+                <input [(ngModel)]="manualForm.reason_for_change"
+                       placeholder="Why this record is wrong and what the source says">
+              </label>
+            </div>
+            <div style="display:flex; gap:8px; align-items:center; margin-top:12px; flex-wrap:wrap;">
+              <label style="font-size:11px; color:#cbd5e1; display:inline-flex; align-items:center; gap:6px;">
+                <input type="checkbox" [(ngModel)]="manualForm.requiresMakerChecker">
+                Require a second approver
+              </label>
+              <button class="btn btn-primary" style="font-size:11px;"
+                      (click)="saveManualEntry()" [disabled]="manualBusy">
+                Validate &amp; Save Draft
+              </button>
+              <span class="subtle" style="font-size:10px;">
+                Saving validates the row and keeps it as a draft. It changes no data.
+              </span>
+            </div>
+            @if (manualFormErrors.length) {
+              <div class="note note-warn" style="margin-top:10px; font-size:11px;">
+                <div style="font-weight:700; margin-bottom:4px;">This row fails validation:</div>
+                <ul style="margin:0; padding-left:18px;">
+                  @for (e of manualFormErrors; track e) { <li>{{ e }}</li> }
+                </ul>
+              </div>
+            }
+          </div>
+        </div>
+      }
+
+      <!-- Bulk upload -->
+      <div style="padding:0 14px 14px;">
+        <div class="panel" style="padding:12px; background:#0d1b2a;">
+          <div style="font-weight:700; color:#cbd5e1; font-size:12px; margin-bottom:8px;">
+            Bulk CSV upload
+          </div>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <select [(ngModel)]="manualUploadCategory" style="font-size:11px;">
+              <option value="TECHNICAL">Technical</option>
+              <option value="FUNDAMENTAL">Fundamental</option>
+            </select>
+            <button class="btn btn-secondary" style="font-size:11px;"
+                    (click)="downloadManualTemplate()">Download Template</button>
+            <input type="file" accept=".csv,text/csv" (change)="onManualFile($event)"
+                   style="font-size:11px; color:#cbd5e1;">
+            <span class="subtle" style="font-size:10px;">
+              Every row is validated and kept as a draft with its line number. Nothing is imported.
+            </span>
+          </div>
+          @if (manualUploadPreview) {
+            <div style="margin-top:12px;">
+              <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:8px;">
+                <div class="dash-card"><div class="dash-val text-cyan">{{ manualUploadPreview.total_rows }}</div><div class="dash-label">Rows</div></div>
+                <div class="dash-card"><div class="dash-val text-green">{{ manualUploadPreview.valid_rows }}</div><div class="dash-label">Valid</div></div>
+                <div class="dash-card"><div class="dash-val text-red">{{ manualUploadPreview.invalid_rows }}</div><div class="dash-label">Invalid</div></div>
+                <div class="dash-card"><div class="dash-val text-amber">{{ manualUploadPreview.duplicate_rows }}</div><div class="dash-label">Duplicate In File</div></div>
+                <div class="dash-card"><div class="dash-val text-blue">{{ manualUploadPreview.existing_rows }}</div><div class="dash-label">Already Stored</div></div>
+                <div class="dash-card"><div class="dash-val text-purple">{{ manualUploadPreview.new_rows }}</div><div class="dash-label">New</div></div>
+              </div>
+              @if (manualUploadPreview.missing_columns?.length) {
+                <div class="note note-warn" style="margin-top:10px; font-size:11px;">
+                  Columns missing from the file: {{ manualUploadPreview.missing_columns.join(', ') }}
+                </div>
+              }
+              @if (manualUploadPreview.unknown_columns?.length) {
+                <div class="note" style="margin-top:8px; font-size:11px; color:#94a3b8;">
+                  Ignored columns that are not in the template:
+                  {{ manualUploadPreview.unknown_columns.join(', ') }}
+                </div>
+              }
+              <!-- Row-level errors naming the line in the user's own file, per section 10D. -->
+              <div class="table-wrap" style="margin-top:10px; max-height:280px; overflow:auto;">
+                <table style="width:100%; border-collapse:collapse; font-size:10px;">
+                  <thead><tr><th>File row</th><th>Symbol</th><th>Entry</th><th>Status</th><th>Problems</th></tr></thead>
+                  <tbody>
+                    @for (r of manualUploadPreview.rows; track r.row_number) {
+                      <tr>
+                        <td>{{ r.row_number }}</td>
+                        <td>{{ r.symbol }}</td>
+                        <td style="font-family:monospace;">{{ r.entry_code }}</td>
+                        <td>
+                          <span [class]="r.valid ? 'badge badge-green' : 'badge badge-red'">
+                            {{ r.valid ? 'VALID' : 'INVALID' }}
+                          </span>
+                        </td>
+                        <td style="color:#fca5a5;">{{ r.errors || '' }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+
+      <!-- Entry queue -->
+      <div style="padding:0 14px 14px;">
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">
+          <select [(ngModel)]="manualStatusFilter" (ngModelChange)="loadManual()" style="font-size:11px;">
+            <option value="ALL">All statuses</option>
+            <option value="DRAFT">Draft</option>
+            <option value="SUBMITTED">Submitted</option>
+            <option value="APPROVED">Approved</option>
+            <option value="REJECTED">Rejected</option>
+            <option value="IMPORTED">Imported</option>
+            <option value="REVERSED">Reversed</option>
+          </select>
+          <input [(ngModel)]="manualSymbolFilter" (keyup.enter)="loadManual()"
+                 placeholder="Symbol" style="font-size:11px; max-width:140px;">
+        </div>
+
+        @if (manualError) {
+          <div class="note note-warn" style="font-size:11px;">{{ manualError }}</div>
+        } @else if (!manualLoading && !manualRows.length) {
+          <div class="note" style="font-size:11px; color:#94a3b8;">
+            No manual entries recorded. Entries appear here as soon as one is saved as a draft.
+          </div>
+        } @else {
+          <div class="table-wrap">
+            <table style="width:100%; border-collapse:collapse; min-width:1080px;">
+              <thead><tr>
+                <th>Entry</th><th>Kind</th><th>Target</th><th>Validation</th><th>Status</th>
+                <th>Created By</th><th>Reviewed By</th><th>Action</th>
+              </tr></thead>
+              <tbody>
+                @for (r of manualRows; track r.id) {
+                  <tr>
+                    <td style="font-family:monospace; font-size:10px;">{{ r.entry_code }}</td>
+                    <td style="font-size:10px;">{{ r.entry_kind }}</td>
+                    <td style="font-size:10px;">
+                      {{ r.symbol }}
+                      @if (r.trade_date) { &middot; {{ r.trade_date }} {{ r.timeframe }} }
+                      @if (r.period_label) { &middot; {{ r.financial_year }} {{ r.period_label }} }
+                    </td>
+                    <td>
+                      <span [class]="r.validation_status === 'VALID' ? 'badge badge-green' : (r.validation_status === 'INVALID' ? 'badge badge-red' : 'badge badge-slate')"
+                            [title]="r.validation_errors || ''">
+                        {{ r.validation_status }}
+                      </span>
+                    </td>
+                    <td><span [class]="opStatusClass(r.status)">{{ r.status }}</span></td>
+                    <td style="font-size:10px;">{{ r.created_by }}</td>
+                    <td style="font-size:10px;">{{ r.reviewed_by || '-' }}</td>
+                    <td style="white-space:nowrap;">
+                      @if (r.status === 'DRAFT') {
+                        <button class="btn-outline" style="font-size:9px; padding:3px 8px;"
+                                (click)="manualAction(r, 'submit')"
+                                [disabled]="manualBusy || r.validation_status === 'INVALID'"
+                                [title]="r.validation_status === 'INVALID'
+                                  ? 'This row fails validation and cannot be submitted until it is fixed.'
+                                  : 'Send for review'">Submit</button>
+                      }
+                      @if (r.status === 'SUBMITTED' || r.status === 'PENDING_REVIEW') {
+                        <button class="btn-outline" style="font-size:9px; padding:3px 8px;"
+                                (click)="manualAction(r, 'approve')" [disabled]="manualBusy"
+                                title="Maker-checker is enforced on the server: the proposer and the submitter cannot approve.">
+                          Approve</button>
+                        <button class="btn-outline" style="font-size:9px; padding:3px 8px; margin-left:4px;"
+                                (click)="manualAction(r, 'reject')" [disabled]="manualBusy">Reject</button>
+                      }
+                      @if (r.status === 'APPROVED') {
+                        <button class="btn-outline" style="font-size:9px; padding:3px 8px;"
+                                (click)="manualAction(r, 'apply')" [disabled]="manualBusy"
+                                title="Writes the change and stores the values it overwrote, so it can be reversed.">
+                          Apply</button>
+                      }
+                      @if (r.status === 'IMPORTED') {
+                        <button class="btn-outline" style="font-size:9px; padding:3px 8px;"
+                                (click)="manualAction(r, 'reverse')" [disabled]="manualBusy"
+                                title="Restores exactly the values this entry overwrote.">
+                          Reverse</button>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <div class="pager" style="padding:10px 0;">
+            <span style="font-size:11px; color:#94a3b8;">
+              {{ manualTotal | number }} entry(ies)
+            </span>
+          </div>
+        }
       </div>
     </div>
   }
@@ -1940,6 +2207,197 @@ export class DataManagementComponent implements OnInit, OnDestroy {
 
   dwSection: DwSection = 'overview';
 
+  // ── Manual Data Management ────────────────────────────────────────────────
+  manualShowForm = false;
+  manualBusy = false;
+  manualLoading = false;
+  manualError = '';
+  manualRows: any[] = [];
+  manualTotal = 0;
+  manualDash: any = null;
+  manualStatusFilter = 'ALL';
+  manualSymbolFilter = '';
+  manualUploadCategory = 'TECHNICAL';
+  manualUploadPreview: any = null;
+  manualFormErrors: string[] = [];
+
+  manualForm: any = {
+    entryKind: 'CORRECTION',
+    dataCategory: 'TECHNICAL',
+    dataType: 'DAILY_OHLCV',
+    exchange: 'NSE',
+    timeframe: '1d',
+    source_type: 'EXCHANGE_FILE',
+    // Defaults ON: a price correction should need a second approver unless somebody
+    // deliberately says otherwise, so forgetting the box errs towards control.
+    requiresMakerChecker: true,
+  };
+
+  manualStatusCount(status: string): number {
+    const by = this.manualDash?.by_status || {};
+    return Number(by[status] || 0);
+  }
+
+  loadManual(): void {
+    if (this.manualLoading) return;
+    this.manualLoading = true;
+    this.manualError = '';
+    const params: Record<string, string> = {
+      status: this.manualStatusFilter,
+      size: '50',
+    };
+    if (this.manualSymbolFilter.trim()) params['symbol'] = this.manualSymbolFilter.trim();
+
+    this.api.get<any>('/data/manual/entries', params).subscribe({
+      next: r => {
+        this.manualRows = Array.isArray(r?.data?.entries) ? r.data.entries : [];
+        this.manualTotal = Number(r?.data?.total || 0);
+        this.manualLoading = false;
+      },
+      error: e => {
+        this.manualLoading = false;
+        this.manualRows = [];
+        // Never a blank panel. V64 carries these tables, so say so rather than showing nothing.
+        this.manualError = e?.error?.message
+          || 'Could not load manual entries. The manual-data tables arrive with migration V64, '
+           + 'which applies the next time the application starts.';
+      },
+    });
+    this.api.get<any>('/data/manual/dashboard').subscribe({
+      next: r => { this.manualDash = r?.data || null; },
+      error: () => { this.manualDash = null; },
+    });
+  }
+
+  saveManualEntry(): void {
+    this.manualBusy = true;
+    this.manualFormErrors = [];
+    this.api.post<any>('/data/manual/entries', this.manualForm).subscribe({
+      next: r => {
+        this.manualBusy = false;
+        const d = r?.data || {};
+        // The row is saved either way - the server keeps an invalid draft with its reasons so
+        // it can be fixed, rather than discarding the typing.
+        this.manualFormErrors = Array.isArray(d.validation_findings) ? d.validation_findings : [];
+        if (d.validation_valid) {
+          this.manualShowForm = false;
+          this.manualFormErrors = [];
+        }
+        this.loadManual();
+      },
+      error: e => {
+        this.manualBusy = false;
+        this.manualFormErrors = [e?.error?.message || 'Could not save the entry.'];
+      },
+    });
+  }
+
+  /**
+   * Submit, approve, reject, apply or reverse.
+   *
+   * <p>Apply and reverse are confirmed because they are the two that touch stored market data.
+   * The confirmation states what will happen rather than asking a bare "are you sure".
+   */
+  manualAction(row: any, action: 'submit' | 'approve' | 'reject' | 'apply' | 'reverse'): void {
+    let url = '';
+    let confirmText = '';
+    switch (action) {
+      case 'submit':  url = `/data/manual/entries/${row.id}/submit`; break;
+      case 'approve': url = `/data/manual/entries/${row.id}/review?approve=true`; break;
+      case 'reject':  url = `/data/manual/entries/${row.id}/review?approve=false`; break;
+      case 'apply':
+        url = `/data/manual/entries/${row.id}/apply`;
+        confirmText = `Apply ${row.entry_code} to ${row.symbol} ${row.trade_date || ''}?\n\n`
+                    + 'The values it overwrites are stored with the entry, so this can be reversed.';
+        break;
+      case 'reverse':
+        url = `/data/manual/entries/${row.id}/reverse`;
+        confirmText = `Reverse ${row.entry_code}?\n\n`
+                    + 'The record goes back to exactly the values it had before this entry was '
+                    + 'applied - including values that were themselves wrong.';
+        break;
+    }
+    if (confirmText && !confirm(confirmText)) return;
+
+    this.manualBusy = true;
+    this.api.post<any>(url, {}).subscribe({
+      next: r => {
+        this.manualBusy = false;
+        this.manualError = '';
+        if (r?.message) alert(r.message);
+        this.loadManual();
+      },
+      error: e => {
+        this.manualBusy = false;
+        // Maker-checker refusals arrive here, and their wording is written for a person -
+        // show it rather than replacing it with a generic failure.
+        this.manualError = e?.error?.message || `Could not ${action} this entry.`;
+      },
+    });
+  }
+
+  /**
+   * Fetch the template FROM THE SERVER rather than hardcoding the header here.
+   *
+   * <p>The parser derives its expected columns from the same constant the endpoint publishes,
+   * so a column added on the backend appears in the download automatically. A header typed
+   * into the frontend would drift the moment a field was added, and every upload would then
+   * fail on a missing column the user could not have known about.
+   */
+  downloadManualTemplate(): void {
+    const category = this.manualUploadCategory;
+    // Fetched as text, not through ApiService: that returns typed JSON and this endpoint
+    // serves text/csv. The base comes from the environment rather than a hardcoded '/api'
+    // so it still resolves if the prefix ever changes.
+    this.http.get(`${environment.apiUrl}/data/manual/template?category=${category}`,
+                  { responseType: 'text' }).subscribe({
+      next: csv => this.saveCsv(csv, `TradeRakshak_Manual_${category}_Template.csv`),
+      error: () => {
+        this.manualError = 'Could not download the template. Check that you are still signed in.';
+      },
+    });
+  }
+
+  /** Save text as a file, the same way downloadStockMasterSample() does. */
+  private saveCsv(csv: string, fileName: string): void {
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = fileName;
+    document.body.appendChild(a); a.click();
+    URL.revokeObjectURL(url); document.body.removeChild(a);
+  }
+
+  onManualFile(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input?.files?.[0];
+    if (!file) return;
+    const form = new FormData();
+    form.append('file', file);
+    this.manualBusy = true;
+    this.manualUploadPreview = null;
+    // ApiService.upload() already handles the base URL and the multipart headers, which is
+    // how every other upload on this screen posts.
+    const dataType = this.manualUploadCategory === 'FUNDAMENTAL'
+      ? 'QUARTERLY_RESULT' : 'DAILY_OHLCV';
+    this.api.upload<any>(
+      `/data/manual/upload?category=${this.manualUploadCategory}&dataType=${dataType}`,
+      form).subscribe({
+      next: r => {
+        this.manualBusy = false;
+        this.manualUploadPreview = r?.data || null;
+        // Clear the picker so re-choosing the same file fires change again after a fix.
+        input.value = '';
+        this.loadManual();
+      },
+      error: e => {
+        this.manualBusy = false;
+        input.value = '';
+        this.manualError = e?.error?.message || 'Could not read the uploaded file.';
+      },
+    });
+  }
+
   // ── Operation Monitor ──────────────────────────────────────────────────────
   // Backed by dw_operation / dw_operation_checkpoint, so these survive a restart.
   readonly opsTabs: { key: string; label: string }[] = [
@@ -2169,6 +2627,9 @@ export class DataManagementComponent implements OnInit, OnDestroy {
     // never open the section would cost every page load for nothing.
     if (key === 'monitor' && !this.opsRows.length && !this.opsLoading) {
       this.loadOperations();
+    }
+    if (key === 'manual' && !this.manualRows.length && !this.manualLoading) {
+      this.loadManual();
     }
     // Replace rather than push: the section is a view, not a navigation step, so the
     // browser Back button should leave the Data Warehouse instead of walking back through
