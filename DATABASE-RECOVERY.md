@@ -135,10 +135,38 @@ evidence along with it.
    `SELECT datname, application_name FROM pg_stat_activity WHERE datname LIKE 'traderakshak%';`
    and close it. Do not kill the `postmaster` process to force this (see below).
 
-6. **Start and read the log.** `START.bat`. Flyway will apply anything newer than the
+6. **Run `ANALYZE` before starting the application.**
+   ```powershell
+   .\psql -U postgres -d traderakshak -c "ANALYZE;"
+   ```
+   A freshly restored database has **no query statistics at all**, and PostgreSQL will not
+   create them on its own: autoanalyze only fires once a table has accumulated enough
+   modifications, so a restored table that is merely being *read* stays un-analyzed
+   indefinitely. The planner is then guessing, and the difference is not subtle. Measured on
+   this database on 2026-11-29, before and after:
+
+   | Query | Without statistics / wrong index | With statistics and the right index |
+   |---|---|---|
+   | one symbol's close for one session | 3.594 ms | **0.076 ms** |
+   | 60 daily bars for one symbol (RSI) | — | **0.102 ms** |
+   | latest bar for all 1,291 tracked symbols | — | **5.3 ms** |
+
+   `ANALYZE` on this 2 GB database takes **under two seconds**. Skipping it is how a recovery
+   gets blamed for "the application is slow since the restore".
+
+   This is also worth checking on a database that has *not* been restored. On 2026-11-29 the
+   four main tables had `last_analyze` and `last_autoanalyze` both NULL and `n_live_tup` of 0 -
+   statistics had been reset at some point and, because nothing was writing to the candle
+   table, autoanalyze never fired to replace them:
+   ```powershell
+   .\psql -U postgres -d traderakshak -c "SELECT relname, last_analyze, last_autoanalyze, n_live_tup FROM pg_stat_user_tables WHERE relname IN ('broker_market_candles','stock_master','dhan_instruments','tracked_stocks');"
+   ```
+   Both columns NULL means run `ANALYZE`.
+
+7. **Start and read the log.** `START.bat`. Flyway will apply anything newer than the
    dump's schema version, in order.
 
-7. **Only once the application is confirmed healthy**, drop the kept copy:
+8. **Only once the application is confirmed healthy**, drop the kept copy:
    `DROP DATABASE traderakshak_broken_20261129;`
 
 ### Do not hard-kill PostgreSQL on this machine

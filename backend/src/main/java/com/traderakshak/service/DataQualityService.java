@@ -24,6 +24,13 @@ import java.util.Map;
  * is a described issue with a recommended action, and the fixing goes through the manual
  * correction path with its validation, approval and audit trail.
  *
+ * <p>Symbol predicates use {@code upper(coalesce(symbol,''))}, not {@code UPPER(TRIM(symbol))}.
+ * That is not cosmetic: {@code idx_bmc_daily_usym_date} is built on the first form, and the
+ * second does not match it. Measured on this database, the same single-row lookup runs in
+ * 0.076 ms against the index and 3.594 ms without it - 47x slower, because it falls back to
+ * scanning a whole trading day via the date index. Every reader in the application already
+ * uses this form, which is why the index has that shape.
+ *
  * <p>Grains were taken from the data rather than assumed, and getting them wrong produces
  * spectacular false alarms. Grouping candles by (symbol, trade_date) across ALL modes reports
  * 321,613 "duplicate groups" on this database - every one of them an intraday series with many
@@ -206,7 +213,7 @@ public class DataQualityService {
     @SuppressWarnings("unchecked")
     private int detectInvalidOhlc(Long institutionId, String from) {
         List<Object[]> rows = em.createNativeQuery(
-            "SELECT UPPER(TRIM(symbol)), trade_date, UPPER(COALESCE(candle_mode,'')),"
+            "SELECT upper(coalesce(symbol,'')), trade_date, UPPER(COALESCE(candle_mode,'')),"
           + "       open, high, low, close, volume, COALESCE(exchange,'NSE')"
           + " FROM broker_market_candles"
           + " WHERE trade_date >= ?1"
@@ -256,7 +263,7 @@ public class DataQualityService {
     @SuppressWarnings("unchecked")
     private int detectDuplicateDaily(Long institutionId, String from) {
         List<Object[]> rows = em.createNativeQuery(
-            "SELECT UPPER(TRIM(symbol)), trade_date, count(*),"
+            "SELECT upper(coalesce(symbol,'')), trade_date, count(*),"
           + "       string_agg(DISTINCT COALESCE(broker_name,'?'), ', '),"
           + "       MIN(COALESCE(exchange,'NSE'))"
           + " FROM broker_market_candles"
@@ -283,7 +290,7 @@ public class DataQualityService {
     @SuppressWarnings("unchecked")
     private int detectDuplicateIntraday(Long institutionId, String from) {
         List<Object[]> rows = em.createNativeQuery(
-            "SELECT UPPER(TRIM(symbol)), candle_time, count(*), MIN(trade_date),"
+            "SELECT upper(coalesce(symbol,'')), candle_time, count(*), MIN(trade_date),"
           + "       MIN(COALESCE(exchange,'NSE'))"
           + " FROM broker_market_candles"
           + " WHERE UPPER(COALESCE(candle_mode,'')) = 'INTRADAY' AND trade_date >= ?1"
@@ -323,7 +330,7 @@ public class DataQualityService {
         if (sessions < 5) return 0;   // too little history to call anything missing
 
         List<Object[]> rows = em.createNativeQuery(
-            "SELECT UPPER(TRIM(symbol)), count(DISTINCT trade_date), MIN(trade_date),"
+            "SELECT upper(coalesce(symbol,'')), count(DISTINCT trade_date), MIN(trade_date),"
           + "       MAX(trade_date), MIN(COALESCE(exchange,'NSE'))"
           + " FROM broker_market_candles"
           + " WHERE UPPER(COALESCE(candle_mode,'')) = 'DAILY' AND trade_date >= ?1"

@@ -245,7 +245,7 @@ public class ManualDataService {
             "SELECT id, open, high, low, close, prev_close, vwap, volume, turnover,"
           + "       delivery_volume, delivery_pct, broker_name, source"
           + " FROM broker_market_candles"
-          + " WHERE UPPER(TRIM(symbol)) = ?1 AND trade_date = ?2 AND UPPER(COALESCE(candle_mode,'')) = ?3"
+          + " WHERE upper(coalesce(symbol,'')) = ?1 AND trade_date = ?2 AND UPPER(COALESCE(candle_mode,'')) = ?3"
           + " ORDER BY id")
             .setParameter(1, symbol).setParameter(2, tradeDate).setParameter(3, mode)
             .getResultList();
@@ -559,7 +559,7 @@ public class ManualDataService {
         try {
             Object n = em.createNativeQuery(
                 "SELECT count(*) FROM broker_market_candles"
-              + " WHERE UPPER(TRIM(symbol)) = ?1 AND trade_date = ?2"
+              + " WHERE upper(coalesce(symbol,'')) = ?1 AND trade_date = ?2"
               + "   AND UPPER(COALESCE(candle_mode,'')) = ?3")
                 .setParameter(1, upper(str(row.get("symbol"), "")))
                 .setParameter(2, str(row.get("trade_date"), ""))
