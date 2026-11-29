@@ -4369,8 +4369,29 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
                       { requireCrossing: 'true', requireVolume: 'true', applyRanking: 'false',
                         priceAtClose: 'true', limit: '0',
                         sortByReturn: 'true',
-                        // RSI 45 crossover switched off by the user's decision (27 Nov 2026).
-                        // The values stay on every row; only the exclusion is lifted.
+                        // Enforced, and it must stay enforced. A comment here used to say the
+                        // RSI 45 test had been "switched off by the user's decision (27 Nov
+                        // 2026)" while this line passed 'true' - the note outlived what it
+                        // described and flatly contradicted the code it sat on.
+                        //
+                        // What actually happened on 27 Nov was an RSI that was WRONG, not an
+                        // RSI test that was unwanted. rsi() was being fed exactly 15 closes, so
+                        // its smoothing loop never iterated and the raw 14-change seed was
+                        // returned: CONFIPET read 50.2 against 42.7 smoothed, PATELENG 45.2
+                        // against 44.9, RANEHOLDIN 46.8 against 44.4. All three sit either side
+                        // of 45, so all three were rejected as "RSI did not cross" when they had
+                        // crossed - 3 of the 13 stocks the gate dropped that day. Switching the
+                        // gate off was a workaround for that miscalculation. The cause was then
+                        // fixed properly at source (StockTrackerService.RSI_SMOOTHING_DEPTH = 60,
+                        // where Wilder smoothing has converged), which is why enforcement is
+                        // back on and belongs on.
+                        //
+                        // Lifting it again would list stocks that never crossed 45 under a
+                        // heading that says RSI 45 - the same defect already recorded against
+                        // the export, which shipped INGERRAND at RSI 36.8 for exactly this
+                        // reason. All seven calls behind these two sections pass it: this table,
+                        // its bars, the & Stochastic table, its bars, the export and the
+                        // previous-day snapshot. They must not diverge.
                         requireRsiLevel: 'true',
                         maxPctAboveBase: String(this.MAX_PCT_ABOVE_BASE),
                         useNewestSession: 'true',
