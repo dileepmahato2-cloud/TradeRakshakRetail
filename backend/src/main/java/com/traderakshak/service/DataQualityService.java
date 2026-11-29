@@ -93,6 +93,14 @@ public class DataQualityService {
             case "MISSING_TECHNICAL":
             case "MISSING_FUNDAMENTAL":
                 return "MEDIUM";
+            // A candle that arrived with a price but no volume is the worst kind of gap,
+            // because the row LOOKS present. Every volume-dependent screen silently drops
+            // those stocks: on the 2026-11-27 session, 23 stocks that had genuinely crossed
+            // their base price were discarded before the volume, RSI or stochastic tests ran,
+            // and the screen reported "no stock met the entry test" as though they had been
+            // judged and failed.
+            case "MISSING_VOLUME":
+                return occurrences >= 10 ? "HIGH" : "MEDIUM";
             default:
                 return "MEDIUM";
         }
@@ -115,6 +123,10 @@ public class DataQualityService {
             case "MISSING_FUNDAMENTAL":
             case "MISSING_PUBLICATION_DATE":
                 return "CORRECT_MANUALLY";
+            // Re-fetch rather than hand-type: the provider has the volume, the row just
+            // arrived without it.
+            case "MISSING_VOLUME":
+                return "FETCH_REMAINING";
             case "INVALID_OHLC":
             case "INCORRECT_DATE":
             case "INCORRECT_UNITS":
@@ -172,6 +184,7 @@ public class DataQualityService {
             found += detectDuplicateDaily(institutionId, from); ran.add("DUPLICATE_RECORD");
             found += detectDuplicateIntraday(institutionId, from); ran.add("DUPLICATE_RECORD/INTRADAY");
             found += detectMissingSessions(institutionId, from); ran.add("MISSING_SESSION");
+            found += detectMissingVolume(institutionId, from); ran.add("MISSING_VOLUME");
 
             em.createNativeQuery(
                 "UPDATE dw_quality_scan SET status='COMPLETED', issues_found=?2,"
@@ -361,6 +374,51 @@ public class DataQualityService {
                     + " period and more likely a fetch that did not cover it."),
                 "first=" + s(r[2]) + " last=" + s(r[3]) + " have=" + have + " expected=" + sessions,
                 gap);
+        }
+        return n;
+    }
+
+    /**
+     * Sessions whose candles carry a price but no volume.
+     *
+     * <p>This is the gap that produced the 2026-11-27 failure, and it is nastier than an
+     * absent candle because the row is present: the stock reaches the screen, passes the
+     * price tests, and is then dropped at the volume test having never been judged on it.
+     * The screen then reports "no stock met the entry test", which is a statement about the
+     * strategy and not about the data.
+     *
+     * <p>Reported per SESSION rather than per symbol. One session arriving without volume
+     * affects every volume-dependent screen at once, and filing 2,900 separate issues for one
+     * bad fetch would bury the single fact that matters.
+     */
+    @SuppressWarnings("unchecked")
+    private int detectMissingVolume(Long institutionId, String from) {
+        List<Object[]> rows = em.createNativeQuery(
+            "SELECT trade_date, count(*),"
+          + "       count(*) FILTER (WHERE volume IS NULL OR volume <= 0),"
+          + "       MIN(COALESCE(exchange,'NSE'))"
+          + " FROM broker_market_candles"
+          + " WHERE upper(coalesce(candle_mode,'')) = 'DAILY' AND trade_date >= ?1 AND close > 0"
+          + " GROUP BY trade_date"
+          + " HAVING count(*) FILTER (WHERE volume IS NULL OR volume <= 0) > 0"
+          + " ORDER BY trade_date DESC")
+            .setParameter(1, from)
+            .setMaxResults(MAX_ISSUE_ROWS_PER_TYPE)
+            .getResultList();
+
+        int n = 0;
+        for (Object[] r : rows) {
+            String date = s(r[0]);
+            long total = ((Number) r[1]).longValue();
+            long noVol = ((Number) r[2]).longValue();
+            n += upsert(institutionId, "MISSING_VOLUME", "TECHNICAL", "DAILY", s(r[3]),
+                null, date, null,
+                noVol + " of " + total + " daily candles on " + date + " have a price but no "
+              + "volume. Those stocks are dropped by every volume-dependent screen BEFORE the "
+              + "volume, RSI or stochastic tests run, so they are reported as not having met "
+              + "the entry test when in truth they were never judged on it.",
+                "session=" + date + " priced=" + total + " without_volume=" + noVol,
+                (int) Math.min(Integer.MAX_VALUE, noVol));
         }
         return n;
     }

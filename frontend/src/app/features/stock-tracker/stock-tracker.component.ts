@@ -1247,14 +1247,66 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
               is a running total &mdash; a stock can qualify later in the day that did not
               earlier.</span>
             }
-            @if ((lowTop.days_behind_today || 0) > 1) {
-              <span>. <strong>{{ lowTop.days_behind_today }} days behind today.</strong>
+            <!-- Measured in TRADING sessions, not calendar days. Friday's session read on a
+                 Sunday is two calendar days old and nothing is missing; saying "2 days behind"
+                 there sent people to backfill sessions that never existed. -->
+            @if ((lowTop.sessions_behind_today || 0) > 0) {
+              <span>. <strong>{{ lowTop.sessions_behind_today }} completed trading
+              session(s) behind.</strong>
               Later daily closes are not stored, so a stock crossing since then cannot appear
               here whatever the entry test says.</span>
+            } @else if (lowTop.data_is_current) {
+              <span style="color:#86efac;">. Up to date &mdash; no trading session has closed
+              since.</span>
             }
           </div>
         }
 
+
+        <!-- Data completeness. The screen used to report "no stock met the entry test" whether
+             every stock had been judged and failed, or some had never been testable at all.
+             Those are opposite statements - one is a result, the other is an outage - and on
+             the 2026-11-27 session the second was being shown as the first: 23 stocks had
+             genuinely crossed their base price and were dropped at the volume test because the
+             candles arrived without volume. -->
+        @if (lowTop?.pending_count > 0) {
+          <div class="note note-warn" style="font-size:11px; margin-bottom:10px;">
+            <div style="font-weight:700; margin-bottom:4px;">
+              Screening incomplete &mdash; {{ lowTop.pending_count }} stock(s) could not be judged
+            </div>
+            <div style="line-height:1.7;">
+              {{ lowTop.evaluated_count }} evaluated &middot;
+              <strong style="color:#86efac;">{{ lowTop.top10?.length || 0 }} qualified</strong> &middot;
+              <strong style="color:#cbd5e1;">{{ lowTop.rejected_count }} rejected on a condition</strong> &middot;
+              <strong style="color:#fbbf24;">{{ lowTop.pending_count }} pending on missing data</strong>
+              @if (lowTop.pending_breakdown?.missing_volume > 0) {
+                <div>&mdash; {{ lowTop.pending_breakdown.missing_volume }} have no volume recorded
+                for this session, so they were dropped before the volume, RSI and stochastic
+                tests ran. They have not failed the entry test; they were never judged on it.</div>
+              }
+              @if (lowTop.pending_breakdown?.missing_daily_candle > 0) {
+                <div>&mdash; {{ lowTop.pending_breakdown.missing_daily_candle }} have no daily candle.</div>
+              }
+              @if (lowTop.pending_breakdown?.missing_previous_close > 0) {
+                <div>&mdash; {{ lowTop.pending_breakdown.missing_previous_close }} have no previous close.</div>
+              }
+              @if (lowTop.pending_breakdown?.insufficient_history > 0) {
+                <div>&mdash; {{ lowTop.pending_breakdown.insufficient_history }} have too little
+                history for a 20-session average.</div>
+              }
+              @if (lowTop.pending_breakdown?.missing_rsi > 0) {
+                <div>&mdash; {{ lowTop.pending_breakdown.missing_rsi }} have no RSI.</div>
+              }
+              <div style="margin-top:4px;">Backfill that session in Data Warehouse, then screen
+              again.</div>
+              @if (lowTop.reconciles === false) {
+                <div style="margin-top:4px; color:#fca5a5;">Reconciliation failed: qualified +
+                rejected + pending does not equal the number evaluated, so at least one stock
+                has no recorded outcome.</div>
+              }
+            </div>
+          </div>
+        }
         <!-- Identify -> Rank -> Buy/Sell, in that order. The list below is the Top 10 that
              survived identification, scored by the existing engine, with the existing signal. -->
         @if (lowTop?.top10?.length) {
@@ -1794,14 +1846,63 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
               &mdash; the newest stored is {{ volTop.newest_stored_session }}
             }
             }
-            @if ((volTop.days_behind_today || 0) > 1) {
-              <span>&middot; <strong>{{ volTop.days_behind_today }} days behind today.</strong>
+            @if ((volTop.sessions_behind_today || 0) > 0) {
+              <span>&middot; <strong>{{ volTop.sessions_behind_today }} completed trading
+              session(s) behind.</strong>
               Later daily closes have not been stored, so a stock crossing since then cannot
               appear here. Backfill the daily candles to bring this current.</span>
+            } @else if (volTop.data_is_current) {
+              <span style="color:#86efac;">&middot; Up to date &mdash; no trading session has
+              closed since.</span>
             }
           </div>
         }
 
+
+        <!-- Data completeness. The screen used to report "no stock met the entry test" whether
+             every stock had been judged and failed, or some had never been testable at all.
+             Those are opposite statements - one is a result, the other is an outage - and on
+             the 2026-11-27 session the second was being shown as the first: 23 stocks had
+             genuinely crossed their base price and were dropped at the volume test because the
+             candles arrived without volume. -->
+        @if (volTop?.pending_count > 0) {
+          <div class="note note-warn" style="font-size:11px; margin-bottom:10px;">
+            <div style="font-weight:700; margin-bottom:4px;">
+              Screening incomplete &mdash; {{ volTop.pending_count }} stock(s) could not be judged
+            </div>
+            <div style="line-height:1.7;">
+              {{ volTop.evaluated_count }} evaluated &middot;
+              <strong style="color:#86efac;">{{ volTop.top10?.length || 0 }} qualified</strong> &middot;
+              <strong style="color:#cbd5e1;">{{ volTop.rejected_count }} rejected on a condition</strong> &middot;
+              <strong style="color:#fbbf24;">{{ volTop.pending_count }} pending on missing data</strong>
+              @if (volTop.pending_breakdown?.missing_volume > 0) {
+                <div>&mdash; {{ volTop.pending_breakdown.missing_volume }} have no volume recorded
+                for this session, so they were dropped before the volume, RSI and stochastic
+                tests ran. They have not failed the entry test; they were never judged on it.</div>
+              }
+              @if (volTop.pending_breakdown?.missing_daily_candle > 0) {
+                <div>&mdash; {{ volTop.pending_breakdown.missing_daily_candle }} have no daily candle.</div>
+              }
+              @if (volTop.pending_breakdown?.missing_previous_close > 0) {
+                <div>&mdash; {{ volTop.pending_breakdown.missing_previous_close }} have no previous close.</div>
+              }
+              @if (volTop.pending_breakdown?.insufficient_history > 0) {
+                <div>&mdash; {{ volTop.pending_breakdown.insufficient_history }} have too little
+                history for a 20-session average.</div>
+              }
+              @if (volTop.pending_breakdown?.missing_rsi > 0) {
+                <div>&mdash; {{ volTop.pending_breakdown.missing_rsi }} have no RSI.</div>
+              }
+              <div style="margin-top:4px;">Backfill that session in Data Warehouse, then screen
+              again.</div>
+              @if (volTop.reconciles === false) {
+                <div style="margin-top:4px; color:#fca5a5;">Reconciliation failed: qualified +
+                rejected + pending does not equal the number evaluated, so at least one stock
+                has no recorded outcome.</div>
+              }
+            </div>
+          </div>
+        }
         <!-- Identify -> Rank -> Buy/Sell, in that order. The list below is the Top 10 that
              survived identification, scored by the existing engine, with the existing signal. -->
         @if (volTop?.top10?.length) {

@@ -4265,6 +4265,33 @@ public class StockTrackerService {
      * windowShort, noStoch, noRsiData, noRsiCross, tooFarAboveBase.
      */
     private static final int FUNNEL_SLOTS = 12;
+    /**
+     * Trading sessions that have CLOSED since {@code newest}, excluding {@code newest} itself.
+     *
+     * <p>Replaces calendar-day subtraction, which is wrong in the one case that matters most:
+     * a Friday session looked at on a Sunday is two calendar days old and zero sessions behind.
+     * Reporting "2 days behind today" there tells the user to backfill sessions that never
+     * existed, and makes a perfectly current dataset look broken.
+     *
+     * <p>{@code today} itself is excluded even when it is a weekday, because the session it
+     * belongs to has not closed yet - data for a day still in progress is not missing.
+     *
+     * @param holiday tests whether a date is an exchange holiday; a no-op predicate still gives
+     *        the right answer for weekends, which is the common case.
+     */
+    static int tradingSessionsBetween(java.time.LocalDate newest, java.time.LocalDate today,
+                                      java.util.function.Predicate<java.time.LocalDate> holiday) {
+        if (newest == null || today == null || !newest.isBefore(today)) return 0;
+        int n = 0;
+        for (java.time.LocalDate d = newest.plusDays(1); d.isBefore(today); d = d.plusDays(1)) {
+            int dow = d.getDayOfWeek().getValue();
+            if (dow >= 6) continue;                       // Saturday, Sunday
+            if (holiday != null && holiday.test(d)) continue;
+            n++;
+        }
+        return n;
+    }
+
     private final ThreadLocal<int[]> entryFunnel =
         ThreadLocal.withInitial(() -> new int[FUNNEL_SLOTS]);
 
@@ -5415,8 +5442,20 @@ public class StockTrackerService {
             out.put("evaluating_session", liveSession ? DateUtil.today() : asOf);
             out.put("sessions_behind", days.size() - 1 - days.indexOf(asOf));
             try {
-                out.put("days_behind_today", java.time.temporal.ChronoUnit.DAYS.between(
-                    java.time.LocalDate.parse(newestStored), java.time.LocalDate.now(IST)));
+                java.time.LocalDate newestDate = java.time.LocalDate.parse(newestStored);
+                java.time.LocalDate today = java.time.LocalDate.now(IST);
+                // Kept for anything still reading it, but it is NOT what the screen should
+                // judge staleness by - see sessions_behind_today below.
+                out.put("days_behind_today",
+                    java.time.temporal.ChronoUnit.DAYS.between(newestDate, today));
+                // The number that actually means something: how many TRADING sessions have
+                // closed since the newest stored one. A Friday session read on a Sunday is two
+                // calendar days old and zero trading sessions behind - nothing is missing, and
+                // telling the user they are "2 days behind" sends them to backfill data that
+                // does not exist. Weekends and exchange holidays are not sessions.
+                int sessionsBehind = tradingSessionsBetween(newestDate, today, this::isMarketHoliday);
+                out.put("sessions_behind_today", sessionsBehind);
+                out.put("data_is_current", sessionsBehind <= 0);
             } catch (Exception ignored) { }
             out.put("previous_day", prevDay);
             // So the screen can say which session is held and which is still only provisional.
@@ -5678,15 +5717,76 @@ public class StockTrackerService {
             why.put("too_far_above_base", f.length > 11 ? f[11] : 0);
             out.put("entry_funnel", why);
 
+            // ── Rejected by a CONDITION vs PENDING on missing DATA ────────────────────
+            //
+            // The funnel has always counted both, but nothing told them apart, so a session
+            // whose candles arrived without volume reported "0 qualified" in exactly the same
+            // words as a session where every stock was tested and genuinely failed. Those are
+            // opposite statements: one is a result, the other is an outage.
+            //
+            // Seen on the 2026-11-27 server session: 256 tested, 233 had not crossed (a real
+            // rejection) and 23 HAD crossed but had no volume recorded - so 23 genuine
+            // candidates were never tested on volume, RSI or stochastic at all, and the screen
+            // still said no stock met the entry test.
+            int pendingNoBars   = f[1];
+            int pendingNoPrev   = f[2];
+            int pendingNoVolume = f[5];
+            int pendingWindow   = f[7];
+            int pendingNoRsi    = f.length > 9 ? f[9] : 0;
+            int pending = pendingNoBars + pendingNoPrev + pendingNoVolume
+                        + pendingWindow + pendingNoRsi;
+            int rejected = f[3] + f[4] + f[6] + f[8] + (f.length > 10 ? f[10] : 0);
+
+            Map<String, Object> pendingWhy = new LinkedHashMap<>();
+            pendingWhy.put("missing_daily_candle", pendingNoBars);
+            pendingWhy.put("missing_previous_close", pendingNoPrev);
+            pendingWhy.put("missing_volume", pendingNoVolume);
+            pendingWhy.put("insufficient_history", pendingWindow);
+            pendingWhy.put("missing_rsi", pendingNoRsi);
+            out.put("pending_breakdown", pendingWhy);
+            out.put("pending_count", pending);
+            out.put("rejected_count", rejected);
+            out.put("evaluated_count", f[0]);
+            // Reconciliation, so a dropped stock cannot hide: every tested stock must land in
+            // exactly one of qualified, rejected or pending.
+            out.put("reconciles", rows.size() + rejected + pending == f[0]);
+            out.put("data_complete", pending == 0);
+
             if (rows.isEmpty()) {
                 // "under null" used to appear here whenever there was no price ceiling, which is
                 // now the normal case - a sentence that looked like a fault and explained
                 // nothing. An empty result is a legitimate outcome on this strategy, so the
                 // message names the condition that actually eliminated everything.
                 StringBuilder m = new StringBuilder();
-                m.append("No stock met the entry test on ").append(asOf);
-                if (maxPrice != null) m.append(" with a base price under ").append(maxPrice);
-                m.append(". Of ").append(f[0]).append(" stock(s) tested: ");
+                // When stocks were untestable, say so FIRST. "No stock met the entry test"
+                // claims every stock was judged, and that is simply untrue when some of them
+                // never reached the test.
+                if (pending > 0) {
+                    m.append("0 stocks qualified from the available verified records on ")
+                     .append(asOf).append(". ")
+                     .append(pending)
+                     .append(pending == 1 ? " stock is pending" : " stocks are pending")
+                     .append(" because required market data is missing");
+                    List<String> miss = new ArrayList<>();
+                    if (pendingNoVolume > 0) miss.add(pendingNoVolume + " with no session volume");
+                    if (pendingNoBars > 0)   miss.add(pendingNoBars + " with no daily candle");
+                    if (pendingNoPrev > 0)   miss.add(pendingNoPrev + " with no previous close");
+                    if (pendingWindow > 0)   miss.add(pendingWindow + " with too little history");
+                    if (pendingNoRsi > 0)    miss.add(pendingNoRsi + " with no RSI");
+                    if (!miss.isEmpty()) m.append(" (").append(String.join(", ", miss)).append(")");
+                    m.append(". Backfill that session, then screen again - those stocks have not "
+                           + "been judged, only skipped. ");
+                    if (rejected > 0) {
+                        m.append("Of the ").append(f[0]).append(" tested, ").append(rejected)
+                         .append(" were rejected on a condition: ");
+                    }
+                } else {
+                    m.append("No stock met the entry test on ").append(asOf);
+                }
+                if (pending == 0) {
+                    if (maxPrice != null) m.append(" with a base price under ").append(maxPrice);
+                    m.append(". Of ").append(f[0]).append(" stock(s) tested: ");
+                }
                 List<String> parts = new ArrayList<>();
                 if (f[3] > 0) parts.add(f[3] + " had a previous close at or above the base price");
                 if (f[6] > 0) parts.add(f[6] + " traded below their 20-session average volume");

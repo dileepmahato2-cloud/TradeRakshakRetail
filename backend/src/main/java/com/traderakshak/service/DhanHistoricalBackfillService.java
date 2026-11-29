@@ -1375,8 +1375,29 @@ public class DhanHistoricalBackfillService {
     private boolean hasStoredCandles(Instrument instrument, String mode, int interval, DateRange batch) {
         try {
             @SuppressWarnings("unchecked")
+            // A stored candle counts as stored only if it is USABLE.
+            //
+            // This counted row existence alone, and that made a specific gap permanent: a
+            // daily candle carrying a price but no volume satisfied the check, so the backfill
+            // skipped that symbol and every re-run skipped it again. Nothing could repair it.
+            //
+            // That is precisely what produced the 2026-11-27 failure. Candles for that session
+            // arrived priced but without volume; 23 stocks that had genuinely crossed their
+            // base price were dropped at the volume test, the screen reported "no stock met
+            // the entry test", and re-running the backfill changed nothing because the rows
+            // were already there.
+            //
+            // So for DAILY, a day is only complete when it has a close AND a volume. If the
+            // provider genuinely holds no volume for a session, the re-fetch records it as
+            // SKIPPED in dhan_historical_errors and the data-quality scan raises it - visible,
+            // rather than a silent hole that survives every repair attempt. Intraday is left
+            // alone: a quiet minute legitimately trades nothing.
+            boolean daily = "DAILY".equalsIgnoreCase(mode);
+            String completeness = daily
+                ? "COUNT(DISTINCT trade_date) FILTER (WHERE close > 0 AND COALESCE(volume,0) > 0)"
+                : "COUNT(DISTINCT trade_date)";
             List<Object[]> rows = em.createNativeQuery(
-                "SELECT substr(trade_date,1,7) AS ym, COUNT(DISTINCT trade_date) " +
+                "SELECT substr(trade_date,1,7) AS ym, " + completeness + " " +
                 "FROM broker_market_candles " +
                 "WHERE broker_security_id = ? AND UPPER(COALESCE(candle_mode,'')) = ? " +
                 "AND trade_date BETWEEN ? AND ? GROUP BY substr(trade_date,1,7)")
