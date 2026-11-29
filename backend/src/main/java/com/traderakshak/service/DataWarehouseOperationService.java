@@ -623,9 +623,19 @@ public class DataWarehouseOperationService {
               // NULL and the UI keeps showing an indeterminate bar rather than a made-up one.
               + " total_expected = CASE WHEN ?10 > 0 THEN ?10 ELSE total_expected END,"
               + " current_symbol = NULLIF(?11,''),"
-              + " interruption_reason = CASE WHEN ?12 IS NULL THEN interruption_reason ELSE ?12 END,"
-              + " interruption_detail = CASE WHEN ?12 IS NULL THEN interruption_detail ELSE ?3 END,"
-              + " interrupted_at = CASE WHEN ?12 IS NULL THEN interrupted_at ELSE CURRENT_TIMESTAMP END,"
+              // CAST on the reason parameter, every time it appears. It is only ever compared
+              // with IS NULL, and PostgreSQL cannot infer a type from that - it rejects the
+              // whole statement with 42P18 "could not determine data type of parameter $13".
+              // Seen on the server on 2026-11-29 against backfill job 15: every sync failed, so
+              // the Operation Monitor showed a backfill that never progressed. The same fix is
+              // already applied to the scope parameters in list() and statusCounts(); this
+              // statement was missed.
+              + " interruption_reason = CASE WHEN CAST(?12 AS VARCHAR) IS NULL"
+              + "                            THEN interruption_reason ELSE CAST(?12 AS VARCHAR) END,"
+              + " interruption_detail = CASE WHEN CAST(?12 AS VARCHAR) IS NULL"
+              + "                            THEN interruption_detail ELSE ?3 END,"
+              + " interrupted_at = CASE WHEN CAST(?12 AS VARCHAR) IS NULL"
+              + "                       THEN interrupted_at ELSE CURRENT_TIMESTAMP END,"
               + " completed_at = CASE WHEN ?2 IN ('COMPLETED','PARTIALLY_COMPLETED','FAILED','CANCELLED')"
               + "                     THEN COALESCE(completed_at, CURRENT_TIMESTAMP) ELSE completed_at END,"
               + " last_progress_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP"
