@@ -3489,12 +3489,18 @@ public class StockTrackerService {
         // Counted here rather than with the entry-test counters below, because this exclusion
         // happens while the shortlist is still being built - before any stock is "tested".
         int fTooFarAboveBase = 0;
+        // Counted, not silently skipped. The universe for these sections is every uploaded
+        // stock, so a stock dropped while the shortlist is being built still has to be
+        // accounted for - otherwise "256 tested" describes a filtered set while the reader
+        // believes it describes their upload.
+        int fShortlistNoPrice = 0, fShortlistBelowBase = 0;
         List<Map<String, Object>> shortlist = new ArrayList<>();
         for (Object[] r : rows) {
             double base  = r[1] == null ? 0 : ((Number) r[1]).doubleValue();
             double close = r[5] == null ? 0 : ((Number) r[5]).doubleValue();
-            if (base <= 0 || close <= 0) continue;
-            if (close < base) continue;                                  // Current Price >= Base Price
+            if (base <= 0 || close <= 0) { fShortlistNoPrice++; continue; }
+            // Entry condition 2. A legitimate rejection, but it must be reported as one.
+            if (close < base) { fShortlistBelowBase++; continue; }        // Current Price >= Base Price
             // ...but not so far above it that a crossing is impossible. Counted, because a
             // stock excluded here is excluded for a reason the reader needs: its base price is
             // stale, not its setup weak.
@@ -3523,6 +3529,9 @@ public class StockTrackerService {
             // Nothing even reached the entry test. Keep the one count that can explain it,
             // rather than reporting an all-zero funnel that reads as "nothing was looked at".
             int[] empty = new int[FUNNEL_SLOTS];
+            empty[0] = rows.size();
+            empty[1] = fShortlistNoPrice;
+            empty[4] = fShortlistBelowBase;
             empty[11] = fTooFarAboveBase;
             entryFunnel.set(empty);
             return List.of();
@@ -3741,8 +3750,13 @@ public class StockTrackerService {
         // empty result, and returning first meant they were never set in that case: the
         // section reported "Of 0 stock(s) tested: no reason was recorded", which is the
         // all-zero default and reads as though nothing was even looked at.
-        entryFunnel.set(new int[]{shortlist.size(), fNoBars, fNoPrevClose, fNotCrossing,
-                                  fBelowBase, fNoVolume, fVolBelowAvg, fWindowShort, fNoStoch,
+        // Slot 0 is the UPLOADED UNIVERSE, not the shortlist. The two differ by every stock
+        // the shortlist dropped, and reporting the smaller number made the panel describe a
+        // filtered set while the reader believed it described their upload. Slots 1 and 4
+        // absorb the shortlist's own drops so the funnel still reconciles.
+        entryFunnel.set(new int[]{rows.size(), fNoBars + fShortlistNoPrice, fNoPrevClose,
+                                  fNotCrossing, fBelowBase + fShortlistBelowBase, fNoVolume,
+                                  fVolBelowAvg, fWindowShort, fNoStoch,
                                   fNoRsiData, fNoRsiCross, fTooFarAboveBase});
         if (candidates.isEmpty()) return List.of();
 

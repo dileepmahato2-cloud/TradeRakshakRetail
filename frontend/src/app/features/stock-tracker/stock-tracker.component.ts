@@ -4016,7 +4016,19 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
    * single stock qualified - but it keeps "tested" meaning reachable candidates, and it must be
    * sent by the tables AND the bars or the two describe different populations.
    */
-  readonly MAX_PCT_ABOVE_BASE = 10;
+  /**
+   * Cap on how far above its base price a stock may trade and still be screened.
+   *
+   * <p>0 = no cap, which is what both RSI 45 sections now use: the universe is every uploaded
+   * stock, and the only things that may exclude one are the strategy's own stated conditions.
+   * This cap was not among them, and it could hide a genuine crossing - a stock that gaps
+   * straight through its base price by more than the cap has still crossed it. Measured on the
+   * 2026-11-23 local session: the 10% cap dropped 365 of 608 stocks holding at or above base,
+   * of which 1 was a true crossing the sections could never show.
+   *
+   * <p>Kept as a constant rather than deleted so a section that wants a ceiling can pass one.
+   */
+  readonly MAX_PCT_ABOVE_BASE = 0;
 
   /**
    * Whether stochastic %K crossing above %D is also required to qualify.
