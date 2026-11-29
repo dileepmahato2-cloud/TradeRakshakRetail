@@ -100,6 +100,11 @@ public class DhanHistoricalBackfillService {
     private final MarketCalendarService calendar;
     private final ObjectMapper mapper;
     private final PlatformTransactionManager transactionManager;
+    /** Durable, cross-data-type operation envelope. Linked by source_job_id; this
+     *  service remains the authority on its own job, batch and error rows. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private DataWarehouseOperationService dwOperations;
+
     private final AtomicBoolean instrumentRefreshRunning = new AtomicBoolean(false);
     private volatile Map<String, Object> instrumentRefreshStatus = Map.of("status", "idle");
 
@@ -430,6 +435,19 @@ public class DhanHistoricalBackfillService {
         // only ever used for the message, so the whole run still went out uncapped.
         List<DateRange> batches = monthlyBatches(effectiveFrom, cappedTo);
         createBatchRecords(jobId, effectiveFrom, cappedTo);
+
+        // Durable envelope, so this run appears in the Operation Monitor beside every other
+        // data type and survives a restart. Deliberately NOT a copy of anything: the job,
+        // batch and error rows above stay authoritative, and the envelope points at them
+        // through source_job_id. Wrapped because bookkeeping must never stop a fetch - a
+        // missing envelope costs visibility, a refused backfill costs market data.
+        try {
+            dwOperations.registerBackfill(user.getId(), user.getInstitutionId(), jobId, mode,
+                "INTRADAY".equals(mode) ? interval : null, exchanges, segments, instrumentFilter,
+                effectiveFrom.toString(), cappedTo.toString());
+        } catch (Exception e) {
+            log.warn("Could not register operation envelope for backfill job {}: {}", jobId, e.getMessage());
+        }
 
         Thread worker = new Thread(() -> runJob(jobId, credential, mode, interval, effectiveFrom, cappedTo, exchanges, segments, instrumentFilter, maxInstruments, true, scopeToTracked),
             "dhan-history-job-" + jobId);
@@ -2307,6 +2325,9 @@ public class DhanHistoricalBackfillService {
                 .setParameter(8, jobId)
                 .executeUpdate();
         });
+        // After the commit, not inside it: the envelope reads the job back, so it has to see
+        // the committed row rather than this transaction's uncommitted view.
+        syncOperationEnvelope(jobId);
     }
 
     /**
@@ -2425,6 +2446,27 @@ public class DhanHistoricalBackfillService {
                     .executeUpdate());
         } catch (Exception e) {
             log.debug("Dhan historical stale job check skipped: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * Mirror a job's own state onto its durable envelope.
+     *
+     * <p>Called from updateJob, which is the single funnel every status and message passes
+     * through - start, each batch, the user stop, the DH-901 abort, the outer catch and
+     * completion. Hooking it there means the fetch loop is untouched and no transition can be
+     * missed by someone adding a new one later.
+     *
+     * <p>Reads the job back rather than being told, so the envelope can never claim something
+     * the job itself does not say. Swallows its own failures for the same reason the
+     * registration does: this is bookkeeping, and it must not be able to kill a fetch.
+     */
+    private void syncOperationEnvelope(Long jobId) {
+        if (jobId == null || dwOperations == null) return;
+        try {
+            dwOperations.syncFromBackfillJob(jobId);
+        } catch (Exception e) {
+            log.debug("Operation envelope sync skipped for job {}: {}", jobId, e.getMessage());
         }
     }
 

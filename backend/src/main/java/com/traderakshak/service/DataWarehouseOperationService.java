@@ -488,13 +488,343 @@ public class DataWarehouseOperationService {
               + " current_symbol = NULL"
               + " WHERE status IN ('QUEUED','RUNNING')").executeUpdate();
 
-            if (ops > 0 || units > 0) {
+            // The backfill keeps its own job rows, and its stale check is lazy - it only runs
+            // when somebody starts another job. Correct those here too, or a dead job reads
+            // 'running' forever and the envelope sync keeps copying that across.
+            int jobs = markBackfillJobsInterruptedAfterRestart();
+
+            if (ops > 0 || units > 0 || jobs > 0) {
                 log.warn("[DW] Startup recovery: {} operation(s) marked INTERRUPTED, {} checkpoint(s)"
-                       + " returned to PENDING. Their completed work is intact.", ops, units);
+                       + " returned to PENDING, {} backfill job(s) closed as interrupted."
+                       + " Their completed work is intact.", ops, units, jobs);
             }
         } catch (Exception e) {
             log.error("[DW] Startup interruption sweep failed: {}", e.getMessage(), e);
         }
+    }
+
+    // ═════════════════════════════════════════════════════════════════════════════
+    //  Dhan historical backfill: linked, not copied
+    //
+    //  The backfill already records more about itself than this service could: a job
+    //  envelope in dhan_historical_jobs, per-month progress in dhan_backfill_batches, and
+    //  per-instrument failures and skips in dhan_historical_errors - which is also what
+    //  retryFailed() reads. Copying any of that into dw_operation_checkpoint would be a
+    //  second copy of the same facts, free to drift from the first, and the brief forbids
+    //  duplicate tables for good reason.
+    //
+    //  So a backfill gets a dw_operation ENVELOPE pointing at its job via source_job_id,
+    //  and its outstanding work is DERIVED from those tables on demand. What the envelope
+    //  adds is the four things the backfill genuinely lacks:
+    //
+    //    1. one history and one vocabulary across every data type, not just this fetcher
+    //    2. typed interruption reasons from the specification's list, instead of a single
+    //       generic 'failed' message
+    //    3. recovery lineage - linked attempt IDs
+    //    4. interruption detection at STARTUP. markStaleJobs() only runs when somebody
+    //       starts another job, so a restart leaves rows reading 'running' indefinitely
+    //       with nobody told.
+    // ═════════════════════════════════════════════════════════════════════════════
+
+    /** Statuses dhan_historical_jobs uses while it still owns its work. */
+    private static final List<String> BACKFILL_LIVE = List.of("queued", "running", "stopping");
+
+    /**
+     * Open the envelope for a backfill job that has just been created.
+     *
+     * <p>total_expected is left NULL deliberately. At this point the instrument scope has not
+     * been resolved - runJob() works it out - so any figure here would be a guess, and the
+     * brief says twice not to invent record estimates. The UI shows an indeterminate bar
+     * until the real count is known.
+     */
+    @Transactional
+    public Map<String, Object> registerBackfill(Long userId, Long institutionId, long jobId,
+                                                String mode, Integer intervalMinutes,
+                                                String exchanges, String segments,
+                                                String instrumentFilter,
+                                                String fromDate, String toDate) {
+        Map<String, Object> existing = bySourceJob(jobId);
+        if (existing != null) return existing;   // never two envelopes for one job
+
+        Map<String, Object> req = new LinkedHashMap<>();
+        // First exchange only: the envelope describes one market, and the backfill's own row
+        // keeps the full list it was given.
+        req.put("exchange", firstToken(exchanges, "NSE"));
+        req.put("segment", firstToken(segments, null));
+        req.put("dataCategory", "TECHNICAL");
+        req.put("dataType", mode == null || mode.isBlank() ? "DAILY" : upper(mode));
+        req.put("operationType", "FULL");
+        req.put("timeframe", "INTRADAY".equals(upper(mode)) && intervalMinutes != null
+            ? intervalMinutes + "m" : upper(mode));
+        req.put("provider", "Dhan");
+        req.put("instrumentScope", "FILTERED");
+        req.put("instrumentFilter", instrumentFilter);
+        req.put("fromDate", fromDate);
+        req.put("toDate", toDate);
+        req.put("sourceJobId", jobId);
+        req.put("message", "Dhan historical backfill job " + jobId + ".");
+        try {
+            return startOrReuse(userId, institutionId, req);
+        } catch (Exception e) {
+            // Bookkeeping must never stop a fetch. A missing envelope costs visibility; a
+            // refused backfill costs market data.
+            log.warn("[DW] Could not open an envelope for backfill job {}: {}", jobId, e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Bring a backfill's envelope in line with the job's own record.
+     *
+     * <p>Everything is read back from dhan_historical_jobs rather than passed in, so the
+     * envelope cannot claim something the job itself does not say. Safe to call as often as
+     * the caller likes.
+     */
+    @Transactional
+    @SuppressWarnings("unchecked")
+    public void syncFromBackfillJob(long jobId) {
+        try {
+            List<Object[]> rows = em.createNativeQuery(
+                "SELECT COALESCE(status,''), COALESCE(message,''), COALESCE(total_instruments,0),"
+              + " COALESCE(processed_instruments,0), COALESCE(successful_instruments,0),"
+              + " COALESCE(failed_instruments,0), COALESCE(skipped_instruments,0),"
+              + " COALESCE(imported_candles,0), COALESCE(current_symbol,''),"
+              + " COALESCE(total_chunks,0), COALESCE(processed_chunks,0)"
+              + " FROM dhan_historical_jobs WHERE id = ?1")
+                .setParameter(1, jobId).getResultList();
+            if (rows.isEmpty()) return;
+            Object[] r = rows.get(0);
+
+            Map<String, Object> op = bySourceJob(jobId);
+            if (op == null) return;
+            long opId = num(op.get("id"));
+
+            String jobStatus = String.valueOf(r[0]).toLowerCase(Locale.ROOT);
+            String message = String.valueOf(r[1]);
+            int totalInstruments = ((Number) r[2]).intValue();
+            int processed = ((Number) r[3]).intValue();
+            int success = ((Number) r[4]).intValue();
+            int failed = ((Number) r[5]).intValue();
+            int skipped = ((Number) r[6]).intValue();
+            long imported = ((Number) r[7]).longValue();
+            String currentSymbol = String.valueOf(r[8]);
+            long totalChunks = ((Number) r[9]).longValue();
+
+            String status = mapBackfillStatus(jobStatus, success, failed, processed,
+                                              totalInstruments, message);
+            String reason = interruptionReasonFor(jobStatus, message);
+
+            em.createNativeQuery(
+                "UPDATE dw_operation SET status = ?2, message = ?3,"
+              + " total_instruments = ?4, processed_instruments = ?5, successful_instruments = ?6,"
+              + " failed_instruments = ?7, skipped_instruments = ?8, records_saved = ?9,"
+              + " records_fetched = ?9,"
+              // Only set once the job actually knows its workload, so an unknown total stays
+              // NULL and the UI keeps showing an indeterminate bar rather than a made-up one.
+              + " total_expected = CASE WHEN ?10 > 0 THEN ?10 ELSE total_expected END,"
+              + " current_symbol = NULLIF(?11,''),"
+              + " interruption_reason = CASE WHEN ?12 IS NULL THEN interruption_reason ELSE ?12 END,"
+              + " interruption_detail = CASE WHEN ?12 IS NULL THEN interruption_detail ELSE ?3 END,"
+              + " interrupted_at = CASE WHEN ?12 IS NULL THEN interrupted_at ELSE CURRENT_TIMESTAMP END,"
+              + " completed_at = CASE WHEN ?2 IN ('COMPLETED','PARTIALLY_COMPLETED','FAILED','CANCELLED')"
+              + "                     THEN COALESCE(completed_at, CURRENT_TIMESTAMP) ELSE completed_at END,"
+              + " last_progress_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP"
+              + " WHERE id = ?1")
+                .setParameter(1, opId)
+                .setParameter(2, status)
+                .setParameter(3, message)
+                .setParameter(4, totalInstruments)
+                .setParameter(5, processed)
+                .setParameter(6, success)
+                .setParameter(7, failed)
+                .setParameter(8, skipped)
+                .setParameter(9, imported)
+                .setParameter(10, totalChunks)
+                .setParameter(11, currentSymbol)
+                .setParameter(12, reason)
+                .executeUpdate();
+        } catch (Exception e) {
+            log.warn("[DW] Could not sync backfill job {} to its envelope: {}", jobId, e.getMessage());
+        }
+    }
+
+    /**
+     * The backfill's status in this service's vocabulary.
+     *
+     * <p>A 'completed' job with failures is PARTIALLY_COMPLETED, not COMPLETED. The
+     * specification is explicit that an operation with work outstanding must not read as
+     * completed, and the backfill's own 'completed' means "the loop reached the end", which is
+     * not the same statement.
+     */
+    static String mapBackfillStatus(String jobStatus, int success, int failed,
+                                    int processed, int totalInstruments, String message) {
+        switch (jobStatus == null ? "" : jobStatus) {
+            case "queued":   return "QUEUED";
+            case "running":
+            case "stopping": return "RUNNING";
+            // 'stopped' carries two very different events. The backfill uses it for a user
+            // pressing Stop AND for its own restart recovery, whose message reads "Stopped
+            // because the application restarted while this backfill was running" - seen on
+            // jobs 19, 20 and 16 in this database. Reporting a restart as CANCELLED would
+            // blame the operator for a crash and file it under Cancelled, where nobody looks
+            // for work that still needs finishing.
+            case "stopped":  return looksLikeRestart(message) ? "INTERRUPTED" : "CANCELLED";
+            case "failed":
+                // Some work landed before it died, so the rest is resumable rather than lost.
+                return (success > 0) ? "PARTIALLY_COMPLETED" : "FAILED";
+            case "completed":
+                if (failed > 0) return "PARTIALLY_COMPLETED";
+                if (totalInstruments > 0 && processed < totalInstruments) return "PARTIALLY_COMPLETED";
+                return "COMPLETED";
+            default:         return "RUNNING";
+        }
+    }
+
+    /**
+     * Which of the specification's interruption reasons this job's own message describes.
+     *
+     * <p>Returns null when the job did not stop abnormally, so a sync never stamps an
+     * interruption onto a healthy operation. The message is matched because that is where the
+     * backfill records the cause - it has no reason column of its own.
+     */
+    static String interruptionReasonFor(String jobStatus, String message) {
+        String st = jobStatus == null ? "" : jobStatus;
+        if ("stopped".equals(st)) {
+            // Same distinction as mapBackfillStatus: a restart is not a cancellation.
+            return looksLikeRestart(message) ? "SERVER_RESTART" : "CANCELLED";
+        }
+        if (!"failed".equals(st)) return null;
+        String m = message == null ? "" : message.toLowerCase(Locale.ROOT);
+        if (m.contains("no progress was recorded"))                      return "SERVER_RESTART";
+        if (m.contains("token is expired") || m.contains("dh-901")
+            || m.contains("invalid_authentication") || m.contains("reconnect")) return "API_UNAVAILABLE";
+        if (m.contains("rate limit") || m.contains("too many requests"))  return "RATE_LIMIT";
+        if (m.contains("timeout") || m.contains("timed out"))             return "API_TIMEOUT";
+        if (m.contains("connection") || m.contains("unreachable")
+            || m.contains("unknownhost") || m.contains("network"))        return "NETWORK";
+        if (m.contains("database") || m.contains("sql"))                  return "DB_FAILURE";
+        return "UNKNOWN";
+    }
+
+    /**
+     * Does this job's message describe the application restarting under it?
+     *
+     * <p>Matched on the message because the backfill has only one status - 'stopped' - for both
+     * a deliberate stop and its own restart recovery, and the two need opposite treatment.
+     */
+    static boolean looksLikeRestart(String message) {
+        if (message == null) return false;
+        String m = message.toLowerCase(Locale.ROOT);
+        return m.contains("application restarted")
+            || m.contains("no progress was recorded")
+            || m.contains("interrupted by an application restart");
+    }
+
+    /** The envelope for a backfill job, or null. */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> bySourceJob(long jobId) {
+        List<Object[]> rows = em.createNativeQuery(
+            "SELECT " + COLUMNS + " FROM dw_operation WHERE source_job_id = ?1 ORDER BY id DESC")
+            .setParameter(1, jobId).setMaxResults(1).getResultList();
+        return rows.isEmpty() ? null : toMap(rows.get(0));
+    }
+
+    /**
+     * What a backfill still has to do, read from its OWN tables rather than from a copy.
+     *
+     * <p>Two kinds of outstanding work, and they need different handling, so they are
+     * reported separately rather than summed into one misleading number:
+     *
+     * <ul>
+     *   <li>monthly windows whose batch never completed - these resume</li>
+     *   <li>instruments that failed inside a completed window - these retry</li>
+     * </ul>
+     *
+     * <p>Note what is NOT here: instruments that simply have no data for a window. The
+     * backfill records those as SKIPPED, and re-asking a provider for data it has already
+     * said it does not hold spends a rate-limited call to learn nothing.
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> remainingForBackfill(long jobId) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        List<Map<String, Object>> windows = new ArrayList<>();
+        List<Map<String, Object>> failures = new ArrayList<>();
+        try {
+            List<Object[]> b = em.createNativeQuery(
+                "SELECT batch_index, COALESCE(month_label,''), from_date, to_date,"
+              + " COALESCE(status,''), COALESCE(failed_instruments,0), COALESCE(error_message,'')"
+              + " FROM dhan_backfill_batches WHERE job_id = ?1"
+              + "   AND LOWER(COALESCE(status,'')) NOT IN ('completed')"
+              + " ORDER BY batch_index")
+                .setParameter(1, jobId).getResultList();
+            for (Object[] r : b) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("batch_index", r[0]); m.put("window", r[1]);
+                m.put("from_date", r[2]);   m.put("to_date", r[3]);
+                m.put("status", r[4]);      m.put("failed_instruments", r[5]);
+                m.put("error_message", r[6]);
+                windows.add(m);
+            }
+        } catch (Exception e) {
+            log.warn("[DW] Could not read outstanding batches for job {}: {}", jobId, e.getMessage());
+        }
+        try {
+            // FAILED only. SKIPPED means the provider has no data for that window, which is an
+            // answer, not an outstanding task.
+            List<Object[]> f = em.createNativeQuery(
+                "SELECT symbol, MIN(from_date), MAX(to_date), COUNT(*),"
+              + "       MIN(COALESCE(error_code,'')), MIN(COALESCE(error_message,''))"
+              + " FROM dhan_historical_errors"
+              + " WHERE job_id = ?1 AND UPPER(COALESCE(status,'')) = 'FAILED'"
+              + " GROUP BY symbol ORDER BY symbol")
+                .setParameter(1, jobId).getResultList();
+            for (Object[] r : f) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("symbol", r[0]);   m.put("from_date", r[1]); m.put("to_date", r[2]);
+                m.put("failures", r[3]); m.put("error_code", r[4]); m.put("error_message", r[5]);
+                failures.add(m);
+            }
+        } catch (Exception e) {
+            log.warn("[DW] Could not read failed symbols for job {}: {}", jobId, e.getMessage());
+        }
+        out.put("source", "dhan_historical_jobs");
+        out.put("pending_windows", windows);
+        out.put("failed_symbols", failures);
+        out.put("pending_window_count", windows.size());
+        out.put("failed_symbol_count", failures.size());
+        return out;
+    }
+
+    /**
+     * Mark every backfill job that is still 'running' as stale, at STARTUP.
+     *
+     * <p>The backfill has markStaleJobs(), but it only runs when somebody starts another job -
+     * so after a restart a dead job reads 'running' indefinitely and nobody is told. This runs
+     * once on boot, where nothing can legitimately still be executing.
+     *
+     * @return how many jobs were corrected.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public int markBackfillJobsInterruptedAfterRestart() {
+        try {
+            return em.createNativeQuery(
+                "UPDATE dhan_historical_jobs SET status = 'failed', completed_at = ?1, updated_at = ?1,"
+              + " message = 'Dhan historical backfill was interrupted by an application restart."
+              + " The work already saved is intact - use Fetch Remaining Data or Retry Failed to"
+              + " continue the rest.'"
+              + " WHERE status IN ('queued','running','stopping')")
+                .setParameter(1, java.time.LocalDateTime.now().toString())
+                .executeUpdate();
+        } catch (Exception e) {
+            log.warn("[DW] Could not sweep stale backfill jobs: {}", e.getMessage());
+            return 0;
+        }
+    }
+
+    private static String firstToken(String csv, String dflt) {
+        if (csv == null || csv.isBlank()) return dflt;
+        String first = csv.split(",")[0].trim();
+        return first.isEmpty() ? dflt : first.toUpperCase(Locale.ROOT);
     }
 
     // ═════════════════════════════════════════════════════════════════════════════

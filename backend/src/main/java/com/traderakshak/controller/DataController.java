@@ -384,6 +384,16 @@ public class DataController {
         out.put("operation_id", id);
         out.put("summary", dwOperations.checkpointSummary(id));
         out.put("units", dwOperations.remainingCheckpoints(id, limit));
+
+        // A Dhan backfill keeps its outstanding work in its OWN tables - unfinished monthly
+        // windows in dhan_backfill_batches, failed symbols in dhan_historical_errors, which is
+        // also what retryFailed() reads. Those are derived here rather than copied into
+        // checkpoints, so there is one set of facts instead of two free to disagree.
+        Map<String, Object> op = dwOperations.byId(id);
+        Object jobId = op == null ? null : op.get("source_job_id");
+        if (jobId instanceof Number n) {
+            out.put("backfill", dwOperations.remainingForBackfill(n.longValue()));
+        }
         return ResponseEntity.ok(ApiResponse.ok(out));
     }
 
