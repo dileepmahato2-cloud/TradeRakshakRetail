@@ -53,6 +53,22 @@ export type DwSection =
   standalone: true,
   imports: [CommonModule, FormsModule],
   styles: [`
+    /* Indeterminate progress: used whenever the backend has not told us the total.
+       A sliding sweep says "working, length unknown" without implying a measured
+       fraction, which a part-filled bar would. */
+    .progress-indeterminate { position:relative; overflow:hidden; }
+    .progress-indeterminate::after {
+      content:''; position:absolute; top:0; bottom:0; left:0; width:35%;
+      background:linear-gradient(90deg, transparent, #60a5fa, transparent);
+      animation: dwSweep 1.4s ease-in-out infinite;
+    }
+    @keyframes dwSweep {
+      0%   { transform: translateX(-100%); }
+      100% { transform: translateX(340%); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .progress-indeterminate::after { animation:none; width:100%; opacity:.35; }
+    }
     /* ── Data Warehouse section navigation ──────────────────────────────────
        Wraps instead of scrolling horizontally: 14 items do not fit one row on a
        laptop, and a nav you have to scroll to discover hides its own contents. */
@@ -551,6 +567,230 @@ export type DwSection =
   }
 
   @if (dwSection === 'monitor') {
+    <!-- Operation Monitor.
+         Reads dw_operation, which survives a restart - so an operation killed by a crash
+         or a redeploy appears here as INTERRUPTED with its completed work intact, instead
+         of vanishing. The Dhan backfill panel below is unchanged and still shows its own
+         live detail; this is the cross-cutting history over every data type. -->
+    <div class="panel" style="margin-top:14px;">
+      <div style="padding:14px; border-bottom:1px solid #203650; display:flex;
+                  justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:center;">
+        <div>
+          <div style="font-weight:800; color:#fff; margin-bottom:4px;">Operation Monitor</div>
+          <div class="subtle" style="font-size:11px;">
+            Every fetch, import and recovery attempt, with what is still outstanding on each.
+          </div>
+        </div>
+        <button class="btn btn-secondary" style="font-size:11px;"
+                (click)="loadOperations()" [disabled]="opsLoading">
+          {{ opsLoading ? 'Loading...' : 'Refresh' }}
+        </button>
+      </div>
+
+      <div style="padding:12px 14px; display:flex; gap:4px; flex-wrap:wrap;">
+        @for (t of opsTabs; track t.key) {
+          <button class="tab-btn" [class.active]="opsTab === t.key"
+                  (click)="selectOpsTab(t.key)">
+            {{ t.label }}
+            @if (opsCountFor(t.key) !== null) {
+              <span class="dw-nav-num" style="margin-left:6px;">{{ opsCountFor(t.key) }}</span>
+            }
+          </button>
+        }
+      </div>
+
+      @if (opsError) {
+        <div class="note note-warn" style="margin:0 14px 14px; font-size:11px;">{{ opsError }}</div>
+      } @else if (!opsLoading && !opsRows.length) {
+        <!-- An explicit empty state. Nothing is recorded here until the fetchers report
+             through the durable model, and saying so beats a blank table, which reads as
+             a screen that failed to load. -->
+        <div class="note" style="margin:0 14px 14px; font-size:11px; color:#94a3b8;">
+          No operations recorded in this group yet. Operations appear here once a fetch
+          reports through the durable operation record; runs started before that is wired
+          remain visible in the backfill panel below.
+        </div>
+      } @else {
+        <div class="table-wrap">
+          <table style="width:100%; border-collapse:collapse; min-width:1180px;">
+            <thead><tr>
+              <th>Operation</th><th>Type</th><th>Exchange</th><th>Data Type</th>
+              <th>Started</th><th>Ended</th><th>Duration</th>
+              <th style="text-align:right;">Saved</th>
+              <th style="text-align:right;">Remaining</th>
+              <th style="text-align:right;">Failed</th>
+              <th>Status</th><th>Action</th>
+            </tr></thead>
+            <tbody>
+              @for (r of opsRows; track r.id) {
+                <tr>
+                  <td style="font-family:monospace; font-size:10px;">{{ r.operation_code }}</td>
+                  <td>
+                    {{ r.operation_type }}
+                    @if (r.recovery_attempt > 0) {
+                      <span class="dw-nav-num" style="margin-left:4px;"
+                            title="Recovery attempt {{ r.recovery_attempt }} of an earlier operation">
+                        R{{ r.recovery_attempt }}
+                      </span>
+                    }
+                  </td>
+                  <td>{{ r.exchange }}</td>
+                  <td style="font-size:10px;">{{ r.data_category }} / {{ r.data_type }}</td>
+                  <td style="font-size:10px;">{{ r.started_at || '-' }}</td>
+                  <td style="font-size:10px;">{{ r.completed_at || r.interrupted_at || '-' }}</td>
+                  <td style="font-size:10px;">{{ opDuration(r) }}</td>
+                  <td style="text-align:right;">{{ (r.records_saved || 0) | number }}</td>
+                  <td style="text-align:right;"
+                      [style.color]="opRemaining(r) > 0 ? '#fbbf24' : '#94a3b8'">
+                    {{ opRemaining(r) | number }}
+                  </td>
+                  <td style="text-align:right;"
+                      [style.color]="(r.records_failed || 0) > 0 ? '#fca5a5' : '#94a3b8'">
+                    {{ (r.records_failed || 0) | number }}
+                  </td>
+                  <td><span [class]="opStatusClass(r.status)">{{ r.status }}</span></td>
+                  <td style="white-space:nowrap;">
+                    <button class="btn-outline" style="font-size:9px; padding:3px 8px;"
+                            (click)="openOperation(r.id)">Details</button>
+                    <!-- Offered only where something is genuinely outstanding, so the button
+                         never implies there is work left when there is none. -->
+                    @if (opCanRecover(r)) {
+                      <button class="btn-outline" style="font-size:9px; padding:3px 8px; margin-left:4px;"
+                              (click)="recoverOperation(r, 'REMAINING')" [disabled]="opsBusy"
+                              title="Resume from the last checkpoint. Completed records are excluded, so nothing is fetched twice.">
+                        Fetch Remaining
+                      </button>
+                    }
+                    @if (opCanRetry(r)) {
+                      <button class="btn-outline" style="font-size:9px; padding:3px 8px; margin-left:4px;"
+                              (click)="recoverOperation(r, 'RETRY')" [disabled]="opsBusy"
+                              title="Retry only the units that failed. Successful records are untouched.">
+                        Retry Failed
+                      </button>
+                    }
+                    @if (r.status === 'RUNNING' || r.status === 'QUEUED') {
+                      <button class="btn-outline" style="font-size:9px; padding:3px 8px; margin-left:4px;"
+                              (click)="stopOperationById(r.id)" [disabled]="opsBusy"
+                              title="Stops at the next safe point so no unit is left half-recorded.">
+                        Stop
+                      </button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <div class="pager" style="padding:10px 14px;">
+          <button class="btn-outline" style="font-size:10px;"
+                  [disabled]="opsPage <= 1 || opsLoading"
+                  (click)="opsPrevPage()">Previous</button>
+          <span style="font-size:11px; color:#94a3b8; margin:0 10px;">
+            Page {{ opsPage }} of {{ opsPageCount() }} &middot; {{ opsTotal | number }} operation(s)
+          </span>
+          <button class="btn-outline" style="font-size:10px;"
+                  [disabled]="opsPage >= opsPageCount() || opsLoading"
+                  (click)="opsNextPage()">Next</button>
+        </div>
+      }
+    </div>
+
+    @if (opDetail) {
+      <div class="panel" style="margin-top:14px;">
+        <div style="padding:14px; border-bottom:1px solid #203650; display:flex;
+                    justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:center;">
+          <div style="font-weight:800; color:#fff;">
+            {{ opDetail.operation_code }}
+            <span class="subtle" style="font-weight:400; font-size:11px; margin-left:8px;">
+              {{ opDetail.data_category }} / {{ opDetail.data_type }} &middot; {{ opDetail.exchange }}
+            </span>
+          </div>
+          <button class="btn btn-secondary" style="font-size:11px;" (click)="opDetail = null">Close</button>
+        </div>
+
+        <div style="padding:14px; display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px;">
+          <div class="dash-card"><div class="dash-val text-blue">{{ opDetail.checkpoints?.total_units | number }}</div><div class="dash-label">Units In Scope</div></div>
+          <div class="dash-card"><div class="dash-val text-green">{{ opDetail.checkpoints?.completed_units | number }}</div><div class="dash-label">Completed</div></div>
+          <div class="dash-card"><div class="dash-val text-amber">{{ opDetail.checkpoints?.remaining_units | number }}</div><div class="dash-label">Remaining</div></div>
+          <div class="dash-card"><div class="dash-val text-red">{{ opDetail.checkpoints?.failed_units | number }}</div><div class="dash-label">Failed Units</div></div>
+          <div class="dash-card"><div class="dash-val text-cyan">{{ opDetail.records_saved | number }}</div><div class="dash-label">Records Saved</div></div>
+          <div class="dash-card">
+            <!-- Stated, not computed. The brief forbids inventing an estimate, so where the
+                 backend supplied no workload this says so rather than showing a figure. -->
+            <div class="dash-val text-slate" style="font-size:12px;">
+              {{ opDetail.progress_determinate ? (opDetail.total_expected | number) : 'Not measured' }}
+            </div>
+            <div class="dash-label">Expected Records</div>
+          </div>
+        </div>
+
+        @if (opDetail.status === 'INTERRUPTED' || opDetail.interruption_reason) {
+          <div class="note note-warn" style="margin:0 14px 14px; font-size:11px;">
+            <strong>Interrupted:</strong> {{ opDetail.interruption_reason }}
+            @if (opDetail.interrupted_at) { &middot; {{ opDetail.interrupted_at }} }
+            @if (opDetail.interruption_detail) {
+              <div style="margin-top:4px;">{{ opDetail.interruption_detail }}</div>
+            }
+          </div>
+        }
+
+        @if (opLineage.length > 1) {
+          <div style="padding:0 14px 14px;">
+            <div style="font-weight:700; color:#cbd5e1; font-size:11px; margin-bottom:6px;">
+              Recovery history &mdash; each attempt keeps its own outcome
+            </div>
+            <div class="table-wrap">
+              <table style="width:100%; border-collapse:collapse; font-size:10px;">
+                <thead><tr><th>Operation</th><th>Type</th><th>Attempt</th><th>Status</th><th style="text-align:right;">Saved</th></tr></thead>
+                <tbody>
+                  @for (l of opLineage; track l.id) {
+                    <tr>
+                      <td style="font-family:monospace;">{{ l.operation_code }}</td>
+                      <td>{{ l.operation_type }}</td>
+                      <td>{{ l.recovery_attempt }}</td>
+                      <td><span [class]="opStatusClass(l.status)">{{ l.status }}</span></td>
+                      <td style="text-align:right;">{{ (l.records_saved || 0) | number }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        }
+
+        @if (opUnits.length) {
+          <div style="padding:0 14px 14px;">
+            <div style="font-weight:700; color:#cbd5e1; font-size:11px; margin-bottom:6px;">
+              Outstanding units ({{ opUnits.length | number }} shown) &mdash; anything not DONE,
+              including units left RUNNING by a process that stopped
+            </div>
+            <div class="table-wrap" style="max-height:320px; overflow:auto;">
+              <table style="width:100%; border-collapse:collapse; font-size:10px;">
+                <thead><tr>
+                  <th>Symbol</th><th>Data Type</th><th>Timeframe</th><th>Window</th>
+                  <th>Status</th><th style="text-align:right;">Attempts</th><th>Last Error</th>
+                </tr></thead>
+                <tbody>
+                  @for (u of opUnits; track u.checkpoint_id) {
+                    <tr>
+                      <td>{{ u.symbol }}</td>
+                      <td>{{ u.data_type }}</td>
+                      <td>{{ u.timeframe || '-' }}</td>
+                      <td>{{ u.chunk_label || (u.from_date ? u.from_date + ' to ' + u.to_date : '-') }}</td>
+                      <td><span [class]="opStatusClass(u.status)">{{ u.status }}</span></td>
+                      <td style="text-align:right;">{{ u.attempt_count }}</td>
+                      <td style="color:#fca5a5;">{{ u.last_error_code || '' }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        }
+      </div>
+    }
+
   <div class="panel" style="margin-top:14px; padding:14px;">
     <div style="display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:flex-start;">
       <div>
@@ -1053,10 +1293,14 @@ export type DwSection =
             <div style="font-weight:800; color:#fff;">Stock Master Fetch Progress</div>
             <div class="subtle">{{ activeActivity.source || 'Selected Source' }} · {{ currentProgressStep() }}</div>
           </div>
-          <strong style="color:#fff;">{{ globalProgressPct() }}%</strong>
+          <strong style="color:#fff;">{{ progressLabel() }}</strong>
         </div>
         <div class="progress-bar">
-          <div class="progress-fill" [style.width.%]="globalProgressPct()"></div>
+          @if (progressDeterminate()) {
+            <div class="progress-fill" [style.width.%]="progressBarWidth()"></div>
+          } @else {
+            <div class="progress-fill progress-indeterminate" style="width:100%; background:#152a42;"></div>
+          }
         </div>
         <div class="progress-meta">
           <div class="progress-meta-item"><span>Processed</span><strong>{{ progressProcessed() | number }} / {{ progressTotal() | number }} {{ progressUnit() }}</strong></div>
@@ -1386,14 +1630,21 @@ export type DwSection =
         </div>
         <div class="progress-grid">
           <div class="progress-ring"
-               [style.background]="'conic-gradient(#60a5fa ' + globalProgressPct() + '%, #203650 ' + globalProgressPct() + '%)'">
+               [style.background]="progressDeterminate()
+                   ? 'conic-gradient(#60a5fa ' + progressBarWidth() + '%, #203650 ' + progressBarWidth() + '%)'
+                   : 'conic-gradient(#203650 0%, #203650 100%)'">
             <div class="progress-ring-inner">
-              <span style="color:#fff; font-size:20px; font-weight:900;">{{ globalProgressPct() }}%</span>
+              <span style="color:#fff; font-weight:900;"
+                    [style.font-size]="progressDeterminate() ? '20px' : '11px'">{{ progressLabel() }}</span>
             </div>
           </div>
           <div>
             <div class="progress-bar">
-              <div class="progress-fill" [style.width.%]="globalProgressPct()"></div>
+              @if (progressDeterminate()) {
+                <div class="progress-fill" [style.width.%]="progressBarWidth()"></div>
+              } @else {
+                <div class="progress-fill progress-indeterminate" style="width:100%; background:#152a42;"></div>
+              }
             </div>
             <div style="color:#cbd5e1; font-size:13px; font-weight:800; margin-top:8px;">
               {{ progressProcessed() | number }} / {{ progressTotal() | number }} {{ progressUnit() }} Processed
@@ -1689,8 +1940,236 @@ export class DataManagementComponent implements OnInit, OnDestroy {
 
   dwSection: DwSection = 'overview';
 
+  // ── Operation Monitor ──────────────────────────────────────────────────────
+  // Backed by dw_operation / dw_operation_checkpoint, so these survive a restart.
+  readonly opsTabs: { key: string; label: string }[] = [
+    { key: 'active',      label: 'Active' },
+    { key: 'completed',   label: 'Completed' },
+    { key: 'interrupted', label: 'Interrupted' },
+    { key: 'failed',      label: 'Failed' },
+    { key: 'cancelled',   label: 'Cancelled' },
+    { key: 'manual',      label: 'Manual' },
+    { key: 'all',         label: 'All' },
+  ];
+
+  opsTab = 'all';
+  opsRows: any[] = [];
+  opsCounts: Record<string, number> = {};
+  opsTotal = 0;
+  opsPage = 1;
+  opsSize = 25;
+  opsLoading = false;
+  opsBusy = false;
+  opsError = '';
+
+  opDetail: any = null;
+  opUnits: any[] = [];
+  opLineage: any[] = [];
+
+  selectOpsTab(key: string): void {
+    this.opsTab = key;
+    this.opsPage = 1;
+    this.loadOperations();
+  }
+
+  opsPrevPage(): void { if (this.opsPage > 1) { this.opsPage--; this.loadOperations(); } }
+  opsNextPage(): void { if (this.opsPage < this.opsPageCount()) { this.opsPage++; this.loadOperations(); } }
+
+  opsPageCount(): number {
+    return Math.max(1, Math.ceil(this.opsTotal / Math.max(1, this.opsSize)));
+  }
+
+  loadOperations(): void {
+    if (this.opsLoading) return;
+    this.opsLoading = true;
+    this.opsError = '';
+    this.api.get<any>('/data/operations', {
+      group: this.opsTab,
+      page: String(this.opsPage),
+      size: String(this.opsSize),
+    }).subscribe({
+      next: r => {
+        const d = r?.data || {};
+        this.opsRows = Array.isArray(d.operations) ? d.operations : [];
+        this.opsTotal = Number(d.total || 0);
+        this.opsCounts = d.counts || {};
+        this.opsLoading = false;
+      },
+      error: e => {
+        this.opsLoading = false;
+        this.opsRows = [];
+        // Never a blank panel: say what failed so the screen is not just empty.
+        this.opsError = e?.error?.message
+          || 'Could not load the operation history. The Data Warehouse tables arrive with '
+           + 'migration V63, which applies the next time the application starts.';
+      },
+    });
+  }
+
+  /**
+   * The badge for a tab, or null when there is no count to show.
+   *
+   * <p>null rather than 0 for tabs that map to several statuses: showing a confident "0" that
+   * was never actually counted is the same class of mistake as a fabricated percentage.
+   */
+  opsCountFor(key: string): number | null {
+    const c = this.opsCounts || {};
+    const sum = (...keys: string[]) =>
+      keys.reduce((n, k) => n + Number(c[k] || 0), 0);
+    switch (key) {
+      case 'active':      return sum('RUNNING', 'QUEUED');
+      case 'completed':   return sum('COMPLETED', 'PARTIALLY_COMPLETED');
+      case 'interrupted': return sum('INTERRUPTED');
+      case 'failed':      return sum('FAILED');
+      case 'cancelled':   return sum('CANCELLED');
+      case 'all':         return Object.values(c).reduce((n: number, v: any) => n + Number(v || 0), 0);
+      // 'manual' is selected by operation_type, not status, so the status counts cannot
+      // answer it. No badge beats a wrong one.
+      default:            return null;
+    }
+  }
+
+  /** Units still outstanding, derived the same way the backend derives it. */
+  opRemaining(r: any): number {
+    const total = Number(r?.total_instruments || 0);
+    const done = Number(r?.successful_instruments || 0);
+    return Math.max(0, total - done);
+  }
+
+  /**
+   * Is there genuinely something left to fetch?
+   *
+   * <p>A finished-and-complete operation must not offer Fetch Remaining, or the button
+   * promises work that does not exist. RUNNING is excluded too: recovering a live operation
+   * would put two writers on the same data.
+   */
+  opCanRecover(r: any): boolean {
+    const st = String(r?.status || '');
+    if (st === 'RUNNING' || st === 'QUEUED') return false;
+    if (st === 'COMPLETED') return false;
+    return this.opRemaining(r) > 0
+        || st === 'INTERRUPTED' || st === 'PARTIALLY_COMPLETED' || st === 'FAILED';
+  }
+
+  opCanRetry(r: any): boolean {
+    const st = String(r?.status || '');
+    if (st === 'RUNNING' || st === 'QUEUED') return false;
+    return Number(r?.failed_instruments || 0) > 0 || Number(r?.records_failed || 0) > 0;
+  }
+
+  /**
+   * Status pill classes. Returns the base `badge` class too, because [class] replaces the whole
+   * class list rather than adding to it - without the base the pill loses its shape entirely.
+   *
+   * <p>Only COMPLETED and DONE are green. PARTIALLY_COMPLETED is deliberately NOT green: it
+   * means work is still outstanding, and colouring it as success is how a half-finished fetch
+   * stops being noticed.
+   */
+  opStatusClass(status: string): string {
+    switch (String(status || '')) {
+      case 'COMPLETED':
+      case 'DONE':                return 'badge badge-green';
+      case 'RUNNING':
+      case 'QUEUED':              return 'badge badge-blue';
+      case 'PARTIALLY_COMPLETED':
+      case 'PENDING':
+      case 'SKIPPED':
+      case 'INTERRUPTED':         return 'badge badge-orange';
+      case 'FAILED':              return 'badge badge-red';
+      case 'CANCELLED':           return 'badge badge-slate';
+      default:                    return 'badge badge-slate';
+    }
+  }
+
+  /** Wall-clock duration, or a dash where there is nothing to measure between. */
+  opDuration(r: any): string {
+    const start = r?.started_at ? new Date(String(r.started_at).replace(' ', 'T')).getTime() : NaN;
+    const endRaw = r?.completed_at || r?.interrupted_at || r?.last_progress_at;
+    const end = endRaw ? new Date(String(endRaw).replace(' ', 'T')).getTime() : Date.now();
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return '-';
+    return this.formatDuration(end - start);
+  }
+
+  openOperation(id: number): void {
+    this.opUnits = [];
+    this.opLineage = [];
+    this.api.get<any>('/data/operations/' + id).subscribe({
+      next: r => {
+        this.opDetail = r?.data || null;
+        this.opLineage = Array.isArray(this.opDetail?.lineage) ? this.opDetail.lineage : [];
+        this.loadOperationUnits(id);
+      },
+      error: e => {
+        this.opsError = e?.error?.message || 'Could not open operation ' + id + '.';
+      },
+    });
+  }
+
+  private loadOperationUnits(id: number): void {
+    this.api.get<any>('/data/operations/' + id + '/remaining', { limit: '500' }).subscribe({
+      next: r => { this.opUnits = Array.isArray(r?.data?.units) ? r.data.units : []; },
+      // Not fatal: the header already showed the summary, so the detail panel stays useful
+      // rather than erroring out as a whole.
+      error: () => { this.opUnits = []; },
+    });
+  }
+
+  /**
+   * Fetch Remaining Data, or Retry Failed Records.
+   *
+   * <p>Confirmed first, because it starts real work against a provider. The confirmation
+   * states what will be fetched rather than asking a bare "are you sure".
+   */
+  recoverOperation(r: any, mode: 'REMAINING' | 'RETRY'): void {
+    const remaining = this.opRemaining(r);
+    const what = mode === 'RETRY'
+      ? 'Retry only the failed units of ' + r.operation_code + '?'
+      : 'Fetch the ' + remaining + ' outstanding unit(s) of ' + r.operation_code + '?';
+    if (!confirm(what + '\n\nAlready-completed records are excluded, so nothing is fetched twice.')) {
+      return;
+    }
+    this.opsBusy = true;
+    this.api.post<any>('/data/operations/' + r.id + '/recover?mode=' + mode, {}).subscribe({
+      next: res => {
+        this.opsBusy = false;
+        this.opsError = '';
+        // The backend's own message says how many units were carried over - repeating it
+        // beats inventing a summary here.
+        alert(res?.message || 'Recovery attempt opened.');
+        this.loadOperations();
+      },
+      error: e => {
+        this.opsBusy = false;
+        this.opsError = e?.error?.message || 'Could not start the recovery attempt.';
+      },
+    });
+  }
+
+  stopOperationById(id: number): void {
+    if (!confirm('Stop this operation?\n\nIt stops at the next safe point, and the work '
+               + 'already completed is preserved and resumable.')) return;
+    this.opsBusy = true;
+    this.api.post<any>('/data/operations/' + id + '/stop', {}).subscribe({
+      next: res => {
+        this.opsBusy = false;
+        alert(res?.message || 'Stop requested.');
+        this.loadOperations();
+      },
+      error: e => {
+        this.opsBusy = false;
+        this.opsError = e?.error?.message || 'Could not request a stop.';
+      },
+    });
+  }
+
+
   setSection(key: DwSection): void {
     this.dwSection = key;
+    // Loaded on demand: the Monitor query is a database read, and fetching it for users who
+    // never open the section would cost every page load for nothing.
+    if (key === 'monitor' && !this.opsRows.length && !this.opsLoading) {
+      this.loadOperations();
+    }
     // Replace rather than push: the section is a view, not a navigation step, so the
     // browser Back button should leave the Data Warehouse instead of walking back through
     // every section the user clicked.
@@ -3145,13 +3624,49 @@ export class DataManagementComponent implements OnInit, OnDestroy {
       this.activeActivity.showModal !== false;
   }
 
+  /**
+   * Is the workload actually known?
+   *
+   * <p>Everything about how progress is DISPLAYED hangs off this. When the backend has not told
+   * us a total, there is no percentage to show, and the specification is explicit that the popup
+   * must not show fake progress. The UI shows a moving indeterminate bar instead, which says
+   * "working, length unknown" - an honest statement - rather than a number that looks measured
+   * and is not.
+   */
+  progressDeterminate(): boolean {
+    return this.progressTotalRaw() > 0;
+  }
+
+  /**
+   * Completion percentage, or -1 when there is nothing to compute it from.
+   *
+   * <p>This used to return a flat 15 for any running operation with no measurable progress, and
+   * progressTotal() used to invent a denominator of 100 when the real total was unknown. Between
+   * them a fetch of unknown size displayed a confident "15%" that was not derived from any work
+   * at all, and a bar that filled towards a total nobody had measured. Callers must check
+   * progressDeterminate() and render an indeterminate bar when this returns -1.
+   */
   globalProgressPct(): number {
     const status = String(this.activeActivity?.status || '').toLowerCase();
+    // A finished operation is 100% whatever the counters say - the work is over.
     if (status === 'completed') return 100;
-    if (status === 'failed' || status === 'stopped') return Math.max(0, this.progressRatioPct());
+    if (!this.progressDeterminate()) return -1;
     const pct = this.progressRatioPct();
-    if (pct > 0) return Math.min(99, pct);
-    return status === 'running' || status === 'queued' || status === 'stopping' ? 15 : 0;
+    if (status === 'failed' || status === 'stopped') return Math.max(0, pct);
+    // Never show 100 while still running: the last record is not saved until it is.
+    return Math.min(99, pct);
+  }
+
+  /** The percentage to paint a bar with, which must be a real number even when unknown. */
+  progressBarWidth(): number {
+    const pct = this.globalProgressPct();
+    return pct < 0 ? 0 : pct;
+  }
+
+  /** What to put where a percentage would go when the workload is unknown. */
+  progressLabel(): string {
+    const pct = this.globalProgressPct();
+    return pct < 0 ? 'In progress' : pct + '%';
   }
 
   progressProcessed(): number {
@@ -3178,7 +3693,9 @@ export class DataManagementComponent implements OnInit, OnDestroy {
       this.activeActivity?.totalRows ??
       0
     ) || 0;
-    return total > 0 ? total : Math.max(this.progressProcessed(), this.globalProgressPct() === 100 ? this.progressProcessed() : 100);
+    // 0 means "not known", and the UI must say so. The old fallback of 100 turned an unknown
+    // workload into a fake denominator, which is what made the percentage above meaningless.
+    return total > 0 ? total : 0;
   }
 
   progressUnit(): string {
@@ -3227,7 +3744,9 @@ export class DataManagementComponent implements OnInit, OnDestroy {
 
   progressSteps(): { label: string; state: string }[] {
     const status = String(this.activeActivity?.status || '').toLowerCase();
-    const pct = this.globalProgressPct();
+    // -1 means the workload is unknown, not that nothing has happened. Treated as 0 for the
+    // step markers so a running operation still shows as started rather than as untouched.
+    const pct = Math.max(0, this.globalProgressPct());
     const labels = ['Started', 'Validating', 'Fetching', 'Saving', 'Completed'];
     if (status === 'failed') {
       return labels.map((label, index) => ({ label, state: index <= 2 ? 'failed' : 'pending' }));
