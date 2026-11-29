@@ -5287,6 +5287,13 @@ public class StockTrackerService {
                 row.put("previous_close_date", s.get("previous_close_date"));
                 row.put("stoch_k", s.get("stoch_k"));
                 row.put("stoch_d", s.get("stoch_d"));
+                // The PREVIOUS session's pair, which the crossover is half made of. The
+                // candidate carried them and this builder dropped them, so a row asserted
+                // "crossed above" while publishing only one side of the comparison - leaving
+                // the claim impossible to check against a chart. Both bars are now visible:
+                // the test is stoch_k_prev <= stoch_d_prev AND stoch_k > stoch_d.
+                row.put("stoch_k_prev", s.get("stoch_k_prev"));
+                row.put("stoch_d_prev", s.get("stoch_d_prev"));
                 row.put("stoch_cross_up", s.get("stoch_cross_up"));
                 row.put("volume_sessions", s.get("volume_sessions"));
                 row.put("volume_window_full", s.get("volume_window_full"));
@@ -5478,21 +5485,53 @@ public class StockTrackerService {
                 // session has not closed" are different problems and a reader must be able to
                 // tell them apart instead of seeing one blank cell for both.
                 if (entryPx <= 0) {
-                    r.put("return_pct", null);
                     r.put("holding_status", "ENTRY_PRICE_UNAVAILABLE");
                     hExcluded++;
                 } else if (exitPx == null || exitPx <= 0) {
-                    r.put("return_pct", null);
+                    // The exit column is pending; the Return % below is still measurable,
+                    // because it does not depend on the exit.
                     r.put("holding_status", holdingExitDate == null
                         ? "EXIT_PENDING" : "EXIT_PRICE_UNAVAILABLE");
-                    hExcluded++;
                 } else {
-                    double rp = Math.round(((exitPx - entryPx) / entryPx) * 10000.0) / 100.0;
-                    r.put("return_pct", rp);
                     r.put("holding_status", "SETTLED");
-                    hSum += rp; hIncluded++;
                 }
-                r.put("return_basis", "entry_to_holding_period_exit");
+
+                // Return % for this section: ENTRY PRICE -> CURRENT PRICE.
+                //
+                // The holding period still decides the exit price and date shown beside it, and
+                // still drives the bars; it does not decide this column. Entry stays the 15:15
+                // print on the entry day, so the figure answers "what is this position worth
+                // now against what it cost", not "what did a Day N exit return".
+                double curPx = getD(r, "current_price");
+
+                // When the current price IS the entry print, there is no move to report.
+                //
+                // Both sections load with priceAtClose, so "current" is the close of the session
+                // the entry was taken on - and while no later close is stored, the two are the
+                // same number. The subtraction is then a structural zero, and 0.00% on every row
+                // reads as "none of these has moved" when the truth is "nothing newer has been
+                // stored to compare against". On 26 Nov 2026 that showed as eight rows of 0.00%
+                // beside eight visibly different stocks.
+                //
+                // So it reports nothing, and says why, instead of a confident zero. The figure
+                // appears on its own once a later close lands.
+                boolean samePrint = entryPx > 0 && curPx > 0
+                                 && Math.abs(curPx - entryPx) < 0.0001;
+                Double entryToCurrent = (entryPx > 0 && curPx > 0 && !samePrint)
+                    ? Math.round(((curPx - entryPx) / entryPx) * 10000.0) / 100.0 : null;
+                r.put("return_pct", entryToCurrent);
+                r.put("return_basis", "entry_to_current");
+                if (samePrint) {
+                    r.put("return_status", "AWAITING_LATER_PRICE");
+                    r.put("return_note", "The current price is the entry print itself - no later "
+                        + "close is stored yet, so there is no move to measure.");
+                }
+                // The holding-period return is still reported, under its own name, so the exit
+                // column and the bars have a figure to agree with.
+                r.put("return_to_holding_exit_pct",
+                      (entryPx > 0 && exitPx != null && exitPx > 0)
+                          ? Math.round(((exitPx - entryPx) / entryPx) * 10000.0) / 100.0 : null);
+                if (entryToCurrent != null) { hSum += entryToCurrent; hIncluded++; }
             }
             // The section average is the arithmetic mean of the VALID rows only - a stock with no
             // exit yet is excluded, not counted as 0%, and the counts are published so a thin
@@ -5509,7 +5548,7 @@ public class StockTrackerService {
             if (holdingAvg != null) out.put("avg_return_current", holdingAvg);
             out.put("holding_stocks_included", hIncluded);
             out.put("holding_stocks_excluded", hExcluded);
-            out.put("return_basis", "entry_to_holding_period_exit");
+            out.put("return_basis", "entry_to_current");
 
             String firstRunDay = asOf != null && !asOf.isBlank() ? asOf : DateUtil.today();
             Map<String, Double> firstRun = firstRunPrices(institutionId, firstRunDay);
@@ -5545,9 +5584,17 @@ public class StockTrackerService {
             out.put("frozen_time", getTop10LockTime());
             out.put("live", live);
             out.put("live_priced", livePriced);
-            out.put("return_basis",
-                "Return % is measured from the " + getTop10LockTime() + " price on " + asOf
-              + " (when the list was frozen), not from the base price.");
+            // Its own key, and it no longer overwrites the structured one.
+            //
+            // This sentence was written into return_basis AFTER the machine-readable token, so
+            // it replaced it - and it still described the old measure, "from the 15:15 price,
+            // not from the base price", while the column had moved to entry -> current price.
+            // A caption outliving the rule it describes is how the pipeline text came to deny
+            // the sort order it sat above.
+            out.put("return_basis_text",
+                "Return % is measured from the entry price - the " + getTop10LockTime()
+              + " print on " + asOf + " - to the current price. While no later close is stored, "
+              + "the two are the same print and the column reports nothing rather than 0.00%.");
             out.put("price_basis", live && livePriced > 0
                 ? "Live prices, selection fixed at the " + asOf + " close"
                 : "Prices as at the " + asOf + " close");
@@ -7049,6 +7096,26 @@ public class StockTrackerService {
      * chart stops updating.
      */
     @SuppressWarnings("unchecked")
+    /**
+     * The session the screens actually evaluate - the newest one with USABLE data.
+     *
+     * <p>Not {@code MAX(trade_date)}. A session can exist in the candle table while holding far
+     * too few daily bars to rebuild anything from, and the screens skip it; labelling their
+     * output with the newer date then dates every verdict to a session that was never screened.
+     * Published so callers that need to say WHICH day a result belongs to read the same answer
+     * the screening used, rather than asking the table for its newest row.
+     */
+    public String usableScreeningSession() {
+        try {
+            List<String> days = tradingDaysWithUsableData(
+                java.time.LocalDate.now(IST).minusDays(30).toString(), DateUtil.today());
+            return days.isEmpty() ? null : days.get(days.size() - 1);
+        } catch (Exception e) {
+            log.debug("[Tracker] Usable session lookup failed: {}", e.getMessage());
+            return null;
+        }
+    }
+
     private List<String> tradingDaysWithUsableData(String from, String to) {
         List<String> candidates = tradingDaysWithData(from, to);
         if (candidates.size() <= 1) return candidates;
@@ -10667,6 +10734,19 @@ public class StockTrackerService {
      *        sort away, and requireVolume=true restores the old behaviour exactly.
      */
     public byte[] exportEligibleStocksCsv(Long userId, Long institutionId, boolean requireVolume) {
+        return exportEligibleStocksCsv(userId, institutionId, requireVolume, false);
+    }
+
+    /**
+     * @param qualifiedOnly keep only rows whose Final Status is ELIGIBLE - that is, rows that
+     *        also pass daily RSI(14) 45-65 and a current-month return above 0% and below 10%.
+     *        Off by default, for the same reason the volume test is reported rather than
+     *        filtered: a file that drops the failures makes "forty were tested and every one
+     *        missed the monthly return" indistinguishable from "nothing was tested at all",
+     *        and only one of those is a reason to go and look at the data.
+     */
+    public byte[] exportEligibleStocksCsv(Long userId, Long institutionId, boolean requireVolume,
+                                          boolean qualifiedOnly) {
         // No signal enrichment needed (those columns were removed) \u2192 faster query.
         List<Map<String, Object>> eligible = getAllTrackedStocksScoped(userId, institutionId, null, null,
             getEligibleMinReturn(), getEligibleMaxReturn(), "return_pct", "asc", 0, 50000, false);
@@ -10682,9 +10762,44 @@ public class StockTrackerService {
         // Only the most recent ~25 daily bars are needed for previous close and the
         // 20-day average volume, so load 30 instead of 250, for every symbol at once,
         // and skip the per-stock Weekly RSI / signal-date / name lookups entirely.
+        // The daily RSI(14) this file now reports must use the SAME depth the screen uses, or
+        // the two would quote different RSIs for one stock on the same session - exactly the
+        // disagreement the candidate selector warns about where it builds its own RSI. 60 bars
+        // is also about three months, so the previous month-end close is reachable from this
+        // one load rather than a second query per symbol.
+        List<String> exportSymbols = priced.stream()
+            .map(s -> String.valueOf(s.getOrDefault("symbol", ""))).toList();
         Map<String, List<CandleBar>> barsBySymbol = loadDailyBarsBatch(
-            priced.stream().map(s -> String.valueOf(s.getOrDefault("symbol", ""))).toList(), 30);
+            exportSymbols, RSI_SMOOTHING_DEPTH);
 
+        // The session the verdicts belong to decides which month "current month" means. Resolved
+        // once, before the loop, so every row is judged against the same month boundary.
+        String exportSession = latestStoredDailySession();
+        java.time.LocalDate monthStart;
+        try {
+            monthStart = (exportSession == null
+                    ? java.time.LocalDate.now()
+                    : java.time.LocalDate.parse(exportSession)).withDayOfMonth(1);
+        } catch (Exception e) {
+            monthStart = java.time.LocalDate.now().withDayOfMonth(1);
+        }
+        List<String> upperSymbols = exportSymbols.stream()
+            .map(x -> x.trim().toUpperCase(java.util.Locale.ROOT))
+            .filter(x -> !x.isEmpty()).distinct().toList();
+        // The same two lookups the Qualified screen uses, called as statics: this export cannot
+        // hold a reference to that service, because that service depends on THIS one and the
+        // cycle would stop the application starting. One implementation each, so the file and
+        // the screen cannot drift apart on a name or a month-end close.
+        Map<String, Double> monthEndCloses =
+            EligibleStockQualificationService.previousMonthEndCloses(em, upperSymbols, monthStart);
+        Map<String, String> exportNames =
+            EligibleStockQualificationService.stockNames(em, upperSymbols);
+        // testedRows counts every row that reached a verdict, which is NOT enriched.size()
+        // once qualifiedOnly starts dropping the failures - and "3 of 3" where 40 were judged
+        // would be the one number in the header that lies.
+        int failRsi = 0, failMonth = 0, noMonthRef = 0, qualifiedRows = 0, testedRows = 0;
+
+        int volNotStored = 0;
         List<Map<String, Object>> enriched = new ArrayList<>();
         for (Map<String, Object> s : priced) {
             String symbol = String.valueOf(s.getOrDefault("symbol", ""));
@@ -10717,6 +10832,11 @@ public class StockTrackerService {
             // could actually be made.
             boolean volMeasurable = todayVol > 0 && avg20Vol > 0;
             boolean volAboveAvg = volMeasurable && todayVol > avg20Vol;
+            if (!volMeasurable) volNotStored++;
+            // The filter can only reject what it can measure. A row with no volume stored is
+            // KEPT - dropping it would silently shrink the list for a data gap rather than a
+            // failed test - but it is counted, so the header can say the filter did not
+            // actually run on those rows instead of implying every row passed it.
             if (requireVolume && volMeasurable && !volAboveAvg) continue;
 
             // Price Change % is now measured against the PREVIOUS CLOSE, not the base price.
@@ -10727,7 +10847,10 @@ public class StockTrackerService {
             s.put("price_change_pct", priceChangePct);
             s.put("current_volume", todayVol > 0 ? round2(todayVol) : null);
             // n/a says the test did not run - not enough same-feed history to compare against.
-            s.put("vol_above_20d_avg", volMeasurable ? (volAboveAvg ? "Yes" : "No") : "n/a");
+            // "no volume stored" rather than "n/a": the first states a fact about the data,
+            // the second reads as a column that was simply not filled in.
+            s.put("vol_above_20d_avg",
+                volMeasurable ? (volAboveAvg ? "Yes" : "No") : "no volume stored");
             s.put("avg_20d_volume", avg20Vol > 0 ? round2(avg20Vol) : null);
             s.put("vol_ratio", avg20Vol > 0 ? Math.round((todayVol / avg20Vol) * 100.0) / 100.0 : null);
             s.put("source", s.getOrDefault("current_price_source", ""));
@@ -10741,6 +10864,58 @@ public class StockTrackerService {
                 ? DateUtil.today()
                 : (bars.isEmpty() ? null : normalizeStoredDate(bars.get(0).tradeDate));
             s.put("current_price_date", priceDate);
+
+            // ── The two added conditions ──────────────────────────────────────────────
+            // Daily RSI(14), built exactly as the candidate selector builds it: oldest close
+            // first, capped at RSI_SMOOTHING_DEPTH. Same series, same depth, same rounding, so
+            // one stock cannot show one RSI on screen and another in this file.
+            Double dailyRsi = null;
+            int rsiDepth = Math.min(bars.size(), RSI_SMOOTHING_DEPTH);
+            if (rsiDepth >= 15) {
+                List<Double> rsiCloses = new ArrayList<>(rsiDepth);
+                for (int i = rsiDepth - 1; i >= 0; i--) rsiCloses.add(bars.get(i).close);
+                double r = indicator.rsi(rsiCloses, 14);
+                // 0 is the engine's "could not compute", not a real RSI reading. Reported as
+                // unmeasured rather than as a number no stock can actually have.
+                if (r > 0) dailyRsi = Math.round(r * 100.0) / 100.0;
+            }
+
+            // The last close before the 1st of the qualification session's month. Taken from
+            // the shared query so a month ending on a weekend or a holiday resolves to the day
+            // the exchange really traded.
+            Double monthRef = monthEndCloses.get(symbol.trim().toUpperCase(java.util.Locale.ROOT));
+            Double monthReturnPct = (monthRef != null && monthRef > 0 && currentPrice > 0)
+                ? Math.round(((currentPrice - monthRef) / monthRef) * 10000.0) / 100.0 : null;
+
+            boolean rsiOk = EligibleStockQualificationService.rsiQualifies(dailyRsi);
+            boolean monthOk = EligibleStockQualificationService.monthReturnQualifies(monthReturnPct);
+            boolean qualifies = rsiOk && monthOk;
+
+            if (!rsiOk)            failRsi++;
+            if (monthRef == null)  noMonthRef++; else if (!monthOk) failMonth++;
+            if (qualifies)         qualifiedRows++;
+            testedRows++;
+
+            s.put("stock_name", exportNames.get(symbol.trim().toUpperCase(java.util.Locale.ROOT)));
+            s.put("daily_rsi14", dailyRsi);
+            s.put("prev_month_end_close", monthRef);
+            s.put("current_month_return_pct", monthReturnPct);
+            // The 0-5% price rules are what got the row into this list at all, so by
+            // construction they passed. Stated on the row so the three conditions read as one
+            // set rather than leaving the reader to infer the first from the row's presence.
+            s.put("existing_conditions_status", "PASS");
+            // A reading that could not be taken is not a failed test. "NOT_MEASURED" keeps a
+            // data gap distinguishable from an RSI that genuinely sat outside the band.
+            s.put("rsi_condition_status",
+                dailyRsi == null ? "NOT_MEASURED" : (rsiOk ? "PASS" : "FAIL"));
+            s.put("month_return_condition_status",
+                monthRef == null ? "NO_REFERENCE_PRICE" : (monthOk ? "PASS" : "FAIL"));
+            s.put("final_eligibility_status", qualifies ? "ELIGIBLE" : "NOT_ELIGIBLE");
+            s.put("qualification_reason",
+                EligibleStockQualificationService.reason(dailyRsi, rsiOk, monthReturnPct,
+                                                         monthOk, monthRef));
+
+            if (qualifiedOnly && !qualifies) continue;
             enriched.add(s);
         }
 
@@ -10754,28 +10929,92 @@ public class StockTrackerService {
         StringBuilder csv = new StringBuilder();
         csv.append("\uFEFF");
         csv.append("TradeRakshak\u2122 \u2014 Eligible Stocks (0% to 5%)\n");
-        csv.append("Filter: Price crossing above Base Price, Return 0% to 5%" + (requireVolume ? ", Volume > 20D Avg" : "") + "\n");
+        // Chained appends, not a concatenation handed to append(): building the string
+        // first allocates its own buffer per call, which is the one thing a
+        // StringBuilder exists to avoid.
+        csv.append("Filter: Price crossing above Base Price, Return 0% to 5%")
+           .append(requireVolume ? ", Volume > 20D Avg" : "")
+           .append("\n");
+        // Said plainly when the session carries no volume. The old text invited the reader to
+        // add requireVolume=true, which on a session like this changes nothing at all - the
+        // filter is skipped for every unmeasurable row - so the instruction read as a working
+        // control that silently did nothing. Measured on 2026-11-27: 19 of 19 rows had no
+        // volume stored, and the flag made no difference to the output.
+        if (volNotStored > 0) {
+            csv.append("Volume not available for ").append(volNotStored).append(" of ")
+               .append(testedRows).append(" rows on this session - the volume test could ")
+               .append("not be applied to them");
+            if (requireVolume) {
+                csv.append(", so requireVolume=true did NOT filter those rows");
+            }
+            csv.append(".\n");
+        }
         if (!requireVolume) {
             csv.append("Volume is reported, not filtered on - see Volume Ratio. Add requireVolume=true to the download URL to filter on it.\n");
         }
         csv.append("Condition: Previous Close < Base Price AND Current Price >= Base Price\n");
+        // The added conditions are stated here, and their verdicts sit on every row. Declared
+        // as reported-not-filtered unless qualifiedOnly was asked for, so the header never
+        // implies the file was narrowed when it was not.
+        // Worded from the same constants the screen reads, so the band can never be changed in
+        // one place and still be advertised the old way in the other.
+        csv.append("Added conditions: daily RSI(14) ")
+           .append(EligibleStockQualificationService.RSI_MIN).append(" to ")
+           .append(EligibleStockQualificationService.RSI_MAX)
+           .append(" inclusive, AND current-month return above ")
+           .append(EligibleStockQualificationService.MONTH_RETURN_MIN).append("% and below ")
+           .append(EligibleStockQualificationService.MONTH_RETURN_MAX)
+           .append("% measured from the last traded session of the previous month\n");
+        csv.append(qualifiedOnly
+            ? "Added conditions are FILTERED ON: only rows with Final Status ELIGIBLE are listed.\n"
+            : "Added conditions are reported, not filtered on - see Final Status. Add "
+            + "qualifiedOnly=true to the download URL to list only the qualified rows.\n");
+        csv.append("Qualified on all conditions: ").append(qualifiedRows).append(" of ")
+           .append(testedRows).append(" row(s) tested");
+        if (failRsi > 0)      csv.append(", ").append(failRsi).append(" outside the RSI band");
+        if (failMonth > 0)    csv.append(", ").append(failMonth).append(" outside the month-return band");
+        if (noMonthRef > 0)   csv.append(", ").append(noMonthRef)
+                                 .append(" with no previous month-end close stored");
+        csv.append(".\n");
         csv.append("Note: Price Change % = (Current Price - Previous Close) / Previous Close\n");
+        // The session the verdicts belong to, beside the time the file was made. Those are
+        // different facts, and only one of them says which market day the reader is looking
+        // at - a file generated on a Saturday from Friday's close is the normal case.
+        String qualificationSession = latestStoredDailySession();
+        csv.append("Qualification Date (trading session): ")
+           .append(qualificationSession == null ? "unknown" : qualificationSession)
+           .append("\n");
         csv.append("Generated: ").append(generatedAt).append(",Total: ").append(enriched.size()).append("\n");
         csv.append("DISCLAIMER: For educational purposes only. Not SEBI investment advice.\n\n");
-        csv.append("Symbol,Base Price,Base Price Date,Previous Close,Current Price,"
-                 + "Current Price Date,Price Change %,Current Volume,Volume Above 20D Avg,"
-                 + "Source,Last Updated,Generated Date & Time\n");
+        csv.append("Qualification Date,Symbol,Stock Name,Sector,Base Price,Base Price Date,"
+                 + "Previous Close,Current Price,Current Price Date,Price Change %,"
+                 + "Eligibility Return %,Current Volume,Volume Above 20D Avg,"
+                 + "Daily RSI(14),Previous Month End Close,Current Month Return %,"
+                 + "Existing Conditions,RSI Condition,Month Return Condition,Final Status,"
+                 + "Qualification Reason,Source,Last Updated,Generated Date & Time\n");
 
         for (Map<String, Object> s : enriched) {
-            csv.append(safe(s.get("symbol"))).append(",")
+            csv.append(qualificationSession == null ? "" : qualificationSession).append(",")
+               .append(safe(s.get("symbol"))).append(",")
+               .append(csvQuote(s.get("stock_name"))).append(",")
+               .append(csvQuote(s.get("sector"))).append(",")
                .append(fmtNum(s.get("base_price"))).append(",")
                .append(safe(s.get("upload_date"))).append(",")
                .append(fmtNum(s.get("previous_close"))).append(",")
                .append(fmtNum(s.get("current_price"))).append(",")
                .append(safe(s.get("current_price_date"))).append(",")
                .append(fmtNum(s.get("price_change_pct"))).append(",")
+               .append(fmtNum(s.get("return_pct"))).append(",")
                .append(fmtNum(s.get("current_volume"))).append(",")
                .append(safe(s.get("vol_above_20d_avg"))).append(",")
+               .append(fmtNum(s.get("daily_rsi14"))).append(",")
+               .append(fmtNum(s.get("prev_month_end_close"))).append(",")
+               .append(fmtNum(s.get("current_month_return_pct"))).append(",")
+               .append(safe(s.get("existing_conditions_status"))).append(",")
+               .append(safe(s.get("rsi_condition_status"))).append(",")
+               .append(safe(s.get("month_return_condition_status"))).append(",")
+               .append(safe(s.get("final_eligibility_status"))).append(",")
+               .append(csvQuote(s.get("qualification_reason"))).append(",")
                .append(safe(s.get("source"))).append(",")
                .append(safe(s.get("last_refreshed"))).append(",")
                .append(generatedAt).append("\n");
@@ -12265,8 +12504,11 @@ public class StockTrackerService {
     // ── CSV helper: wrap in quotes if value contains comma ───────────────────
     private String csvQuote(Object v) {
         if (v == null) return "";
-        String s = v.toString().replace("\"","\"\"\"");
-        return s.contains(",") ? "\"" + s + "\"" : s;
+        // A literal double quote is escaped by DOUBLING it (RFC 4180). This replaced one
+        // quote with THREE, which closes the field early and shifts every later column on
+        // that row. Names like 5" pipe or a reason carrying a quoted value hit it.
+        String s = v.toString().replace("\r", "").replace("\n", " ").replace("\"", "\"\"");
+        return (s.contains(",") || s.contains("\"")) ? "\"" + s + "\"" : s;
     }
 
     // ── CSV helper: format Number to 2 decimal places, empty string for null ─
@@ -14362,6 +14604,18 @@ public class StockTrackerService {
         if (obj instanceof Map) return (Map<String,Object>) obj;
         try { return mapper.readValue(obj.toString(), Map.class); }
         catch (Exception e) { return Map.of(); }
+    }
+
+    /** The newest trading session that has stored daily closes. */
+    private String latestStoredDailySession() {
+        try {
+            Object v = em.createNativeQuery(
+                "SELECT MAX(trade_date) FROM broker_market_candles "
+              + "WHERE UPPER(COALESCE(candle_mode,'')) = 'DAILY' AND close > 0").getSingleResult();
+            return v == null ? null : String.valueOf(v).substring(0, 10);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private double getD(Map<String, Object> m, String key) {

@@ -62,6 +62,9 @@ public class StockTrackerController {
     /** Append-only upload log: Mode A (latest per symbol) and Mode B (as-of / exact date). */
     private final com.traderakshak.service.StockUploadHistoryService uploadHistory;
     private final com.traderakshak.service.MarketRegimeService marketRegime;
+    private final com.traderakshak.service.MarketCapFetchService marketCapFetch;
+    private final com.traderakshak.service.EligibleStockQualificationService eligibleQualification;
+    private final com.traderakshak.service.SectorOpportunityService sectorOpportunity;
     // Allocation is an annotation on the qualified list, so the controller owns the join between
     // the screen's rows and the capital behind them; neither service needs to know the other.
     private final com.traderakshak.service.CapitalAllocationService allocation;
@@ -230,6 +233,98 @@ public class StockTrackerController {
     }
 
     // ── Eligible Stocks (0% to 5% return, vol > 20D avg) ────────────────────────
+    /**
+     * Eligible Stocks with the two added conditions, for one trading session.
+     *
+     * <p>{@code date} picks the session; omitted means the latest completed one. Both the current
+     * and the previous session are available through this one endpoint so the two lists are
+     * produced by the same code path - a second implementation for "yesterday" is how the two
+     * come to disagree.
+     */
+    @GetMapping("/eligible/qualified")
+    @Operation(summary = "Eligible stocks with daily RSI 45-65 and month return 0-10%")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getEligibleQualified(
+            @RequestParam(required = false) String date,
+            @RequestParam(defaultValue = "false") boolean includeFailed,
+            @AuthenticationPrincipal User user) {
+        // A stored session is served from the record, so a past day reads back as it was judged
+        // rather than being re-screened against today's prices. Only a date with no record is
+        // computed, and that result is then stored so the next read is history too.
+        List<Map<String, Object>> stored = date == null || date.isBlank() ? List.of()
+            : eligibleQualification.storedFor(user.getId(), user.getInstitutionId(), date, !includeFailed);
+
+        Map<String, Object> r;
+        if (!stored.isEmpty()) {
+            r = new LinkedHashMap<>();
+            r.put("qualification_date", date);
+            r.put("source", "stored_record");
+            r.put("stocks", stored);
+            r.put("qualified", stored.stream()
+                .filter(m -> "ELIGIBLE".equals(m.get("final_eligibility_status"))).count());
+        } else {
+            r = new LinkedHashMap<>(eligibleQualification.qualify(
+                user.getId(), user.getInstitutionId(), date));
+            eligibleQualification.record(user.getId(), user.getInstitutionId(), r);
+            r.put("source", "computed");
+            if (!includeFailed && r.get("stocks") instanceof List<?> all) {
+                r.put("stocks", all.stream()
+                    .filter(x -> x instanceof Map<?, ?> m
+                              && "ELIGIBLE".equals(m.get("final_eligibility_status")))
+                    .toList());
+            }
+        }
+        return ResponseEntity.ok(ApiResponse.ok(r));
+    }
+
+    /** Which trading sessions have a stored qualification record. */
+    /**
+     * Export one session's qualified list - including a backdated one.
+     *
+     * <p>{@code date} picks the trading session; omitted means the newest one with a stored
+     * record. The rows are the same ones the screen shows, so the file and the table agree -
+     * the older /export/eligible reads live prices through the previous path and applies
+     * neither added condition, which is why it only ever reflects today.
+     */
+    @GetMapping("/export/eligible/qualified")
+    @Operation(summary = "Export eligible-qualified stocks for a trading session (any recorded date)")
+    public ResponseEntity<byte[]> exportEligibleQualified(
+            @RequestParam(required = false) String date,
+            @RequestParam(defaultValue = "false") boolean includeFailed,
+            @AuthenticationPrincipal User user) {
+        byte[] csv = eligibleQualification.exportCsv(
+            user.getId(), user.getInstitutionId(), date, includeFailed);
+        String stamp = (date == null || date.isBlank()) ? today() : date.trim();
+        return buildCsvResponse(csv, "TradeRakshak_Eligible_Qualified_" + stamp + ".csv");
+    }
+
+    /**
+     * Drop one session's stored qualification record.
+     *
+     * <p>DELETE because it removes data, and scoped to the caller and one date. Nothing is
+     * permanently lost: reading that session again regenerates it.
+     */
+    @DeleteMapping("/eligible/record")
+    @Operation(summary = "Delete the stored Eligible Stocks qualification record for one session")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> deleteEligibleRecord(
+            @RequestParam String date,
+            @AuthenticationPrincipal User user) {
+        int removed = eligibleQualification.deleteRecord(
+            user.getId(), user.getInstitutionId(), date);
+        return ResponseEntity.ok(ApiResponse.ok(Map.of(
+            "date", date, "rows_removed", removed)));
+    }
+
+    @GetMapping("/eligible/dates")
+    @Operation(summary = "Trading sessions with a stored Eligible Stocks qualification record")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> eligibleDates(
+            @RequestParam(defaultValue = "30") int limit,
+            @AuthenticationPrincipal User user) {
+        List<String> dates = eligibleQualification.recordedSessions(
+            user.getId(), user.getInstitutionId(), limit);
+        return ResponseEntity.ok(ApiResponse.ok(Map.of(
+            "dates", dates, "count", dates.size())));
+    }
+
     @GetMapping("/eligible")
     @Operation(summary = "Get eligible stocks (price crossing above base price, return 0-5%, vol > 20D avg)")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getEligible(
@@ -783,14 +878,18 @@ public class StockTrackerController {
 
     // ── Eligible Stocks CSV ────────────────────────────────────────────────────
     @GetMapping("/export/eligible")
-    @Operation(summary = "Export eligible stocks (price crossing above base, return 0-5%, vol > 20D avg) as CSV")
+    @Operation(summary = "Export eligible stocks (price crossing above base, return 0-5%) as CSV, "
+                       + "with daily RSI(14) 45-65 and current-month-return 0-10% verdicts per row")
     public ResponseEntity<byte[]> exportEligible(
             @RequestParam(defaultValue = "false") boolean requireVolume,
+            // The added RSI and month-return tests are reported on every row by default. Pass
+            // true to list only the rows that passed all of them.
+            @RequestParam(defaultValue = "false") boolean qualifiedOnly,
             @AuthenticationPrincipal User user) {
         // Volume defaults to reported-not-filtered: with it on, the three price rules selected
         // nine stocks and volume removed all nine.
         byte[] csv = trackerService.exportEligibleStocksCsv(
-            user.getId(), user.getInstitutionId(), requireVolume);
+            user.getId(), user.getInstitutionId(), requireVolume, qualifiedOnly);
         return buildCsvResponse(csv, "TradeRakshak_Eligible_Stocks_" + today() + ".csv");
     }
 
@@ -931,6 +1030,31 @@ public class StockTrackerController {
     }
 
     // ── Market Trend Identification Engine ───────────────────────────────────
+    /**
+     * Fetch and store a numeric market capitalisation.
+     *
+     * <p>POST because it calls an external exchange endpoint once per symbol and writes to the
+     * database - not something a page load should trigger. Start with a small limit to confirm
+     * the endpoint still answers before spending five hundred requests on it.
+     */
+    @PostMapping("/market-cap/refresh")
+    @Operation(summary = "Fetch issued size from NSE and store market cap per symbol")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> refreshMarketCap(
+            @RequestParam(required = false) String symbols,
+            @RequestParam(defaultValue = "25") int limit) {
+        List<String> list = (symbols == null || symbols.isBlank())
+            ? List.of()
+            : Arrays.stream(symbols.split(",")).map(String::trim).filter(x -> !x.isEmpty()).toList();
+        return ResponseEntity.ok(ApiResponse.ok(marketCapFetch.refresh(list, Math.max(0, limit))));
+    }
+
+    /** The Sector &amp; Price-Wise Opportunity Scanner, bullish and bearish. */
+    @GetMapping("/opportunity-scanner")
+    @Operation(summary = "Sectors and stocks turning early, by sector and price segment")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> opportunityScanner() {
+        return ResponseEntity.ok(ApiResponse.ok(sectorOpportunity.scan()));
+    }
+
     @GetMapping("/market-health")
     @Operation(summary = "Market Health Score 0-100 and the Strong Buy / Buy / No Trade / Sell / "
                        + "Strong Sell state, from Nifty 500 breadth")

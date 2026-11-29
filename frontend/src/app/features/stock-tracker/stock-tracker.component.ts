@@ -231,6 +231,12 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
       <button class="btn-blue" (click)="downloadEligible()">
         Eligible Stocks 0 to 5%
       </button>
+      <button class="btn-outline" (click)="toggleEligibleQualified()"
+              [disabled]="eligibleLoading"
+              title="Show today's qualified stocks on screen: the existing 0-5% test, plus daily RSI(14) 45-65 and a current-month return between 0% and 10%.">
+        @if (eligibleLoading) { <span class="spin"></span> Loading... }
+        @else { {{ eligibleOpen ? 'Hide' : 'View' }} Qualified Stocks }
+      </button>
       <button class="btn-blue" (click)="downloadStochasticCrossover()"
         title="Base price crossover confirmed by volume above the 20-day average and a Stochastic %K/%D bullish cross, on stocks averaging over 100,000 shares a day. Entry is a buy-stop at the base price. The export carries the entry, stop (-5%), target (+15%) and 22-session time exit.">
         Stochastic_Crossover
@@ -265,6 +271,113 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
   }
 
   <!-- Pipeline Progress Bar (shown after upload) -->
+    <!-- ══ Eligible Stocks (0-5%) - current day qualified ════════════════════
+         The same rows the export carries, so the screen and the file cannot disagree.
+         Stocks that FAILED the two added conditions are available too, because "nothing
+         qualified" and "forty were tested and all failed on the monthly return" are
+         different facts and only one of them is a reason to look at the data. -->
+    @if (eligibleOpen) {
+      <div class="card" style="padding:12px; margin-bottom:14px;">
+        <div style="display:flex; align-items:center; justify-content:space-between;
+                    gap:12px; flex-wrap:wrap; margin-bottom:10px;">
+          <span class="section-title">
+            Eligible Stocks &mdash; Qualified
+            @if (eligibleData?.qualification_date) {
+              <span style="font-size:10px; color:#94a3b8; font-weight:400;">
+                &middot; session {{ eligibleData.qualification_date }}
+              </span>
+            }
+          </span>
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            @if (eligibleData) {
+              <span style="font-size:10px; color:#94a3b8;">
+                <strong style="color:#22c55e;">{{ eligibleQualifiedCount }}</strong> qualified
+                @if (eligibleData.tested) { of {{ eligibleData.tested }} tested }
+                @if (eligibleData.source) {
+                  &middot; <span [style.color]="eligibleData.source === 'stored_record' ? '#86efac' : '#94a3b8'">
+                    {{ eligibleData.source === 'stored_record' ? 'from the stored record' : 'computed now' }}
+                  </span>
+                }
+              </span>
+            }
+            <label style="font-size:10px; color:#cbd5e1; display:inline-flex; align-items:center; gap:5px; cursor:pointer;">
+              <input type="checkbox" [(ngModel)]="eligibleIncludeFailed"
+                     (ngModelChange)="loadEligibleQualified()" style="cursor:pointer;">
+              Show stocks that failed
+            </label>
+            <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
+                    (click)="loadEligibleQualified()" [disabled]="eligibleLoading">Refresh</button>
+            <!-- No Download here. The "Eligible Stocks 0 to 5%" file now carries these same
+                 conditions as columns on every row - RSI(14), the month return and a verdict
+                 per condition - so one file answers both questions instead of two files
+                 built from two different row sets disagreeing about one session. -->
+          </div>
+        </div>
+
+        @if (eligibleError) {
+          <div class="note note-warn" style="font-size:11px;">{{ eligibleError }}</div>
+        } @else if (eligibleData?.stocks?.length) {
+          <div style="font-size:10px; color:#64748b; margin-bottom:8px; line-height:1.6;">
+            Existing 0&ndash;5% eligibility, <strong>and</strong> daily RSI(14) between 45 and 65
+            inclusive, <strong>and</strong> a current-month return above 0% and below 10% measured
+            from the last traded session of the previous month.
+          </div>
+          <div class="rwd-scroll">
+            <table style="width:100%; border-collapse:collapse; min-width:1080px;">
+              <thead><tr>
+                <th class="tbl-hdr">Qualification Date</th>
+                <th class="tbl-hdr">Symbol</th>
+                <th class="tbl-hdr">Stock Name</th>
+                <th class="tbl-hdr">Sector</th>
+                <th class="tbl-hdr" style="text-align:right;">Prev Close</th>
+                <th class="tbl-hdr" style="text-align:right;">Current Close</th>
+                <th class="tbl-hdr" style="text-align:right;">Return %</th>
+                <th class="tbl-hdr" style="text-align:right;">RSI(14)</th>
+                <th class="tbl-hdr" style="text-align:right;">Prev Month End</th>
+                <th class="tbl-hdr" style="text-align:right;">Month Return %</th>
+                <th class="tbl-hdr">RSI</th>
+                <th class="tbl-hdr">Month</th>
+                <th class="tbl-hdr">Status</th>
+                <th class="tbl-hdr">Reason</th>
+              </tr></thead>
+              <tbody>
+                @for (r of eligibleData.stocks; track r.symbol) {
+                  <tr>
+                    <td class="tbl-cell" style="color:#cbd5e1; white-space:nowrap;">{{ r.qualification_date || '-' }}</td>
+                    <td class="tbl-cell" style="color:#fff; font-weight:700;">{{ r.symbol }}</td>
+                    <td class="tbl-cell" style="color:#9eb8dd; max-width:170px; overflow:hidden;
+                        text-overflow:ellipsis; white-space:nowrap;">{{ r.stock_name || '-' }}</td>
+                    <td class="tbl-cell" style="color:#cbd5e1;">{{ r.sector || '-' }}</td>
+                    <td class="tbl-cell" style="text-align:right; color:#94a3b8;">{{ r.previous_close | number:'1.2-2' }}</td>
+                    <td class="tbl-cell" style="text-align:right; color:#fff;">{{ r.current_price | number:'1.2-2' }}</td>
+                    <td class="tbl-cell" style="text-align:right;"
+                        [class]="(r.return_pct || 0) >= 0 ? 'pos' : 'neg'">{{ r.return_pct | number:'1.2-2' }}%</td>
+                    <td class="tbl-cell" style="text-align:right; color:#cbd5e1;">
+                      {{ r.daily_rsi14 == null ? '-' : (r.daily_rsi14 | number:'1.1-1') }}</td>
+                    <td class="tbl-cell" style="text-align:right; color:#94a3b8;">
+                      {{ r.prev_month_end_close == null ? '-' : (r.prev_month_end_close | number:'1.2-2') }}</td>
+                    <td class="tbl-cell" style="text-align:right;"
+                        [class]="r.current_month_return_pct == null ? '' : (r.current_month_return_pct >= 0 ? 'pos' : 'neg')">
+                      {{ r.current_month_return_pct == null ? '-' : (r.current_month_return_pct | number:'1.2-2') + '%' }}</td>
+                    <td class="tbl-cell"><span [style.color]="statusColour(r.rsi_condition_status)">{{ r.rsi_condition_status }}</span></td>
+                    <td class="tbl-cell"><span [style.color]="statusColour(r.month_return_condition_status)">{{ r.month_return_condition_status }}</span></td>
+                    <td class="tbl-cell"><span style="font-weight:800;"
+                        [style.color]="r.final_eligibility_status === 'ELIGIBLE' ? '#22c55e' : '#94a3b8'">
+                      {{ r.final_eligibility_status }}</span></td>
+                    <td class="tbl-cell" style="color:#64748b; font-size:9.5px; max-width:340px;">{{ r.qualification_reason }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else if (!eligibleLoading) {
+          <div class="note" style="font-size:11px; color:#94a3b8; line-height:1.7;">
+            {{ eligibleData?.message
+               || 'No stock qualified on this session. Tick "Show stocks that failed" to see which condition each one missed.' }}
+          </div>
+        }
+      </div>
+    }
   @if (pipelineActive || pipelineStages.length > 0) {
     <div class="card" style="padding:14px; margin-bottom:14px;">
       <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
@@ -307,6 +420,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
         }
       </div>
     </div>
+
   }
 
   <!-- Live Price Feed.
@@ -1194,7 +1308,15 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                         [title]="r.is_live ? ('Live price. Close on ' + lowTop.as_of + ' was ' + (r.close_price | number:'1.2-2')) : 'Closing price'">
                       {{ r.current_price | number:'1.2-2' }}
                     </td>
-                    <td class="sb-cell" style="text-align:right;" [class]="(r.return_pct || 0) >= 0 ? 'pos' : 'neg'">{{ r.return_pct | number:'1.2-2' }}%</td>
+                    <td class="sb-cell" style="text-align:right;"
+                          [class]="r.return_pct == null ? '' : (r.return_pct >= 0 ? 'pos' : 'neg')"
+                          [title]="r.return_note || ''">
+                        @if (r.return_pct == null) {
+                          <span style="color:#94a3b8;">&mdash;</span>
+                        } @else {
+                          {{ r.return_pct | number:'1.2-2' }}%
+                        }
+                      </td>
                     <td class="sb-cell" style="text-align:right; color:#94a3b8;">{{ r.volume | number:'1.0-0' }}</td>
                     <td class="sb-cell" style="text-align:right; color:#64748b;">{{ r.avg_20d_volume | number:'1.0-0' }}</td>
                     <!-- The selection key, beside the two figures it is built from. -->
@@ -1726,7 +1848,15 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                         [title]="r.is_live ? ('Live price. Close on ' + lowTop.as_of + ' was ' + (r.close_price | number:'1.2-2')) : 'Closing price'">
                       {{ r.current_price | number:'1.2-2' }}
                     </td>
-                    <td class="sb-cell" style="text-align:right;" [class]="(r.return_pct || 0) >= 0 ? 'pos' : 'neg'">{{ r.return_pct | number:'1.2-2' }}%</td>
+                    <td class="sb-cell" style="text-align:right;"
+                          [class]="r.return_pct == null ? '' : (r.return_pct >= 0 ? 'pos' : 'neg')"
+                          [title]="r.return_note || ''">
+                        @if (r.return_pct == null) {
+                          <span style="color:#94a3b8;">&mdash;</span>
+                        } @else {
+                          {{ r.return_pct | number:'1.2-2' }}%
+                        }
+                      </td>
                     <td class="sb-cell" style="text-align:right; color:#94a3b8;">{{ r.volume | number:'1.0-0' }}</td>
                     <td class="sb-cell" style="text-align:right; color:#64748b;">{{ r.avg_20d_volume | number:'1.0-0' }}</td>
                     <td class="sb-cell" style="text-align:right; font-weight:800;"
@@ -1773,6 +1903,22 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                 <span style="font-size:11px; font-weight:800; color:#facc15;">
                   Heading into tomorrow &mdash; Provisional
                 </span>
+                <!-- This block had a heading and a note and no controls, while the same block in
+                     the & Stochastic section carries four. Finalize is deliberately not among them:
+                     this is a live preview recomputed on every load, not a frozen shortlist, so there
+                     is nothing for it to freeze. -->
+                <div id="volProvHeadControls" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <button class="btn-outline" style="font-size:9px; padding:3px 12px;"
+                          (click)="loadVolumeTop10()" [disabled]="volTopLoading"
+                          title="Re-run this section's entry test and rebuild the provisional list at the latest available prices.">
+                    @if (volTopLoading) { <span class="spin"></span> Refreshing... } @else { Refresh }
+                  </button>
+                  <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
+                          (click)="downloadRsi45VolumeSection()"
+                          title="Export this section's qualifying stocks with the same columns shown on screen.">
+                    Download
+                  </button>
+                </div>
                 <span style="font-size:9.5px; color:#94a3b8;">
                   {{ volProvisional.note }}
                   @if (volProvisional.pool_size) {
@@ -3791,6 +3937,49 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
   /** The full-screen strategy description for this section. */
   strategyDetailsOpen = false;
 
+  // ── Eligible Stocks (0-5%): current day qualified, on screen ─────────────
+  eligibleOpen = false;
+  eligibleLoading = false;
+  eligibleError = '';
+  eligibleIncludeFailed = false;
+  eligibleData: any = null;
+
+  get eligibleQualifiedCount(): number {
+    const rows: any[] = this.eligibleData?.stocks || [];
+    return rows.filter(r => r?.final_eligibility_status === 'ELIGIBLE').length;
+  }
+
+  statusColour(s: string): string {
+    switch (s) {
+      case 'PASS': return '#22c55e';
+      case 'FAIL': return '#ef4444';
+      case 'NO_REFERENCE_PRICE': return '#f59e0b';
+      default: return '#94a3b8';
+    }
+  }
+
+  toggleEligibleQualified(): void {
+    this.eligibleOpen = !this.eligibleOpen;
+    if (this.eligibleOpen && !this.eligibleData) this.loadEligibleQualified();
+  }
+
+  /** Latest completed session: the endpoint picks it when no date is given. */
+  /** Exports the session on screen, with the same rows and the same filter. */
+  loadEligibleQualified(): void {
+    if (this.eligibleLoading) return;
+    this.eligibleLoading = true;
+    this.eligibleError = '';
+    this.api.get<any>('/tracker/eligible/qualified',
+                      { includeFailed: String(this.eligibleIncludeFailed) })
+      .pipe(takeUntil(this.pageGone$)).subscribe({
+        next: r => { this.eligibleData = r?.data || null; this.eligibleLoading = false; },
+        error: e => {
+          this.eligibleLoading = false;
+          this.eligibleError = e?.error?.message || 'Could not load the qualified stocks.';
+        }
+      });
+  }
+
   /** The full-screen strategy description for the Volume-only section. */
   volStrategyDetailsOpen = false;
 
@@ -4225,7 +4414,12 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
       requireRsiLevelBars: 'true',
       // The same ceiling the table applies. Without it the bars averaged 626 stocks where the
       // table listed 248, so a bar described a population that was not on screen.
-      maxPctAboveBaseBars: String(this.MAX_PCT_ABOVE_BASE)
+      maxPctAboveBaseBars: String(this.MAX_PCT_ABOVE_BASE),
+      // The selected exit session. This was the ONLY one of the four requests on this screen
+      // that omitted it, so changing this section's holding period moved its table and left its
+      // bars - and the Avg Return above them - on the server's Day 1 default. The figure simply
+      // never changed, which reads as a broken control rather than a missing parameter.
+      holdingDays: String(this.volHoldingDay)
     }).pipe(takeUntil(this.pageGone$)).subscribe({
       next: r => {
         const d = r?.data || {};
