@@ -10,6 +10,7 @@ import com.traderakshak.service.IndexHistoryFetchService;
 import com.traderakshak.service.DataFetchEngine;
 import com.traderakshak.service.DataWarehouseOperationService;
 import com.traderakshak.service.ManualDataService;
+import com.traderakshak.service.DataQualityService;
 import com.traderakshak.util.DateUtil;
 import com.traderakshak.util.UserMessage;
 import com.traderakshak.util.InrUtil;
@@ -56,6 +57,7 @@ public class DataController {
     private final DataFetchEngine dataFetchEngine;
     private final DataWarehouseOperationService dwOperations;
     private final ManualDataService manualData;
+    private final DataQualityService dataQuality;
     private final PlatformTransactionManager transactionManager;
     @PersistenceContext private EntityManager em;
     private static final int MAX_MANUAL_FILES = 300;
@@ -636,6 +638,69 @@ public class DataController {
         }
         return "The manual data operation could not be completed. Please check the entry and "
              + "try again; the details are in the application log.";
+    }
+
+    // ═════════════════════════════════════════════════════════════════════════
+    //  Data quality (section 11)
+    //
+    //  Detectors FIND and DESCRIBE; they never repair. The brief forbids automatically
+    //  deleting unusual but potentially valid values, and that is the right call: a 40%
+    //  move looks like bad data and is sometimes real, a missing session looks like a
+    //  gap and is sometimes a stock that had not listed. Fixing routes to the manual
+    //  path, where it gets validation, approval and an audit trail.
+    // ═════════════════════════════════════════════════════════════════════════
+
+    @PostMapping("/quality/scan")
+    @Operation(summary = "Run the data-quality detectors and record what they find")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> runQualityScan(
+            @RequestParam(required = false) String fromDate,
+            @AuthenticationPrincipal User u) {
+        try {
+            Map<String, Object> r = dataQuality.scan(u.getId(), u.getInstitutionId(), fromDate);
+            return ResponseEntity.ok(ApiResponse.ok(
+                "Scan complete: " + r.get("issues_found") + " issue(s) recorded. Nothing was "
+              + "changed in the data.", r));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("DW-QS-FAIL", friendly(ex)));
+        }
+    }
+
+    @GetMapping("/quality/issues")
+    @Operation(summary = "List data-quality issues, worst first")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> listQualityIssues(
+            @RequestParam(defaultValue = "OPEN") String status,
+            @RequestParam(defaultValue = "ALL") String issueType,
+            @RequestParam(defaultValue = "ALL") String severity,
+            @RequestParam(required = false) String symbol,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "50") int size,
+            @AuthenticationPrincipal User u) {
+        return ResponseEntity.ok(ApiResponse.ok(dataQuality.list(
+            u.getInstitutionId(), status, issueType, severity, symbol, page, size)));
+    }
+
+    @GetMapping("/quality/summary")
+    @Operation(summary = "Open issue counts by severity and type, plus the last scan")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> qualitySummary(
+            @AuthenticationPrincipal User u) {
+        return ResponseEntity.ok(ApiResponse.ok(dataQuality.summary(u.getInstitutionId())));
+    }
+
+    /** Acknowledge, assign, resolve or ignore. Ignoring demands a reason. */
+    @PostMapping("/quality/issues/{id}/triage")
+    @Operation(summary = "Set a quality issue's status (IGNORED requires a reason)")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> triageQualityIssue(
+            @PathVariable long id,
+            @RequestParam String status,
+            @RequestParam(required = false) String note,
+            @RequestParam(required = false) Long assignTo,
+            @AuthenticationPrincipal User u) {
+        try {
+            return ResponseEntity.ok(ApiResponse.ok("Issue updated.",
+                dataQuality.triage(u.getId(), id, status, note, assignTo)));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("DW-QS-TRIAGE", friendly(ex)));
+        }
     }
 
     @PostMapping("/dhan/instruments/refresh")

@@ -1771,15 +1771,132 @@ export type DwSection =
   }
 
   @if (dwSection === 'quality') {
-    <div class="panel" style="margin-top:14px; padding:16px;">
-      <div style="font-weight:800; color:#fff; margin-bottom:6px;">Data Quality &amp; Validation</div>
-      <div class="subtle" style="font-size:12px; line-height:1.7;">Issue register for missing sessions, duplicate rows, invalid OHLC relationships, instrument-mapping errors and financial-period mismatches, each with a severity and a recommended action. Detection is read-only; corrections route through Manual Data Management so nothing is silently rewritten.</div>
-      <div class="note note-warn" style="margin-top:12px; font-size:11px;">
-        Not built yet &mdash; scheduled for Phase 7. This section is listed so the navigation is
-        complete and honest about what it does not do yet. It deliberately shows no cards or
-        tables, because an empty table implies a working screen with no data, and that is a
-        different statement from "this is not implemented".
+    <!-- Data Quality.
+         Detectors find and describe; they never repair. A 40% move looks like bad data and
+         is sometimes real; a missing session looks like a gap and is sometimes a stock that
+         had not listed. Both need a person, so fixing routes to Manual Data Management where
+         it gets validation, approval and an audit trail. -->
+    <div class="panel" style="margin-top:14px;">
+      <div style="padding:14px; border-bottom:1px solid #203650; display:flex;
+                  justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:center;">
+        <div>
+          <div style="font-weight:800; color:#fff; margin-bottom:4px;">Data Quality &amp; Validation</div>
+          <div class="subtle" style="font-size:11px;">
+            Detection only &mdash; a scan reads the data and files issues. It changes nothing.
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <input [(ngModel)]="qualityFrom" placeholder="From date (yyyy-MM-dd)"
+                 style="font-size:11px; max-width:150px;">
+          <button class="btn btn-primary" style="font-size:11px;"
+                  (click)="runQualityScan()" [disabled]="qualityBusy">
+            {{ qualityBusy ? 'Scanning...' : 'Run Scan' }}
+          </button>
+          <button class="btn btn-secondary" style="font-size:11px;"
+                  (click)="loadQuality()" [disabled]="qualityLoading">Refresh</button>
+        </div>
       </div>
+
+      <!-- "Nothing found" and "nothing has run" look identical on a dashboard and mean
+           opposite things, so the screen states which it is. -->
+      @if (qualitySummary?.never_scanned) {
+        <div class="note note-warn" style="margin:14px; font-size:11px;">
+          No scan has ever run, so this register is empty because nothing has looked &mdash;
+          not because nothing is wrong. Run a scan to find out which.
+        </div>
+      } @else if (qualitySummary?.last_scan) {
+        <div class="note" style="margin:14px; font-size:11px; color:#94a3b8;">
+          Last scan {{ qualitySummary.last_scan.scan_code }} &middot;
+          {{ qualitySummary.last_scan.status }} &middot;
+          {{ qualitySummary.last_scan.issues_found }} issue(s) &middot;
+          {{ qualitySummary.last_scan.started_at }}
+          @if (qualitySummary.last_scan.message) {
+            <div style="margin-top:3px;">{{ qualitySummary.last_scan.message }}</div>
+          }
+        </div>
+      }
+
+      <div style="padding:0 14px 14px; display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px;">
+        <div class="dash-card"><div class="dash-val text-red">{{ qualitySev('CRITICAL') }}</div><div class="dash-label">Critical</div></div>
+        <div class="dash-card"><div class="dash-val text-amber">{{ qualitySev('HIGH') }}</div><div class="dash-label">High</div></div>
+        <div class="dash-card"><div class="dash-val text-cyan">{{ qualitySev('MEDIUM') }}</div><div class="dash-label">Medium</div></div>
+        <div class="dash-card"><div class="dash-val text-slate">{{ qualitySev('LOW') }}</div><div class="dash-label">Low</div></div>
+        <div class="dash-card"><div class="dash-val text-blue">{{ qualitySummary?.open_total || 0 }}</div><div class="dash-label">Open Total</div></div>
+      </div>
+
+      <div style="padding:0 14px 10px; display:flex; gap:8px; flex-wrap:wrap;">
+        <select [(ngModel)]="qualityStatusFilter" (ngModelChange)="loadQuality()" style="font-size:11px;">
+          <option value="OPEN">Open</option>
+          <option value="ACKNOWLEDGED">Acknowledged</option>
+          <option value="IN_PROGRESS">In progress</option>
+          <option value="RESOLVED">Resolved</option>
+          <option value="IGNORED">Ignored</option>
+          <option value="ALL">All</option>
+        </select>
+        <select [(ngModel)]="qualitySeverityFilter" (ngModelChange)="loadQuality()" style="font-size:11px;">
+          <option value="ALL">All severities</option>
+          <option value="CRITICAL">Critical</option>
+          <option value="HIGH">High</option>
+          <option value="MEDIUM">Medium</option>
+          <option value="LOW">Low</option>
+        </select>
+        <input [(ngModel)]="qualitySymbolFilter" (keyup.enter)="loadQuality()"
+               placeholder="Symbol" style="font-size:11px; max-width:130px;">
+      </div>
+
+      @if (qualityError) {
+        <div class="note note-warn" style="margin:0 14px 14px; font-size:11px;">{{ qualityError }}</div>
+      } @else if (!qualityLoading && !qualityRows.length) {
+        <div class="note" style="margin:0 14px 14px; font-size:11px; color:#94a3b8;">
+          No issues in this view.
+        </div>
+      } @else {
+        <div class="table-wrap">
+          <table style="width:100%; border-collapse:collapse; min-width:1120px;">
+            <thead><tr>
+              <th>Issue</th><th>Severity</th><th>Type</th><th>Symbol</th><th>Affected</th>
+              <th>Description</th><th>Recommended</th><th>Status</th><th>Action</th>
+            </tr></thead>
+            <tbody>
+              @for (r of qualityRows; track r.id) {
+                <tr>
+                  <td style="font-family:monospace; font-size:10px;">{{ r.issue_code }}</td>
+                  <td><span [class]="qualitySevClass(r.severity)">{{ r.severity }}</span></td>
+                  <td style="font-size:10px;">{{ r.issue_type }}</td>
+                  <td style="font-size:10px;">{{ r.symbol }}</td>
+                  <td style="font-size:10px;">{{ r.affected_date || r.affected_period || '-' }}</td>
+                  <td style="font-size:10px; max-width:420px;" [title]="r.detail || ''">
+                    {{ r.description }}
+                  </td>
+                  <td style="font-size:10px;">{{ r.recommended_action }}</td>
+                  <td><span [class]="opStatusClass(r.status)">{{ r.status }}</span></td>
+                  <td style="white-space:nowrap;">
+                    @if (r.status === 'OPEN') {
+                      <button class="btn-outline" style="font-size:9px; padding:3px 8px;"
+                              (click)="triageIssue(r, 'ACKNOWLEDGED')" [disabled]="qualityBusy">Ack</button>
+                    }
+                    @if (r.status !== 'RESOLVED') {
+                      <button class="btn-outline" style="font-size:9px; padding:3px 8px; margin-left:4px;"
+                              (click)="triageIssue(r, 'RESOLVED')" [disabled]="qualityBusy"
+                              title="Mark fixed. A later scan that still finds it will reopen it automatically.">
+                        Resolve</button>
+                    }
+                    @if (r.status !== 'IGNORED') {
+                      <button class="btn-outline" style="font-size:9px; padding:3px 8px; margin-left:4px;"
+                              (click)="triageIssue(r, 'IGNORED')" [disabled]="qualityBusy"
+                              title="Needs a reason - an issue dismissed without one cannot later be told apart from one nobody looked at.">
+                        Ignore</button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <div class="pager" style="padding:10px 14px;">
+          <span style="font-size:11px; color:#94a3b8;">{{ qualityTotal | number }} issue(s)</span>
+        </div>
+      }
     </div>
   }
 
@@ -2207,6 +2324,106 @@ export class DataManagementComponent implements OnInit, OnDestroy {
 
   dwSection: DwSection = 'overview';
 
+  // ── Data Quality ──────────────────────────────────────────────────────────
+  qualityBusy = false;
+  qualityLoading = false;
+  qualityError = '';
+  qualityRows: any[] = [];
+  qualityTotal = 0;
+  qualitySummary: any = null;
+  qualityFrom = '';
+  qualityStatusFilter = 'OPEN';
+  qualitySeverityFilter = 'ALL';
+  qualitySymbolFilter = '';
+
+  qualitySev(level: string): number {
+    return Number(this.qualitySummary?.open_by_severity?.[level] || 0);
+  }
+
+  qualitySevClass(sev: string): string {
+    switch (String(sev || '')) {
+      case 'CRITICAL': return 'badge badge-red';
+      case 'HIGH':     return 'badge badge-orange';
+      case 'MEDIUM':   return 'badge badge-yellow';
+      default:         return 'badge badge-slate';
+    }
+  }
+
+  loadQuality(): void {
+    if (this.qualityLoading) return;
+    this.qualityLoading = true;
+    this.qualityError = '';
+    const params: Record<string, string> = {
+      status: this.qualityStatusFilter,
+      severity: this.qualitySeverityFilter,
+      size: '100',
+    };
+    if (this.qualitySymbolFilter.trim()) params['symbol'] = this.qualitySymbolFilter.trim();
+
+    this.api.get<any>('/data/quality/issues', params).subscribe({
+      next: r => {
+        this.qualityRows = Array.isArray(r?.data?.issues) ? r.data.issues : [];
+        this.qualityTotal = Number(r?.data?.total || 0);
+        this.qualityLoading = false;
+      },
+      error: e => {
+        this.qualityLoading = false;
+        this.qualityRows = [];
+        this.qualityError = e?.error?.message
+          || 'Could not load quality issues. The register arrives with migration V65, which '
+           + 'applies the next time the application starts.';
+      },
+    });
+    this.api.get<any>('/data/quality/summary').subscribe({
+      next: r => { this.qualitySummary = r?.data || null; },
+      error: () => { this.qualitySummary = null; },
+    });
+  }
+
+  runQualityScan(): void {
+    this.qualityBusy = true;
+    const q = this.qualityFrom.trim() ? '?fromDate=' + encodeURIComponent(this.qualityFrom.trim()) : '';
+    this.api.post<any>('/data/quality/scan' + q, {}).subscribe({
+      next: r => {
+        this.qualityBusy = false;
+        if (r?.message) alert(r.message);
+        this.loadQuality();
+      },
+      error: e => {
+        this.qualityBusy = false;
+        this.qualityError = e?.error?.message || 'The scan could not be run.';
+      },
+    });
+  }
+
+  /**
+   * Acknowledge, resolve or ignore.
+   *
+   * <p>Ignoring prompts for a reason and will not proceed without one, matching the server,
+   * which refuses it too - an issue dismissed with no reason cannot later be told apart from
+   * one nobody looked at.
+   */
+  triageIssue(row: any, status: 'ACKNOWLEDGED' | 'RESOLVED' | 'IGNORED'): void {
+    let note = '';
+    if (status === 'IGNORED') {
+      note = (prompt('Why is this issue being ignored?\n\n'
+                   + 'A reason is required so a later reviewer can tell this was a decision.') || '').trim();
+      if (!note) return;
+    } else if (status === 'RESOLVED') {
+      note = (prompt('Optional note on how this was resolved:') || '').trim();
+    }
+    this.qualityBusy = true;
+    const params = new URLSearchParams({ status });
+    if (note) params.set('note', note);
+    this.api.post<any>(`/data/quality/issues/${row.id}/triage?${params.toString()}`, {}).subscribe({
+      next: () => { this.qualityBusy = false; this.loadQuality(); },
+      error: e => {
+        this.qualityBusy = false;
+        this.qualityError = e?.error?.message || 'Could not update the issue.';
+      },
+    });
+  }
+
   // ── Manual Data Management ────────────────────────────────────────────────
   manualShowForm = false;
   manualBusy = false;
@@ -2630,6 +2847,9 @@ export class DataManagementComponent implements OnInit, OnDestroy {
     }
     if (key === 'manual' && !this.manualRows.length && !this.manualLoading) {
       this.loadManual();
+    }
+    if (key === 'quality' && !this.qualityRows.length && !this.qualityLoading) {
+      this.loadQuality();
     }
     // Replace rather than push: the section is a view, not a navigation step, so the
     // browser Back button should leave the Data Warehouse instead of walking back through
