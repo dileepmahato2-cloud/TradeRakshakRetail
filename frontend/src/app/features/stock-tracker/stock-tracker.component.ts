@@ -1128,16 +1128,16 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
             <div class="sec-desc" style="font-size:10px; color:#94a3b8; margin-top:3px; line-height:1.6;">
               Entry test, all of which must hold: Previous Close &lt; Base Price
               <strong>and</strong> Current Price &ge; Base Price (the crossing),
-              <strong>and</strong> Current Day Volume &gt; the average volume of the previous
-              <strong>20 completed trading sessions</strong> (the current session excluded),
+              <strong>and</strong> the day's <strong>closing volume</strong> &gt; the average
+              volume of the previous <strong>20 completed trading sessions</strong> (the current
+              session excluded),
               <strong>and</strong> daily <strong>RSI(14) at or above 45</strong>@if (lowRequireStoch) {,
               <strong>and</strong> stochastic <strong>%K crossed above %D</strong> on this session}.
               <strong>No ranking</strong> &mdash; the <strong>{{ LOW_SECTION_STOCKS }} highest volume
               ratios</strong> are shortlisted. The volume ratio orders the list; it never excludes
-              a stock. The bars below average these same {{ LOW_SECTION_STOCKS }}, bought at the
-              <strong>{{ lowTop?.frozen_time || '15:15' }}</strong> cut-off price and sold at the
-              next trading day's close &mdash; when that day is not a working day, the next
-              working day's close.
+              a stock. The bars below average these same {{ LOW_SECTION_STOCKS }}, bought at
+              <strong>that day's closing price</strong> and sold at the next trading day's
+              close &mdash; when that day is not a working day, the next working day's close.
             </div>
           </div>
 
@@ -1519,7 +1519,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                       <th class="sb-hdr">Sector</th>
                       <th class="sb-hdr" style="text-align:right;" title="The close on the session before this list was frozen">Prev Close</th>
                       <th class="sb-hdr" style="text-align:right;" title="The uploaded base price this stock had to cross">Base Price</th>
-                      <th class="sb-hdr" style="text-align:right;" title="The 15:15 cut-off price on the day this list was frozen - what the position was opened at">Entry &#64; 15:15</th>
+                      <th class="sb-hdr" style="text-align:right;" title="The closing price on the day this list was frozen - what the position was opened at">Entry &#64; Close</th>
                       <th class="sb-hdr" style="text-align:right;">Current</th>
                       <th class="sb-hdr" style="text-align:right;">Return %</th>
                       <th class="sb-hdr" style="text-align:right;">RSI</th>
@@ -1766,8 +1766,9 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
             </span>
             <div style="font-size:10px; color:#94a3b8; margin-top:3px;">
               Entry test, all of which must hold: Previous Close &lt; Base Price <strong>and</strong>
-              Current Price &ge; Base Price (the crossing), <strong>and</strong> Current Volume &gt;
-              the average volume of the last 20 working days, <strong>and</strong> daily
+              Current Price &ge; Base Price (the crossing), <strong>and</strong> the day's
+              <strong>closing volume</strong> &gt; the average volume of the previous 20
+              completed trading sessions (the current session excluded), <strong>and</strong> daily
               <strong>RSI(14) at or above 45</strong>. <strong>No ranking</strong> &mdash; every stock that qualifies is listed,
               strongest move first. Bought at the closing price and sold at the next trading day's
               close; when that day is not a working day, the next working day's close.
@@ -2347,8 +2348,9 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
       <ol style="margin:0 0 16px 18px; padding:0; font-size:12px; line-height:1.85; color:#cbd5e1;">
         <li>Previous Close &lt; Base Price <strong>and</strong> Current Price &ge; Base Price
             <span style="color:#94a3b8;">(the crossing)</span></li>
-        <li>Current Day Volume &gt; the average volume of the previous 20 completed trading
-            sessions <span style="color:#94a3b8;">(the current session excluded)</span></li>
+        <li>The day's <strong>closing volume</strong> &gt; the average volume of the previous
+            20 completed trading sessions
+            <span style="color:#94a3b8;">(the current session excluded)</span></li>
         <li>Daily RSI(14) at or above 45</li>
       </ol>
 
@@ -2367,6 +2369,17 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
         crossover. That is the single difference between it and &ldquo;with Volume &amp;
         Stochastic&rdquo; above, and it is why this list is the longer of the two.
       </div>
+
+      <!-- The one thing a reader cannot infer from the condition list: what the volume and
+           price figures mean before the session has closed. -->
+      <p style="color:#94a3b8; font-size:12px; line-height:1.7; margin:10px 0 0;">
+        Entry is the selection day's <strong>closing price</strong>; the exit is the next
+        trading day's close. The volume tested is that day's <strong>closing volume</strong>.
+        While the market is open neither has settled yet, so the section shows the session
+        so far - the latest traded price and the volume accumulated to this point - and
+        refreshes every 60 seconds. Both become final at the close, and a stock can therefore
+        qualify later in the day that did not earlier.
+      </p>
 
       <div style="font-size:11.5px; font-weight:800; color:#e2e8f0; margin-bottom:6px;">Listing</div>
       <p style="margin:0 0 16px; font-size:12px; line-height:1.85; color:#cbd5e1;">
@@ -2415,11 +2428,23 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
       <ol style="margin:0 0 16px 18px; padding:0; font-size:12px; line-height:1.85; color:#cbd5e1;">
         <li>Previous Close &lt; Base Price <strong>and</strong> Current Price &ge; Base Price
             <span style="color:#94a3b8;">(the crossing)</span></li>
-        <li>Current Day Volume &gt; the average volume of the previous 20 completed trading
-            sessions <span style="color:#94a3b8;">(the current session excluded)</span></li>
+        <li>The day's <strong>closing volume</strong> &gt; the average volume of the previous
+            20 completed trading sessions
+            <span style="color:#94a3b8;">(the current session excluded)</span></li>
         <li>Daily RSI(14) at or above 45</li>
         <li>Stochastic %K crossed above %D on this session</li>
       </ol>
+
+      <!-- The one thing a reader cannot infer from the condition list: what the volume and
+           price figures mean before the session has closed. -->
+      <p style="color:#94a3b8; font-size:12px; line-height:1.7; margin:10px 0 0;">
+        Entry is the selection day's <strong>closing price</strong>; the exit is the next
+        trading day's close. The volume tested is that day's <strong>closing volume</strong>.
+        While the market is open neither has settled yet, so the section shows the session
+        so far - the latest traded price and the volume accumulated to this point - and
+        refreshes every 60 seconds. Both become final at the close, and a stock can therefore
+        qualify later in the day that did not earlier.
+      </p>
 
       <div style="font-size:11.5px; font-weight:800; color:#e2e8f0; margin-bottom:6px;">Shortlist</div>
       <p style="margin:0 0 16px; font-size:12px; line-height:1.85; color:#cbd5e1;">
@@ -2436,7 +2461,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
 
       <div style="font-size:11.5px; font-weight:800; color:#e2e8f0; margin-bottom:6px;">The bars below</div>
       <p style="margin:0 0 16px; font-size:12px; line-height:1.85; color:#cbd5e1;">
-        The bars average these same 5, bought at the 15:15 cut-off price and sold at the next
+        The bars average these same 5, bought at that day's closing price and sold at the next
         trading day&rsquo;s close &mdash; when that day is not a working day, the next working
         day&rsquo;s close.
       </p>
@@ -2570,6 +2595,9 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
   lowTo = '';
   lowTrend: any[] = [];
   lowTop: any = null;
+  /** 60-second refresh for the two RSI 45 sections. Cleared in ngOnDestroy. */
+  private rsi45Timer: any = null;
+
   lowTopLoading = false;
   /** Same two payloads for the main trend, on the two-condition entry test. */
   mainTop: any = null;
@@ -2755,8 +2783,27 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
       // its prices, returns and order status all move through the session. Live ticks cover the
       // price; this is what picks up an exit, a fill, and the official close.
       if (this.volPrev && this.dash.market_status === 'OPEN') this.loadVolumeBreakoutPrevious();
-      if (this.volTop && this.dash.market_status === 'OPEN') this.loadVolumeTop10();
+      // lowTop and volTop are NOT refreshed here any more - they have their own 60-second
+      // cycle below. Leaving them in both would load each of them twice a minute apart, and
+      // each load costs the server 8-13 seconds of bars-batch work.
     }, 2 * 60 * 1000);
+
+    // ── The two RSI 45 sections, every 60 seconds ──────────────────────────
+    //
+    // Asked for so the sections track the market through the session rather than sitting at
+    // whatever they showed when the page was opened.
+    //
+    // The in-flight guard is not optional. A single load of either section takes 8-13 seconds
+    // of bars-batch work on the server, so a bare 60-second interval would start the next
+    // refresh while the previous one was still running, and under load the two would overlap
+    // indefinitely - each one making the next slower. Skipping a tick costs one minute of
+    // staleness; queueing them costs the server.
+    this.rsi45Timer = setInterval(() => {
+      // Only once the section has actually been opened. Refreshing one the user has never
+      // looked at would run the whole identify pass for nothing.
+      if (this.lowTop && !this.lowTopLoading) this.loadBelowPriceTop10();
+      if (this.volTop && !this.volTopLoading) this.loadVolumeTop10();
+    }, 60 * 1000);
     this.livePrices.connect();
     this.liveSub = this.livePrices.quote$.subscribe(q => this.applyLiveQuote(q));
     this.statusSub = this.livePrices.status$.subscribe(s => this.liveStatus = s || {});
@@ -2778,6 +2825,7 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
     if (this.timer) clearInterval(this.timer);
     if (this.top10Timer) clearInterval(this.top10Timer);
     if (this.prevAutoTimer) clearInterval(this.prevAutoTimer);
+    if (this.rsi45Timer) clearInterval(this.rsi45Timer);
     this.stopJobPolling();
     this.stopPipelinePolling();
     this.liveSub?.unsubscribe();
@@ -4848,17 +4896,21 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
       // applied the volume test unconditionally, so these bars were drawn from a filtered basket
       // under a heading whose table shows every crossing - the same mismatch applyRanking=false
       // was added to prevent.
-      // priceAtClose is OFF and sellAtClose is ON: bought at the 15:15 cut-off on the
-      // selection day, sold at the NEXT trading day's official close - which is the trade this
-      // section describes. Priced close-to-close the bars measured an entry half an hour after
-      // the one the shortlist is frozen at, on a strategy where that half hour is the entry.
-      // buyTime is left unset so it follows the configured cut-off rather than a second copy
-      // of it that could drift.
+      // priceAtClose ON and sellAtClose ON: bought at the SELECTION DAY'S CLOSE and sold at
+      // the next trading day's close. Changed from the 15:15 cut-off on the user's
+      // instruction, 2026-11-29.
+      //
+      // It also removes a dependency that was quietly failing. The 15:15 entry needs an
+      // intraday bar at that minute, and intraday candles exist only for sessions collected
+      // live - the screen itself reported "43 of 47 days had no 15:15 intraday price, so those
+      // entries were priced at that day's close". So 43 of 47 bars were ALREADY close-priced
+      // while the heading said 15:15. Pricing at the close makes every bar consistent and
+      // matches the "with Volume" section, which has always been close-to-close.
       ...(this.trendFromDate(this.lowHoldingDay) ? { from: this.trendFromDate(this.lowHoldingDay)! } : {}),
       to: this.lowTo, applyReturnBand: 'false', requireFullVolumeWindow: 'false', sortByVolumeRatio: 'true', requireCrossing: 'true',
       sellAtClose: 'true',
       // Same five stocks the table keeps, so a bar is the average of the rows above it.
-      applyRanking: 'false', requireVolume: 'true', priceAtClose: 'false',
+      applyRanking: 'false', requireVolume: 'true', priceAtClose: 'true',
       // The stochastic condition the table is using. Without it the bars averaged a basket
       // chosen WITHOUT the crossing while the table listed one chosen WITH it - two different
       // strategies under one heading, each looking correct on its own.
