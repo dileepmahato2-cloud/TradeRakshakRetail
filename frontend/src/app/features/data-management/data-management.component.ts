@@ -1927,6 +1927,147 @@ export type DwSection =
   </div>
   }
 
+  <!-- Backup position. Answers the question nobody could answer during either of this
+       installation's two data-loss events: is there a recent backup, and has anyone
+       proved it restores. -->
+  @if (dwSection === 'backup' || dwSection === 'restore') {
+    <div class="panel" style="margin-top:14px;">
+      <div style="padding:14px; border-bottom:1px solid #203650; display:flex;
+                  justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:center;">
+        <div>
+          <div style="font-weight:800; color:#fff; margin-bottom:4px;">Backup Position</div>
+          <div class="subtle" style="font-size:11px;">
+            Restorable <code>pg_dump</code> archives, held outside the application folder.
+          </div>
+        </div>
+        <button class="btn btn-secondary" style="font-size:11px;"
+                (click)="loadBackups()" [disabled]="backupLoading">
+          {{ backupLoading ? 'Loading...' : 'Refresh' }}
+        </button>
+      </div>
+
+      @if (backupError) {
+        <div class="note note-warn" style="margin:14px; font-size:11px;">{{ backupError }}</div>
+      } @else if (backupCat) {
+        <div [class]="backupCat.health === 'HEALTHY' ? 'note' : 'note note-warn'"
+             style="margin:14px; font-size:11px;">
+          <span [class]="backupHealthClass(backupCat.health)">{{ backupCat.health }}</span>
+          <span style="margin-left:8px;">{{ backupCat.health_message }}</span>
+        </div>
+
+        <div style="padding:0 14px 14px; display:grid; grid-template-columns:repeat(auto-fit,minmax(135px,1fr)); gap:10px;">
+          <div class="dash-card"><div class="dash-val text-cyan">{{ backupCat.dump_count }}</div><div class="dash-label">Archives Held</div></div>
+          <div class="dash-card">
+            <div class="dash-val text-blue" style="font-size:13px;">
+              {{ backupCat.newest_age_hours === null ? 'none' : backupCat.newest_age_hours + 'h' }}
+            </div>
+            <div class="dash-label">Newest Age</div>
+          </div>
+          <div class="dash-card"><div class="dash-val text-purple" style="font-size:13px;">{{ backupGb(backupCat.total_dump_bytes) }}</div><div class="dash-label">Total Size</div></div>
+          <div class="dash-card"><div class="dash-val text-slate">{{ backupCat.retention_keep }}</div><div class="dash-label">Retention</div></div>
+          <div class="dash-card"><div class="dash-val text-amber">{{ backupCat.export_count }}</div><div class="dash-label">CSV Exports</div></div>
+        </div>
+
+        <!-- The two kinds are listed apart on purpose: only the .dump archives are proven
+             to restore this database, and reaching for a CSV export in a recovery is not
+             what it is for. -->
+        <div style="padding:0 14px 8px; font-size:10px; color:#64748b;">
+          Archives in <code>{{ backupCat.dump_dir }}</code>
+          @if (!backupCat.dump_dir_exists) {
+            <span style="color:#fca5a5;"> &mdash; this directory does not exist on this machine</span>
+          }
+        </div>
+
+        @if (backupCat.dumps?.length) {
+          <div class="table-wrap">
+            <table style="width:100%; border-collapse:collapse; min-width:720px;">
+              <thead><tr>
+                <th>Archive</th><th>Taken Because</th><th>When</th><th>Age</th>
+                <th style="text-align:right;">Size</th><th>Action</th>
+              </tr></thead>
+              <tbody>
+                @for (d of backupCat.dumps; track d.name) {
+                  <tr>
+                    <td style="font-family:monospace; font-size:10px;">
+                      {{ d.name }}
+                      @if (d.suspect_small) {
+                        <span class="badge badge-red" style="margin-left:6px;"
+                              title="Too small to be a real database. Treat as unusable.">SUSPECT</span>
+                      }
+                    </td>
+                    <td><span class="badge badge-slate">{{ d.label }}</span></td>
+                    <td style="font-size:10px;">{{ d.modified }}</td>
+                    <td style="font-size:10px;">{{ d.age_hours === null ? '-' : d.age_hours + 'h' }}</td>
+                    <td style="text-align:right; font-size:10px;">{{ d.size_mb }} MB</td>
+                    <td>
+                      <button class="btn-outline" style="font-size:9px; padding:3px 8px;"
+                              (click)="showRestorePlan(d.name)">Restore Steps</button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <div class="note note-warn" style="margin:0 14px 14px; font-size:11px;">
+            No restorable archives found. Run <code>{{ backupCat.backup_command }}</code> now.
+          </div>
+        }
+
+        <div style="padding:12px 14px; border-top:1px solid #203650; font-size:11px; color:#94a3b8;">
+          Take a backup: <code>{{ backupCat.backup_command }}</code> &middot;
+          Prove one restores: <code>{{ backupCat.verify_command }}</code> &middot;
+          Full procedure: <code>{{ backupCat.recovery_doc }}</code>
+          <div style="margin-top:6px; font-size:10px;">
+            Backups are taken by a scheduled task every six hours, not by this screen. It
+            reports the position rather than adding a second way to create one.
+          </div>
+        </div>
+      }
+    </div>
+
+    <!-- Restore: instructions, never a button. -->
+    @if (dwSection === 'restore' && restorePlan) {
+      <div class="panel" style="margin-top:14px; border-color:#7f1d1d;">
+        <div style="padding:14px; border-bottom:1px solid #203650; display:flex;
+                    justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:center;">
+          <div>
+            <div style="font-weight:800; color:#fff;">Restore Procedure</div>
+            <div class="subtle" style="font-size:11px;">{{ restorePlan.archive }}</div>
+          </div>
+          <button class="btn btn-secondary" style="font-size:11px;" (click)="restorePlan = null">Close</button>
+        </div>
+
+        <div class="note note-warn" style="margin:14px; font-size:11px;">
+          <strong>These commands are not run from here.</strong>
+          {{ restorePlan.why_not_executed }}
+        </div>
+        <div class="note note-warn" style="margin:0 14px 14px; font-size:11px;">
+          {{ restorePlan.do_not_hard_kill_postgres }}
+        </div>
+
+        @for (st of restorePlan.steps; track st.step) {
+          <div style="padding:0 14px 14px;">
+            <div style="font-weight:700; color:#e2e8f0; font-size:12px; margin-bottom:4px;">
+              {{ st.step }}. {{ st.title }}
+            </div>
+            <pre style="background:#0b1725; border:1px solid #203650; border-radius:4px;
+                        padding:8px 10px; font-size:10px; color:#bfdbfe; overflow-x:auto;
+                        white-space:pre-wrap; margin:0 0 4px;">{{ st.command }}</pre>
+            <div style="font-size:10px; color:#94a3b8;">{{ st.why }}</div>
+          </div>
+        }
+      </div>
+    } @else if (dwSection === 'restore') {
+      <div class="panel" style="margin-top:14px; padding:14px;">
+        <div class="subtle" style="font-size:11px;">
+          Pick an archive above and choose <strong>Restore Steps</strong> to see the exact
+          procedure for it. Restores are deliberately not performed from this screen.
+        </div>
+      </div>
+    }
+  }
+
   @if (dwSection === 'backup' || dwSection === 'restore') {
   <div class="panel" style="margin-top:14px; padding:14px; border-color:#7f1d1d;">
     <div style="font-weight:800; color:#fff; margin-bottom:4px;">Database Backup, Upload and Removal</div>
@@ -2323,6 +2464,62 @@ export class DataManagementComponent implements OnInit, OnDestroy {
   ];
 
   dwSection: DwSection = 'overview';
+
+  // ── Backup and Restore ────────────────────────────────────────────────────
+  backupLoading = false;
+  backupError = '';
+  backupCat: any = null;
+  restorePlan: any = null;
+
+  backupHealthClass(health: string): string {
+    switch (String(health || '')) {
+      case 'HEALTHY':  return 'badge badge-green';
+      case 'WARNING':  return 'badge badge-orange';
+      case 'CRITICAL': return 'badge badge-red';
+      default:         return 'badge badge-slate';
+    }
+  }
+
+  backupGb(bytes: number): string {
+    const b = Number(bytes || 0);
+    if (b <= 0) return '0';
+    return b >= 1073741824
+      ? (b / 1073741824).toFixed(1) + ' GB'
+      : Math.round(b / 1048576) + ' MB';
+  }
+
+  loadBackups(): void {
+    if (this.backupLoading) return;
+    this.backupLoading = true;
+    this.backupError = '';
+    this.api.get<any>('/data/backup/catalogue').subscribe({
+      next: r => {
+        this.backupCat = r?.data || null;
+        this.backupLoading = false;
+      },
+      error: e => {
+        this.backupLoading = false;
+        this.backupCat = null;
+        // A blank backup screen is indistinguishable from a healthy one, so say what failed.
+        this.backupError = e?.error?.message
+          || 'Could not read the backup directory. Check that the drive holding '
+           + 'TradeRakshak-Backups is available.';
+      },
+    });
+  }
+
+  showRestorePlan(dumpName: string): void {
+    this.api.get<any>('/data/backup/restore-plan', { dump: dumpName }).subscribe({
+      next: r => {
+        this.restorePlan = r?.data || null;
+        // Jump to Restore so the steps are read in the section that owns them.
+        if (this.restorePlan) this.setSection('restore');
+      },
+      error: e => {
+        this.backupError = e?.error?.message || 'Could not build the restore procedure.';
+      },
+    });
+  }
 
   // ── Data Quality ──────────────────────────────────────────────────────────
   qualityBusy = false;
@@ -2850,6 +3047,9 @@ export class DataManagementComponent implements OnInit, OnDestroy {
     }
     if (key === 'quality' && !this.qualityRows.length && !this.qualityLoading) {
       this.loadQuality();
+    }
+    if ((key === 'backup' || key === 'restore') && !this.backupCat && !this.backupLoading) {
+      this.loadBackups();
     }
     // Replace rather than push: the section is a view, not a navigation step, so the
     // browser Back button should leave the Data Warehouse instead of walking back through

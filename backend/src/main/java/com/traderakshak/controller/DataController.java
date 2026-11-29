@@ -11,6 +11,7 @@ import com.traderakshak.service.DataFetchEngine;
 import com.traderakshak.service.DataWarehouseOperationService;
 import com.traderakshak.service.ManualDataService;
 import com.traderakshak.service.DataQualityService;
+import com.traderakshak.service.BackupCatalogueService;
 import com.traderakshak.util.DateUtil;
 import com.traderakshak.util.UserMessage;
 import com.traderakshak.util.InrUtil;
@@ -58,6 +59,7 @@ public class DataController {
     private final DataWarehouseOperationService dwOperations;
     private final ManualDataService manualData;
     private final DataQualityService dataQuality;
+    private final BackupCatalogueService backupCatalogue;
     private final PlatformTransactionManager transactionManager;
     @PersistenceContext private EntityManager em;
     private static final int MAX_MANUAL_FILES = 300;
@@ -701,6 +703,38 @@ public class DataController {
         } catch (Exception ex) {
             return ResponseEntity.badRequest().body(ApiResponse.error("DW-QS-TRIAGE", friendly(ex)));
         }
+    }
+
+    // ═════════════════════════════════════════════════════════════════════════
+    //  Backup and restore (section 14)
+    //
+    //  Read-only. Taking a backup already works and is already scheduled every six
+    //  hours; a restore overwrites the database, and on a machine that has lost its
+    //  data twice that is the most dangerous control here. So these endpoints answer
+    //  "is there a recent backup and has anyone proved it restores" - the question
+    //  nobody could answer during either loss - and print the restore commands for a
+    //  person to run rather than executing them.
+    // ═════════════════════════════════════════════════════════════════════════
+
+    @GetMapping("/backup/catalogue")
+    @Operation(summary = "Restorable backup archives, the in-app exports, and backup health")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> backupCatalogue() {
+        return ResponseEntity.ok(ApiResponse.ok(backupCatalogue.catalogue()));
+    }
+
+    /**
+     * The restore procedure for a chosen archive, as commands.
+     *
+     * <p>Not an action. Step 2 verifies the archive before anything is trusted and step 5
+     * renames the damaged database aside rather than restoring over it - the two steps that
+     * are easiest to skip and most expensive to have skipped.
+     */
+    @GetMapping("/backup/restore-plan")
+    @Operation(summary = "The exact restore steps for an archive (printed, never executed here)")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> restorePlan(
+            @RequestParam(required = false) String dump,
+            @RequestParam(required = false) String database) {
+        return ResponseEntity.ok(ApiResponse.ok(backupCatalogue.restorePlan(dump, database)));
     }
 
     @PostMapping("/dhan/instruments/refresh")
