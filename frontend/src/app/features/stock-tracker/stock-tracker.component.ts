@@ -1283,6 +1283,15 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                 <div>&mdash; {{ lowTop.pending_breakdown.missing_volume }} have no volume recorded
                 for this session, so they were dropped before the volume, RSI and stochastic
                 tests ran. They have not failed the entry test; they were never judged on it.</div>
+                <!-- The names, not just the count. A count sends somebody to re-run a backfill
+                     blind; if the re-run changes nothing there is nowhere to go next. With the
+                     symbols you can ask whether the provider actually holds that session for
+                     them, or whether the fetch dropped the volume column. -->
+                @if (lowTop.pending_symbols?.missing_volume?.length) {
+                  <div style="margin-top:3px; font-family:monospace; font-size:10px; color:#fbbf24;">
+                    {{ lowTop.pending_symbols.missing_volume.join(', ') }}
+                  </div>
+                }
               }
               @if (lowTop.pending_breakdown?.missing_daily_candle > 0) {
                 <div>&mdash; {{ lowTop.pending_breakdown.missing_daily_candle }} have no daily candle.</div>
@@ -1879,6 +1888,15 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                 <div>&mdash; {{ volTop.pending_breakdown.missing_volume }} have no volume recorded
                 for this session, so they were dropped before the volume, RSI and stochastic
                 tests ran. They have not failed the entry test; they were never judged on it.</div>
+                <!-- The names, not just the count. A count sends somebody to re-run a backfill
+                     blind; if the re-run changes nothing there is nowhere to go next. With the
+                     symbols you can ask whether the provider actually holds that session for
+                     them, or whether the fetch dropped the volume column. -->
+                @if (volTop.pending_symbols?.missing_volume?.length) {
+                  <div style="margin-top:3px; font-family:monospace; font-size:10px; color:#fbbf24;">
+                    {{ volTop.pending_symbols.missing_volume.join(', ') }}
+                  </div>
+                }
               }
               @if (volTop.pending_breakdown?.missing_daily_candle > 0) {
                 <div>&mdash; {{ volTop.pending_breakdown.missing_daily_candle }} have no daily candle.</div>
@@ -2332,12 +2350,17 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
         <li>Current Day Volume &gt; the average volume of the previous 20 completed trading
             sessions <span style="color:#94a3b8;">(the current session excluded)</span></li>
         <li>Daily RSI(14) at or above 45</li>
-        <li>Current Price no more than 10% above the Base Price</li>
       </ol>
 
       <!-- Said explicitly. The two sections sit next to each other and differ by exactly one
            condition, so a reader comparing them needs to be told which, rather than inferring
-           it from a clause that is simply absent. -->
+           it from a clause that is simply absent.
+
+           This claim is now literally true. It was not before: this modal listed a fourth
+           condition - current price no more than 10% above base - that the Stochastic modal
+           did not, so the sections differed by TWO things while the text insisted on one. The
+           cap was removed on the user's instruction (2026-11-29) and both now apply the same
+           three conditions, plus the stochastic cross in the other section. -->
       <div class="note" style="margin:0 0 16px; font-size:11px; line-height:1.8; color:#94a3b8;
                   border-left:2px solid #27415f; padding-left:10px;">
         This section does <strong style="color:#cbd5e1;">not</strong> require the stochastic
@@ -4033,7 +4056,23 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
    * stocks whose setup is weak. Those exclusions are now COUNTED and reported in the funnel
    * as too_far_above_base, where before they vanished silently.
    */
-  readonly MAX_PCT_ABOVE_BASE = 10;
+  /**
+   * Ceiling on how far above its base price a stock may trade. 0 = no ceiling.
+   *
+   * <p>Removed on the user's instruction, 2026-11-29. It had been set to 10, and was briefly
+   * removed and then restored earlier the same day when the "with Volume" strategy modal was
+   * read as listing it among the entry conditions. The user has since been explicit: there is
+   * no cap. The entry test is the crossing, the volume condition, RSI 45, and - for the
+   * Stochastic section - the %K/%D cross. Nothing else may exclude a stock.
+   *
+   * <p>This matters more than it looks. On the 2026-11-27 server session the cap was removing
+   * 375 of 1,306 uploaded stocks before the entry test saw them, and on the 2026-11-23 local
+   * session it removed 365 of 608 holding at or above base - including HITECH, a genuine
+   * crossing at 10.33% with 30.57x its average volume.
+   *
+   * <p>Kept as a constant rather than deleted so a section that wants a ceiling can pass one.
+   */
+  readonly MAX_PCT_ABOVE_BASE = 0;
 
   /**
    * Whether stochastic %K crossing above %D is also required to qualify.

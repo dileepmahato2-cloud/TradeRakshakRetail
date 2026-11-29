@@ -3465,6 +3465,7 @@ public class StockTrackerService {
         // returns before reaching the counters leaves the PREVIOUS run's numbers in place for
         // whoever reads them next.
         entryFunnel.set(new int[FUNNEL_SLOTS]);
+        pendingSymbols.set(Map.of());
 
         Map<String, Double> weights = loadTrackerWeights(institutionId);
 
@@ -3577,11 +3578,32 @@ public class StockTrackerService {
             fNoVolume = 0, fVolBelowAvg = 0, fWindowShort = 0, fNoStoch = 0,
             fNoRsiData = 0, fNoRsiCross = 0;
 
+        // WHICH stocks could not be judged, not merely how many.
+        //
+        // A count tells the user something is wrong; the symbols tell them what to do about it.
+        // "23 pending on missing data" sends somebody to re-run a backfill blind, and if the
+        // re-run changes nothing - which is what happened on the 2026-11-27 server session -
+        // there is nowhere to go next. With the names in hand the question becomes answerable:
+        // does the provider actually hold that session for those symbols, or did the fetch drop
+        // the volume column.
+        //
+        // Capped, because the point is to make the problem actionable and a thousand symbols is
+        // not more actionable than fifty.
+        List<String> pendingNoVolumeSyms = new ArrayList<>();
+        List<String> pendingNoBarsSyms = new ArrayList<>();
+        List<String> pendingWindowSyms = new ArrayList<>();
+        final int PENDING_SAMPLE = 50;
+
         List<Map<String, Object>> candidates = new ArrayList<>();
         for (Map<String, Object> s : shortlist) {
-            List<DayBar> bars = hist.getOrDefault(normalizeSymbol(String.valueOf(s.get("symbol"))), List.of());
+            String sym = String.valueOf(s.get("symbol"));
+            List<DayBar> bars = hist.getOrDefault(normalizeSymbol(sym), List.of());
             // bars[0] is asOf itself, so bars[1] is the previous close.
-            if (bars.size() < 2) { fNoBars++; continue; }
+            if (bars.size() < 2) {
+                fNoBars++;
+                if (pendingNoBarsSyms.size() < PENDING_SAMPLE) pendingNoBarsSyms.add(sym);
+                continue;
+            }
             double base = getD(s, "base_price");
             double prevClose = bars.get(1).close();
             // A previous close is still required - the 20-day volume average and the reported
@@ -3597,7 +3619,15 @@ public class StockTrackerService {
             // Volume > 20D Avg, when the caller wants it as a filter. The figures below are
             // stored regardless, so a section that drops the rule still shows the numbers.
             if (requireVolume && (todayVol <= 0 || avg20 <= 0 || todayVol <= avg20)) {
-                if (todayVol <= 0) fNoVolume++; else if (avg20 <= 0) fWindowShort++; else fVolBelowAvg++;
+                if (todayVol <= 0) {
+                    fNoVolume++;
+                    if (pendingNoVolumeSyms.size() < PENDING_SAMPLE) pendingNoVolumeSyms.add(sym);
+                } else if (avg20 <= 0) {
+                    fWindowShort++;
+                    if (pendingWindowSyms.size() < PENDING_SAMPLE) pendingWindowSyms.add(sym);
+                } else {
+                    fVolBelowAvg++;
+                }
                 continue;
             }
 
@@ -3758,6 +3788,13 @@ public class StockTrackerService {
                                   fNotCrossing, fBelowBase + fShortlistBelowBase, fNoVolume,
                                   fVolBelowAvg, fWindowShort, fNoStoch,
                                   fNoRsiData, fNoRsiCross, fTooFarAboveBase});
+        // The names behind the pending counts, so "23 pending" can be acted on rather than
+        // only read. Same ThreadLocal discipline as the funnel: set on every path.
+        Map<String, List<String>> pendSyms = new LinkedHashMap<>();
+        pendSyms.put("missing_volume", List.copyOf(pendingNoVolumeSyms));
+        pendSyms.put("missing_daily_candle", List.copyOf(pendingNoBarsSyms));
+        pendSyms.put("insufficient_history", List.copyOf(pendingWindowSyms));
+        pendingSymbols.set(pendSyms);
         if (candidates.isEmpty()) return List.of();
 
         // A section can ask to be a screen rather than a ranking. Scoring answers "which are the
@@ -4305,6 +4342,18 @@ public class StockTrackerService {
         }
         return n;
     }
+
+    /**
+     * Symbols behind the pending counts, for the session the funnel describes.
+     *
+     * <p>A count says something is wrong; the names say what to do. "23 pending on missing
+     * data" sends somebody to re-run a backfill blind, and when the re-run changes nothing -
+     * which is what happened on the 2026-11-27 server session - there is nowhere to go next.
+     * With the symbols in hand the question becomes answerable: does the provider hold that
+     * session for those names, or did the fetch drop the volume column.
+     */
+    private final ThreadLocal<Map<String, List<String>>> pendingSymbols =
+        ThreadLocal.withInitial(Map::of);
 
     private final ThreadLocal<int[]> entryFunnel =
         ThreadLocal.withInitial(() -> new int[FUNNEL_SLOTS]);
@@ -5186,6 +5235,10 @@ public class StockTrackerService {
             // arithmetically impossible: counts that did not sum, rejections for conditions that
             // were switched off, and a day with no data presenting as a day with 503 candidates.
             int[] asOfFunnel = entryFunnel.get().clone();
+            // Snapshotted here for the same reason the funnel is: the prevDay call below
+            // overwrites this ThreadLocal, and reporting that day's names beside this day's
+            // rows is the bug this clone exists to prevent.
+            Map<String, List<String>> asOfPendingSymbols = Map.copyOf(pendingSymbols.get());
 
             // ---- Live prices while the session is running ----
             //
@@ -5749,7 +5802,15 @@ public class StockTrackerService {
             int pendingNoRsi    = f.length > 9 ? f[9] : 0;
             int pending = pendingNoBars + pendingNoPrev + pendingNoVolume
                         + pendingWindow + pendingNoRsi;
-            int rejected = f[3] + f[4] + f[6] + f[8] + (f.length > 10 ? f[10] : 0);
+            // Slot 11 - too_far_above_base - belongs HERE. Leaving it out is what produced
+            // "Reconciliation failed" on the 2026-11-27 server session: 1306 evaluated, 0
+            // qualified, 908 rejected, 23 pending, and 375 stocks in none of the three. Those
+            // 375 are the ones the 10% cap excluded, and the cap is an entry CONDITION - "Current
+            // Price no more than 10% above the Base Price" - so a stock it removes has been
+            // judged and failed, exactly like one that never crossed.
+            int tooFarAboveBase = f.length > 11 ? f[11] : 0;
+            int rejected = f[3] + f[4] + f[6] + f[8]
+                         + (f.length > 10 ? f[10] : 0) + tooFarAboveBase;
 
             Map<String, Object> pendingWhy = new LinkedHashMap<>();
             pendingWhy.put("missing_daily_candle", pendingNoBars);
@@ -5758,6 +5819,7 @@ public class StockTrackerService {
             pendingWhy.put("insufficient_history", pendingWindow);
             pendingWhy.put("missing_rsi", pendingNoRsi);
             out.put("pending_breakdown", pendingWhy);
+            out.put("pending_symbols", asOfPendingSymbols);
             out.put("pending_count", pending);
             out.put("rejected_count", rejected);
             out.put("evaluated_count", f[0]);
@@ -5803,6 +5865,9 @@ public class StockTrackerService {
                 }
                 List<String> parts = new ArrayList<>();
                 if (f[3] > 0) parts.add(f[3] + " had a previous close at or above the base price");
+                if (f[4] > 0) parts.add(f[4] + " were trading below their base price");
+                if (tooFarAboveBase > 0) parts.add(tooFarAboveBase
+                    + " were more than 10% above their base price");
                 if (f[6] > 0) parts.add(f[6] + " traded below their 20-session average volume");
                 if (f[8] > 0) parts.add(f[8] + " had no stochastic %K/%D cross");
                 if (f[5] > 0) parts.add(f[5] + " had no volume recorded for the session");
