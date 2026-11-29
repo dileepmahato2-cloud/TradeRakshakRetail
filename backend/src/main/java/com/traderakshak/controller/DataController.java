@@ -8,9 +8,11 @@ import com.traderakshak.service.NseExchangeFetchService;
 import com.traderakshak.service.IndexMembershipService;
 import com.traderakshak.service.IndexHistoryFetchService;
 import com.traderakshak.service.DataFetchEngine;
+import com.traderakshak.service.DataWarehouseOperationService;
 import com.traderakshak.util.DateUtil;
 import com.traderakshak.util.UserMessage;
 import com.traderakshak.util.InrUtil;
+import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -51,6 +53,7 @@ public class DataController {
     private final IndexMembershipService indexMembershipService;
     private final IndexHistoryFetchService indexHistoryFetchService;
     private final DataFetchEngine dataFetchEngine;
+    private final DataWarehouseOperationService dwOperations;
     private final PlatformTransactionManager transactionManager;
     @PersistenceContext private EntityManager em;
     private static final int MAX_MANUAL_FILES = 300;
@@ -323,6 +326,122 @@ public class DataController {
         activity.put("message", "Activity stopped by user.");
         userActivities.put(u.getId(), activity);
         return ResponseEntity.ok(ApiResponse.ok("Activity stopped.", activity));
+    }
+
+    // ═════════════════════════════════════════════════════════════════════════
+    //  Data Warehouse operations - the durable record.
+    //
+    //  These read dw_operation / dw_operation_checkpoint, which survive a restart. The
+    //  in-memory userActivities map above is untouched and still serves the existing
+    //  screens; these endpoints are additive, so nothing that works today changes
+    //  behaviour. As each fetcher is moved onto the persisted model it stops being the
+    //  only record of what it did.
+    // ═════════════════════════════════════════════════════════════════════════
+
+    /** Operations for one Monitor tab, newest first, with the per-status counts for badges. */
+    @GetMapping("/operations")
+    @Operation(summary = "Data Warehouse operations by group (active, completed, interrupted, "
+                       + "failed, cancelled, manual, all)")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> listOperations(
+            @RequestParam(defaultValue = "all") String group,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "25") int size,
+            @AuthenticationPrincipal User u) {
+        Map<String, Object> out = dwOperations.list(u.getId(), u.getInstitutionId(), group, page, size);
+        out.put("counts", dwOperations.statusCounts(u.getId(), u.getInstitutionId()));
+        return ResponseEntity.ok(ApiResponse.ok(out));
+    }
+
+    /** One operation, with its checkpoint summary and every linked recovery attempt. */
+    @GetMapping("/operations/{id}")
+    @Operation(summary = "One operation with checkpoint summary and recovery lineage")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> operationDetail(@PathVariable long id) {
+        Map<String, Object> op = dwOperations.detail(id);
+        if (op == null) {
+            // 404 with a reason, never an empty 200 that the UI would render as a blank panel.
+            return ResponseEntity.status(404).body(
+                ApiResponse.error("DW-OP-404", "No operation with id " + id + " exists."));
+        }
+        return ResponseEntity.ok(ApiResponse.ok(op));
+    }
+
+    /**
+     * The units of work this operation has NOT completed.
+     *
+     * <p>Anything not DONE, which includes units left RUNNING by a process that died - those
+     * did not finish, and counting them as done is how a gap becomes permanent.
+     */
+    @GetMapping("/operations/{id}/remaining")
+    @Operation(summary = "Units of work an operation has not completed")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> operationRemaining(
+            @PathVariable long id,
+            @RequestParam(defaultValue = "1000") int limit) {
+        if (dwOperations.byId(id) == null) {
+            return ResponseEntity.status(404).body(
+                ApiResponse.error("DW-OP-404", "No operation with id " + id + " exists."));
+        }
+        Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("operation_id", id);
+        out.put("summary", dwOperations.checkpointSummary(id));
+        out.put("units", dwOperations.remainingCheckpoints(id, limit));
+        return ResponseEntity.ok(ApiResponse.ok(out));
+    }
+
+    /**
+     * Open a recovery attempt: Fetch Remaining Data, or Retry Failed Records.
+     *
+     * <p>Creates a NEW operation linked to this one rather than reopening it, so the first
+     * attempt keeps its own outcome and the audit trail shows what was recovered and when.
+     * The original exchange, data type, timeframe and date range are carried over unchanged -
+     * a recovery must resume the operation that was interrupted, not quietly become a
+     * different, wider one.
+     *
+     * @param mode REMAINING for every outstanding unit, RETRY for the failed ones only.
+     */
+    @PostMapping("/operations/{id}/recover")
+    @Operation(summary = "Start a recovery attempt (REMAINING or RETRY) against an operation")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> recoverOperation(
+            @PathVariable long id,
+            @RequestParam(defaultValue = "REMAINING") String mode,
+            @AuthenticationPrincipal User u) {
+        Map<String, Object> parent = dwOperations.byId(id);
+        if (parent == null) {
+            return ResponseEntity.status(404).body(
+                ApiResponse.error("DW-OP-404", "No operation with id " + id + " exists."));
+        }
+        String status = String.valueOf(parent.get("status"));
+        // Recovering something still live would put two writers on the same data.
+        if ("RUNNING".equals(status) || "QUEUED".equals(status)) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("DW-OP-LIVE",
+                "Operation " + parent.get("operation_code") + " is still " + status
+              + ". Stop it first, then fetch the remaining data."));
+        }
+        Map<String, Object> rec = dwOperations.startRecovery(
+            u.getId(), u.getInstitutionId(), id, mode);
+        long carried = rec.get("carried_units") instanceof Number n ? n.longValue() : 0L;
+        if (carried == 0) {
+            return ResponseEntity.ok(ApiResponse.ok(
+                "Nothing outstanding - every unit of this operation is already complete.", rec));
+        }
+        return ResponseEntity.ok(ApiResponse.ok(
+            carried + " unit(s) carried into recovery attempt " + rec.get("operation_code") + ".", rec));
+    }
+
+    /** Co-operative stop: the fetch loop sees the flag and stops at a unit boundary. */
+    @PostMapping("/operations/{id}/stop")
+    @Operation(summary = "Request a safe stop of a running operation")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> stopOperation(@PathVariable long id) {
+        if (dwOperations.byId(id) == null) {
+            return ResponseEntity.status(404).body(
+                ApiResponse.error("DW-OP-404", "No operation with id " + id + " exists."));
+        }
+        dwOperations.requestStop(id);
+        // Not "stopped": the loop stops at the next unit boundary, which keeps the unit in
+        // flight from being recorded as half-done. Saying "stopped" here would be a claim the
+        // backend has not yet earned.
+        return ResponseEntity.ok(ApiResponse.ok(
+            "Stop requested. The operation will stop at the next safe point and its completed "
+          + "work will be preserved.", dwOperations.detail(id)));
     }
 
     @PostMapping("/dhan/instruments/refresh")
