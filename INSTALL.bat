@@ -313,14 +313,23 @@ echo.
 :: any kind on disk, so the schedule is part of installation rather than something
 :: to remember later. Dumps go to E:\TradeRakshak-Backups - deliberately outside
 :: the application folder, so wiping or resetting the app never removes them.
+::
+:: Monthly, on the 1st. It was every 6 hours, which produced four dumps a day and
+:: - against a KEEP_COUNT of 20 - meant the whole backup history reached back only
+:: about five days. A month-old mistake was therefore unrecoverable while the disk
+:: filled with near-identical copies of the same week. The same 20 dumps at this
+:: cadence hold roughly twenty months.
+::
+:: 00:15 on the 1st: after midnight, so the dump belongs unambiguously to the month
+:: that has just ended rather than to the one starting.
 echo  [..] Setting up automatic database backups...
-schtasks /Create /TN "TradeRakshak Database Backup" /TR "\"%~dp0BACKUP-DATABASE.bat\" scheduled" /SC HOURLY /MO 6 /ST 00:15 /F >nul 2>&1
+schtasks /Create /TN "TradeRakshak Database Backup" /TR "\"%~dp0BACKUP-DATABASE.bat\" scheduled" /SC MONTHLY /D 1 /ST 00:15 /F >nul 2>&1
 if errorlevel 1 (
     echo  [!] Could not register the backup schedule ^(needs Administrator^).
     echo      Run this later from an elevated prompt, or back up manually with
     echo      BACKUP-DATABASE.bat before any risky change.
 ) else (
-    echo  [OK] Database will be backed up every 6 hours to E:\TradeRakshak-Backups
+    echo  [OK] Database will be backed up monthly ^(1st, 00:15^) to E:\TradeRakshak-Backups
 )
 echo.
 

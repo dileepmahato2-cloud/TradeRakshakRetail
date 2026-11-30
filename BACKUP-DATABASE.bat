@@ -18,6 +18,10 @@ setlocal EnableDelayedExpansion
 cd /d "%~dp0"
 
 set "BACKUP_ROOT=E:\TradeRakshak-Backups"
+:: 20 dumps. The scheduled run is monthly, so this is roughly twenty months of
+:: history rather than the five days it covered when the task fired every 6 hours.
+:: Manual and pre-change dumps land in the same folder and count towards it, which
+:: is intended: the newest 20 are what is kept, whoever made them.
 set "KEEP_COUNT=20"
 set "LABEL=%~1"
 if not defined LABEL set "LABEL=manual"
@@ -127,6 +131,9 @@ echo  [OK] Backup written and verified readable: %OUTMB% MB
 
 :: Retention. Keep the newest KEEP_COUNT dumps, remove older ones so E: does not
 :: silently fill up and start failing the very backups this exists to guarantee.
+::
+:: Sorted by LastWriteTime, not by the timestamp in the name, so a restored or
+:: copied file is aged by when it actually landed here.
 powershell -NoProfile -Command "Get-ChildItem '%BACKUP_ROOT%\%DB_NAME%-*.dump' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -Skip %KEEP_COUNT% | Remove-Item -Force -ErrorAction SilentlyContinue" >nul 2>&1
 
 for /f %%C in ('powershell -NoProfile -Command "@(Get-ChildItem '%BACKUP_ROOT%\%DB_NAME%-*.dump' -ErrorAction SilentlyContinue).Count"') do set "BKCOUNT=%%C"
