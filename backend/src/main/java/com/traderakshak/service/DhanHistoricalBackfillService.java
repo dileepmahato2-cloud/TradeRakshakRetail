@@ -2708,13 +2708,38 @@ public class DhanHistoricalBackfillService {
         return new DhanRequestLog(apiUrl, writeJson(body), fromDate, toDate, intervalValue);
     }
 
-    private String dhanErrorCode(Exception e) {
+    /** Dhan's own error code inside a thrown message, e.g. DH-907. */
+    private static final java.util.regex.Pattern DHAN_CODE =
+        java.util.regex.Pattern.compile("\"errorCode\"\\s*:\\s*\"([^\"]+)\"");
+
+    /**
+     * The provider's error code for a failed fetch, or DHAN_ERROR when there is none.
+     *
+     * <p>This parsed the exception message as JSON. The message is not JSON - it is
+     * {@code HTTP 400: {"errorType":...}}, with a status prefix in front of the body - so
+     * readTree threw on every single call, the catch swallowed it, and only the hardcoded
+     * DH-905 test below ever matched. Every other code was filed as the generic "DHAN_ERROR":
+     * 10,953 rows across 713 symbols, all of them actually DH-907, plus the DH-904 rate-limit
+     * failures hidden in the same bucket.
+     *
+     * <p>That is why the end-of-job summary - which groups by this column - reported
+     * "43 symbol(s) skipped - DHAN_ERROR" and told the reader nothing. The three causes need
+     * different responses: DH-907 is the provider genuinely holding nothing and needs no action,
+     * DH-905 is a request the provider rejected, and DH-904 is a rate limit that is purely
+     * transient and worth retrying. One label for all three made the retryable ones invisible.
+     *
+     * <p>Matched with a regex rather than by trimming the prefix and re-parsing, because the
+     * prefix format is this codebase's own and would be one more thing to keep in step.
+     */
+    static String dhanErrorCode(Exception e) {
         String text = e == null || e.getMessage() == null ? "" : e.getMessage();
-        try {
-            JsonNode json = mapper.readTree(text);
-            String code = json.path("errorCode").asText("");
+        java.util.regex.Matcher m = DHAN_CODE.matcher(text);
+        if (m.find()) {
+            String code = m.group(1).trim();
             if (!code.isBlank()) return code;
-        } catch (Exception ignored) {}
+        }
+        // Kept as a fallback: a message that carries the code as bare text rather than in a
+        // JSON body still classifies, and this is the one case that used to work.
         if (text.contains("DH-905")) return "DH-905";
         if (text.toLowerCase(Locale.ROOT).contains("invalid/test")) return "VALIDATION";
         return "DHAN_ERROR";
