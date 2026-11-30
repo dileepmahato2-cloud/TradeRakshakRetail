@@ -4370,20 +4370,14 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
    * divides by every row, priced or not.
    */
   volProvAvgReturn(): number | null {
-    const vals = this.volProvPricedReturns();
+    const vals = this.pricedReturns(this.volProvisional?.stocks);
     if (!vals.length) return null;
     return vals.reduce((a, b) => a + b, 0) / vals.length;
   }
 
   /** How many of the rows on screen actually have a return behind the average. */
   volProvPricedCount(): number {
-    return this.volProvPricedReturns().length;
-  }
-
-  private volProvPricedReturns(): number[] {
-    return (this.volProvisional?.stocks || [])
-      .map((r: any) => (r?.return_pct == null ? null : Number(r.return_pct)))
-      .filter((v: number | null) => v != null && !isNaN(v as number)) as number[];
+    return this.pricedReturns(this.volProvisional?.stocks).length;
   }
 
   lowShowAll = false;
@@ -4683,21 +4677,7 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
     // It is fed by volProvAvgReturn(), the identical figure printed above the provisional table,
     // so the bar and the number cannot disagree. Drawn dotted and amber and dropped at the close,
     // because nothing here has been entered and the cut-off may keep a different set.
-    const provisionalAvg = this.volProvAvgReturn();
-    if (provisionalAvg == null || this.dash?.market_status !== 'OPEN') return settled;
-
-    const today = this.dash?.trade_date || this.volTop?.as_of || '';
-    // A day that already has a settled record keeps it - never two bars for one date.
-    if (!today || settled.some(b => b.trade_date === today)) return settled;
-
-    return [...settled, {
-      batch_id:       'vol-provisional-' + today,
-      trade_date:     today,
-      day_return:     provisionalAvg,
-      day_trades:     this.volProvPricedCount(),
-      is_provisional: true,
-      note:           'Provisional - still being screened, nothing entered. Frozen at the cut-off.'
-    }];
+    return this.withProvisionalBar(settled, this.volProvisional?.stocks, this.volTop?.as_of, 'vol');
   }
 
   get volHoldingMax(): number {
@@ -4958,41 +4938,61 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
     // is_provisional, drawn dotted and amber, and dropped the moment the market closes rather
     // than hardening into something that looks settled. The real bar arrives through the normal
     // pipeline once the day's closes are stored.
-    const provisionalAvg = this.lowProvisionalAvgReturn();
-    if (provisionalAvg == null) return settled;
-
-    const today = this.dash?.trade_date || this.lowTop?.as_of || '';
-    // Never two bars for one date: once the day has a settled record, that record wins.
-    if (!today || settled.some(b => b.trade_date === today)) return settled;
-
-    return [...settled, {
-      batch_id:       'provisional-' + today,
-      trade_date:     today,
-      day_return:     provisionalAvg,
-      day_trades:     (this.lowTop?.top10 || []).length,
-      is_provisional: true,
-      note:           'Provisional - still being screened, nothing entered. Frozen at '
-                    + (this.lowTop?.freeze_at || '15:15') + '.'
-    }];
+    return this.withProvisionalBar(settled, this.lowTop?.top10, this.lowTop?.as_of, 'low');
   }
 
   /**
-   * The average return of what is qualifying right now, or null when there is nothing to average.
+   * The returns on a set of rows, across the rows that actually have one.
    *
-   * <p>Only while the market is open. After the close the figure stops moving but is still not a
-   * result - no position was taken - so leaving it beside settled bars would misrepresent it.
+   * <p>Shared by both charts and by the provisional average printed above the Volume table, so a
+   * bar and the number beside it are the same arithmetic rather than two implementations that
+   * happen to agree today.
    *
-   * <p>Null, never 0, when nothing qualifies: a flat bar says "these traded and went nowhere",
-   * which is a different statement from "nothing qualified".
+   * <p>A row without a return is left OUT rather than entered as 0. A zero is a real result - the
+   * stock traded and went nowhere - and using it for "not measurable" drags the mean towards flat
+   * and reports a calm day that did not happen.
    */
-  private lowProvisionalAvgReturn(): number | null {
-    if (this.dash?.market_status !== 'OPEN') return null;
-    const rows = this.lowTop?.top10 || [];
-    const vals = rows
+  private pricedReturns(rows: any[] | null | undefined): number[] {
+    return (rows || [])
       .map((r: any) => (r?.return_pct == null ? null : Number(r.return_pct)))
       .filter((v: number | null) => v != null && !isNaN(v as number)) as number[];
-    if (!vals.length) return null;
-    return vals.reduce((a, b) => a + b, 0) / vals.length;
+  }
+
+  /**
+   * Append today's provisional bar to a settled series, identically for either section.
+   *
+   * <p>Both charts call this, so their logic cannot drift. It existed twice, written in separate
+   * passes, and had already diverged: one counted day_trades across every row on screen while the
+   * other counted only the priced ones, so the same tooltip - "average of N trade(s)" - meant two
+   * different things depending on which chart it was over. The market-open test had also ended up
+   * on different sides of the call.
+   *
+   * <p>The bar is dropped once the market closes. The figure stops moving then but is still not a
+   * result - nothing was entered and the cut-off may have kept a different set - so leaving it
+   * beside settled bars would let it be read as one. The settled bar arrives through the normal
+   * pipeline once the day's closes are stored.
+   */
+  private withProvisionalBar(settled: any[], rows: any[] | null | undefined,
+                             asOf: string | null | undefined, key: string): any[] {
+    if (this.dash?.market_status !== 'OPEN') return settled;
+    const vals = this.pricedReturns(rows);
+    if (!vals.length) return settled;          // nothing measurable - no bar, never a flat one
+
+    const today = this.dash?.trade_date || asOf || '';
+    // A date that already has a settled record keeps it - never two bars for one day.
+    if (!today || settled.some(b => b.trade_date === today)) return settled;
+
+    return [...settled, {
+      batch_id:       key + '-provisional-' + today,
+      trade_date:     today,
+      day_return:     vals.reduce((a, b) => a + b, 0) / vals.length,
+      // The count BEHIND the average, not the count on screen. The tooltip says
+      // "average of N trade(s)" and N has to be the number that entered it.
+      day_trades:     vals.length,
+      is_provisional: true,
+      note:           'Provisional - still being screened, nothing entered. '
+                    + 'The selection is frozen at the cut-off.'
+    }];
   }
 
   /** Scale from the bars actually drawn, so switching day rescales the axis with it. */
