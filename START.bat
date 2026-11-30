@@ -13,10 +13,20 @@ setlocal EnableDelayedExpansion
 :: Nothing that matters is lost: this script reports through echo (stdout), a failed
 :: build is caught by the errorlevel check and reported explicitly, and the application
 :: writes its own output to logs\startup.log. Remove TR_STDERR_QUIET to see raw stderr.
+::
+:: stderr is CAPTURED, not discarded. It used to be "2>nul", and that threw away the one
+:: thing needed when startup actually fails: Spring writes its "APPLICATION FAILED TO START"
+:: banner and the whole stack trace to stderr, so a context failure left logs\startup.log
+:: ending at "Error starting ApplicationContext" with no cause anywhere on disk. On
+:: 2026-11-30 the application died between DataInitializer and SymbolSchemaGuard and there
+:: was no way to tell why - the reason had been deleted by this line. The console stays as
+:: quiet as before; the text now lands in a file instead of nowhere.
 :: ---------------------------------------------------------------------------
 if not defined TR_STDERR_QUIET (
     set "TR_STDERR_QUIET=1"
-    call "%~f0" %* 2>nul
+    if not exist "%~dp0logs" mkdir "%~dp0logs" 2>nul
+    echo ===== %DATE% %TIME% : START.bat =====>>"%~dp0logs\startup.err.log"
+    call "%~f0" %* 2>>"%~dp0logs\startup.err.log"
     exit /b %errorlevel%
 )
 
@@ -49,7 +59,7 @@ if not defined MVN_EXE where mvn >nul 2>nul && set "MVN_EXE=mvn"
 ::   exit 0 = JAR is up to date         → run as-is
 ::   exit 1 = only backend (Java) stale → fast rebuild (reuse Angular build)
 ::   exit 2 = no JAR / frontend stale   → full rebuild (Angular + backend)
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$r='%APP_DIR%'; $jar=Get-ChildItem (Join-Path $r 'backend\target') -Filter 'traderakshak-backend-*.jar' -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike '*.original' } | Sort-Object Length -Descending | Select-Object -First 1; if(-not $jar){exit 2}; $jt=$jar.LastWriteTime; function Newest($p){$i=foreach($x in $p){if(Test-Path $x){Get-ChildItem $x -Recurse -File -ErrorAction SilentlyContinue}}; if($i){($i | Sort-Object LastWriteTime -Descending | Select-Object -First 1).LastWriteTime}else{[datetime]::MinValue}}; $be=Newest @((Join-Path $r 'backend\src\main\java'),(Join-Path $r 'backend\pom.xml'),(Join-Path $r 'backend\src\main\resources\application.yml'),(Join-Path $r 'backend\src\main\resources\db')); $fe=Newest @((Join-Path $r 'frontend\src'),(Join-Path $r 'frontend\package.json'),(Join-Path $r 'frontend\angular.json')); $dist=Test-Path (Join-Path $r 'frontend\dist\traderakshak-frontend\browser'); if((-not $dist) -or ($fe -gt $jt)){exit 2}; if($be -gt $jt){exit 1}; exit 0" 2>nul
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$r='%APP_DIR%'; $jar=Get-ChildItem (Join-Path $r 'backend\target') -Filter 'traderakshak-backend-*.jar' -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike '*.original' -and $_.Length -gt 1MB } | Sort-Object LastWriteTime -Descending | Select-Object -First 1; if(-not $jar){exit 2}; $jt=$jar.LastWriteTime; function Newest($p){$i=foreach($x in $p){if(Test-Path $x){Get-ChildItem $x -Recurse -File -ErrorAction SilentlyContinue}}; if($i){($i | Sort-Object LastWriteTime -Descending | Select-Object -First 1).LastWriteTime}else{[datetime]::MinValue}}; $be=Newest @((Join-Path $r 'backend\src\main\java'),(Join-Path $r 'backend\pom.xml'),(Join-Path $r 'backend\src\main\resources\application.yml'),(Join-Path $r 'backend\src\main\resources\db')); $fe=Newest @((Join-Path $r 'frontend\src'),(Join-Path $r 'frontend\package.json'),(Join-Path $r 'frontend\angular.json')); $dist=Test-Path (Join-Path $r 'frontend\dist\traderakshak-frontend\browser'); if((-not $dist) -or ($fe -gt $jt)){exit 2}; if($be -gt $jt){exit 1}; exit 0" 2>nul
 set "BUILD_MODE=%errorlevel%"
 
 if "%BUILD_MODE%"=="0" goto :find_jar
@@ -85,10 +95,18 @@ if errorlevel 1 (
 )
 
 :find_jar
-:: Find runnable JAR. Prefer the largest jar because Maven also leaves a small
-:: .original library jar during Spring Boot repackaging.
+:: Find runnable JAR: the NEWEST one, matching what INSTALL.bat builds and reports.
+::
+:: This used to take the LARGEST, to avoid the small .original library jar Maven leaves
+:: behind during Spring Boot repackaging - but the filter already excludes that BY NAME,
+:: so size was doing no work for its stated purpose while being actively wrong on a
+:: version bump: with 11.5.0 and 11.6.0 both in target it launched whichever was bigger.
+:: A jar can shrink between versions - dropping stale bundled assets does exactly that -
+:: so the old build could win and the app would start on the version you did not build.
+::
+:: The size floor stays, as the guard against a half-written or stub jar.
 set "JAR_FILE="
-for /f "delims=" %%f in ('powershell -NoProfile -Command "$j=$null; foreach($f in @(Get-ChildItem -Path '%APP_DIR%backend\target' -Filter 'traderakshak-backend-*.jar' -ErrorAction SilentlyContinue)){ if($f.Name -notlike '*.original' -and (-not $j -or $f.Length -gt $j.Length)){$j=$f} }; if($j){$j.FullName}" 2^>nul') do set "JAR_FILE=%%f"
+for /f "delims=" %%f in ('powershell -NoProfile -Command "$j=$null; foreach($f in @(Get-ChildItem -Path '%APP_DIR%backend\target' -Filter 'traderakshak-backend-*.jar' -ErrorAction SilentlyContinue)){ if($f.Name -notlike '*.original' -and $f.Length -gt 1MB -and (-not $j -or $f.LastWriteTime -gt $j.LastWriteTime)){$j=$f} }; if($j){$j.FullName}" 2^>nul') do set "JAR_FILE=%%f"
 
 if not defined JAR_FILE (
     echo  [!!] Application not built yet. Please run INSTALL.bat first.

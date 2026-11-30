@@ -12,7 +12,9 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.ByteArrayInputStream;
 import java.net.CookieManager;
@@ -43,6 +45,24 @@ public class NseExchangeFetchService {
     private final DataImportService importService;
     private final ObjectMapper mapper;
     private final HolidayCalendarVersion holidayVersion;
+
+    /**
+     * Needed because @Transactional on fetchTradingHolidays() does not apply to the two callers
+     * inside this class.
+     *
+     * <p>Both of them - the ApplicationReadyEvent listener and the 08:05 scheduled refresh -
+     * call it through {@code this}, which bypasses the Spring proxy that would have opened the
+     * transaction. Every {@code executeUpdate()} in it therefore threw
+     * {@code TransactionRequiredException: Executing an update/delete query}, caught and logged
+     * at WARN by the listener and at DEBUG by the scheduler. So neither path has ever stored a
+     * single holiday: the calendar stays empty, every exchange holiday reads as a trading
+     * session missing its candles, and the only evidence is one warn line that says "Fetch
+     * failed" without saying the write never had a transaction to run in.
+     *
+     * <p>A template rather than a self-injected proxy because it also works when an external
+     * caller already has a transaction open - PROPAGATION_REQUIRED simply joins it.
+     */
+    private final PlatformTransactionManager transactionManager;
     @PersistenceContext private EntityManager em;
 
     @Transactional
@@ -375,7 +395,9 @@ public class NseExchangeFetchService {
                 return;
             }
             log.info("[NseHolidays] No calendar stored for this year; fetching from NSE.");
-            fetchTradingHolidays();
+            // Through a transaction template: a direct call from inside this class gets no proxy
+            // and therefore no transaction, and every write below it fails.
+            new TransactionTemplate(transactionManager).execute(st -> fetchTradingHolidays());
         } catch (Exception e) {
             log.warn("[NseHolidays] Startup calendar fetch skipped: {}", e.getMessage());
         }
@@ -396,7 +418,8 @@ public class NseExchangeFetchService {
     @Scheduled(cron = "0 5 8 * * *", zone = "Asia/Kolkata")
     public void refreshHolidayCalendarDaily() {
         try {
-            fetchTradingHolidays();
+            // Same proxy bypass as the startup listener; same fix.
+            new TransactionTemplate(transactionManager).execute(st -> fetchTradingHolidays());
         } catch (Exception e) {
             log.debug("[NseHolidays] Daily refresh skipped: {}", e.getMessage());
         }
@@ -506,6 +529,20 @@ public class NseExchangeFetchService {
      * client for the same host would mean maintaining that handshake twice.
      */
     public String fetchIndexConstituentCsv(String url) throws Exception {
+        return requestText(url);
+    }
+
+    /**
+     * Fetches one NSE JSON API response, through the same handshake.
+     *
+     * <p>NSE refuses a plain GET to its /api/ endpoints exactly as it refuses the constituent
+     * files: the cookie jar, the warm-up request and the browser headers are all required. This
+     * delegates rather than building a second client, so there is one handshake to keep working
+     * rather than two that can drift apart.
+     *
+     * <p>Only public market data is requested. Nothing identifying the user is sent.
+     */
+    public String fetchNseApiJson(String url) throws Exception {
         return requestText(url);
     }
 
