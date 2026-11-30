@@ -71,6 +71,24 @@ class QualificationStatusTest {
     }
 
     @Test
+    @DisplayName("a stale price freezes the row Pending however good the conditions")
+    void stalePriceIsAlwaysPending() {
+        Map<String, Object> perfect = row(1.8, 52.0, 30.0, 25.0, true);
+        assertEquals("Qualified", StockTrackerService.finalizedStatus(perfect, true));
+        assertEquals("Pending", StockTrackerService.finalizedStatus(perfect, false),
+            "the four conditions were evaluated against figures that are not this session's, so "
+          + "the row cannot claim to be qualified AS OF this session");
+    }
+
+    @Test
+    @DisplayName("a stale price never upgrades an already-pending row")
+    void stalePriceDoesNotUpgrade() {
+        Map<String, Object> thin = row(1.8, 52.0, null, 25.0, true);
+        assertEquals("Pending", StockTrackerService.finalizedStatus(thin, true));
+        assertEquals("Pending", StockTrackerService.finalizedStatus(thin, false));
+    }
+
+    @Test
     @DisplayName("the four return states are the strings the spec names")
     void returnStatesAreNamed() {
         assertEquals("Entry Price Unavailable", StockTrackerService.RS_ENTRY_UNAVAILABLE);

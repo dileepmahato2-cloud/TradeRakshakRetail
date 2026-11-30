@@ -6049,7 +6049,14 @@ public class StockTrackerService {
                                         //   stays a session behind, as it always has
             false,                      // sortByReturn - the ratio orders this list
             true,                       // requireRsiLevel - daily RSI(14) >= 45
-            MAX_PCT_ABOVE_BASE);        // the same ceiling the rest of the section applies
+            // 0 - no ceiling. It was MAX_PCT_ABOVE_BASE (10%), and the screen stopped applying
+            // any cap when it was removed from these two sections on request. That left the
+            // frozen list applying a condition the visible list did not: a stock more than 10%
+            // above its base could sit on screen, qualify by every rule shown beside it, and be
+            // silently absent from the 15:15 freeze. The frozen list is the one that becomes
+            // tomorrow's positions, so the divergence was in the half that actually trades -
+            // which is the precise failure the comment above this call was written about.
+            0.0);
 
         if (safeguarded) {
             Object pre = out.get("top10");
@@ -6570,11 +6577,34 @@ public class StockTrackerService {
                        + "incomplete.", VOLUME_AVG_SESSIONS, tradeDate, eligible.size(), all.size());
             }
             String now = DateUtil.now();
+
+            // The session the prices in this panel actually belong to.
+            //
+            // The freeze runs on a clock, not on a data arrival, so it can fire while the feed is
+            // behind - and the screen's prices are then yesterday's. Storing those as "the entry
+            // price at 15:15" would fabricate a figure that never traded at that moment, and the
+            // row would be indistinguishable from an on-time one forever after.
+            //
+            // So the panel's own as_of is recorded against every row, and when it is not the
+            // session being finalized the rows are marked Pending rather than Qualified. They are
+            // still stored: the selection was made and losing it would be worse. What is refused
+            // is the claim that the price is the session's.
+            String priceAsOf = asText(panel.get("as_of"));
+            boolean pricesAreForThisSession = priceAsOf != null && priceAsOf.equals(tradeDate);
+            if (!pricesAreForThisSession) {
+                log.warn("[VolBreakout] Finalizing {} from prices dated {}. Rows are stored "
+                       + "Pending, not Qualified - the entry price is not this session's.",
+                    tradeDate, priceAsOf == null ? "unknown" : priceAsOf);
+            }
+
             int written = 0;
             for (int i = 0; i < eligible.size(); i++) {
                 Map<String, Object> r = eligible.get(i);
-                written += insertFinalizedRow(uid, inst, tradeDate, i + 1, r, all.size(), complete, now);
+                written += insertFinalizedRow(uid, inst, tradeDate, i + 1, r, all.size(), complete,
+                                              now, priceAsOf, pricesAreForThisSession);
             }
+            out.put("price_as_of", priceAsOf);
+            out.put("prices_are_current", pricesAreForThisSession);
 
             out.put("success", true);
             out.put("trade_date", tradeDate);
@@ -6687,6 +6717,21 @@ public class StockTrackerService {
     }
 
     /**
+     * The status a row is frozen with, given whether the prices behind it are this session's.
+     *
+     * <p>A stock cannot be "Qualified as of 15:15" on a price from another day, however well it
+     * satisfies the four conditions - the conditions were evaluated against figures that are not
+     * the ones the claim refers to. The freeze runs on a clock rather than on data arrival, so it
+     * can and does fire while the feed is behind.
+     *
+     * <p>The row is still stored. The selection was genuinely made and discarding it would lose
+     * more than it protects; what is refused is the claim that the price is the session's.
+     */
+    static String finalizedStatus(Map<String, Object> r, boolean pricesAreCurrent) {
+        return pricesAreCurrent ? qualificationStatusOf(r) : "Pending";
+    }
+
+    /**
      * Qualified, Pending or Not Qualified for a row about to be finalized.
      *
      * <p>Only rows that passed the entry test reach this method, so the choice is between
@@ -6704,7 +6749,8 @@ public class StockTrackerService {
     }
 
     private int insertFinalizedRow(long userId, long institutionId, String tradeDate, int rank,
-                                   Map<String, Object> r, int qualifying, boolean complete, String now) {
+                                   Map<String, Object> r, int qualifying, boolean complete,
+                                   String now, String priceAsOf, boolean pricesAreCurrent) {
         try {
             return em.createNativeQuery(
                 "INSERT INTO volbreakout_shortlist(user_id,institution_id,trade_date,rank,symbol,"
@@ -6714,8 +6760,9 @@ public class StockTrackerService {
               // V67. The evidence behind the selection, stored WITH it: the stochastic pair as it
               // read at 15:15, whether the stock was judged or merely held, and the real clock
               // time the entry was captured rather than the finalize time it was assumed to be.
-              + "stoch_k,stoch_d,stoch_k_prev,stoch_d_prev,qualification_status,entry_captured_at) "
-              + "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
+              + "stoch_k,stoch_d,stoch_k_prev,stoch_d_prev,qualification_status,entry_captured_at,"
+              + "price_as_of) "
+              + "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
               + "ON CONFLICT (user_id,institution_id,trade_date,symbol) DO NOTHING")
                 .setParameter(1, userId).setParameter(2, institutionId).setParameter(3, tradeDate)
                 .setParameter(4, rank)
@@ -6739,10 +6786,15 @@ public class StockTrackerService {
                 .setParameter(23, dOrNull(r, "stoch_d"))
                 .setParameter(24, dOrNull(r, "stoch_k_prev"))
                 .setParameter(25, dOrNull(r, "stoch_d_prev"))
-                .setParameter(26, qualificationStatusOf(r))
+                // Pending when the prices are not this session's, whatever the conditions say:
+                // a stock cannot be "Qualified as of 15:15" on a price from another day.
+                .setParameter(26, finalizedStatus(r, pricesAreCurrent))
                 // DateUtil.now() again rather than reusing `now`: `now` is stamped once for the
                 // whole batch, and this column exists to say when THIS price was read.
                 .setParameter(27, DateUtil.now())
+                // The provider's own session for this price. Null when nothing reported one -
+                // an assumed timestamp is worse than an absent one.
+                .setParameter(28, priceAsOf)
                 .executeUpdate();
         } catch (Exception e) {
             log.warn("[VolBreakout] Could not store {} for {}: {}",
