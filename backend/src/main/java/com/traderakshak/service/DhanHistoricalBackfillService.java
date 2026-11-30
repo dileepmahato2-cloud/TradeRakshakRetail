@@ -424,7 +424,7 @@ public class DhanHistoricalBackfillService {
                 .setParameter(10, exchanges)
                 .setParameter(11, segments)
                 .setParameter(12, instrumentFilter)
-                .setParameter(13, messageFor(mode, requestedFrom, effectiveFrom))
+                .setParameter(13, messageFor(mode, requestedFrom, effectiveFrom, requestedTo, cappedTo))
                 .setParameter(14, DateUtil.now())
                 .setParameter(15, DateUtil.now())
                 .getSingleResult()).longValue();
@@ -466,7 +466,7 @@ public class DhanHistoricalBackfillService {
         result.put("continueOnMissingData", true);
         result.put("existingCoverage", coverageReport);
         result.put("latestFetchableDate", lastFetchable.toString());
-        result.put("message", messageFor(mode, requestedFrom, effectiveFrom) + " Using " + matchingRows + " matching Stock List instrument(s) in " + batches.size() + " monthly batch(es)." + (coverageReport.isEmpty() ? "" : " " + coverageReport));
+        result.put("message", messageFor(mode, requestedFrom, effectiveFrom, requestedTo, cappedTo) + " Using " + matchingRows + " matching Stock List instrument(s) in " + batches.size() + " monthly batch(es)." + (coverageReport.isEmpty() ? "" : " " + coverageReport));
         return result;
     }
 
@@ -2795,11 +2795,34 @@ public class DhanHistoricalBackfillService {
         return "DH-905".equalsIgnoreCase(code) || message.contains("no data present") || message.contains("no historical data") || message.contains("incorrect parameters");
     }
 
-    private String messageFor(String mode, LocalDate requestedFrom, LocalDate effectiveFrom) {
+    /**
+     * What this job will actually fetch, including any range the request did not get.
+     *
+     * <p>The END of the range was silently clamped. Daily candles only exist once a session has
+     * settled, so the window is capped at lastCompletedTradingDay() - and that method does not
+     * count today unless sync.eod.same_day_available is set, which by default it is not. On
+     * Monday 2026-11-30 a request for "to 30-11-2026" therefore ran to 27-11-2026, the previous
+     * Friday, and nothing said so: the form still showed the dates that had been typed, the job
+     * reported "completed", and the session the user wanted was simply absent afterwards.
+     *
+     * <p>Both ends are now reported. A clamp the user can see is a decision they can act on -
+     * wait for tomorrow, fetch that session from the exchange instead, or change the setting.
+     * An invisible one just looks like data loss.
+     */
+    private String messageFor(String mode, LocalDate requestedFrom, LocalDate effectiveFrom,
+                              LocalDate requestedTo, LocalDate cappedTo) {
+        StringBuilder m = new StringBuilder();
         if ("INTRADAY".equals(mode) && effectiveFrom.isAfter(requestedFrom)) {
-            return "Dhan intraday candle API supports the last 5 years only. Start date adjusted from " + requestedFrom + " to " + effectiveFrom + ".";
+            m.append("Dhan intraday candle API supports the last 5 years only. Start date adjusted from ")
+             .append(requestedFrom).append(" to ").append(effectiveFrom).append(". ");
         }
-        return "Dhan historical candle backfill queued.";
+        if (requestedTo != null && cappedTo != null && cappedTo.isBefore(requestedTo)) {
+            m.append("End date adjusted from ").append(requestedTo).append(" to ").append(cappedTo)
+             .append(": a daily candle exists only after its session settles, and ")
+             .append(cappedTo).append(" is the latest completed trading session this application ")
+             .append("will request. Sessions after it are not in this run.");
+        }
+        return m.length() == 0 ? "Dhan historical candle backfill queued." : m.toString().trim();
     }
 
     private String exchangeSegment(String exchange, String segment) {
