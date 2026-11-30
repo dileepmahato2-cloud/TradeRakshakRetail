@@ -44,7 +44,10 @@ import java.util.concurrent.atomic.AtomicLong;
  * <h3>Two things worth knowing about the data</h3>
  * <ul>
  *   <li><b>Volume is cumulative in the feed.</b> Dhan reports total traded volume for the day, not
- *       per tick, so a bar's volume is the difference between the last and first cumulative reading
+ *       per tick, so a bar's own volume is the difference between consecutive cumulative readings,
+ *       while the day's volume is simply the last reading. Both are stored - the difference in
+ *       {@code volume}, the reading itself in {@code total_volume} - because the difference is
+ *       lost by a late connect and the reading is not
  *       inside the bucket. The very first bar after a restart has no earlier reading to subtract
  *       from, so its volume is left at 0 rather than being inflated by the whole day's total.</li>
  *   <li><b>These bars are provisional.</b> They are stamped {@code source='LIVE'} and written with
@@ -316,11 +319,13 @@ public class LiveCandleAggregator {
         }
 
         final double addVolume = barVolume;
+        final double cumulative = Math.max(cumulativeVolume, 0);
         openBars.compute(barKey, (k, bar) -> {
             if (bar == null) {
-                return new Bar(symbol, tradingSymbol, securityId, exchangeSegment, bucket, ltp, addVolume);
+                return new Bar(symbol, tradingSymbol, securityId, exchangeSegment, bucket, ltp,
+                               addVolume, cumulative);
             }
-            bar.accept(ltp, addVolume);
+            bar.accept(ltp, addVolume, cumulative);
             return bar;
         });
         ticksApplied.incrementAndGet();
@@ -427,7 +432,11 @@ public class LiveCandleAggregator {
             "DO UPDATE SET high=GREATEST(broker_market_candles.high,EXCLUDED.high)," +
             "              low=LEAST(broker_market_candles.low,EXCLUDED.low)," +
             "              close=EXCLUDED.close," +
-            "              volume=EXCLUDED.volume, total_volume=EXCLUDED.total_volume")
+            "              volume=EXCLUDED.volume," +
+            // GREATEST, not EXCLUDED: a cumulative figure only ever grows, so a late or re-sent
+            // write carrying an older reading must not lower what is already stored.
+            "              total_volume=GREATEST(COALESCE(broker_market_candles.total_volume,0)," +
+            "                                    COALESCE(EXCLUDED.total_volume,0))")
             .setParameter(1, bar.securityId)
             .setParameter(2, bar.exchangeSegment)
             .setParameter(3, bar.symbol)
@@ -441,7 +450,10 @@ public class LiveCandleAggregator {
             .setParameter(11, bar.low)
             .setParameter(12, bar.close)
             .setParameter(13, bar.volume)
-            .setParameter(14, bar.volume)
+            // volume = this bar's own slice; total_volume = the day's running total. They were
+            // both the slice, which made total_volume a duplicate of a column beside it and left
+            // the cumulative reading - the only one that survives a late connect - unstored.
+            .setParameter(14, bar.cumulativeVolume)
             .setParameter(15, "Live " + intervalMinutes + "-minute candles")
             .executeUpdate();
     }
@@ -486,9 +498,21 @@ public class LiveCandleAggregator {
         final LocalDateTime bucket;
         final double open;
         double high, low, close, volume;
+        /**
+         * The day's running total as of this bar's last tick.
+         *
+         * <p>The feed reports volume cumulatively, so this is an absolute figure rather than a
+         * sum of anything - and that is precisely what makes it survivable. A bar's own volume
+         * is a DIFFERENCE between two readings, so the first reading after the socket connects
+         * has nothing to subtract from and contributes zero: connect at 09:50 and every share
+         * traded before then is simply absent from the deltas, with nothing to say so. The
+         * cumulative figure already contains that turnover, so the day's last reading is the
+         * day's true volume no matter when this process started listening.
+         */
+        double cumulativeVolume;
 
         Bar(String symbol, String tradingSymbol, String securityId, String exchangeSegment,
-            LocalDateTime bucket, double price, double volume) {
+            LocalDateTime bucket, double price, double volume, double cumulativeVolume) {
             this.symbol = symbol;
             this.tradingSymbol = tradingSymbol;
             this.securityId = securityId;
@@ -499,13 +523,17 @@ public class LiveCandleAggregator {
             this.low = price;
             this.close = price;
             this.volume = volume;
+            this.cumulativeVolume = cumulativeVolume;
         }
 
-        void accept(double price, double addVolume) {
+        void accept(double price, double addVolume, double cumulative) {
             if (price > high) high = price;
             if (price < low) low = price;
             close = price;
             volume += addVolume;
+            // Monotonic in the feed, but a re-sent or out-of-order packet must never walk the
+            // day's total backwards - that would under-report the session on the daily fold.
+            if (cumulative > cumulativeVolume) cumulativeVolume = cumulative;
         }
 
         String key() { return exchangeSegment + ":" + securityId + "@" + bucket; }
@@ -560,39 +588,103 @@ public class LiveCandleAggregator {
      * 60- and 120-minute bars would otherwise report roughly twice the volume it traded. The
      * width currently being written wins; failing that, the finest the session has.
      */
+    /**
+     * Fold a session's intraday candles into one daily bar.
+     *
+     * <p>A stand-in, not the authority: it exists so a session that has closed has SOMETHING
+     * before the broker's own daily bars arrive the next morning. The upsert below refuses to
+     * overwrite a real bar, and the official backfill overwrites these.
+     *
+     * <p>Volume is written as NULL when the ticks summed to nothing, never as 0.
+     *
+     * <p>That distinction decides whether a strategy is right or quietly wrong. The live feed
+     * does not always carry volume, and a zero written into a real-looking bar is not "no volume
+     * recorded" to any rule that reads it - it is a measured zero. Every "Current Day Volume >
+     * 20-day average" test then fails, correctly by arithmetic and wrongly in fact, and the
+     * screen shows a thin list with nothing to say why. Measured on 27 Nov 2026: 1,304 bars
+     * written with a genuine close and a volume of zero. NULL makes the same bar visibly
+     * unmeasurable, which the fallback in the uploaded-stock view already knows how to report.
+     */
+    /**
+     * Marks a daily bar as folded from intraday rather than fetched from the broker.
+     *
+     * <p>Must stay identical to StartupSyncService.DERIVED_DAILY_TYPE, which is what the
+     * gap-filling fetch tests to decide which sessions it has REALLY got.
+     *
+     * <p>These rows used to be written as plain 'CANDLE', indistinguishable from an official
+     * bar. newestBrokerDailySession() therefore counted a tick-folded session as fetched, and
+     * the next morning's gap fill started AFTER it - so any earlier session that also only had
+     * a folded bar was never asked for again, and kept its partial coverage and missing volume
+     * indefinitely. That is precisely the hole the gap fill was widened to close, defeated by a
+     * row that merely looked official.
+     */
+    static final String DERIVED_DAILY_TYPE = "Daily Candles (derived from intraday)";
+
+    /**
+     * The fold statement, hoisted so a test can read it.
+     *
+     * <p>It was unreadable from a test and therefore untested, and it was WRONG: it wrote the
+     * string 'DAY' into interval_key, an INTEGER column, so every execution threw
+     * "invalid input syntax for type integer" straight into the catch below. The fold never
+     * wrote a row in its entire life, and nothing said so - the only trace was a warn line.
+     */
+    static final String DAILY_FOLD_SQL =
+    "INSERT INTO broker_market_candles "
+        + "(broker_name,broker_security_id,exchange,exchange_segment,segment,instrument_type,"
+        + " symbol,trading_symbol,candle_mode,interval_key,interval_minutes,"
+        + " candle_time,trade_date,open,high,low,close,volume,total_volume,source,data_type) "
+        + "SELECT 'dhan', z.security_id, 'NSE', z.exchange_segment, 'EQUITY', 'EQUITY', "
+        // interval_key is an INTEGER column and this wrote the string 'DAY', so every
+        // execution failed with "invalid input syntax for type integer" and was swallowed
+        // by the catch below. This fold has therefore never written a single row. 0 is
+        // what every daily bar in the table already carries.
+        //
+        // candle_time was 'T15:30:00' while the broker's own daily bars are stamped
+        // 'T00:00:00'. Both are part of the conflict key, so even once the cast was fixed
+        // a folded bar could not COLLIDE with the official one - it would have inserted a
+        // SECOND daily row for the same symbol and date, and the DO NOTHING below, whose
+        // whole purpose is "never overwrite the broker's own bar", would never have fired.
+        // Sharing the stamp is what makes that guard work.
+        + "       z.symbol, z.trading_symbol, 'DAILY', 0, 1440, "
+        + "       z.trade_date || 'T00:00:00', z.trade_date, "
+        + "       z.open, z.high, z.low, z.close, z.vol, z.vol, 'LIVE_EOD', "
+        + "       '" + DERIVED_DAILY_TYPE + "' "
+        + "FROM ("
+        + "  SELECT broker_security_id AS security_id, exchange_segment, symbol, "
+        + "         trading_symbol, trade_date, "
+        + "         (ARRAY_AGG(open  ORDER BY candle_time ASC))[1]  AS open, "
+        + "         (ARRAY_AGG(close ORDER BY candle_time DESC))[1] AS close, "
+        + "         MAX(high) AS high, MIN(low) AS low, "
+        // The day's volume is the LAST cumulative reading, not the sum of the bars'
+        // deltas. Summing deltas silently omits everything traded before the feed's
+        // first tick for that instrument, because a delta needs a previous reading to
+        // subtract from and the first one has none. Only rows this class wrote carry a
+        // cumulative total_volume (source='LIVE'); the broker's own intraday bars hold
+        // a per-bar figure there, so those still have to be summed.
+        + "         NULLIF(COALESCE("
+        + "           MAX(CASE WHEN source = 'LIVE' THEN NULLIF(total_volume, 0) END), "
+        + "           SUM(COALESCE(total_volume, volume))"
+        + "         ), 0) AS vol, "
+        + "         ROW_NUMBER() OVER (PARTITION BY broker_security_id, exchange_segment "
+        + "           ORDER BY (COALESCE(interval_minutes,0) = :pref) DESC, "
+        + "                    COALESCE(interval_minutes,0) ASC) AS pick "
+        + "  FROM broker_market_candles "
+        + "  WHERE UPPER(COALESCE(candle_mode,'')) = 'INTRADAY' "
+        + "    AND trade_date = :d AND close IS NOT NULL AND close > 0 "
+        + "  GROUP BY broker_security_id, exchange_segment, symbol, trading_symbol, "
+        + "           trade_date, COALESCE(interval_minutes,0)"
+        + ") z WHERE z.pick = 1 "
+        // Never overwrite the broker's own daily bar with one built from ticks. A row
+        // already here from the backfill is the authority; this only fills a hole.
+        + "ON CONFLICT (broker_name,broker_security_id,exchange_segment,candle_mode,"
+        + "interval_key,candle_time) DO NOTHING";
+
     public int writeDailyCandlesFor(String tradeDate) {
         if (tradeDate == null || tradeDate.isBlank()) return 0;
         try {
             return new TransactionTemplate(transactionManager).execute(status ->
                 em.createNativeQuery(
-                "INSERT INTO broker_market_candles "
-              + "(broker_name,broker_security_id,exchange,exchange_segment,segment,instrument_type,"
-              + " symbol,trading_symbol,candle_mode,interval_key,interval_minutes,"
-              + " candle_time,trade_date,open,high,low,close,volume,total_volume,source,data_type) "
-              + "SELECT 'dhan', z.security_id, 'NSE', z.exchange_segment, 'EQUITY', 'EQUITY', "
-              + "       z.symbol, z.trading_symbol, 'DAILY', 'DAY', 1440, "
-              + "       z.trade_date || 'T15:30:00', z.trade_date, "
-              + "       z.open, z.high, z.low, z.close, z.vol, z.vol, 'LIVE_EOD', 'CANDLE' "
-              + "FROM ("
-              + "  SELECT broker_security_id AS security_id, exchange_segment, symbol, "
-              + "         trading_symbol, trade_date, "
-              + "         (ARRAY_AGG(open  ORDER BY candle_time ASC))[1]  AS open, "
-              + "         (ARRAY_AGG(close ORDER BY candle_time DESC))[1] AS close, "
-              + "         MAX(high) AS high, MIN(low) AS low, "
-              + "         SUM(COALESCE(total_volume, volume)) AS vol, "
-              + "         ROW_NUMBER() OVER (PARTITION BY broker_security_id, exchange_segment "
-              + "           ORDER BY (COALESCE(interval_minutes,0) = :pref) DESC, "
-              + "                    COALESCE(interval_minutes,0) ASC) AS pick "
-              + "  FROM broker_market_candles "
-              + "  WHERE UPPER(COALESCE(candle_mode,'')) = 'INTRADAY' "
-              + "    AND trade_date = :d AND close IS NOT NULL AND close > 0 "
-              + "  GROUP BY broker_security_id, exchange_segment, symbol, trading_symbol, "
-              + "           trade_date, COALESCE(interval_minutes,0)"
-              + ") z WHERE z.pick = 1 "
-              // Never overwrite the broker's own daily bar with one built from ticks. A row
-              // already here from the backfill is the authority; this only fills a hole.
-              + "ON CONFLICT (broker_name,broker_security_id,exchange_segment,candle_mode,"
-              + "interval_key,candle_time) DO NOTHING")
+                DAILY_FOLD_SQL)
                 .setParameter("d", tradeDate)
                 .setParameter("pref", intervalMinutes)
                 .executeUpdate());

@@ -215,7 +215,12 @@ public class DataFetchEngine {
                 daySkip.put("status", "skipped");
                 daySkip.put("reason", "Data already exists for " + day + ". Skipped (incremental fetch).");
                 daySkip.put("errorCode", "DW009");
-                daySkip.put("message", "Data already exists. Use force-fetch to re-download.");
+                // This said "Use force-fetch to re-download." There is no force-fetch - not in this
+                // service, not in the controller, not in the UI. The message sent the user to a
+                // button that was never built, which is worse than saying nothing. The setting
+                // named here is real and is the switch this branch actually reads.
+                daySkip.put("message", "Already fetched and complete. To re-download anyway, "
+                                     + "turn off the setting data.skip_existing_records.");
                 skipped.add(daySkip);
             } else {
                 tradingDays.add(day);
@@ -855,17 +860,70 @@ public class DataFetchEngine {
     //  SECTION 7: INCREMENTAL FETCH - Check Existing Records
     // ═══════════════════════════════════════════════════════════════════════════
 
+    /**
+     * Has this day already been fetched - and fetched COMPLETELY?
+     *
+     * <p>This asked {@code COUNT(*) > 0} on broker_market_candles with no filter at all: not on
+     * candle_mode, not on segment, not on whether the rows were usable. Three consequences, all
+     * of them seen on the 2026-11-27 session:
+     *
+     * <ul>
+     *   <li>A single INTRADAY row made the DAILY bhavcopy look present, so an intraday backfill
+     *       silently blocked the daily fetch that would have repaired the day.</li>
+     *   <li>Equity and derivative rows share this table, so either one answered for the other.</li>
+     *   <li>Worst: rows carrying a price but NO VOLUME counted as data in hand. 23 stocks that had
+     *       genuinely crossed their base price sat unjudged because the volume test had nothing to
+     *       read, and every re-fetch skipped the day again. The hole could not be repaired by the
+     *       one mechanism built to repair it.</li>
+     * </ul>
+     *
+     * <p>The equity-daily import upserts onto the same row and sets {@code volume=EXCLUDED.volume},
+     * so re-fetching an incomplete day genuinely heals it. That is precisely why a day missing
+     * volume must NOT be treated as already fetched.
+     *
+     * <p>Completeness, not mere presence, is therefore the test: a day counts as fetched when it
+     * has daily equity rows and none of them lack a close or a volume. Re-downloading one bhavcopy
+     * zip is cheap and the import is an idempotent upsert, so the cost of being wrong in this
+     * direction is a duplicate download; the cost of being wrong in the other direction is a
+     * permanent hole, which is what this code produced.
+     */
     private boolean hasExistingData(LocalDate day, String type) {
         try {
-            String table = type.contains("delivery") ? "broker_delivery_volumes" :
-                           type.contains("f&o") || type.contains("derivative") ? "broker_market_candles" :
-                           "broker_market_candles";
-            String dateCol = "trade_date";
-            long count = singleLong("SELECT COUNT(*) FROM " + table + " WHERE " + dateCol + " = ?", day.toString());
-            return count > 0;
+            if (type.contains("delivery")) {
+                return singleLong("SELECT COUNT(*) FROM broker_delivery_volumes WHERE trade_date = ?",
+                                  day.toString()) > 0;
+            }
+            // Derivatives live in the same table as equities and are told apart by segment. Left on
+            // presence alone, because an F&O bhavcopy row legitimately carries zero volume for a
+            // contract that did not trade - a zero there is data, not a gap.
+            if (type.contains("f&o") || type.contains("derivative")) {
+                return singleLong(
+                    "SELECT COUNT(*) FROM broker_market_candles WHERE trade_date = ? " +
+                    "AND UPPER(COALESCE(exchange_segment,'')) = 'NSE_FO'", day.toString()) > 0;
+            }
+            // Daily equity OHLCV.
+            String scope = "FROM broker_market_candles WHERE trade_date = ? " +
+                           "AND UPPER(COALESCE(candle_mode,'')) = 'DAILY' " +
+                           "AND UPPER(COALESCE(exchange_segment,'')) <> 'NSE_FO'";
+            long present = singleLong("SELECT COUNT(*) " + scope, day.toString());
+            long unusable = present == 0 ? 0 : singleLong(
+                "SELECT COUNT(*) " + scope +
+                " AND (COALESCE(volume,0) <= 0 OR COALESCE(close,0) <= 0)", day.toString());
+            return dailyEquityDayIsComplete(present, unusable);
         } catch (Exception e) {
             return false;
         }
+    }
+
+    /**
+     * The skip decision itself, separated from the queries so it can be tested.
+     *
+     * <p>A day counts as already fetched only when it holds daily equity rows AND every one of
+     * them is usable. "Some rows are here" was the old rule and it is what made the 2026-11-27
+     * gap permanent.
+     */
+    static boolean dailyEquityDayIsComplete(long present, long unusable) {
+        return present > 0 && unusable == 0;
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
