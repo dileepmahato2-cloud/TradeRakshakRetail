@@ -1626,11 +1626,31 @@ public class DhanHistoricalBackfillService {
                 if ("failed".equals(batchStatus)) failedBatches++;
             }
             Map<String, Object> summary = latestJobById(jobId);
+
+            // A run that downloaded nothing has to say so.
+            //
+            // An instrument whose range is already complete is counted a success without a
+            // download - correctly, it was dealt with - so a job that fetched NOTHING still
+            // reported "Success: 2899" beside "Candles: 0". Read together those say a large
+            // amount of work succeeded and produced no data, which is alarming and wrong: the
+            // work was deciding there was nothing to do.
+            //
+            // Seen on 2026-11-30: a request for 31-Oct to 30-Nov ran in 2m43s, reported 2,899
+            // successes and saved zero candles, and looked like a silent failure. Every one of
+            // those instruments already held the range, because the window had been capped at
+            // the last completed trading day.
+            long importedCandles = totalImportedForJob(jobId);
+            String outcome = importedCandles > 0
+                ? " Saved " + importedCandles + " candle(s)."
+                : " No candles were saved: every instrument already held complete data for this"
+                + " range, so nothing was downloaded. Widen the dates, or use Retry Failed &"
+                + " Skipped for the instruments that returned none.";
+
             updateJob(jobId, "completed",
                 "Dhan historical backfill completed. Batches: " + completedBatches + "/" + batches.size() +
                     ". Success: " + summary.getOrDefault("successfulInstruments", 0) +
                     ", Failed: " + summary.getOrDefault("failedInstruments", 0) +
-                    ", Skipped: " + summary.getOrDefault("skippedInstruments", 0) + ".",
+                    ", Skipped: " + summary.getOrDefault("skippedInstruments", 0) + "." + outcome,
                 Map.of("completed_at", DateUtil.now()));
             logSkipSummary(jobId);
         } catch (Exception e) {
@@ -2577,6 +2597,18 @@ public class DhanHistoricalBackfillService {
             }
         } catch (Exception e) {
             log.debug("Skip summary unavailable for job {}: {}", jobId, e.getMessage());
+        }
+    }
+
+    /** Candles actually written by this job, so a run that saved none can say so. */
+    private long totalImportedForJob(Long jobId) {
+        try {
+            Object n = em.createNativeQuery(
+                "SELECT COALESCE(imported_candles,0) FROM dhan_historical_jobs WHERE id=?")
+                .setParameter(1, jobId).getSingleResult();
+            return n instanceof Number num ? num.longValue() : 0;
+        } catch (Exception e) {
+            return 0;
         }
     }
 
