@@ -112,6 +112,28 @@ if defined GONE (
     echo  [!] A java process is still running after 30 seconds.
     echo      Close the START window manually, or check Task Manager.
 )
+
+:: This note used to sit BELOW the :addpid and :checkgone subroutines, after an
+:: `exit /b 0`, so control never reached it and it had never once been printed.
+:: A safety warning that cannot display is worse than no warning, because the
+:: file reads as though the user has been told. Moved above the pause, which is
+:: the only point on this path where anyone is still looking at the window.
+echo.
+echo  ============================================================
+echo    Note on automated trading
+echo  ============================================================
+echo.
+echo    While the application is stopped, nothing watches your positions.
+echo    The stop-loss, trailing-stop and target rules run inside this
+echo    process, so an open PAPER position is not protected until you
+echo    start it again.
+echo.
+echo    This is exactly why a REAL stop is never kept here: it is placed
+echo    at the broker as a resting order, which survives this process
+echo    being stopped. If you are trading real money, check that your
+echo    stop orders are live at Dhan before closing this.
+echo  ============================================================
+echo.
 pause
 exit /b 0
 
@@ -131,20 +153,3 @@ for %%q in (%PIDS%) do (
 )
 set "GONE=1"
 exit /b 0
-
-echo.
-echo  ============================================================
-echo    Note on automated trading
-echo  ============================================================
-echo.
-echo    While the application is stopped, nothing watches your positions.
-echo    The stop-loss, trailing-stop and target rules run inside this
-echo    process, so an open PAPER position is not protected until you
-echo    start it again.
-echo.
-echo    This is exactly why a REAL stop is never kept here: it is placed
-echo    at the broker as a resting order, which survives this process
-echo    being stopped. If you are trading real money, check that your
-echo    stop orders are live at Dhan before closing this.
-echo  ============================================================
-echo.

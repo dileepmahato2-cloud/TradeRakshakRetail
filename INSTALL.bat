@@ -393,12 +393,13 @@ echo  ============================================================
 echo    Configuration this install applies
 echo  ============================================================
 echo.
-echo    Candle store: 2 hours per bar, anchored on the 09:15 open,
-echo                  so bars start 09:15 11:15 13:15 15:15. The 15:15
-echo                  cut-off the RSI 45 shortlist is frozen at lands
-echo                  exactly on a bar start, which it must - every
-echo                  intraday price lookup seeks the first bar at or
-echo                  after the time it is given.
+echo    Candle store: 1 hour per bar, anchored on the 09:15 open, so bars
+echo                  start 09:15 10:15 11:15 12:15 13:15 14:15 15:15. Both
+echo                  times that depend on this land exactly on a bar start -
+echo                  the 15:15 RSI 45 freeze and the 10:15 sell leg - which
+echo                  they must, because every intraday price lookup seeks the
+echo                  first bar at or AFTER the time it is given. At 2 hours
+echo                  only 15:15 did, and 10:15 resolved forward to 11:15.
 echo.
 echo    Trade legs:   BUY 15:15, SELL at the next trading day's close.
 echo                  On an existing database the first start moves these

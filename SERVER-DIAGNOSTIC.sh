@@ -70,7 +70,12 @@ run_sql "SELECT count(*) AS stuck_jobs FROM dhan_historical_jobs WHERE status IN
 echo
 echo "### 6. SCHEMA AND SETTINGS ######################################"
 run_sql "SELECT max(installed_rank) AS schema_version FROM flyway_schema_history;"
-run_sql "SELECT config_key, config_value FROM app_config WHERE config_key IN ('volbreakout.finalize.time','sync.enabled','stock_upload.rsi_cross_level','stock_upload.eligible_min_return','stock_upload.eligible_max_return') ORDER BY config_key;"
+# The settings live in application_settings, not app_config - there is no such
+# table, so this query returned an error that 2>/dev/null swallowed and the
+# section printed nothing at all. is_active is shown because a row that is not
+# active is never loaded into AppConfigService's cache, which makes a correct
+# stored value look ignored.
+run_sql "SELECT setting_key, setting_value, default_value, is_active FROM application_settings WHERE setting_key IN ('volbreakout.finalize.time','sync.enabled','stock_upload.rsi_cross_level','stock_upload.eligible_min_return','stock_upload.eligible_max_return') ORDER BY setting_key;"
 
 echo
 echo "### 7. PERFORMANCE: STATISTICS AND BLOAT ########################"

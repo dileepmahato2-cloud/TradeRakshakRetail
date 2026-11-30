@@ -283,11 +283,11 @@ echo  Open browser at:  http://localhost:%APP_PORT%
 echo  Login: superadmin@traderakshak.local / Admin@123
 echo  Startup log: %APP_DIR%logs\startup.log
 echo.
-echo  Candles:    2 hours, bars start 09:15 11:15 13:15 15:15 ^(livecandle.interval.minutes^)
+echo  Candles:    1 hour, bars start 09:15 10:15 11:15 12:15 13:15 14:15 15:15 ^(livecandle.interval.minutes^)
 echo  Trade legs: BUY 15:15  ^|  SELL the next trading day's close
-echo              Both legs sit on a bar start. 10:15 is NOT a 2-hour boundary, which
-echo              is why the sell leg moved off it - a 10:15 lookup silently resolved
-echo              to the 11:15 bar and priced the trade an hour late ^(V54^).
+echo              Both legs sit on a bar start. At 2 hours only 15:15 did - a 10:15
+echo              lookup silently resolved to the 11:15 bar and priced the trade an
+echo              hour late ^(V54^). At 1 hour both land exactly.
 echo  Calendar:   NSE trading holidays are fetched on startup when the year is empty,
 echo              then refreshed daily at 06:00 IST. Without them the data-health
 echo              panel reports every holiday as a session missing its candles.
