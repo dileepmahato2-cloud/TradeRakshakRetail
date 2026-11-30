@@ -6640,6 +6640,34 @@ public class StockTrackerService {
         };
     }
 
+    /**
+     * Every key the Provisional table renders a column from.
+     *
+     * <p>getProvisionalTop10 builds a FRESH map and copies fields by name, so a key left off the
+     * copy list never reaches the screen - no error, no warning, just a column of dashes. That has
+     * happened on this page at least four times (ATR, volume ratio, Score/Weight Used, then seven
+     * at once: volume, its average, the ratio, RSI and the stochastic pair). Each time it looked
+     * like a broken calculation and each time the calculation was fine.
+     *
+     * <p>Naming the contract turns a silent omission into a logged one.
+     */
+    static final List<String> PROVISIONAL_COLUMNS = List.of(
+        "rank", "symbol", "sector", "previous_close", "base_price", "current_price",
+        "return_pct", "volume", "avg_20d_volume", "volume_ratio", "rsi14",
+        "stoch_k", "stoch_d", "qualification_status");
+
+    /**
+     * Which contracted columns this row failed to carry. Empty when the row is complete.
+     *
+     * <p>A key present with a null value is NOT missing: null is a legitimate reading for an
+     * unmeasured stochastic, and treating it as an omission would cry wolf on every thin row.
+     * Only an absent key means the builder forgot it.
+     */
+    static List<String> missingProvisionalColumns(Map<String, Object> row) {
+        if (row == null) return PROVISIONAL_COLUMNS;
+        return PROVISIONAL_COLUMNS.stream().filter(k -> !row.containsKey(k)).toList();
+    }
+
     /** The four states a holding-day return can be in. Spec Part C section 7. */
     static final String RS_ENTRY_UNAVAILABLE = "Entry Price Unavailable";
     static final String RS_EXIT_PENDING      = "Exit Price Pending";
@@ -7342,8 +7370,48 @@ public class StockTrackerService {
                 row.put("return_from_base_pct", s.get("return_pct"));
                 row.put("price_change_pct", s.get("price_change_pct"));
                 row.put("score", s.get("composite_score"));
+
+                // ── The seven columns the spec's Provisional table names that this row builder
+                //    never copied ──────────────────────────────────────────────────────────────
+                //
+                // This method builds a FRESH map and copies fields by name, so anything not
+                // listed here silently never reaches the screen - no error, no warning, just a
+                // column of dashes. That has produced blank columns on this page three times
+                // already (ATR, volume ratio, then Score/Weight Used).
+                //
+                // Volume, its 20-session average and the ratio are not decoration here: the ratio
+                // is the key the Top 5 is RANKED by, so a screen that cannot show it cannot be
+                // checked against its own ordering. RSI and the stochastic pair are two of the
+                // four mandatory entry conditions - a reader had no way to see why a stock was
+                // on the list.
+                row.put("volume",            s.get("volume"));
+                row.put("avg_20d_volume",    s.get("avg_20d_volume"));
+                row.put("volume_ratio",      s.get("volume_ratio"));
+                row.put("volume_sessions",   s.get("volume_sessions"));
+                row.put("volume_window_full", s.get("volume_window_full"));
+                row.put("rsi14",             s.get("rsi14"));
+                row.put("stoch_k",           dOrNull(s, "stoch_k"));
+                row.put("stoch_d",           dOrNull(s, "stoch_d"));
+                row.put("stoch_k_prev",      dOrNull(s, "stoch_k_prev"));
+                row.put("stoch_d_prev",      dOrNull(s, "stoch_d_prev"));
+                row.put("stoch_cross_up",    s.get("stoch_cross_up"));
+
+                // Qualified or Pending, by the same rule the 15:15 finalize will apply, so the
+                // live screen and the frozen record cannot describe one stock differently.
+                row.put("qualification_status", qualificationStatusOf(s));
+
                 Object fs = s.get("factor_scores");
                 if (fs instanceof Map<?, ?> fm) row.put("weight_used", fm.get("_weight_used"));
+                // Says so once per build rather than per row: a missing key is a code defect
+                // affecting every row identically, and one line names it instead of a column of
+                // dashes leaving the reader to suspect the data.
+                if (rows.isEmpty()) {
+                    List<String> missing = missingProvisionalColumns(row);
+                    if (!missing.isEmpty()) {
+                        log.warn("[Provisional] Row builder is not copying {}; "
+                               + "those columns will render blank on screen.", missing);
+                    }
+                }
                 sum += getD(s, "return_pct");
                 rows.add(row);
             }

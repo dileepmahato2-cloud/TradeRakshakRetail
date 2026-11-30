@@ -1730,6 +1730,17 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                      [style.color]="d.no_price ? '#ef4444' : '#f59e0b'">{{ d.no_price ? 'No Price' : 'No Match' }}</div>
                 <div style="width:16px; height:2px; border-radius:1px;"
                      [style.background]="d.no_price ? '#7f1d1d' : '#3a4a5f'"></div>
+              } @else if (d.is_provisional) {
+                <!-- Dotted and amber, labelled in words. A solid bar would claim a result from a
+                     selection that is still changing and that nobody has entered. -->
+                <div style="font-size:8px; font-weight:700;"
+                     [style.color]="(d.day_return || 0) >= 0 ? '#22c55e' : '#ef4444'">
+                  {{ d.day_return != null ? (d.day_return | number:'1.1-1') : '' }}
+                </div>
+                <div [style.height]="barH(d.day_return || 0, lowTrendMax)+'px'"
+                     style="width:22px; border-radius:2px; background:transparent;
+                            border:1.5px dotted #f59e0b;"></div>
+                <div style="font-size:6.5px; font-weight:700; color:#f59e0b; letter-spacing:.2px;">PROV</div>
               } @else if (d.is_open) {
                 <div style="font-size:8px; font-weight:700;"
                      [style.color]="(d.open_return || 0) >= 0 ? '#22c55e' : '#ef4444'">
@@ -4754,13 +4765,60 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
    * rather than counted as 0%, which would pull the bar towards flat.
    */
   get lowHoldingBars(): any[] {
-    return this.lastBars(this.lowTrend || []).map(d => {
+    const settled = this.lastBars(this.lowTrend || []).map(d => {
       const rs = (d.trades || [])
         .map((t: any) => this.tradeDayReturn(t, this.lowHoldingDay))
         .filter((v: number | null) => v != null) as number[];
       const avg = rs.length ? rs.reduce((a, b) => a + b, 0) / rs.length : null;
       return { ...d, day_return: avg, day_trades: rs.length };
     });
+
+    // ── Today's own bar, while the session is still running ────────────────────────────────
+    //
+    // The chart only showed sessions that had already produced a trade record, so the current
+    // day - the one this section actively screens and refreshes every 60 seconds - had no bar at
+    // all until the next morning.
+    //
+    // It is NOT a result and must never read as one: nothing has been entered, the selection is
+    // still changing, and the 15:15 freeze may keep a different set. So it is flagged
+    // is_provisional, drawn dotted and amber, and dropped the moment the market closes rather
+    // than hardening into something that looks settled. The real bar arrives through the normal
+    // pipeline once the day's closes are stored.
+    const provisionalAvg = this.lowProvisionalAvgReturn();
+    if (provisionalAvg == null) return settled;
+
+    const today = this.dash?.trade_date || this.lowTop?.as_of || '';
+    // Never two bars for one date: once the day has a settled record, that record wins.
+    if (!today || settled.some(b => b.trade_date === today)) return settled;
+
+    return [...settled, {
+      batch_id:       'provisional-' + today,
+      trade_date:     today,
+      day_return:     provisionalAvg,
+      day_trades:     (this.lowTop?.top10 || []).length,
+      is_provisional: true,
+      note:           'Provisional - still being screened, nothing entered. Frozen at '
+                    + (this.lowTop?.freeze_at || '15:15') + '.'
+    }];
+  }
+
+  /**
+   * The average return of what is qualifying right now, or null when there is nothing to average.
+   *
+   * <p>Only while the market is open. After the close the figure stops moving but is still not a
+   * result - no position was taken - so leaving it beside settled bars would misrepresent it.
+   *
+   * <p>Null, never 0, when nothing qualifies: a flat bar says "these traded and went nowhere",
+   * which is a different statement from "nothing qualified".
+   */
+  private lowProvisionalAvgReturn(): number | null {
+    if (this.dash?.market_status !== 'OPEN') return null;
+    const rows = this.lowTop?.top10 || [];
+    const vals = rows
+      .map((r: any) => (r?.return_pct == null ? null : Number(r.return_pct)))
+      .filter((v: number | null) => v != null && !isNaN(v as number)) as number[];
+    if (!vals.length) return null;
+    return vals.reduce((a, b) => a + b, 0) / vals.length;
   }
 
   /** Scale from the bars actually drawn, so switching day rescales the axis with it. */
