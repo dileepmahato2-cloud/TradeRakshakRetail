@@ -2177,7 +2177,15 @@ export type DwSection =
             <!-- Processed counts every stock attempted, so it is always saved + no-data + failed.
                  Without this line the gap between "3,313 processed" and "Success: 2,621" looks
                  like lost data when it is simply stocks the source has no history for. -->
-            @if (dhanBackfillJob?.processedInstruments) {
+            <!-- Gated on the RUNNING activity, not merely on a Dhan job existing somewhere.
+                 Without the second test this strip rendered inside EVERY activity dialog: start an
+                 NSE Daily Bhavcopy fetch after a Dhan backfill and the modal showed the backfill's
+                 "Saved 3,208 / No data 26" directly beneath its own "0 / 0 Records Processed",
+                 which reads as the NSE fetch having already saved 3,208 rows. Two contradictory
+                 counters in one dialog, at precisely the moment someone is trying to tell whether
+                 data is being stored. -->
+            @if (dhanBackfillJob?.processedInstruments
+                 && activeActivity?.activityName === DHAN_BACKFILL_ACTIVITY) {
               <div style="display:flex; gap:14px; flex-wrap:wrap; justify-content:center; margin-top:6px; font-size:11px;">
                 <span style="color:#34d399;" title="Stocks that returned candles and were saved to the database.">
                   Saved <strong>{{ (dhanBackfillJob.successfulInstruments || 0) | number }}</strong>
@@ -2249,6 +2257,22 @@ export type DwSection =
         @if (activeActivity.targetTable || activeActivity.tableName) {
           <div class="status-line"><span>Saved To</span><strong>{{ activeActivity.targetTable || activeActivity.tableName }}</strong></div>
         }
+        <!-- The one number the whole dialog was missing. "Completed" beside "Saved To
+             broker_market_candles" says where rows WOULD go, never whether any arrived, and the
+             progress line reads "0 / 0 Records Processed" on every path that does not report
+             per-record progress. So a run that saved nothing and a run that saved three thousand
+             rows looked identical, and the only way to tell them apart was to query the database.
+             Zero is shown too, and shown in red: "0 rows saved" is the single most useful thing
+             this dialog can say when it is true. -->
+        @if (activeActivity.status === 'completed' || activeActivity.status === 'completed_partial'
+             || activeActivity.status === 'completed_with_issues') {
+          <div class="status-line">
+            <span>Rows Saved</span>
+            <strong [style.color]="(rowsSaved() > 0) ? '#34d399' : '#f87171'">
+              {{ rowsSaved() | number }}
+            </strong>
+          </div>
+        }
         @if (activeActivity.details?.duration) {
           <div class="status-line"><span>Duration</span><strong>{{ activeActivity.details.duration }}</strong></div>
         }
@@ -2313,6 +2337,9 @@ export class DataManagementComponent implements OnInit, OnDestroy {
   selectedSources: Record<string, string> = {};
   selectedBrokers: Record<string, number | null> = {};
   dateForms: Record<string, { fromDate: string; toDate: string }> = {};
+  /** The one spelling of the Dhan backfill's activity name; the progress strip keys off it. */
+  readonly DHAN_BACKFILL_ACTIVITY = 'Dhan historical OHLCV backfill';
+
   activeActivity: any = { status: 'idle' };
   dependentSections: DependentSection[] = [];
   stockPreview: StockMasterPreviewRow[] = [];
@@ -3673,6 +3700,21 @@ export class DataManagementComponent implements OnInit, OnDestroy {
     this.activeActivity = { status: 'idle' };
   }
 
+  /**
+   * Rows actually written by the run now on screen.
+   *
+   * <p>Every path reports it under a different key - the fetch engine as totalRows, the broker and
+   * stock-list paths as rowsImported on the activity - so all of them are checked rather than
+   * trusting one. Returns 0 when nothing reported a count, which is the honest answer: the dialog
+   * then says "0 rows saved" instead of implying success from a green "Completed" badge.
+   */
+  rowsSaved(): number {
+    const a = this.activeActivity;
+    const d = a?.details;
+    const n = a?.rowsImported ?? d?.totalRows ?? d?.rowsImported ?? d?.imported ?? 0;
+    return Number(n) || 0;
+  }
+
   getSkippedDates(): any[] {
     const details = this.activeActivity?.details;
     return details?.skippedDates || details?.skipped_dates || [];
@@ -3758,7 +3800,7 @@ export class DataManagementComponent implements OnInit, OnDestroy {
       this.activeActivity = {
         status: 'failed',
         showModal: true,
-        activityName: 'Dhan historical OHLCV backfill',
+        activityName: this.DHAN_BACKFILL_ACTIVITY,
         dataType: 'Dhan Historical Candles',
         source: 'DHAN',
         targetTable: 'broker_market_candles',
@@ -3772,7 +3814,7 @@ export class DataManagementComponent implements OnInit, OnDestroy {
     }
     this.dhanContinuePromptedFor = null;
     this.beginActivity({
-      activityName: 'Dhan historical OHLCV backfill',
+      activityName: this.DHAN_BACKFILL_ACTIVITY,
       dataType: 'Dhan Historical Candles',
       source: 'DHAN',
       targetTable: 'broker_market_candles',
@@ -3801,7 +3843,7 @@ export class DataManagementComponent implements OnInit, OnDestroy {
       error: e => this.activeActivity = {
         status: 'failed',
         showModal: true,
-        activityName: 'Dhan historical OHLCV backfill',
+        activityName: this.DHAN_BACKFILL_ACTIVITY,
         dataType: 'Dhan Historical Candles',
         source: 'DHAN',
         targetTable: 'broker_market_candles',

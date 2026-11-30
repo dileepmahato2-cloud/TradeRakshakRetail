@@ -304,6 +304,25 @@ public class DataFetchEngine {
             }
         }
         ctx.complete("Parallel Fetch", fetched.size() + " succeeded, " + failedDays.size() + " failed");
+        // A failed day is folded into the skipped list so the dialog can show it in one place -
+        // but a skip carries "reason" and a failure carries "message", and the dialog renders
+        // "reason". So every genuine FAILURE appeared under "Skipped Dates" with the explanation
+        // column completely blank: 2026-11-30 listed beside a Saturday and a Sunday, as though it
+        // too were simply a non-trading day, with nothing saying the fetch had actually failed.
+        //
+        // That is the same shape of fault as the one this whole screen exists to surface - a real
+        // problem wearing the costume of a routine skip. Carry the message across, and say plainly
+        // that it was attempted and failed rather than passed over.
+        for (Map<String, Object> f : failedDays) {
+            Object reason = f.get("reason");
+            if (reason == null || String.valueOf(reason).isBlank()) {
+                Object msg = f.get("message");
+                f.put("reason", msg == null || String.valueOf(msg).isBlank()
+                    ? "Fetch failed. No reason was recorded."
+                    : String.valueOf(msg));
+            }
+            f.putIfAbsent("attempted", Boolean.TRUE);
+        }
         skipped.addAll(failedDays);
 
         // Final status
