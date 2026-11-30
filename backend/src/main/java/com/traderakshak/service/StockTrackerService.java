@@ -4796,6 +4796,11 @@ public class StockTrackerService {
             row.put("day" + k + "_return", null);
             row.put("day" + k + "_price", null);
             row.put("day" + k + "_date", null);
+            // Four states, never a bare null. A null return read as "nothing here" whether the
+            // entry was never captured, the exit session has not closed yet, or the session
+            // closed without a usable price - three situations that call for three different
+            // actions (investigate, wait, investigate). Defaulted to pending and narrowed below.
+            row.put("day" + k + "_status", RS_EXIT_PENDING);
         }
         row.putIfAbsent("prev_close", null);
         row.putIfAbsent("prev_close_date", null);
@@ -4815,7 +4820,12 @@ public class StockTrackerService {
                 break;
             }
         }
-        if (buyPrice <= 0) return;                // no entry, no return - never a stand-in
+        if (buyPrice <= 0) {
+            // No entry price means no return is computable at ANY holding period, and saying
+            // "pending" would invite waiting for a session that will never make it computable.
+            for (int k : HOLDING_DAY_CHOICES) row.put("day" + k + "_status", RS_ENTRY_UNAVAILABLE);
+            return;                               // no entry, no return - never a stand-in
+        }
 
         // The window holds each series newest-first, so walking it backwards yields the sessions
         // in date order; everything strictly after the entry date is a holding day.
@@ -4831,15 +4841,21 @@ public class StockTrackerService {
             after.add(d);
         }
         for (int k : HOLDING_DAY_CHOICES) {
-            if (k > after.size()) break;          // that session has not traded yet - stays null
+            if (k > after.size()) break;          // that session has not traded yet - stays pending
             double close = after.get(k - 1).close();
-            if (close <= 0) continue;
+            if (close <= 0) {
+                // The session HAS closed and still has no usable price. Waiting will not fix
+                // this one, so it must not keep reading as pending.
+                row.put("day" + k + "_status", RS_EXIT_UNAVAILABLE);
+                continue;
+            }
             // The actual session the price belongs to, so the screen shows the real exit date
             // rather than one inferred from a calendar.
             row.put("day" + k + "_date", after.get(k - 1).date());
             row.put("day" + k + "_price", Math.round(close * 100.0) / 100.0);
             row.put("day" + k + "_return",
                 Math.round(((close - buyPrice) / buyPrice) * 10000.0) / 100.0);
+            row.put("day" + k + "_status", RS_AVAILABLE);
         }
     }
 
@@ -6598,6 +6614,41 @@ public class StockTrackerService {
         }
     }
 
+    /** The four states a holding-day return can be in. Spec Part C section 7. */
+    static final String RS_ENTRY_UNAVAILABLE = "Entry Price Unavailable";
+    static final String RS_EXIT_PENDING      = "Exit Price Pending";
+    static final String RS_EXIT_UNAVAILABLE  = "Exit Price Unavailable";
+    static final String RS_AVAILABLE         = "Return Available";
+
+    /**
+     * A measured double, or null when it was never measured.
+     *
+     * <p>getD returns 0.0 for a missing key, which is right for arithmetic and wrong for storage:
+     * a stochastic %K of 0 is a real reading at the very bottom of its range, and writing it where
+     * "not computed" was meant makes the two indistinguishable forever after.
+     */
+    static Double dOrNull(Map<String, Object> r, String key) {
+        Object v = r == null ? null : r.get(key);
+        return v instanceof Number n ? n.doubleValue() : null;
+    }
+
+    /**
+     * Qualified, Pending or Not Qualified for a row about to be finalized.
+     *
+     * <p>Only rows that passed the entry test reach this method, so the choice is between
+     * Qualified and Pending: a stock whose mandatory conditions could not all be EVALUATED is
+     * pending on data, not a stock that passed. Conflating the two is what let an outage read as
+     * a result on 2026-11-27, and a row stored as Qualified on unmeasured data would carry that
+     * error into the permanent record rather than just onto a screen.
+     */
+    static String qualificationStatusOf(Map<String, Object> r) {
+        if (dOrNull(r, "volume_ratio") == null || dOrNull(r, "rsi14") == null
+            || dOrNull(r, "stoch_k") == null || dOrNull(r, "stoch_d") == null) {
+            return "Pending";
+        }
+        return Boolean.FALSE.equals(r.get("volume_window_full")) ? "Pending" : "Qualified";
+    }
+
     private int insertFinalizedRow(long userId, long institutionId, String tradeDate, int rank,
                                    Map<String, Object> r, int qualifying, boolean complete, String now) {
         try {
@@ -6605,8 +6656,12 @@ public class StockTrackerService {
                 "INSERT INTO volbreakout_shortlist(user_id,institution_id,trade_date,rank,symbol,"
               + "sector,close_price,base_price,previous_close,day_volume,avg20_volume,volume_ratio,"
               + "volume_sessions,rsi14,atr14,atr_pct,qualifying_count,data_complete,finalized_at,"
-              + "created_at,updated_at) "
-              + "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
+              + "created_at,updated_at,"
+              // V67. The evidence behind the selection, stored WITH it: the stochastic pair as it
+              // read at 15:15, whether the stock was judged or merely held, and the real clock
+              // time the entry was captured rather than the finalize time it was assumed to be.
+              + "stoch_k,stoch_d,stoch_k_prev,stoch_d_prev,qualification_status,entry_captured_at) "
+              + "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
               + "ON CONFLICT (user_id,institution_id,trade_date,symbol) DO NOTHING")
                 .setParameter(1, userId).setParameter(2, institutionId).setParameter(3, tradeDate)
                 .setParameter(4, rank)
@@ -6626,6 +6681,14 @@ public class StockTrackerService {
                 .setParameter(18, complete ? 1 : 0)
                 .setParameter(19, now)
                 .setParameter(20, now).setParameter(21, now)
+                .setParameter(22, dOrNull(r, "stoch_k"))
+                .setParameter(23, dOrNull(r, "stoch_d"))
+                .setParameter(24, dOrNull(r, "stoch_k_prev"))
+                .setParameter(25, dOrNull(r, "stoch_d_prev"))
+                .setParameter(26, qualificationStatusOf(r))
+                // DateUtil.now() again rather than reusing `now`: `now` is stamped once for the
+                // whole batch, and this column exists to say when THIS price was read.
+                .setParameter(27, DateUtil.now())
                 .executeUpdate();
         } catch (Exception e) {
             log.warn("[VolBreakout] Could not store {} for {}: {}",
