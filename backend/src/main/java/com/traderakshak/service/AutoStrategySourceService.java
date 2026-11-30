@@ -147,7 +147,20 @@ public class AutoStrategySourceService {
      * the frontend holds its own copy; if it ever becomes configurable both should read the same
      * setting. What must not happen again is the two silently differing.
      */
-    private static final double MAX_PCT_ABOVE_BASE = 10.0;
+    /**
+     * No ceiling on how far above its base price a stock may trade.
+     *
+     * <p>0, not 10. This is the AUTO-TRADING source for the two RSI 45 sections, and it has to
+     * select exactly what those sections select. The cap was removed from them on request and the
+     * screen now sends 0; the 15:15 freeze was corrected too. This service was the last place
+     * still applying 10%, so a stock could appear on screen, satisfy every rule printed beside it,
+     * be frozen into the day's shortlist - and then be silently skipped by auto-buy.
+     *
+     * <p>That is the worst of the three places for the divergence to sit, because it is the one
+     * that spends money. Kept as a named constant rather than a bare 0 so the next person sees
+     * that the absence of a ceiling is a decision, not an omission.
+     */
+    private static final double MAX_PCT_ABOVE_BASE = 0.0;
 
     public Map<String, Object> resolve(User user, String key) {
         Map<String, Object> out = new LinkedHashMap<>();

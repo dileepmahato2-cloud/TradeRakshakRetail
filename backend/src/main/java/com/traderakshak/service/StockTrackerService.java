@@ -6956,6 +6956,33 @@ public class StockTrackerService {
                 m.put("exit_date", asText(r[14]));
                 m.put("exit_price", exit > 0 ? exit : null);
 
+                // The same four states the main tables carry, on the frozen snapshot too.
+                //
+                // The Exit cell on this table renders holding_status_label, and this read never
+                // set it - the label is produced on the getBelowPriceTop10 path, which these rows
+                // do not travel. So every pending or unavailable exit rendered as a bare dash,
+                // which is precisely the ambiguity the four states exist to remove: "wait for the
+                // session to close" and "the session closed without a usable price" need
+                // different responses and were showing the same character.
+                //
+                // Derived from the stored entry and exit rather than stored as a fourth column,
+                // so it cannot disagree with the prices on the same row.
+                String prevHoldingStatus;
+                if (entry <= 0) {
+                    prevHoldingStatus = "ENTRY_PRICE_UNAVAILABLE";
+                } else if (exit > 0) {
+                    prevHoldingStatus = "SETTLED";
+                } else {
+                    // An exit DATE with no price means that session is on record and still has no
+                    // usable close - waiting will not produce one. No date at all means the
+                    // session has simply not arrived yet.
+                    String exitDate = asText(r[14]);
+                    prevHoldingStatus = (exitDate == null || exitDate.isBlank())
+                        ? "EXIT_PENDING" : "EXIT_PRICE_UNAVAILABLE";
+                }
+                m.put("holding_status", prevHoldingStatus);
+                m.put("holding_status_label", holdingStatusLabel(prevHoldingStatus));
+
                 // Live price while the position is still open, so the row marks to market. The
                 // stored close is the fallback after hours.
                 double livePrice = live.getOrDefault(normalizeSymbol(sym), 0.0);
