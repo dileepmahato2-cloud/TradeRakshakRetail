@@ -1824,7 +1824,9 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                    answers under one heading. With the view now switchable the heading has to
                    switch with it. -->
               @if (volShowAll) { every stock that qualifies is listed, }
-              @else { the {{ LOW_SECTION_STOCKS }} highest volume ratios are shown of {{ volTop?.qualifying_count || volTop?.top10?.length || 0 }} that qualified, }
+              @else {
+                the {{ LOW_SECTION_STOCKS }} highest volume ratios are shown@if (volTop?.qualifying_count) { of {{ volTop.qualifying_count }} that qualified },
+              }
               strongest move first. Bought at the closing price and sold at the next trading day's
               close; when that day is not a working day, the next working day's close.
             </div>
@@ -4324,11 +4326,21 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
   /**
    * Whether the Volume section lists every qualifying stock or only the top few.
    *
-   * <p>True by default, because that is what this section has always done and what its heading
-   * states. The & Stochastic section defaults the other way; they differ because their headings
-   * differ, not by oversight.
+   * <p>False by default, matching the & Stochastic section, so one strategy reads the same way in
+   * both places.
+   *
+   * <p>The cap is safe here only because the heading above the table is conditional on this flag.
+   * An unconditional "every stock that qualifies is listed" sat above a capped list once before,
+   * while the bars beneath went on averaging the full population - two answers under one heading,
+   * and the heading was the one that was wrong. The count beside it is the PRE-CAP total, so the
+   * section says "5 of 9 that qualified" rather than reporting the cap as though it were the
+   * answer.
+   *
+   * <p>The bars still describe every qualifying stock, not the five on screen. That is deliberate
+   * and is what the & Stochastic section does too: the chart measures the strategy, the table is
+   * a reading of it. The heading says which is which.
    */
-  volShowAll = true;
+  volShowAll = false;
 
   toggleVolShowAll(): void {
     this.volShowAll = !this.volShowAll;
