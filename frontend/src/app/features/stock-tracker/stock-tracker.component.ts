@@ -1521,8 +1521,19 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                       <th class="sb-hdr" style="text-align:right;" title="The uploaded base price this stock had to cross">Base Price</th>
                       <th class="sb-hdr" style="text-align:right;" title="The closing price on the day this list was frozen - what the position was opened at">Entry &#64; Close</th>
                       <th class="sb-hdr" style="text-align:right;">Current</th>
+                      <!-- Exit is not "Current" renamed. Current marks the position to market
+                           now; Exit is the close of the holding-period session, and before that
+                           session closes there is no exit price at all - which the cell says in
+                           words rather than leaving a blank that looks like a missing figure. -->
+                      <th class="sb-hdr" style="text-align:right;" title="Close of the holding-period session. Pending until that session closes.">Exit</th>
                       <th class="sb-hdr" style="text-align:right;">Return %</th>
                       <th class="sb-hdr" style="text-align:right;">RSI</th>
+                      <!-- The stochastic pair AS IT READ at selection, read back from the stored
+                           row. Recomputing it from today's bars answers "what does it read now",
+                           a different question from the one a record of a past choice must
+                           answer. -->
+                      <th class="sb-hdr" style="text-align:right;" title="Stochastic %K at selection">Stoch %K</th>
+                      <th class="sb-hdr" style="text-align:right;" title="Stochastic %D at selection. The cross is genuine when the previous %K was at or below the previous %D and %K is now above it.">Stoch %D</th>
                       <th class="sb-hdr" style="text-align:right;">Volume</th>
                       <th class="sb-hdr" style="text-align:right;">20D Avg</th>
                       <th class="sb-hdr" style="text-align:right;">Ratio</th>
@@ -1547,11 +1558,37 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                           {{ p.entry_price ? (p.entry_price | number:'1.2-2') : '-' }}</td>
                         <td class="sb-cell" style="text-align:right; color:#fff; font-weight:600;">
                           {{ p.current_price | number:'1.2-2' }}</td>
+                        <td class="sb-cell" style="text-align:right;">
+                          @if (p.exit_price != null) {
+                            <span style="color:#cbd5e1;">{{ p.exit_price | number:'1.2-2' }}</span>
+                            @if (p.exit_date) {
+                              <div style="font-size:8.5px; color:#64748b;">{{ p.exit_date }}</div>
+                            }
+                          } @else {
+                            <!-- "Pending" means wait; "Unavailable" means look into it. One blank
+                                 cell for both is what let the 27 November gap sit unnoticed. -->
+                            <span style="font-size:9px; font-weight:700;"
+                                  [style.color]="p.holding_status === 'EXIT_PENDING' ? '#fbbf24' : '#f87171'">
+                              {{ p.holding_status_label || '-' }}</span>
+                          }
+                        </td>
                         <td class="sb-cell" style="text-align:right;"
                             [class]="(p.return_pct || 0) >= 0 ? 'pos' : 'neg'">
                           {{ p.return_pct == null ? '-' : ((p.return_pct > 0 ? '+' : '') + (p.return_pct | number:'1.2-2') + '%') }}</td>
                         <td class="sb-cell" style="text-align:right; color:#cbd5e1;">
                           {{ p.rsi14 ? (p.rsi14 | number:'1.1-1') : '-' }}</td>
+                        <!-- Dash, not 0, when nothing was recorded: %K of 0 is a genuine reading
+                             at the bottom of the range, so the two must not render alike. Rows
+                             finalized before the pair was stored have neither reading. -->
+                        <td class="sb-cell" style="text-align:right;"
+                            [style.color]="p.stoch_cross_up === true ? '#22c55e' : '#cbd5e1'"
+                            [title]="p.stoch_k_prev != null
+                                       ? ('Previous %K ' + (p.stoch_k_prev | number:'1.1-1') +
+                                          ' vs previous %D ' + (p.stoch_d_prev | number:'1.1-1'))
+                                       : 'No stored reading for this row'">
+                          {{ p.stoch_k != null ? (p.stoch_k | number:'1.1-1') : '-' }}</td>
+                        <td class="sb-cell" style="text-align:right; color:#cbd5e1;">
+                          {{ p.stoch_d != null ? (p.stoch_d | number:'1.1-1') : '-' }}</td>
                         <td class="sb-cell" style="text-align:right; color:#94a3b8;">{{ volFmt(p.volume) }}</td>
                         <td class="sb-cell" style="text-align:right; color:#64748b;">{{ volFmt(p.avg_20d_volume) }}</td>
                         <td class="sb-cell" style="text-align:right; font-weight:800;"

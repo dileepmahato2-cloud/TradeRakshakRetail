@@ -5617,6 +5617,9 @@ public class StockTrackerService {
                 } else {
                     r.put("holding_status", "SETTLED");
                 }
+                // The same state in the wording the screen shows. Derived from the code just set,
+                // so the two can never disagree about one row.
+                r.put("holding_status_label", holdingStatusLabel(asText(r.get("holding_status"))));
 
                 // Return % for this section: ENTRY PRICE -> CURRENT PRICE.
                 //
@@ -6614,6 +6617,29 @@ public class StockTrackerService {
         }
     }
 
+    /**
+     * The display wording for a holding_status code.
+     *
+     * <p>Two vocabularies had grown for one idea: the table rows carry machine codes
+     * (ENTRY_PRICE_UNAVAILABLE, EXIT_PENDING, EXIT_PRICE_UNAVAILABLE, SETTLED) while the
+     * bar-chart rows carry the four display strings. Both are correct and neither was shown -
+     * the frontend reads neither name, so every one of these states rendered as an empty cell.
+     *
+     * <p>Mapping here rather than renaming the codes keeps the machine values stable for logic
+     * and gives the screen one agreed wording. A code this does not know returns null rather than
+     * a guess, so a new state shows as absent instead of silently borrowing another's label.
+     */
+    static String holdingStatusLabel(String code) {
+        if (code == null) return null;
+        return switch (code) {
+            case "ENTRY_PRICE_UNAVAILABLE" -> RS_ENTRY_UNAVAILABLE;
+            case "EXIT_PENDING"            -> RS_EXIT_PENDING;
+            case "EXIT_PRICE_UNAVAILABLE"  -> RS_EXIT_UNAVAILABLE;
+            case "SETTLED"                 -> RS_AVAILABLE;
+            default -> null;
+        };
+    }
+
     /** The four states a holding-day return can be in. Spec Part C section 7. */
     static final String RS_ENTRY_UNAVAILABLE = "Entry Price Unavailable";
     static final String RS_EXIT_PENDING      = "Exit Price Pending";
@@ -6809,7 +6835,12 @@ public class StockTrackerService {
             List<Object[]> rows = em.createNativeQuery(
                 "SELECT rank,symbol,sector,close_price,base_price,previous_close,day_volume,"
               + "avg20_volume,volume_ratio,volume_sessions,rsi14,atr14,atr_pct,entry_price,"
-              + "exit_date,exit_price,return_pct,qualifying_count,data_complete,finalized_at "
+              + "exit_date,exit_price,return_pct,qualifying_count,data_complete,finalized_at,"
+              // V67: the evidence stored WITH the selection. Read back rather than recomputed,
+              // because recomputing the stochastic from today's bars answers "what does it read
+              // now", not "what did it read when this stock was chosen" - and the second is what
+              // a record of a past selection has to be able to show.
+              + "stoch_k,stoch_d,stoch_k_prev,stoch_d_prev,qualification_status,entry_captured_at "
               + "FROM volbreakout_shortlist WHERE user_id=? AND institution_id=? AND trade_date=? "
               + "ORDER BY rank ASC")
                 .setParameter(1, uid).setParameter(2, inst).setParameter(3, day)
@@ -6884,6 +6915,27 @@ public class StockTrackerService {
                 m.put("return_from_entry_pct", (entry > 0 && marked > 0)
                     ? Math.round(((marked - entry) / entry) * 10000.0) / 100.0 : null);
                 m.put("settled_return_pct", exit > 0 ? getNumber(r[16]) : null);
+
+                // The stochastic pair AS STORED. Null stays null: a row finalized before V67
+                // has no reading, and 0 would claim %K sat at the bottom of its range.
+                m.put("stoch_k",      r[20] instanceof Number n20 ? n20.doubleValue() : null);
+                m.put("stoch_d",      r[21] instanceof Number n21 ? n21.doubleValue() : null);
+                m.put("stoch_k_prev", r[22] instanceof Number n22 ? n22.doubleValue() : null);
+                m.put("stoch_d_prev", r[23] instanceof Number n23 ? n23.doubleValue() : null);
+                // The cross is a property of the PAIR, so it is derived here from the four stored
+                // readings rather than stored as a flag that could disagree with them.
+                Double pk = (Double) m.get("stoch_k_prev"), pd = (Double) m.get("stoch_d_prev");
+                Double ck = (Double) m.get("stoch_k"),      cd = (Double) m.get("stoch_d");
+                m.put("stoch_cross_up",
+                    (pk == null || pd == null || ck == null || cd == null)
+                        ? null : (pk <= pd && ck > cd));
+
+                // Rows written before V67 carry no status. Reporting them as "Qualified" would
+                // invent a judgement nothing recorded, so they read as unknown instead.
+                String storedStatus = asText(r[24]);
+                m.put("qualification_status",
+                    storedStatus == null || storedStatus.isBlank() ? "Unknown" : storedStatus);
+                m.put("entry_captured_at", asText(r[25]));
 
                 long[] bq = book.get(normalizeSymbol(sym));
                 m.put("total_buy_quantity", bq == null ? 0 : bq[0]);
