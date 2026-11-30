@@ -2299,6 +2299,17 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                      [style.color]="d.no_price ? '#ef4444' : '#f59e0b'">{{ d.no_price ? 'No Price' : 'No Match' }}</div>
                 <div style="width:16px; height:2px; border-radius:1px;"
                      [style.background]="d.no_price ? '#7f1d1d' : '#3a4a5f'"></div>
+              } @else if (d.is_provisional) {
+                <!-- Dotted and amber, labelled. A solid bar would claim a result from a selection
+                     that is still changing and that nobody has entered. -->
+                <div style="font-size:8px; font-weight:700;"
+                     [style.color]="(d.day_return || 0) >= 0 ? '#22c55e' : '#ef4444'">
+                  {{ d.day_return != null ? (d.day_return | number:'1.1-1') : '' }}
+                </div>
+                <div [style.height]="barH(d.day_return || 0, volTrendMax)+'px'"
+                     style="width:22px; border-radius:2px; background:transparent;
+                            border:1.5px dotted #f59e0b;"></div>
+                <div style="font-size:6.5px; font-weight:700; color:#f59e0b; letter-spacing:.2px;">PROV</div>
               } @else if (d.is_open) {
                 <div style="font-size:8px; font-weight:700;"
                      [style.color]="(d.open_return || 0) >= 0 ? '#22c55e' : '#ef4444'">
@@ -4652,13 +4663,41 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
   }
 
   get volHoldingBars(): any[] {
-    return this.lastBars(this.volTrend || []).map(d => {
+    const settled = this.lastBars(this.volTrend || []).map(d => {
       const rs = (d.trades || [])
         .map((t: any) => this.tradeDayReturn(t, this.volHoldingDay))
         .filter((v: number | null) => v != null) as number[];
       const avg = rs.length ? rs.reduce((a, b) => a + b, 0) / rs.length : null;
       return { ...d, day_return: avg, day_trades: rs.length };
     });
+
+    // Today's bar, from this section's own provisional average.
+    //
+    // The two bars the chart must carry during a session are the previous day's and today's. The
+    // previous day's already moves: the backend marks the frozen positions to the live price and
+    // sends it as open_return_pct, which is the same entry-to-current basis the Yesterday
+    // Qualified header reports. Today's had nothing at all - the chart only drew sessions that
+    // had already produced a trade record, so the day being actively screened appeared only the
+    // next morning.
+    //
+    // It is fed by volProvAvgReturn(), the identical figure printed above the provisional table,
+    // so the bar and the number cannot disagree. Drawn dotted and amber and dropped at the close,
+    // because nothing here has been entered and the cut-off may keep a different set.
+    const provisionalAvg = this.volProvAvgReturn();
+    if (provisionalAvg == null || this.dash?.market_status !== 'OPEN') return settled;
+
+    const today = this.dash?.trade_date || this.volTop?.as_of || '';
+    // A day that already has a settled record keeps it - never two bars for one date.
+    if (!today || settled.some(b => b.trade_date === today)) return settled;
+
+    return [...settled, {
+      batch_id:       'vol-provisional-' + today,
+      trade_date:     today,
+      day_return:     provisionalAvg,
+      day_trades:     this.volProvPricedCount(),
+      is_provisional: true,
+      note:           'Provisional - still being screened, nothing entered. Frozen at the cut-off.'
+    }];
   }
 
   get volHoldingMax(): number {
