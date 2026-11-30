@@ -1817,7 +1817,14 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
               Current Price &ge; Base Price (the crossing), <strong>and</strong> the day's
               <strong>closing volume</strong> &gt; the average volume of the previous 20
               completed trading sessions (the current session excluded), <strong>and</strong> daily
-              <strong>RSI(14) at or above 45</strong>. <strong>No ranking</strong> &mdash; every stock that qualifies is listed,
+              <strong>RSI(14) at or above 45</strong>. <strong>No ranking</strong> &mdash;
+              <!-- The claim follows the view. It read "every stock that qualifies is listed"
+                   unconditionally, and a cap of ten once silently contradicted exactly that
+                   sentence while the bars below went on averaging the larger population - two
+                   answers under one heading. With the view now switchable the heading has to
+                   switch with it. -->
+              @if (volShowAll) { every stock that qualifies is listed, }
+              @else { the {{ LOW_SECTION_STOCKS }} highest volume ratios are shown of {{ volTop?.qualifying_count || volTop?.top10?.length || 0 }} that qualified, }
               strongest move first. Bought at the closing price and sold at the next trading day's
               close; when that day is not a working day, the next working day's close.
             </div>
@@ -1878,9 +1885,14 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                 @if (volTopLoading || volRefreshing) { <span class="spin"></span> Refreshing... } @else { Refresh }
               </button>
               <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
+                      (click)="toggleVolShowAll()" [disabled]="volTopLoading"
+                      title="This section lists every stock that passed the entry test. Switch to the five highest volume ratios for a shorter read, and back again.">
+                {{ volShowAll ? 'Show top ' + LOW_SECTION_STOCKS : 'View all qualifying' }}
+              </button>
+              <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
                       (click)="downloadRsi45VolumeSection()"
-                      title="Excel/CSV of exactly the stocks listed below, with the same columns.">
-                Download stocks
+                      title="Every stock that passed the entry test, not only the ones on screen.">
+                Download all qualifying
               </button>
           </div>
         </div>
@@ -2071,10 +2083,12 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                 <span style="font-size:11px; font-weight:800; color:#facc15;">
                   Heading into tomorrow &mdash; Provisional
                 </span>
-                <!-- This block had a heading and a note and no controls, while the same block in
-                     the & Stochastic section carries four. Finalize is deliberately not among them:
-                     this is a live preview recomputed on every load, not a frozen shortlist, so there
-                     is nothing for it to freeze. -->
+                <!-- The same controls the & Stochastic section carries, so one strategy is not
+                     operated through two different sets of buttons.
+                     Finalize acts on the DAY, not on this block: it freezes the shortlist for the
+                     trading date, which is the same action from either section. An earlier note
+                     here argued it did not belong because this block is a live preview - true of
+                     the preview, but the button does not freeze the preview. -->
                 <div id="volProvHeadControls" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                   <button class="btn-outline" style="font-size:9px; padding:3px 12px;"
                           (click)="loadVolumeTop10()" [disabled]="volTopLoading"
@@ -2082,9 +2096,19 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                     @if (volTopLoading) { <span class="spin"></span> Refreshing... } @else { Refresh }
                   </button>
                   <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
+                          (click)="openPrevDayAllQualified()" [disabled]="prevDayAllLoading"
+                          title="Every stock that passed the entry test on that session, not just the ones shortlisted.">
+                    @if (prevDayAllLoading) { <span class="spin"></span> } @else { View all qualifying }
+                  </button>
+                  <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
                           (click)="downloadRsi45VolumeSection()"
                           title="Export this section's qualifying stocks with the same columns shown on screen.">
-                    Download
+                    Download all qualifying
+                  </button>
+                  <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
+                          (click)="finalizeVolumeBreakout()" [disabled]="volFinalizing"
+                          title="Freeze today's shortlist now instead of waiting for the cut-off. A day already finalized is never recalculated - that is what makes it final.">
+                    {{ volFinalizing ? 'Working...' : 'Finalize today' }}
                   </button>
                 </div>
                 <span style="font-size:9.5px; color:#94a3b8;">
@@ -2094,6 +2118,53 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                   }
                 </span>
               </div>
+
+              <!-- When the day was frozen and when these prices were read. The same line the
+                   & Stochastic section carries, because the freeze is a property of the DAY and
+                   both sections look at the same day. Its own row, so the timestamps are never
+                   read as part of the average beneath them. -->
+              <div style="font-size:9.5px; color:#94a3b8; margin-bottom:6px;">
+                @if (volPrev?.trade_date) {
+                  Finalized {{ volPrev.trade_date }}
+                  @if (volPrev.finalized_at) { at {{ volPrev.finalized_at }} }
+                  @if (volPrev.data_complete === false) {
+                    <span style="color:#facc15;" title="Fewer than the full shortlist had a complete 20-session window that day. Recorded short rather than padded.">
+                      &middot; stored short</span>
+                  }
+                } @else { Not frozen yet - the shortlist is fixed at the cut-off }
+                @if (volPrevReadAt) {
+                  <span style="margin-left:6px; color:#64748b;">&middot; prices read {{ volPrevReadAt }}</span>
+                }
+              </div>
+
+              <!-- Provisional average, labelled as provisional. Computed from the rows ON SCREEN
+                   and only across those that actually have a return: a stock with no measurable
+                   return entering the mean as 0 would drag it towards flat and report a calm day
+                   that did not happen. The "n of m priced" count makes that visible rather than
+                   leaving it implied. -->
+              @if (volProvisional.stocks?.length) {
+                <div style="margin-bottom:8px;">
+                  <span style="display:inline-flex; align-items:baseline; gap:6px;
+                               background:#0f172a; border-radius:5px; padding:3px 9px;"
+                        title="Arithmetic mean of the Return % of the stocks listed below, across those that have one. Provisional: nothing here has been entered and the selection can still change before the cut-off.">
+                    <span style="font-size:8.5px; color:#94a3b8; text-transform:uppercase;
+                                 letter-spacing:.5px;">Today Avg Return</span>
+                    @if (volProvAvgReturn() == null) {
+                      <span style="font-size:14px; font-weight:800; color:#94a3b8;">&mdash;</span>
+                      <span style="font-size:8.5px; color:#64748b;">none priced yet</span>
+                    } @else {
+                      <span style="font-size:14px; font-weight:800;"
+                            [class]="(volProvAvgReturn() || 0) >= 0 ? 'pos' : 'neg'">
+                        {{ (volProvAvgReturn() || 0) > 0 ? '+' : '' }}{{ volProvAvgReturn() | number:'1.2-2' }}%
+                      </span>
+                      <span style="font-size:8.5px; color:#64748b;">
+                        {{ volProvPricedCount() }} of {{ volProvisional.stocks.length }} priced
+                      </span>
+                    }
+                    <span style="font-size:8px; font-weight:700; color:#f59e0b; letter-spacing:.3px;">PROVISIONAL</span>
+                  </span>
+                </div>
+              }
               @if (volProvisional.stocks?.length) {
                 <div class="rwd-scroll">
                   <table style="width:100%; border-collapse:collapse; min-width:720px;">
@@ -4250,6 +4321,48 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
    * Off by default: the screen's job is the five that would be taken. The full list runs to a
    * couple of hundred rows on an ordinary session, which is what the download is for.
    */
+  /**
+   * Whether the Volume section lists every qualifying stock or only the top few.
+   *
+   * <p>True by default, because that is what this section has always done and what its heading
+   * states. The & Stochastic section defaults the other way; they differ because their headings
+   * differ, not by oversight.
+   */
+  volShowAll = true;
+
+  toggleVolShowAll(): void {
+    this.volShowAll = !this.volShowAll;
+    this.loadVolumeTop10();
+  }
+
+  /**
+   * The provisional average return of the rows currently on screen.
+   *
+   * <p>Averaged only over rows that HAVE a return. A stock with none entering as 0 would pull the
+   * mean towards flat and report a calm day that did not happen - the same trap the holding-day
+   * bars already guard against. Null when none is priced, so the screen says so rather than
+   * printing a confident 0.00%.
+   *
+   * <p>Computed here rather than read from the payload because the server's avg_return_pct
+   * divides by every row, priced or not.
+   */
+  volProvAvgReturn(): number | null {
+    const vals = this.volProvPricedReturns();
+    if (!vals.length) return null;
+    return vals.reduce((a, b) => a + b, 0) / vals.length;
+  }
+
+  /** How many of the rows on screen actually have a return behind the average. */
+  volProvPricedCount(): number {
+    return this.volProvPricedReturns().length;
+  }
+
+  private volProvPricedReturns(): number[] {
+    return (this.volProvisional?.stocks || [])
+      .map((r: any) => (r?.return_pct == null ? null : Number(r.return_pct)))
+      .filter((v: number | null) => v != null && !isNaN(v as number)) as number[];
+  }
+
   lowShowAll = false;
 
   toggleLowShowAll(): void {
@@ -4586,6 +4699,11 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
    * difference between the two sections on screen is the one condition their headings name.
    */
   loadVolumeTop10() {
+    // This section now shows the freeze timestamps, so it has to load the frozen snapshot
+    // rather than relying on the & Stochastic section having been opened first. Without this
+    // the line read "Not frozen yet" on a day that had been frozen, purely because nothing on
+    // this screen had asked for it.
+    if (!this.volPrev && !this.volPrevLoading) this.loadVolumeBreakoutPrevious();
     if (this.volTopLoading) return;
     this.volTopLoading = true;
     // Top 10 by raw traded volume across every candidate, not the whole shortlist.
@@ -4627,7 +4745,12 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
                       // computed rsi14, displayed it on the row, and never tested it - so a
                       // section headed "RSI 45" listed stocks that had not crossed 45.
                       { requireCrossing: 'true', requireVolume: 'true', applyRanking: 'false',
-                        priceAtClose: 'true', limit: '0',
+                        priceAtClose: 'true',
+                        // Defaults to 0 - every qualifying stock - which is what the heading
+                        // above the table claims and what the bars beneath it average. The
+                        // toggle narrows the view on request; the heading changes with it so the
+                        // two can never disagree.
+                        limit: this.volShowAll ? '0' : String(this.LOW_SECTION_STOCKS),
                         sortByReturn: 'true',
                         // Enforced, and it must stay enforced. A comment here used to say the
                         // RSI 45 test had been "switched off by the user's decision (27 Nov
