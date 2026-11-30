@@ -5852,6 +5852,22 @@ public class StockTrackerService {
                     if (!miss.isEmpty()) m.append(" (").append(String.join(", ", miss)).append(")");
                     m.append(". Backfill that session, then screen again - those stocks have not "
                            + "been judged, only skipped. ");
+                    // These are funnel counts, not database totals, and reading them as totals is
+                    // the obvious mistake: "23 with no session volume" looks like a statement that
+                    // 23 rows in the table lack volume. It is not. The test below runs in order and
+                    // stops at the first condition a stock fails, so volume is only ever LOOKED AT
+                    // for the stocks that already passed the price conditions. Every stock rejected
+                    // earlier could be missing volume too and would never be counted here - which
+                    // is exactly why the missing-volume figure matches the crossing figure so
+                    // suspiciously well. Said out loud, because the alternative is a reader
+                    // concluding the gap is small when nothing here measures its size.
+                    if (requireCrossing && pendingNoVolume > 0) {
+                        m.append("These are counts from a test that stops at the first failed "
+                               + "condition, not totals for the session: volume was only checked "
+                               + "on the stocks that had already crossed their base price, so the "
+                               + "session may be missing volume far more widely than this number "
+                               + "shows. ");
+                    }
                     if (rejected > 0) {
                         m.append("Of the ").append(f[0]).append(" tested, ").append(rejected)
                          .append(" were rejected on a condition: ");
@@ -5870,7 +5886,9 @@ public class StockTrackerService {
                     + " were more than 10% above their base price");
                 if (f[6] > 0) parts.add(f[6] + " traded below their 20-session average volume");
                 if (f[8] > 0) parts.add(f[8] + " had no stochastic %K/%D cross");
-                if (f[5] > 0) parts.add(f[5] + " had no volume recorded for the session");
+                if (f[5] > 0) parts.add(f[5] + (requireCrossing
+                    ? " crossed their base price but had no volume recorded for the session"
+                    : " had no volume recorded for the session"));
                 if (f[7] > 0) parts.add(f[7] + " had too little history for a 20-session average");
                 if (f[1] > 0) parts.add(f[1] + " had no stored price history");
                 if (f[2] > 0) parts.add(f[2] + " had no previous close");
