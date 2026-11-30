@@ -5002,7 +5002,11 @@ export class DataManagementComponent implements OnInit, OnDestroy {
       { dataType: '52W/ATH/Snapshot', sources: ['Manual', 'Broker'], acceptedFiles: 'CSV, XLSX snapshot with symbol, 52W high/low, ATH and latest price' },
       { dataType: 'F&O Bhavcopy', sources: ['NSE', 'Manual', 'Broker'], acceptedFiles: 'CSV, ZIP, XLSX derivative bhavcopy in exchange or broker format' },
       { dataType: 'Delivery Volume', sources: ['NSE MTO', 'Manual', 'Broker'], acceptedFiles: 'CSV, TXT, ZIP MTO delivery volume file' },
-      { dataType: 'Daily Bhavcopy (OHLCV)', sources: ['NSE', 'Manual', 'Broker'], acceptedFiles: 'CSV, ZIP, XLSX daily OHLCV bhavcopy' },
+      // Broker first, so it is the preselected source: selectedSources defaults to sources[0].
+      // Only this row changes. Broker now runs the real Dhan historical candle backfill for
+      // OHLCV, but for every other data type it still answers with holdings and positions, so
+      // defaulting those to Broker would hand back the wrong data rather than the right source.
+      { dataType: 'Daily Bhavcopy (OHLCV)', sources: ['Broker', 'NSE', 'Manual'], acceptedFiles: 'CSV, ZIP, XLSX daily OHLCV bhavcopy' },
       { dataType: 'Stock List', sources: ['Dhan Public'], acceptedFiles: 'Dhan public detailed instrument CSV with security ID, exchange, segment, symbol, ISIN, expiry, strike, lot size and raw details' }
     ];
   }

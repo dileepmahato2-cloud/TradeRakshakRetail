@@ -162,6 +162,42 @@ public class DataController {
                 activity.put("message", UserMessage.of(e));
                 activity.put("targetTable", targetTableForDataType(dataType));
             }
+        } else if ("BROKER".equals(source) && isCandleDataType(dataType)) {
+            // Candles come from the historical backfill, not from fetchForWarehouse.
+            //
+            // fetchForWarehouse answers a daily/bhavcopy request by calling /holdings and
+            // /positions and saying "Historical candle fetch needs Dhan security IDs for each
+            // symbol". It writes no candles at all - which is why choosing Broker here reported
+            // "Dhan broker data fetched and saved" over 0 / 0 Records Processed. The Dhan route
+            // that does fetch candles is the historical backfill, and it was reachable only from
+            // its own panel.
+            //
+            // Routed in the controller rather than inside DhanBrokerService because the backfill
+            // already depends on that service; calling back the other way would be a cycle.
+            try {
+                Map<String, Object> backfillReq = new LinkedHashMap<>(req);
+                backfillReq.put("dataType", dataType);
+                backfillReq.put("fromDate", fromDate);
+                backfillReq.put("toDate", toDate);
+                // DAILY unless the caller asked for intraday. The warehouse row is "Daily
+                // Bhavcopy (OHLCV)", so anything else here would silently fetch a different
+                // grain from the one the row names.
+                backfillReq.putIfAbsent("mode", "DAILY");
+                Map<String, Object> started = dhanHistoricalBackfillService.startHistoricalBackfill(u, backfillReq);
+                activity.put("status", "running");
+                activity.put("message", String.valueOf(started.getOrDefault("message",
+                    "Dhan historical candle backfill started.")));
+                activity.put("details", started);
+                activity.put("targetTable", "broker_market_candles");
+                // Long-running and asynchronous, unlike every other source on this screen. Said
+                // here so the card does not read as finished the moment it is queued.
+                activity.put("async", true);
+            } catch (Exception e) {
+                activity.put("status", "failed");
+                activity.put("completedAt", DateUtil.now());
+                activity.put("message", UserMessage.of(e));
+                activity.put("targetTable", "broker_market_candles");
+            }
         } else if ("BROKER".equals(source)) {
             try {
                 Long brokerCredentialId = longValue(req.get("brokerCredentialId"));
@@ -1986,6 +2022,22 @@ public class DataController {
     private String exchangeFetchMessage(String dataType, String source) {
         String table = targetTableForDataType(dataType);
         return source + " fetch is aligned to " + table + ". Live exchange API connector is not configured in this local build, so use Manual upload or Broker source to populate this data.";
+    }
+
+    /**
+     * Whether this warehouse data type means OHLCV candles.
+     *
+     * <p>Only these are routed to the historical backfill when the source is Broker. Everything
+     * else - FII/DII, corporate actions, fundamentals - keeps going to fetchForWarehouse, which
+     * is what serves them; sending them to a candle backfill would fetch the wrong thing
+     * entirely.
+     */
+    private boolean isCandleDataType(String dataType) {
+        String t = dataType == null ? "" : dataType.toLowerCase(java.util.Locale.ROOT);
+        // F&O Bhavcopy contains "bhavcopy" too, and routing it here would fetch EQUITY candles
+        // for a derivatives request - the wrong instruments entirely, written to the same table.
+        if (t.contains("f&o") || t.contains("derivative") || t.contains("option")) return false;
+        return t.contains("ohlcv") || t.contains("bhavcopy") || t.contains("candle");
     }
 
     private String targetTableForDataType(String dataType) {
