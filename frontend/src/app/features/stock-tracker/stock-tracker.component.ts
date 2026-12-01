@@ -1476,6 +1476,13 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                   <span style="color:#facc15;" title="Fewer than the full shortlist had a complete 20-session window that day. Recorded short rather than padded.">
                     &middot; stored short</span>
                 }
+              } @else if (volPrev?.is_provisional) {
+                <span style="font-size:8px; font-weight:800; color:#f59e0b; letter-spacing:.3px;">PROVISIONAL</span>
+                <span style="margin-left:6px;">qualifying now &mdash; not frozen yet. The selection
+                moves with the market and is fixed at the cut-off.</span>
+                @if (volPrev.avg_priced != null) {
+                  <span style="color:#64748b;">&middot; {{ volPrev.avg_priced }} of {{ volPrev.top10.length }} priced</span>
+                }
               } @else { Identities frozen at the cut-off and fixed for the whole session }
               @if (volPrevReadAt) {
                 <span style="margin-left:6px; color:#64748b;">&middot; prices read {{ volPrevReadAt }}</span>
@@ -4088,12 +4095,65 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
     this.volPrevLoading = true;
     this.api.get<any>('/tracker/volbreakout/previous').subscribe({
       next: r => {
-        this.volPrev = r?.data || null;
+        const frozen = r?.data || null;
+        if (frozen?.top10?.length) {
+          // A frozen shortlist exists for that session. It is the record, so it wins.
+          this.volPrev = frozen;
+          this.volPrevReadAt = new Date().toLocaleTimeString();
+          this.volPrevLoading = false;
+          return;
+        }
+        // Nothing frozen yet - so show what is qualifying NOW.
+        //
+        // This panel is headed "Heading into tomorrow - Provisional" and rendered only the
+        // frozen shortlist, which is created at the 15:15 cut-off. Until one day had ever been
+        // finalized it was therefore permanently empty: no stocks, no Today Avg Return and
+        // nothing for the chart - while /volbreakout/current was returning five qualifying
+        // stocks the whole time. The panel showed the one list that is by definition NOT
+        // provisional, and hid the one that is.
+        this.loadProvisionalFallback(frozen);
+      },
+      error: () => {
+        this.volPrev = { top10: [], message: 'Could not read the finalized shortlist.' };
+        this.volPrevLoading = false;
+      }
+    });
+  }
+
+  /**
+   * The live qualifying list, shown while no shortlist has been frozen for the session.
+   *
+   * <p>Flagged is_provisional so the panel can say so. It is not a result: nothing has been
+   * entered, the selection moves with the market, and the cut-off may keep a different set.
+   *
+   * <p>The average is computed here over the rows that HAVE a return. The server divides by
+   * every row, so an unpriced stock enters as 0 and drags the mean towards flat - reporting a
+   * calm day that did not happen.
+   */
+  private loadProvisionalFallback(frozen: any): void {
+    this.api.get<any>('/tracker/volbreakout/current').subscribe({
+      next: r2 => {
+        const live = r2?.data || null;
+        const rows = live?.top10 || [];
+        if (rows.length) {
+          const vals = this.pricedReturns(rows);
+          this.volPrev = {
+            ...live,
+            is_provisional: true,
+            avg_return_pct: vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null,
+            avg_priced: vals.length,
+            message: null
+          };
+        } else {
+          // Neither list has anything. Keep the frozen payload, so its message - that the first
+          // shortlist is stored at the cut-off - is still what the reader sees.
+          this.volPrev = frozen || { top10: [] };
+        }
         this.volPrevReadAt = new Date().toLocaleTimeString();
         this.volPrevLoading = false;
       },
       error: () => {
-        this.volPrev = { top10: [], message: 'Could not read the finalized shortlist.' };
+        this.volPrev = frozen || { top10: [], message: 'Could not read the provisional list.' };
         this.volPrevLoading = false;
       }
     });
@@ -4938,7 +4998,10 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
     // is_provisional, drawn dotted and amber, and dropped the moment the market closes rather
     // than hardening into something that looks settled. The real bar arrives through the normal
     // pipeline once the day's closes are stored.
-    return this.withProvisionalBar(settled, this.lowTop?.top10, this.lowTop?.as_of, 'low');
+    // Part D: today's bar carries the Provisional section's Avg Return, so it reads the
+    // rows that panel is actually showing rather than a second list that could differ.
+    const provRows = this.volPrev?.is_provisional ? this.volPrev.top10 : this.lowTop?.top10;
+    return this.withProvisionalBar(settled, provRows, this.lowTop?.as_of, 'low');
   }
 
   /**
