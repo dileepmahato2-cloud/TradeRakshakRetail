@@ -8245,6 +8245,9 @@ public class StockTrackerService {
                 int m = 0, up = 0, down = 0;
                 // Per stock, so the holding panel can list the open day's stocks with their entry
                 // and show every exit as pending instead of dropping them.
+                // Stocks whose current price is still the entry print. Counted rather than
+                // averaged, so the bar can say "not measurable yet" instead of "flat".
+                int unmoved = 0;
                 List<Map<String, Object>> openRows = new ArrayList<>();
                 for (Map<String, Object> s : top) {
                     String key = normalizeSymbol(String.valueOf(s.get("symbol")));
@@ -8263,6 +8266,17 @@ public class StockTrackerService {
                     openRows.add(orow);
                     Double now = nowPrices.get(key);
                     if (buy == null || buy <= 0 || now == null || now <= 0) continue;
+                    // The current price IS the entry print, so there is no move to measure.
+                    //
+                    // Same rule the table applies, and it was missing here. Both sections load
+                    // priced at the close, so until a LATER close is stored "current" is the
+                    // very print the position was opened at and the subtraction is a structural
+                    // zero. The table refuses to report that and shows a dash; this path
+                    // averaged it in and drew a solid 0.0 bar - "these traded and went nowhere"
+                    // where the truth was "nothing newer exists to compare against". On the
+                    // 2026-11-30 bar that was every stock in the basket, so the whole bar read
+                    // 0.0 beside a table of dashes for the same stocks.
+                    if (Math.abs(now - buy) < 0.0001) { unmoved++; continue; }
                     double r = (now - buy) / buy * 100.0;
                     s2 += r; m++;
                     if (r >= 0) up++; else down++;
@@ -8275,10 +8289,15 @@ public class StockTrackerService {
                 bar.put("open_priced", m);
                 bar.put("trade_winners", up);
                 bar.put("trade_losers", down);
+                bar.put("open_unmoved", unmoved);
                 bar.put("note", m > 0
                     ? "Open position, valued at the current price. Settles at " + st
                       + (next == null ? " on the next trading day." : " on " + next + ".")
-                    : "Open position. No current price available for these stocks yet.");
+                    : unmoved > 0
+                        ? "Open position. The current price is still the entry print for "
+                          + unmoved + " stock(s) - no later close is stored yet, so there is no "
+                          + "move to measure. The bar fills in once one is."
+                        : "Open position. No current price available for these stocks yet.");
                 bars.add(bar);
                 continue;
             }

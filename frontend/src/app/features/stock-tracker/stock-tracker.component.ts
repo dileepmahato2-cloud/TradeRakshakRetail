@@ -4744,7 +4744,8 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
     // It is fed by volProvAvgReturn(), the identical figure printed above the provisional table,
     // so the bar and the number cannot disagree. Drawn dotted and amber and dropped at the close,
     // because nothing here has been entered and the cut-off may keep a different set.
-    return this.withProvisionalBar(settled, this.volProvisional?.stocks, this.volTop?.as_of, 'vol');
+    return this.withProvisionalBar(this.withPanelAverage(settled), this.volProvisional?.stocks,
+                                   this.volTop?.as_of, 'vol');
   }
 
   /**
@@ -5057,7 +5058,37 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
     // Part D: today's bar carries the Provisional section's Avg Return, so it reads the
     // rows that panel is actually showing rather than a second list that could differ.
     const provRows = this.volPrev?.is_provisional ? this.volPrev.top10 : this.lowTop?.top10;
-    return this.withProvisionalBar(settled, provRows, this.lowTop?.as_of, 'low');
+    // The shortlisted session's bar is the panel's own Avg Return, not a second calculation.
+    return this.withProvisionalBar(this.withPanelAverage(settled), provRows,
+                                   this.lowTop?.as_of, 'low');
+  }
+
+  /**
+   * Make the bar for the shortlisted session carry that section's Avg Return.
+   *
+   * <p>The instruction is that the bar updates FROM the Avg Return, so the two are one figure by
+   * construction rather than two calculations that ought to agree.
+   *
+   * <p>They did not. The Provisional panel reported +4.22% over the five frozen stocks - FACT,
+   * EASEMYTRIP, SOBHA, RELTD, ELGIEQUIP - while the bar for that same session showed -0.9,
+   * because the bar averaged the basket the trend rebuild reconstructed for the day rather than
+   * the five that were actually shortlisted. Both were arithmetically right over different
+   * populations, and the panel is the one that names which stocks it means.
+   *
+   * <p>Only the one session is replaced. Its neighbours keep the reconstructed basket, so a bar
+   * taken from the panel is marked from_panel - it rests on five stocks where the bars either
+   * side rest on everything that qualified, and that difference should be visible rather than
+   * smoothed over.
+   */
+  private withPanelAverage(bars: any[]): any[] {
+    const day = this.volPrev?.trade_date;
+    const avg = this.volPrev?.avg_return_pct;
+    if (!day || avg == null) return bars;
+    return bars.map(b => b.trade_date === day
+      ? { ...b, day_return: Number(avg), day_trades: (this.volPrev.top10 || []).length,
+          from_panel: true, is_open: false, no_stock: false,
+          note: 'From the shortlist for this session - the same figure the section above reports.' }
+      : b);
   }
 
   /**
