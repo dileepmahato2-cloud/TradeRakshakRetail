@@ -2296,7 +2296,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                         <th class="sb-hdr" style="text-align:right;">Return %</th>
                         <th class="sb-hdr" style="text-align:right;">Volume</th>
                         <th class="sb-hdr" style="text-align:right;">20D Avg</th>
-                        <th class="sb-hdr" style="text-align:right;" title="Current day volume over the 20-session average. This orders the list.">Ratio</th>
+                        <th class="sb-hdr" style="text-align:right;" title="Current day volume over the 20-session average. The list is ordered by RAW traded volume, not by this ratio.">Ratio</th>
                         <th class="sb-hdr" style="text-align:right;">RSI</th>
                         <th class="sb-hdr" style="text-align:center;">Status</th>
                         <th class="sb-hdr" style="text-align:center;" title="Buy or sell this one stock, on its own">Action</th>
@@ -5299,6 +5299,27 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
    * <p>Identical to {@link loadBelowPriceTop10} but with requireVolume=true, so the only
    * difference between the two sections on screen is the one condition their headings name.
    */
+  /**
+   * What to put on a section that could not load, in terms of what actually went wrong.
+   *
+   * <p>Both sections reported "Check that prices are loaded." for EVERY transport failure -
+   * an expired session, a request that timed out while a data fetch held the server, the
+   * backend not running at all. That message names the one cause the reader can act on
+   * wrongly: it sent an investigation into the database and the price columns on a day when
+   * the endpoint itself was answering correctly and the request had simply never arrived.
+   *
+   * <p>A section with no data and a section that could not be asked are different states and
+   * must not share a sentence.
+   */
+  private sectionLoadError(err: any): string {
+    const code = Number(err?.status ?? 0);
+    if (code === 0)   return 'No response from the server. It may be restarting, or busy with a data fetch.';
+    if (code === 401 || code === 403) return 'Your session has expired. Sign in again to load this section.';
+    if (code === 408 || code === 504) return 'The server took too long to answer. A data fetch or backfill may be running - try again when it finishes.';
+    if (code >= 500)  return 'The server failed to build the list (HTTP ' + code + '). Its log has the reason.';
+    return 'Could not load this section (HTTP ' + code + ').';
+  }
+
   loadVolumeTop10() {
     // This section now shows the freeze timestamps, so it has to load the frozen snapshot
     // rather than relying on the & Stochastic section having been opened first. Without this
@@ -5390,8 +5411,8 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
                         // this table disagreed with the bars directly beneath it.
                         holdingDays: String(this.volHoldingDay) }).pipe(takeUntil(this.pageGone$)).subscribe({
       next: r => { this.volTop = r?.data || null; this.volTopLoading = false; },
-      error: () => {
-        this.volTop = { top10: [], message: 'Could not build the list. Check that prices are loaded.' };
+      error: (err) => {
+        this.volTop = { top10: [], message: this.sectionLoadError(err) };
         this.volTopLoading = false;
       }
     });
@@ -5743,8 +5764,8 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
                         // periods - the two disagreeing silently is the failure mode here.
                         holdingDays: String(this.lowHoldingDay) }).pipe(takeUntil(this.pageGone$)).subscribe({
       next: r => { this.lowTop = r?.data || null; this.lowTopLoading = false; },
-      error: () => {
-        this.lowTop = { top10: [], message: 'Could not build the list. Check that prices are loaded.' };
+      error: (err) => {
+        this.lowTop = { top10: [], message: this.sectionLoadError(err) };
         this.lowTopLoading = false;
       }
     });

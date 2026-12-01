@@ -7889,7 +7889,17 @@ public class StockTrackerService {
                 // on the list.
                 row.put("volume",            s.get("volume"));
                 row.put("avg_20d_volume",    s.get("avg_20d_volume"));
-                row.put("volume_ratio",      s.get("volume_ratio"));
+                // Computed, not copied. selectTrackedCandidates sets volume and the 20-session
+                // average but NOT the ratio - the section's own builder derives it - so copying
+                // the field by name put null on every provisional row and the Ratio column read
+                // as a dash while the two figures it divides sat either side of it. Derived from
+                // the same two numbers the row already shows, so the column cannot disagree with
+                // its own inputs.
+                double pvVol = getD(s, "volume");
+                double pvAvg = getD(s, "avg_20d_volume");
+                row.put("volume_ratio", (pvVol > 0 && pvAvg > 0)
+                    ? Math.round((pvVol / pvAvg) * 100.0) / 100.0
+                    : null);
                 row.put("volume_sessions",   s.get("volume_sessions"));
                 row.put("volume_window_full", s.get("volume_window_full"));
                 row.put("rsi14",             s.get("rsi14"));

@@ -92,6 +92,18 @@ public class LiveCandleAggregator {
     @Value("${livecandle.dailyClose.enabled:true}")
     private boolean dailyCloseEnabled;
 
+    /**
+     * How much of the subscribed universe a stored bucket must cover before coverage is called
+     * complete, as a fraction.
+     *
+     * <p>Not 1.0. A thinly traded name legitimately does not print in every bucket, so demanding
+     * every subscribed symbol would report a fault on every normal session. At the default hourly
+     * width, though, a liquid NSE universe prints almost in full within an hour, so a figure near
+     * 0.15 is not a quiet market - it is a feed delivering a fraction of what it subscribed.
+     */
+    @Value("${livecandle.symbolCoverage.floor:0.5}")
+    private double symbolCoverageFloor;
+
     /** Open bars, keyed by instrument + bucket start. */
     private final Map<String, Bar> openBars = new ConcurrentHashMap<>();
     /** Last cumulative volume seen per instrument, so a bar's own volume can be derived. */
@@ -216,6 +228,16 @@ public class LiveCandleAggregator {
             return;
         }
 
+        // Buckets all present, universe short. Reached only when the bucket count is complete -
+        // which is precisely when the watchdog used to report OK and mean nothing of the kind.
+        if (universeIsShort(cov.symbols, cov.expectedSymbols, cov.stored, symbolCoverageFloor)) {
+            healthLevel = "PARTIAL";
+            healthMessage = describe(cov)
+                + (inSession ? "" : " " + catchUpThrottled("universe short at session end"));
+            log.warn("[LiveCandles] {}", healthMessage);
+            return;
+        }
+
         healthLevel = "OK";
         healthMessage = (inSession ? "Recording live. " : "Session complete. ") + describe(cov);
     }
@@ -226,9 +248,30 @@ public class LiveCandleAggregator {
             return "No " + intervalMinutes + "-minute candles stored for today yet (about "
                  + c.expected + " expected by now).";
         }
-        if (c.missing <= 0) return "Today's candles are complete: " + c.expected + " intervals recorded.";
+        String universe = universeNote(c);
+        if (c.missing <= 0) {
+            return "Today's candles are complete: " + c.expected + " intervals recorded." + universe;
+        }
         return "Today's candles are partial: " + c.stored + " of " + c.expected
-             + " intervals recorded, " + c.missing + " missing.";
+             + " intervals recorded, " + c.missing + " missing." + universe;
+    }
+
+    /**
+     * The universe half of the sentence. Always stated when it is measurable, not only when it is
+     * short: "complete" with no symbol count beside it is the claim that misled, and a reader who
+     * can see "1,240 of 1,266 symbols" can tell a healthy session from a starved one at a glance.
+     */
+    private String universeNote(Coverage c) {
+        if (!c.symbolsMeasurable()) return "";
+        String counts = " Newest interval covers " + c.symbols + " of " + c.expectedSymbols
+                      + " subscribed symbol(s)";
+        if (universeIsShort(c.symbols, c.expectedSymbols, c.stored, symbolCoverageFloor)) {
+            return counts + " - most of the market is NOT being stored. The bars exist, but for a"
+                 + " fraction of the universe, so every screen reading candles is seeing part of"
+                 + " the market. Check the broker feed and token on the Broker screen, then"
+                 + " backfill this session's candles.";
+        }
+        return counts + ".";
     }
 
     /**
@@ -259,11 +302,24 @@ public class LiveCandleAggregator {
     }
 
     /**
-     * Distinct intervals stored today, against what the session should have produced.
+     * Distinct intervals stored today, against what the session should have produced - and how
+     * much of the subscribed universe those intervals actually cover.
      *
      * <p>Filtered on {@code interval_minutes}. Without that filter the count mixed every interval
      * present for the day, so a day holding both 5-minute and hourly rows reported far more bars
      * than the session has buckets and a genuine gap could never show up as missing.
+     *
+     * <p>The SYMBOL count is the second half, and it was the half that was missing. Counting
+     * distinct bucket times alone cannot see a universe gap: on 2026-11-30 this database stored a
+     * bar in every bucket of the session, so the watchdog reported the day complete - while only
+     * 194 of 1,266 subscribed symbols had produced a single bar all day and 1,072 had none. Every
+     * screen built from candles was missing most of the market and nothing said so, which is
+     * exactly the failure a watchdog exists to catch.
+     *
+     * <p>Measured on the NEWEST stored bucket rather than across the whole day. A day-wide
+     * distinct count is inflated by any symbol that ticked once at the open and then went quiet,
+     * so it would report healthy coverage for a feed that had since died back to a handful of
+     * names.
      */
     private Coverage coverageToday(ZonedDateTime ist) {
         Coverage c = new Coverage();
@@ -287,13 +343,55 @@ public class LiveCandleAggregator {
                 .setParameter(2, intervalMinutes).getSingleResult();
             c.stored = n == null ? 0 : ((Number) n).intValue();
             c.missing = Math.max(0, c.expected - c.stored);
+
+            if (c.stored > 0) {
+                Object sym = em.createNativeQuery(
+                    "SELECT COUNT(DISTINCT UPPER(TRIM(symbol))) FROM broker_market_candles "
+                    + "WHERE trade_date = ?1 AND UPPER(COALESCE(candle_mode,'')) = 'INTRADAY' "
+                    + "AND COALESCE(interval_minutes, 0) = ?2 "
+                    + "AND candle_time = (SELECT MAX(candle_time) FROM broker_market_candles "
+                    + "                    WHERE trade_date = ?1 "
+                    + "                      AND UPPER(COALESCE(candle_mode,'')) = 'INTRADAY' "
+                    + "                      AND COALESCE(interval_minutes, 0) = ?2)")
+                    .setParameter(1, ist.toLocalDate().toString())
+                    .setParameter(2, intervalMinutes).getSingleResult();
+                c.symbols = sym == null ? 0 : ((Number) sym).intValue();
+            }
+
+            Object want = em.createNativeQuery(
+                "SELECT COUNT(*) FROM live_price_subscriptions "
+                + "WHERE UPPER(COALESCE(status,'')) = 'SUBSCRIBED'").getSingleResult();
+            c.expectedSymbols = want == null ? 0 : ((Number) want).intValue();
         } catch (Exception e) {
             log.debug("[LiveCandles] Coverage check failed: {}", e.getMessage());
         }
         return c;
     }
 
-    private static final class Coverage { int expected, stored, missing; }
+    private static final class Coverage {
+        int expected, stored, missing;
+        /** Distinct symbols in the newest stored bucket. */
+        int symbols;
+        /** Symbols the feed says it is subscribed to. */
+        int expectedSymbols;
+
+        /** Whether the universe is measurable at all - no subscriptions, no judgement. */
+        boolean symbolsMeasurable() { return expectedSymbols > 0 && stored > 0; }
+    }
+
+    /**
+     * Whether the newest bucket covers too little of the subscribed universe to be called
+     * complete. Visible for testing.
+     *
+     * <p>Returns false when there is nothing to judge against. An unmeasurable universe is not a
+     * short one, and reporting a fault because the subscription table is empty would be the same
+     * class of mistake as the one this check exists to fix.
+     */
+    static boolean universeIsShort(int symbols, int expectedSymbols, int storedBuckets,
+                                   double floor) {
+        if (expectedSymbols <= 0 || storedBuckets <= 0) return false;
+        return (double) symbols / (double) expectedSymbols < floor;
+    }
 
     /**
      * Folds one tick into its bucket. Called on the feed thread, so it does no I/O - the write
