@@ -6003,7 +6003,13 @@ public class StockTrackerService {
      * place that decides it should be the same place an operator can change.
      */
     public double getStochKCeiling() {
-        return appConfig.getDouble("volbreakout.stoch.k.ceiling", 30.0);
+        // 0 - OFF by default, on the user's instruction (2026-12-01). A crossover
+        // qualifies wherever in the range it happens.
+        //
+        // The condition is kept as a setting rather than deleted: it is tested, it is
+        // what Master Command E.7 specifies, and turning it back on is one value rather
+        // than re-deriving the rule. Set volbreakout.stoch.k.ceiling to 30 to restore it.
+        return appConfig.getDouble("volbreakout.stoch.k.ceiling", 0.0);
     }
 
     public boolean isStochCrossRequired() {
