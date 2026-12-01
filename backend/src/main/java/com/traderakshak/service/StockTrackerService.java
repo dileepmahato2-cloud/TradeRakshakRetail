@@ -3466,6 +3466,9 @@ public class StockTrackerService {
         // whoever reads them next.
         entryFunnel.set(new int[FUNNEL_SLOTS]);
         pendingSymbols.set(Map.of());
+        // Same reason as the funnel: a pooled thread would otherwise serve the previous run's
+        // rejections to whoever asked next.
+        screenedRows.set(new ArrayList<>());
 
         Map<String, Double> weights = loadTrackerWeights(institutionId);
 
@@ -3499,14 +3502,28 @@ public class StockTrackerService {
         for (Object[] r : rows) {
             double base  = r[1] == null ? 0 : ((Number) r[1]).doubleValue();
             double close = r[5] == null ? 0 : ((Number) r[5]).doubleValue();
-            if (base <= 0 || close <= 0) { fShortlistNoPrice++; continue; }
+            // The shortlist stage drops stocks too, and its rejections belong in the per-stock
+            // view for the same reason they belong in the funnel: the universe is every uploaded
+            // stock, and a list that starts at the entry test describes a filtered set while the
+            // reader believes it describes their upload.
+            String shortSym = String.valueOf(r[0]);
+            if (base <= 0 || close <= 0) {
+                fShortlistNoPrice++;
+                noteScreenedRaw(shortSym, "Price and base price available", "Pending", base, close);
+                continue;
+            }
             // Entry condition 2. A legitimate rejection, but it must be reported as one.
-            if (close < base) { fShortlistBelowBase++; continue; }        // Current Price >= Base Price
+            if (close < base) {
+                fShortlistBelowBase++;
+                noteScreenedRaw(shortSym, "Current Price >= Base Price", "Rejected", base, close);
+                continue;                                                 // Current Price >= Base Price
+            }
             // ...but not so far above it that a crossing is impossible. Counted, because a
             // stock excluded here is excluded for a reason the reader needs: its base price is
             // stale, not its setup weak.
             if (maxPctAboveBase > 0 && close > base * (1.0 + maxPctAboveBase / 100.0)) {
                 fTooFarAboveBase++;
+                noteScreenedRaw(shortSym, "Within the base-price ceiling", "Rejected", base, close);
                 continue;
             }
             // The ceiling is on the BASE price, not the traded price. Those pick different stocks:
@@ -3602,6 +3619,7 @@ public class StockTrackerService {
             if (bars.size() < 2) {
                 fNoBars++;
                 if (pendingNoBarsSyms.size() < PENDING_SAMPLE) pendingNoBarsSyms.add(sym);
+                noteScreened(s, sym, "Price history available", "Pending", null, null, null, null);
                 continue;
             }
             double base = getD(s, "base_price");
@@ -3609,8 +3627,17 @@ public class StockTrackerService {
             // A previous close is still required - the 20-day volume average and the reported
             // "Prev Close" both depend on having history - but whether it must sit BELOW the base
             // price is the caller's choice.
-            if (prevClose <= 0) { fNoPrevClose++; continue; }
-            if (requireCrossing && prevClose >= base) { fNotCrossing++; continue; }   // Previous Close < Base Price
+            if (prevClose <= 0) {
+                fNoPrevClose++;
+                noteScreened(s, sym, "Previous close available", "Pending", null, null, null, null);
+                continue;
+            }
+            if (requireCrossing && prevClose >= base) {
+                fNotCrossing++;
+                noteScreened(s, sym, "Previous Close < Base Price", "Rejected",
+                             null, null, null, null, prevClose);
+                continue;                                                // Previous Close < Base Price
+            }
                                                                  // -> with Current >= Base, that is
                                                                  //    the crossing event
             VolumeProfile vol = volumeProfile(bars, VOLUME_AVG_SESSIONS);
@@ -3628,6 +3655,12 @@ public class StockTrackerService {
                 } else {
                     fVolBelowAvg++;
                 }
+                noteScreened(s, sym,
+                    todayVol <= 0 ? "Volume recorded for the session"
+                                  : avg20 <= 0 ? "20-session average measurable"
+                                               : "Volume > 20-session average",
+                    todayVol <= 0 || avg20 <= 0 ? "Pending" : "Rejected",
+                    vol, null, null, null, prevClose);
                 continue;
             }
 
@@ -3712,8 +3745,17 @@ public class StockTrackerService {
             if (requireRsiLevel) {
                 // Not measurable and below the level are different answers, counted apart: one is
                 // a data gap to fix, the other is the strategy working as specified.
-                if (rsi14 <= 0) { fNoRsiData++; continue; }
-                if (!rsiAtOrAboveLevel) { fNoRsiCross++; continue; }
+                if (rsi14 <= 0) {
+                    fNoRsiData++;
+                    noteScreened(s, sym, "RSI available", "Pending", vol, null, null, null);
+                    continue;
+                }
+                if (!rsiAtOrAboveLevel) {
+                    fNoRsiCross++;
+                    noteScreened(s, sym, "Daily RSI(14) at or above level", "Rejected",
+                                 vol, rsi14, null, null);
+                    continue;
+                }
             }
 
             // Stochastic %K and %D, today and on the session before, so the CROSSOVER can be
@@ -3740,13 +3782,20 @@ public class StockTrackerService {
             }
             // Reported on every row whatever the caller is doing; it only EXCLUDES a stock when
             // the caller asks for it.
-            if (requireStochCross && !stochCrossUp) { fNoStoch++; continue; }
+            if (requireStochCross && !stochCrossUp) {
+                fNoStoch++;
+                noteScreened(s, sym, "Stochastic %K crossed above %D", "Rejected",
+                             vol, rsi14, stochK, stochD);
+                continue;
+            }
             // Condition 4 has two halves: the cross happened, AND it happened low in the range.
             // Counted apart from the cross itself - "crossed at 84" and "did not cross" are
             // different findings and a reader chasing one must not be handed the other.
             double stochCeiling = getStochKCeiling();
             if (requireStochCross && stochCeiling > 0 && stochK >= stochCeiling) {
                 fStochKHigh++;
+                noteScreened(s, sym, "Stochastic %K below ceiling", "Rejected",
+                             vol, rsi14, stochK, stochD);
                 continue;
             }
 
@@ -4369,6 +4418,87 @@ public class StockTrackerService {
      */
     private final ThreadLocal<Map<String, List<String>>> pendingSymbols =
         ThreadLocal.withInitial(Map::of);
+
+    /**
+     * Every screened stock with the condition that removed it, for F.9's per-stock view.
+     *
+     * <p>The stepped table says how many failed each condition; this says which, and on what
+     * figures. Those are different questions: a count sends you looking, a named stock with its
+     * previous close, base price, volume ratio and RSI beside the reason lets you check the
+     * verdict yourself.
+     *
+     * <p>Bounded, because this runs over the whole uploaded universe and a response carrying
+     * several thousand rows on every poll would cost more than it explains. The cap is recorded
+     * alongside so a truncated list is never mistaken for a complete one.
+     *
+     * <p>ThreadLocal on a pooled request thread, with the same discipline as entryFunnel: reset
+     * at the start of every run, or one request reports another's rejections.
+     */
+    private static final int SCREENED_ROW_CAP = 1500;
+
+    private final ThreadLocal<List<Map<String, Object>>> screenedRows =
+        ThreadLocal.withInitial(ArrayList::new);
+
+    /**
+     * The shortlist stage's recorder: symbol, base and current price are all that exist yet.
+     *
+     * <p>Separate from the map-based form because the shortlist row is not built until a stock
+     * survives this stage - there is nothing to pass. Writing a half-built map instead would put
+     * nulls in columns that simply do not apply at this point, which reads as missing data
+     * rather than as not-yet-measured.
+     */
+    private void noteScreenedRaw(String sym, String condition, String status,
+                                 double basePrice, double currentPrice) {
+        List<Map<String, Object>> rows = screenedRows.get();
+        if (rows.size() >= SCREENED_ROW_CAP) return;
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("symbol", sym);
+        r.put("base_price", basePrice > 0 ? basePrice : null);
+        r.put("current_price", currentPrice > 0 ? currentPrice : null);
+        r.put("failed_condition", condition);
+        r.put("status", status);
+        rows.add(r);
+    }
+
+    /**
+     * Record why one stock left the funnel.
+     *
+     * <p>status is Rejected when a condition was evaluated and failed, Pending when it could not
+     * be evaluated at all. Keeping them apart is the whole point - "did not meet the rule" and
+     * "we could not tell" call for different actions.
+     */
+    private void noteScreened(Map<String, Object> s, String sym, String condition,
+                              String status, VolumeProfile vol, Double rsi,
+                              Double stochK, Double stochD) {
+        noteScreened(s, sym, condition, status, vol, rsi, stochK, stochD, null);
+    }
+
+    private void noteScreened(Map<String, Object> s, String sym, String condition,
+                              String status, VolumeProfile vol, Double rsi,
+                              Double stochK, Double stochD, Double prevClose) {
+        List<Map<String, Object>> rows = screenedRows.get();
+        if (rows.size() >= SCREENED_ROW_CAP) return;
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("symbol", sym);
+        r.put("sector", s == null ? null : s.get("sector"));
+        r.put("base_price", s == null ? null : s.get("base_price"));
+        // The previous close as the loop computed it, falling back to whatever the shortlist
+        // row carried. Most rejections here turn on this number - "Previous Close < Base Price"
+        // is by far the commonest - so a row that names that condition and then shows no
+        // previous close asks the reader to take the verdict on trust.
+        Object pc = prevClose != null ? prevClose : (s == null ? null : s.get("previous_close"));
+        r.put("previous_close", pc);
+        r.put("current_price", s == null ? null : s.get("current_price"));
+        r.put("volume", vol == null ? null : vol.todayVolume());
+        r.put("avg_20d_volume", vol == null ? null : vol.average());
+        r.put("volume_ratio", vol == null ? null : vol.ratio());
+        r.put("rsi14", rsi);
+        r.put("stoch_k", stochK);
+        r.put("stoch_d", stochD);
+        r.put("failed_condition", condition);
+        r.put("status", status);
+        rows.add(r);
+    }
 
     private final ThreadLocal<int[]> entryFunnel =
         ThreadLocal.withInitial(() -> new int[FUNNEL_SLOTS]);
@@ -5827,6 +5957,19 @@ public class StockTrackerService {
                 f, rows.size(), requireCrossing, requireVolume, requireRsiLevel,
                 requireStochCross, maxPctAboveBase, getStochKCeiling());
             out.put("screening_steps", steps);
+
+            // F.9's per-stock view, carried only when the caller asked for the FULL list.
+            //
+            // screenLimit 0 is "View all qualifying" - the one request where a reader wants
+            // detail rather than a shortlist. Attaching up to 1,500 rows to every 60-second
+            // poll would cost a 2 GB server more than it explains, and the sections already
+            // spend 8-13 seconds each on the bars batch.
+            if (screenLimit == 0) {
+                List<Map<String, Object>> screened = new ArrayList<>(screenedRows.get());
+                out.put("screened_stocks", screened);
+                out.put("screened_truncated", screened.size() >= SCREENED_ROW_CAP);
+                out.put("screened_cap", SCREENED_ROW_CAP);
+            }
             out.put("screening_steps_reconcile", stepsReconcile(steps, rows.size()));
 
             // ── Rejected by a CONDITION vs PENDING on missing DATA ────────────────────
