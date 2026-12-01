@@ -62,10 +62,45 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
        and comparing rows is the job. They scroll sideways with the symbol
        column pinned, so a number always has a name against it. Nothing is
        hidden on a phone that is shown on a desktop. */
+    /* ── O.28: the holding-period bar strip ──────────────────────────────────
+       Height follows the viewport instead of being pinned at 200px. clamp keeps it
+       readable on a phone without letting it swallow a desktop screen, and the label
+       gutter is a variable so the baseline rule and the padding cannot drift apart -
+       they did, which is what clipped the labels.
+       The strip scrolls horizontally only when the bars exceed it: 30 bars at the
+       mobile width genuinely do not fit, and squeezing them to fit would make the
+       return figures unreadable, which O.28 forbids. */
+    .bar-strip {
+      --bar-gutter: 26px;
+      display:flex; align-items:flex-end; gap:4px; position:relative;
+      height: clamp(170px, 30vh, 230px);
+      padding-bottom: var(--bar-gutter);
+      overflow-x:auto; overflow-y:hidden;
+      -webkit-overflow-scrolling:touch;
+      scrollbar-width:thin;
+      /* A bar must keep its own width rather than being compressed to fit the strip. */
+      scroll-snap-type: x proximity;
+    }
+    .bar-strip > div { flex: 0 0 auto; scroll-snap-align: start; }
+    .bar-axis {
+      position:absolute; left:0; right:0; height:1px; background:#1e2a3b;
+      bottom: var(--bar-gutter);
+    }
+    /* Thin, unobtrusive scrollbar - the strip is scrolled far more often than anything
+       else on this page, and the default desktop bar eats into the chart height. */
+    .bar-strip::-webkit-scrollbar { height:6px; }
+    .bar-strip::-webkit-scrollbar-thumb { background:#233852; border-radius:3px; }
+    .bar-strip::-webkit-scrollbar-track { background:transparent; }
+
     .rwd-scroll { width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; }
     .rwd-scroll > table { border-collapse:collapse; width:100%; }
     @media (max-width:1024px) { .page-shell { grid-template-columns:minmax(0,1fr) !important; } }
     @media (max-width:820px) {
+      /* Taller share of a short screen, and a smaller gutter: a phone has the vertical
+         room to spare only if the chart actually uses it. The gutter drops with the
+         label size so the two stay in step. */
+      .bar-strip { --bar-gutter:22px; height: clamp(190px, 38vh, 260px); }
+
       .sec-head { flex-direction:column !important; align-items:stretch !important; gap:9px !important; }
       .sec-head .kpi-row { width:100%; }
       .sec-head .kpi-row > div { flex:1 1 140px; min-width:0 !important; }
@@ -1752,8 +1787,12 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
           </div>
         }
 
-        <div style="display:flex; align-items:flex-end; gap:4px; height:200px; overflow-x:auto; padding-bottom:26px; position:relative;">
-          <div style="position:absolute; bottom:24px; left:0; right:0; height:1px; background:#1e2a3b;"></div>
+        <!-- Layout moved into .bar-strip so it can respond to the viewport. It was a
+             fixed 200px with fixed padding, which on a phone left a band of dead
+             space above the bars and clipped the labels below them. The bar
+             calculation is untouched - O.28 is explicit that only the layout changes. -->
+        <div class="bar-strip">
+          <div class="bar-axis"></div>
           @for (d of lowHoldingBars; track d.batch_id) {
             <div style="display:flex; flex-direction:column; align-items:center; gap:2px; min-width:38px; cursor:pointer; border-radius:3px;"
                  [title]="d.no_stock ? (d.trade_date + (d.no_price ? ' - could NOT be measured' : ' - no stock met the entry rules') + (d.note ? ': ' + d.note : ''))
@@ -2353,8 +2392,12 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
           </div>
         }
 
-        <div style="display:flex; align-items:flex-end; gap:4px; height:200px; overflow-x:auto; padding-bottom:26px; position:relative;">
-          <div style="position:absolute; bottom:24px; left:0; right:0; height:1px; background:#1e2a3b;"></div>
+        <!-- Layout moved into .bar-strip so it can respond to the viewport. It was a
+             fixed 200px with fixed padding, which on a phone left a band of dead
+             space above the bars and clipped the labels below them. The bar
+             calculation is untouched - O.28 is explicit that only the layout changes. -->
+        <div class="bar-strip">
+          <div class="bar-axis"></div>
           @for (d of volHoldingBars; track d.batch_id) {
             <div style="display:flex; flex-direction:column; align-items:center; gap:2px; min-width:38px;"
                  [title]="d.no_stock ? (d.trade_date + (d.no_price ? ' - could NOT be measured' : ' - no stock met the entry rules') + (d.note ? ': ' + d.note : ''))
