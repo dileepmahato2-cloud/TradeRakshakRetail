@@ -55,6 +55,40 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
     .grid-form-6 .span2{grid-column:span 2}
     .grid-form-6 .input{padding:8px 8px;font-size:11.5px}
     .grid-form-6 label{font-size:10px}
+    /* ── O.27: keep the stock visible while the table is scrolled ────────────
+       The main table is 1580px wide. On a phone that is four screens of horizontal
+       scrolling, and by the third the reader has lost which trade the row belongs to -
+       every figure after that is unattributable. Pinning the first two columns keeps
+       the reference and the symbol on screen.
+
+       Only below 1150px. On a wide screen the whole table is visible and a sticky
+       column would just add a seam. */
+    @media (max-width:1150px){
+      .tbl-wrap table th:nth-child(1), .tbl-wrap table td:nth-child(1),
+      .tbl-wrap table th:nth-child(2), .tbl-wrap table td:nth-child(2) {
+        position:sticky; z-index:2;
+      }
+      .tbl-wrap table th:nth-child(1), .tbl-wrap table td:nth-child(1) { left:0; }
+      .tbl-wrap table th:nth-child(2), .tbl-wrap table td:nth-child(2) { left:84px; }
+      /* Opaque, or the scrolling columns show through the pinned ones. The two shades
+         match the header and body rows they sit in. */
+      .tbl-wrap table th:nth-child(1), .tbl-wrap table th:nth-child(2) { background:#1a3a5c; }
+      .tbl-wrap table td:nth-child(1), .tbl-wrap table td:nth-child(2) { background:#0d1829; }
+      /* A hairline so the pinned pair reads as a frozen edge rather than as a column
+         that happens to be there. */
+      .tbl-wrap table th:nth-child(2), .tbl-wrap table td:nth-child(2) {
+        box-shadow:1px 0 0 #233852;
+      }
+    }
+
+    /* 20px of padding either side costs a 375px screen a ninth of its width, and this
+       page is mostly tables that want it. The page keeps its breathing room where
+       there is room to breathe. */
+    @media (max-width:760px){
+      .journal-page { padding:10px !important; }
+      .tbl-wrap table th, .tbl-wrap table td { padding-left:6px; padding-right:6px; }
+    }
+
     @media (max-width:1150px){
       /* Six columns of a 1150px window is ~150px before padding, and a date input stops being
          usable below that. Three rows of four is the next honest step down - still aligned,
@@ -69,7 +103,7 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
     label{color:#9eb8dd;font-size:10.5px;font-weight:800;display:block;margin-bottom:3px}
   `],
   template: `
-<div style="min-height:100vh;background:#071122;color:#e5eefb;padding:20px;">
+<div class="journal-page" style="min-height:100vh;background:#071122;color:#e5eefb;padding:20px;">
 
   <section style="background:linear-gradient(120deg,#102447,#0d2e37);border:1px solid #284466;
                   border-top:3px solid #16d6a4;border-radius:8px;padding:18px 22px;margin-bottom:14px;">
