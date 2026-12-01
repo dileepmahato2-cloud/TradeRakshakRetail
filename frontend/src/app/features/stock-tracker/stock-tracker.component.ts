@@ -2309,6 +2309,37 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                   </span>
                 </div>
               }
+              <!-- An empty list has to account for itself. The counts come from entry_funnel,
+                   which the backend attaches for exactly this and which this panel used to
+                   discard - so the only thing on screen was "No stock currently meets the entry
+                   test", which cannot distinguish a screen that ran and eliminated everything
+                   from one that never ran at all. -->
+              @if (!volProvisional.stocks?.length && hasProvFunnel(volProvisional)) {
+                <div style="font-size:9.5px; color:#cbd5e1; background:#0f172a; border-radius:6px;
+                            padding:8px 10px; margin-bottom:8px;">
+                  <div style="font-weight:800; color:#94a3b8; margin-bottom:5px;">
+                    Where the stocks went &mdash; in the order the conditions are evaluated
+                  </div>
+                  @for (r of provFunnelRows(volProvisional); track r.label) {
+                    <div style="display:flex; justify-content:space-between; gap:10px;
+                                padding:2px 0; border-bottom:1px solid #1e293b;">
+                      <span [style.color]="r.kind === 'in' ? '#5ff5cd'
+                                         : (r.kind === 'pending' ? '#fde68a' : '#cbd5e1')">
+                        {{ r.label }}
+                      </span>
+                      <span style="font-weight:800;"
+                            [style.color]="r.kind === 'in' ? '#5ff5cd'
+                                         : (r.kind === 'pending' ? '#fde68a' : '#94a3b8')">
+                        {{ r.count | number:'1.0-0' }}
+                      </span>
+                    </div>
+                  }
+                  <div style="margin-top:5px; color:#64748b;">
+                    Amber rows are stocks that could NOT be judged for want of data, which is not
+                    the same as failing the condition.
+                  </div>
+                </div>
+              }
               @if (volProvisional.stocks?.length) {
                 <div class="rwd-scroll">
                   <table style="width:100%; border-collapse:collapse; min-width:720px;">
@@ -5334,6 +5365,58 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
     if (code === 408 || code === 504) return 'The server took too long to answer. A data fetch or backfill may be running - try again when it finishes.';
     if (code >= 500)  return 'The server failed to build the list (HTTP ' + code + '). Its log has the reason.';
     return 'Could not load this section (HTTP ' + code + ').';
+  }
+
+  /**
+   * Why the provisional list is empty, from the funnel the payload already carries.
+   *
+   * <p>getProvisionalTop10 attaches entry_funnel specifically so this panel can account for an
+   * empty list, and the panel threw it away - so "No stock currently meets the entry test" was
+   * the whole explanation. There is no way to tell from that sentence whether 1,278 stocks were
+   * screened and none crossed, or whether the screen never ran. The counts have been sitting in
+   * the response the entire time.
+   *
+   * <p>Returned in EVALUATION order, which is not the order the heading lists the conditions in:
+   * the current-price test runs during shortlisting, before the previous-close test. Showing the
+   * listed order would produce a table whose numbers do not add up, and a funnel that does not
+   * reconcile is worse than no funnel.
+   *
+   * <p>Zero rows are dropped except the final count, because a condition that eliminated nothing
+   * is not what the reader is looking for.
+   */
+  provFunnelRows(src: any): { label: string; count: number; kind: string }[] {
+    const f = src?.entry_funnel || {};
+    const n = (k: string) => Number(f[k] ?? 0);
+    const rows: { label: string; count: number; kind: string }[] = [];
+
+    const add = (label: string, count: number, kind = 'out') => {
+      if (count > 0) rows.push({ label, count, kind });
+    };
+
+    add('No candles stored for the stock', n('no_bars'));
+    add('Stored price older than the newest bar', n('price_older_than_newest_bar'));
+    add('Current price at or above the base price (the crossing)', n('above_base'), 'in');
+    add('No previous close stored - could not be judged', n('no_previous_close'), 'pending');
+    add('Previous close was NOT below the base price', n('previous_close_not_below_base'));
+    add('No volume recorded for the session', n('no_volume_today'), 'pending');
+    add('20-session average volume not measurable', n('avg20_not_measurable'), 'pending');
+    add('Volume at or below the 20-session average', n('volume_below_average'));
+    add('Daily RSI(14) below 45', n('rsi_below_level'));
+
+    // This panel's own two filters, applied after the shared screen - counted separately by
+    // getProvisionalTop10 rather than folded in, so the two numbers stay attributable.
+    add('Set aside: volume below its 20-session average',
+        Number(src?.set_aside_below_avg_volume ?? 0));
+    add('Set aside: sitting too far above the base price',
+        Number(src?.set_aside_above_base_ceiling ?? 0));
+
+    rows.push({ label: 'Passed every condition', count: n('eligible'), kind: 'in' });
+    return rows;
+  }
+
+  /** Whether there is anything to account for at all. */
+  hasProvFunnel(src: any): boolean {
+    return !!src?.entry_funnel && Object.keys(src.entry_funnel).length > 0;
   }
 
   loadVolumeTop10() {
