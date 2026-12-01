@@ -6027,7 +6027,23 @@ public class StockTrackerService {
                              //                   the volume condition rather than replaced by it
             true,            // requireVolume   - Volume > the 20-session average
             false,           // applyRanking    - a screen, not a composite score
-            true,            // priceAtClose    - buy at this session's close, sell at the next
+            // priceAtClose OFF: the entry is taken at the CUT-OFF, not at the close.
+            //
+            // This list is the provisional shortlist and the one the 15:15 freeze stores, and
+            // the strategy captures its entry price at 15:15. With priceAtClose on, every entry
+            // was the 15:30 closing print - a different trade from the one the section
+            // describes, and fifteen minutes of movement attributed to a position that was
+            // supposed to be opened before it.
+            //
+            // The time is not repeated here: with this off the lookup follows
+            // top10.lock.time (15:15), so there is one place that decides it rather than a
+            // second copy that can drift from the first.
+            //
+            // A session with no intraday bar at that minute still falls back to the day's
+            // close - the lookup seeks the first bar at or after the time given. That fallback
+            // is recorded per row in entry_source, so a close-priced entry says so rather than
+            // passing as a 15:15 print.
+            false,           // priceAtClose
             safeguarded ? 0 : screenLimit,
             true,            // requireFullVolumeWindow - it ranks on the ratio, so BR-3 applies
             true,            // sortByVolumeRatio
