@@ -1215,6 +1215,14 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                       title="The screen shows the top 5 by volume ratio. This lists every stock that passed the entry test.">
                 {{ lowShowAll ? 'Show top ' + LOW_SECTION_STOCKS : 'View all qualifying' }}
               </button>
+              <!-- Enabled only once the full list has been loaded: screened_stocks rides on the
+                   limit=0 request, so before "View all qualifying" there is nothing to show. -->
+              <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
+                      (click)="openScreened(lowTop, 'RSI 45 with Volume & Stochastic')"
+                      [disabled]="!lowTop?.screened_stocks?.length"
+                      title="Every stock that was screened, with the condition that removed it and the figures behind that verdict. Press View all qualifying first to load it.">
+                Screening detail
+              </button>
               <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
                       (click)="downloadRsi45CurrentDaySection()"
                       title="Every stock that passed the entry test, not just the five on screen.">
@@ -1916,6 +1924,14 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                       title="This section lists every stock that passed the entry test. Switch to the five highest volume ratios for a shorter read, and back again.">
                 {{ volShowAll ? 'Show top ' + LOW_SECTION_STOCKS : 'View all qualifying' }}
               </button>
+              <!-- Enabled only once the full list has been loaded: screened_stocks rides on the
+                   limit=0 request, so before "View all qualifying" there is nothing to show. -->
+              <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
+                      (click)="openScreened(volTop, 'RSI 45 with Volume')"
+                      [disabled]="!volTop?.screened_stocks?.length"
+                      title="Every stock that was screened, with the condition that removed it and the figures behind that verdict. Press View all qualifying first to load it.">
+                Screening detail
+              </button>
               <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
                       (click)="downloadRsi45VolumeSection()"
                       title="Every stock that passed the entry test, not only the ones on screen.">
@@ -2487,6 +2503,100 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
     </div>
   </div>
 }
+@if (screenedOpen) {
+  <!-- F.9: every screened stock, the condition that removed it, and the figures behind that
+       verdict. The stepped table says how many; this says which, and lets a reader check the
+       call instead of taking it on trust. -->
+  <div class="status-backdrop" (click)="screenedOpen = false">
+    <div style="background:#0b1526; border:1px solid #233852; max-width:1100px; width:94%;
+                max-height:84vh; overflow:auto; border-radius:10px; padding:20px 24px;"
+         (click)="$event.stopPropagation()">
+      <div style="display:flex; align-items:baseline; justify-content:space-between;
+                  gap:12px; margin-bottom:10px;">
+        <div style="font-size:14px; font-weight:800; color:#facc15;">
+          Screening detail &mdash; {{ screenedTitle }}
+        </div>
+        <button class="btn-outline" style="font-size:10px; padding:3px 12px;"
+                (click)="screenedOpen = false">Close</button>
+      </div>
+
+      <!-- Counts live on the buttons. A filter that turns out to be empty should say so before
+           it is pressed, not after. -->
+      <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+        @for (f of ['ALL', 'Qualified', 'Rejected', 'Pending']; track f) {
+          <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
+                  [style.borderColor]="screenedFilter === f ? '#facc15' : ''"
+                  [style.color]="screenedFilter === f ? '#facc15' : ''"
+                  (click)="screenedFilter = f">
+            {{ f === 'ALL' ? 'All' : f }} {{ screenedCount(f) }}
+          </button>
+        }
+      </div>
+
+      @if (screenedSrc?.screened_truncated) {
+        <p style="color:#fbbf24; font-size:11px; font-weight:700; margin:0 0 8px;">
+          Showing the first {{ screenedSrc.screened_cap }} rejections only &mdash; the run had
+          more. Narrow the date or the universe to see the rest.
+        </p>
+      }
+
+      <div class="rwd-scroll">
+        <table style="width:100%; border-collapse:collapse; min-width:900px;">
+          <thead>
+            <tr>
+              <th class="sb-hdr">Symbol</th>
+              <th class="sb-hdr" style="text-align:right;">Prev Close</th>
+              <th class="sb-hdr" style="text-align:right;">Base Price</th>
+              <th class="sb-hdr" style="text-align:right;">Current</th>
+              <th class="sb-hdr" style="text-align:right;">Volume</th>
+              <th class="sb-hdr" style="text-align:right;">20D Avg</th>
+              <th class="sb-hdr" style="text-align:right;">Ratio</th>
+              <th class="sb-hdr" style="text-align:right;">RSI</th>
+              <th class="sb-hdr" style="text-align:right;">%K</th>
+              <th class="sb-hdr" style="text-align:right;">%D</th>
+              <th class="sb-hdr">Removed by</th>
+              <th class="sb-hdr">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of screenedFiltered(); track r.symbol + (r.failed_condition || '')) {
+              <tr>
+                <td class="sb-cell" style="color:#fff; font-weight:700;">{{ r.symbol }}</td>
+                <!-- A dash where a figure was never measured. Nothing is shown as 0: a stock
+                     dropped before the volume test has no ratio, and a 0 would read as one. -->
+                <td class="sb-cell" style="text-align:right; color:#94a3b8;">{{ r.previous_close != null ? (r.previous_close | number:'1.2-2') : '-' }}</td>
+                <td class="sb-cell" style="text-align:right; color:#cbd5e1;">{{ r.base_price != null ? (r.base_price | number:'1.2-2') : '-' }}</td>
+                <td class="sb-cell" style="text-align:right; color:#fff;">{{ r.current_price != null ? (r.current_price | number:'1.2-2') : '-' }}</td>
+                <td class="sb-cell" style="text-align:right; color:#94a3b8;">{{ r.volume != null ? (r.volume | number:'1.0-0') : '-' }}</td>
+                <td class="sb-cell" style="text-align:right; color:#64748b;">{{ r.avg_20d_volume != null ? (r.avg_20d_volume | number:'1.0-0') : '-' }}</td>
+                <td class="sb-cell" style="text-align:right; font-weight:700;"
+                    [style.color]="ratioColor(r.volume_ratio)">{{ r.volume_ratio != null ? ((r.volume_ratio | number:'1.2-2') + 'x') : '-' }}</td>
+                <td class="sb-cell" style="text-align:right; color:#cbd5e1;">{{ r.rsi14 != null ? (r.rsi14 | number:'1.1-1') : '-' }}</td>
+                <td class="sb-cell" style="text-align:right; color:#cbd5e1;">{{ r.stoch_k != null ? (r.stoch_k | number:'1.1-1') : '-' }}</td>
+                <td class="sb-cell" style="text-align:right; color:#cbd5e1;">{{ r.stoch_d != null ? (r.stoch_d | number:'1.1-1') : '-' }}</td>
+                <td class="sb-cell" style="color:#94a3b8; font-size:10.5px;">{{ r.failed_condition || '-' }}</td>
+                <td class="sb-cell">
+                  <!-- Amber for Pending, not red: a stock nothing could measure has not failed. -->
+                  <span style="font-size:9px; font-weight:800; border-radius:999px; padding:2px 8px;"
+                        [style.background]="r.status === 'Qualified' ? '#0b3b37' : r.status === 'Pending' ? '#3a2608' : '#2a0f0f'"
+                        [style.color]="r.status === 'Qualified' ? '#5ff5cd' : r.status === 'Pending' ? '#fde68a' : '#fca5a5'">
+                    {{ r.status }}</span>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      @if (!screenedFiltered().length) {
+        <p style="color:#94a3b8; font-size:11.5px; margin:10px 0 0;">
+          No stock in this category for the session screened.
+        </p>
+      }
+    </div>
+  </div>
+}
+
 @if (volStrategyDetailsOpen) {
   <div style="position:fixed; inset:0; z-index:9000; background:rgba(4,8,15,.93);
               display:flex; align-items:flex-start; justify-content:center;
@@ -4506,6 +4616,57 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
   }
 
   /** The full-screen strategy description for the Volume-only section. */
+  // ── F.9 screening detail ───────────────────────────────────────────────────
+  screenedOpen = false;
+  screenedSrc: any = null;
+  screenedTitle = '';
+  /** ALL | Qualified | Rejected | Pending */
+  screenedFilter = 'ALL';
+
+  /**
+   * Open the per-stock screening detail for whichever section asked.
+   *
+   * <p>One modal rather than one per section: the payload differs, the table does not, and two
+   * copies of a table is how the two sections drifted everywhere else on this screen.
+   */
+  openScreened(src: any, title: string): void {
+    this.screenedSrc = src;
+    this.screenedTitle = title;
+    this.screenedFilter = 'ALL';
+    this.screenedOpen = true;
+  }
+
+  /**
+   * Every screened stock: the ones that qualified, and the ones that did not.
+   *
+   * <p>The payload carries them separately - qualifiers in top10, the rest in screened_stocks -
+   * because only the rejections need a reason attached. Merging here rather than on the server
+   * keeps the response as small as it was.
+   *
+   * <p>A qualifier is given the status explicitly instead of being left blank, so the filter has
+   * something to match and a reader scanning the Status column never has to infer it.
+   */
+  screenedRows(): any[] {
+    const src = this.screenedSrc;
+    if (!src) return [];
+    const qualified = (src.top10 || []).map((r: any) => ({
+      ...r, status: 'Qualified', failed_condition: null
+    }));
+    return [...qualified, ...(src.screened_stocks || [])];
+  }
+
+  screenedFiltered(): any[] {
+    const rows = this.screenedRows();
+    if (this.screenedFilter === 'ALL') return rows;
+    return rows.filter(r => r.status === this.screenedFilter);
+  }
+
+  /** How many rows each filter would show, so the counts are on the buttons. */
+  screenedCount(status: string): number {
+    const rows = this.screenedRows();
+    return status === 'ALL' ? rows.length : rows.filter(r => r.status === status).length;
+  }
+
   volStrategyDetailsOpen = false;
 
 
