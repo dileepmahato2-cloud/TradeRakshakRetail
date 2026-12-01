@@ -381,7 +381,12 @@ public class DhanHistoricalBackfillService {
         // refuse date ranges that cannot return data. Previously every such request was sent
         // to Dhan anyway and came back DH-907 "no data present", which surfaced to the user as
         // hundreds of unexplained "symbol skipped" lines.
-        LocalDate lastFetchable = calendar.lastCompletedTradingDay();
+        // lastSettledTradingDay, not lastCompletedTradingDay: this path is someone pressing
+        // Fetch, not a scan running by itself. Once the session has closed they may ask for it,
+        // and a provider that has not published yet answers "no data" - one request, and a true
+        // answer. Refusing before asking produced a job that silently ran to an earlier date.
+        // The automatic gap scan keeps the conservative rule, which is what that rule is for.
+        LocalDate lastFetchable = calendar.lastSettledTradingDay();
         if (effectiveFrom.isAfter(lastFetchable)) {
             throw new IllegalStateException(
                 "Nothing to fetch: " + effectiveFrom + " is not a completed trading day yet. "

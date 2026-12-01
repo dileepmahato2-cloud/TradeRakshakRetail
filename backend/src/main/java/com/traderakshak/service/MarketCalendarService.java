@@ -216,6 +216,40 @@ public class MarketCalendarService {
         return d;
     }
 
+    /**
+     * The newest session a USER-INITIATED fetch may ask for: today, once it has closed.
+     *
+     * <p>Different from {@link #lastCompletedTradingDay()} on purpose, and the difference is who
+     * is asking.
+     *
+     * <p>That method refuses today unless sync.eod.same_day_available is set, and that setting
+     * exists because of the automatic paths: the gap scan treats any session it cannot see as
+     * missing, so counting today made every startup queue a backfill that 400'd on ~1,200 symbols
+     * and filled the log. The guard is right for a scan that runs by itself.
+     *
+     * <p>It is wrong for someone who has waited for the close and pressed Fetch. They know the
+     * session has settled, they are asking once, and a provider that has not published yet simply
+     * answers "no data" - which costs one request and tells them something true. Refusing before
+     * asking tells them nothing and looks like the application losing their data, which is exactly
+     * how it looked on 2026-11-30: a request for the 30th ran to the 27th and said nothing.
+     *
+     * <p>Today counts only after the configured session close. Before that the candle genuinely
+     * does not exist yet.
+     */
+    public LocalDate lastSettledTradingDay() {
+        return lastSettledTradingDay(ZonedDateTime.now(IST));
+    }
+
+    /** Testable form: the same rule evaluated at a given instant. */
+    LocalDate lastSettledTradingDay(ZonedDateTime now) {
+        LocalDate d = now.toLocalDate();
+        if (isTradingDay(d) && !now.toLocalTime().isBefore(sessionClose())) return d;
+        d = d.minusDays(1);
+        int guard = 0;
+        while (!isTradingDay(d) && guard < 40) { d = d.minusDays(1); guard++; }
+        return d;
+    }
+
     /** All trading days in [from, to] inclusive. */
     public List<LocalDate> tradingDays(LocalDate from, LocalDate to) {
         List<LocalDate> out = new ArrayList<>();
