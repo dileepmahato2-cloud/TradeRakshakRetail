@@ -724,13 +724,21 @@ public class DhanHistoricalBackfillService {
             "dhan-history-retry-" + jobId);
         worker.setDaemon(true);
         worker.start();
-        return Map.of(
-            "jobId", jobId,
-            "status", "started",
-            "retryOfJobId", previousJobId,
-            "matchedInstruments", instruments.size(),
-            "message", "Retry started for " + instruments.size() + " failed, skipped, or unprocessed Dhan symbols."
-        );
+        long permanent = permanentlyUnavailableCount(previousJobId);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("jobId", jobId);
+        out.put("status", "started");
+        out.put("retryOfJobId", previousJobId);
+        out.put("matchedInstruments", instruments.size());
+        out.put("permanentlyUnavailable", permanent);
+        out.put("message", "Retry started for " + instruments.size()
+            + " failed, skipped, or unprocessed Dhan symbols."
+            + (permanent > 0
+                ? " " + permanent + " symbol(s) were left out: Dhan has confirmed it holds no data"
+                  + " for them, so asking again would spend the rate limit to receive the same"
+                  + " answer. Download Error Log lists them."
+                : ""));
+        return out;
     }
 
     /**
@@ -1310,11 +1318,50 @@ public class DhanHistoricalBackfillService {
     }
 
     @SuppressWarnings("unchecked")
+    /**
+     * Dhan's "no data present" - the provider stating the record does not exist.
+     *
+     * <p>Matched on the error_code AND on the message, because rows written before the code was
+     * extracted correctly all carry the generic DHAN_ERROR with DH-907 sitting in the message
+     * text. On this database that is 10,953 rows across 713 symbols - every one of them would
+     * otherwise stay in the retry set until a fresh run replaced it, which is the whole
+     * population the filter exists to exclude.
+     */
+    private static final String PERMANENT_NO_DATA = "DH-907";
+
+    /**
+     * Symbols worth asking for again.
+     *
+     * <p>This took every FAILED or SKIPPED row, which meant a retry re-requested the symbols
+     * Dhan had already confirmed it holds nothing for. On this database that is 713 symbols
+     * carrying DH-907 across 10,953 rows: every retry asked for all of them, spent the rate
+     * limit on them, and received the same answer. That is why retrying appeared to change
+     * nothing - most of the work was guaranteed to fail before it started.
+     *
+     * <p>B.4 asks for recoverable records to be retried and genuinely unavailable data to be
+     * marked rather than chased; M.24 asks outright that permanently unavailable data not be
+     * requested repeatedly. A symbol is dropped only when EVERY one of its errors for that job
+     * is DH-907 - one timeout among them makes the symbol recoverable again, because the timeout
+     * might succeed even though the other range will not.
+     */
     private List<Instrument> loadFailedInstruments(Long jobId) {
+        return loadFailedInstruments(jobId, false);
+    }
+
+    private List<Instrument> loadFailedInstruments(Long jobId, boolean includePermanent) {
         List<Object[]> rows = em.createNativeQuery(
-            "SELECT DISTINCT security_id,exchange_segment,instrument,symbol FROM dhan_historical_errors " +
-            "WHERE job_id=? AND status IN ('FAILED','SKIPPED') ORDER BY symbol")
+            "SELECT DISTINCT e.security_id,e.exchange_segment,e.instrument,e.symbol " +
+            "FROM dhan_historical_errors e " +
+            "WHERE e.job_id=?1 AND e.status IN ('FAILED','SKIPPED') " +
+            "  AND (?2 = 1 OR EXISTS (" +
+            "        SELECT 1 FROM dhan_historical_errors x " +
+            "         WHERE x.job_id = e.job_id AND x.symbol = e.symbol " +
+            "           AND x.status IN ('FAILED','SKIPPED') " +
+            "           AND COALESCE(x.error_code,'') <> '" + PERMANENT_NO_DATA + "' " +
+            "           AND COALESCE(x.error_message,'') NOT LIKE '%" + PERMANENT_NO_DATA + "%')) " +
+            "ORDER BY e.symbol")
             .setParameter(1, jobId)
+            .setParameter(2, includePermanent ? 1 : 0)
             .getResultList();
         List<Instrument> instruments = new ArrayList<>();
         for (Object[] r : rows) {
@@ -1324,6 +1371,30 @@ public class DhanHistoricalBackfillService {
             if (isValidDhanInstrument(instrument)) instruments.add(instrument);
         }
         return instruments;
+    }
+
+    /**
+     * Symbols left out of a retry because the provider has confirmed it holds nothing for them.
+     *
+     * <p>Reported rather than silently skipped. "Retry started for 61 symbols" where the operator
+     * expected 774 reads as a fault unless the difference is accounted for, and the account is
+     * the useful part: those 713 are not missing, they do not exist.
+     */
+    private long permanentlyUnavailableCount(Long jobId) {
+        try {
+            Object n = em.createNativeQuery(
+                "SELECT COUNT(DISTINCT e.symbol) FROM dhan_historical_errors e " +
+                "WHERE e.job_id=?1 AND e.status IN ('FAILED','SKIPPED') " +
+                "  AND NOT EXISTS (SELECT 1 FROM dhan_historical_errors x " +
+                "       WHERE x.job_id = e.job_id AND x.symbol = e.symbol " +
+                "         AND x.status IN ('FAILED','SKIPPED') " +
+                "         AND COALESCE(x.error_code,'') <> '" + PERMANENT_NO_DATA + "' " +
+                "         AND COALESCE(x.error_message,'') NOT LIKE '%" + PERMANENT_NO_DATA + "%')")
+                .setParameter(1, jobId).getSingleResult();
+            return n instanceof Number num ? num.longValue() : 0;
+        } catch (Exception e) {
+            return 0;
+        }
     }
 
     private List<Instrument> loadRetryInstruments(Long previousJobId, String exchanges, String segments, String instrumentFilter) {
