@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { LivePriceService } from '../../core/services/live-price.service';
+import { MarketRefreshService } from '../../core/services/market-refresh.service';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
 import { Subject, Subscription, timeout, takeUntil } from 'rxjs';
@@ -3037,6 +3038,7 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
   lowTrend: any[] = [];
   lowTop: any = null;
   /** 60-second refresh for the two RSI 45 sections. Cleared in ngOnDestroy. */
+  /** Subscription to the shared market clock. Cleared in ngOnDestroy. */
   private rsi45Timer: any = null;
 
   lowTopLoading = false;
@@ -3183,7 +3185,8 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
 
   readonly SECTOR_COLORS = ['#3b82f6','#22c55e','#f59e0b','#ef4444','#8b5cf6','#06b6d4','#ec4899','#14b8a6','#f97316','#84cc16'];
 
-  constructor(private api: ApiService, public auth: AuthService, private http: HttpClient, private livePrices: LivePriceService) {}
+  constructor(private api: ApiService, public auth: AuthService, private http: HttpClient, private livePrices: LivePriceService,
+              private marketClock: MarketRefreshService) {}
 
   ngOnInit() {
     this.destroyed = false;
@@ -3239,17 +3242,19 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
     // refresh while the previous one was still running, and under load the two would overlap
     // indefinitely - each one making the next slower. Skipping a tick costs one minute of
     // staleness; queueing them costs the server.
-    this.rsi45Timer = setInterval(() => {
-      // Live market only. Outside the session neither the closing price nor the closing
-      // volume can move, so a refresh would re-run an 8-13 second identify pass to fetch an
-      // answer that cannot have changed. After a backfill the user refreshes the section
-      // themselves, which is the moment the data actually changed.
-      if (this.dash?.market_status !== 'OPEN') return;
+    // C.5: one clock for the application, not a timer per screen.
+    //
+    // The old setInterval started when the page loaded, so a page opened at 08:47 first
+    // refreshed at 09:15:47 - the session spent its first forty-seven seconds showing
+    // yesterday. MarketRefreshService emits the moment the market turns OPEN, which IS the
+    // 09:15 tick, then on each wall-clock minute, then once at the close so the sections
+    // settle on closing figures rather than on 15:29.
+    this.rsi45Timer = this.marketClock.ticks.pipe(takeUntil(this.pageGone$)).subscribe(() => {
       // Only once the section has actually been opened. Refreshing one the user has never
-      // looked at would run the whole identify pass for nothing.
+      // looked at would run the whole identify pass - 8-13 seconds of bars work - for nothing.
       if (this.lowTop && !this.lowTopLoading) this.loadBelowPriceTop10();
       if (this.volTop && !this.volTopLoading) this.loadVolumeTop10();
-    }, 60 * 1000);
+    });
     this.livePrices.connect();
     this.liveSub = this.livePrices.quote$.subscribe(q => this.applyLiveQuote(q));
     this.statusSub = this.livePrices.status$.subscribe(s => this.liveStatus = s || {});
@@ -3271,7 +3276,9 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
     if (this.timer) clearInterval(this.timer);
     if (this.top10Timer) clearInterval(this.top10Timer);
     if (this.prevAutoTimer) clearInterval(this.prevAutoTimer);
-    if (this.rsi45Timer) clearInterval(this.rsi45Timer);
+    // A subscription now, not an interval. takeUntil already closes it with the page;
+    // unsubscribing here too is harmless and keeps the teardown readable.
+    if (this.rsi45Timer) this.rsi45Timer.unsubscribe();
     this.stopJobPolling();
     this.stopPipelinePolling();
     this.liveSub?.unsubscribe();
@@ -3528,6 +3535,10 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
         market_status:  d.market_status  || 'DATA_UNAVAILABLE',
         market_status_at: d.market_status_at || ''
       };
+      // The clock does not poll for market status - it is told, by whichever screen
+      // already has it. Adding a poll to decide whether to poll would be the opposite of
+      // centralising. Idempotent, so calling it on every dashboard load costs nothing.
+      this.marketClock.setMarketStatus(this.dash?.market_status);
     },
     // There was no error handler here at all. A failed or timed-out /tracker/dashboard left the
     // previous values on screen with nothing to say they were old - which is precisely the
