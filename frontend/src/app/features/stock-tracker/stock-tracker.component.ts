@@ -1711,6 +1711,11 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
             <span style="color:#94a3b8;">Trades <strong style="color:#e2e8f0;">{{ lowHoldingStats.trades }}</strong></span>
             <span style="color:#22c55e;">Win {{ lowHoldingStats.wins }}</span>
             <span style="color:#ef4444;">Loss {{ lowHoldingStats.losses }}</span>
+            <!-- Shown only when there is one. A trade that opened and closed at the
+                 same price is neither a win nor a loss, and it was counted as a loss. -->
+            @if (lowHoldingStats.breakeven > 0) {
+              <span style="color:#94a3b8;">Breakeven {{ lowHoldingStats.breakeven }}</span>
+            }
             <span style="color:#94a3b8;">Win Rate
               <strong [style.color]="lowHoldingStats.winRate >= 60 ? '#22c55e' : '#e2e8f0'">{{ lowHoldingStats.winRate | number:'1.1-1' }}%</strong>
             </span>
@@ -2286,6 +2291,11 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
             <span style="color:#94a3b8;">Trades <strong style="color:#e2e8f0;">{{ volHoldingStats.trades }}</strong></span>
             <span style="color:#22c55e;">Win {{ volHoldingStats.wins }}</span>
             <span style="color:#ef4444;">Loss {{ volHoldingStats.losses }}</span>
+            <!-- Shown only when there is one. A trade that opened and closed at the
+                 same price is neither a win nor a loss, and it was counted as a loss. -->
+            @if (volHoldingStats.breakeven > 0) {
+              <span style="color:#94a3b8;">Breakeven {{ volHoldingStats.breakeven }}</span>
+            }
             <span style="color:#94a3b8;">Win Rate
               <strong [style.color]="volHoldingStats.winRate >= 60 ? '#22c55e' : '#e2e8f0'">{{ volHoldingStats.winRate | number:'1.1-1' }}%</strong>
             </span>
@@ -4918,9 +4928,15 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
       }
     }
     if (!rs.length) {
-      return { trades: 0, wins: 0, losses: 0, winRate: 0, avg: 0, median: 0, profitFactor: 0 };
+      return { trades: 0, wins: 0, losses: 0, breakeven: 0, winRate: 0, avg: 0, median: 0,
+               profitFactor: null };
     }
-    const wins = rs.filter(v => v > 0), losses = rs.filter(v => v <= 0);
+    // Three categories, as J.21 defines them. Losses previously included zero, so a trade
+    // that returned exactly 0.00% - opened and closed at the same price - was reported as
+    // a loss. It is not one, and it feeds the figure the strategy is judged by.
+    const wins      = rs.filter(v => v > 0);
+    const losses    = rs.filter(v => v < 0);
+    const breakeven = rs.filter(v => v === 0);
     const gain = wins.reduce((a, b) => a + b, 0);
     const pain = Math.abs(losses.reduce((a, b) => a + b, 0));
     const sorted = [...rs].sort((a, b) => a - b);
@@ -4929,10 +4945,13 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
       trades: rs.length,
       wins: wins.length,
       losses: losses.length,
+      breakeven: breakeven.length,
       winRate: (wins.length / rs.length) * 100,
       avg: rs.reduce((a, b) => a + b, 0) / rs.length,
       median: sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2,
-      profitFactor: pain === 0 ? null : gain / pain
+      // Nothing to divide by. Absent, not 0 - a 0 reads as a total loss, the opposite of
+      // having no losing trade. The other copy returned 0 here; the two had drifted.
+      profitFactor: pain > 0 ? gain / pain : null
     };
   }
 
@@ -5271,9 +5290,15 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
       }
     }
     if (!rs.length) {
-      return { trades: 0, wins: 0, losses: 0, winRate: 0, avg: 0, median: 0, profitFactor: 0 };
+      return { trades: 0, wins: 0, losses: 0, breakeven: 0, winRate: 0, avg: 0, median: 0,
+               profitFactor: null };
     }
-    const wins = rs.filter(v => v > 0), losses = rs.filter(v => v <= 0);
+    // Three categories, as J.21 defines them. Losses previously included zero, so a trade
+    // that returned exactly 0.00% - opened and closed at the same price - was reported as
+    // a loss. It is not one, and it feeds the figure the strategy is judged by.
+    const wins      = rs.filter(v => v > 0);
+    const losses    = rs.filter(v => v < 0);
+    const breakeven = rs.filter(v => v === 0);
     const gain = wins.reduce((a, b) => a + b, 0);
     const pain = Math.abs(losses.reduce((a, b) => a + b, 0));
     const sorted = [...rs].sort((a, b) => a - b);
@@ -5282,12 +5307,13 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
       trades: rs.length,
       wins: wins.length,
       losses: losses.length,
+      breakeven: breakeven.length,
       winRate: wins.length / rs.length * 100,
       avg: rs.reduce((a, b) => a + b, 0) / rs.length,
       median: sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2,
-      // No losing trade means there is nothing to divide by; report it as such rather than
-      // printing Infinity or a silent 0.
-      profitFactor: pain > 0 ? gain / pain : (gain > 0 ? null : 0)
+      // Nothing to divide by. Absent, not 0 - a 0 reads as a total loss, the opposite of
+      // having no losing trade. Now identical to volHoldingStats; the two had drifted.
+      profitFactor: pain > 0 ? gain / pain : null
     };
   }
 
