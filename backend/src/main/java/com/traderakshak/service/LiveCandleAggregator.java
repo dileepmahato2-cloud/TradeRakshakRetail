@@ -217,6 +217,7 @@ public class LiveCandleAggregator {
 
         if (cov.missing > 0 && cov.expected > 0) {
             healthLevel = "PARTIAL";
+            recordCoverage(ist, cov);
             healthMessage = describe(cov)
                 // Throttled, not raw. This branch is the normal state of every evening - the
                 // session has ended and some bars are missing - and the watchdog reaches it every
@@ -235,11 +236,13 @@ public class LiveCandleAggregator {
             healthMessage = describe(cov)
                 + (inSession ? "" : " " + catchUpThrottled("universe short at session end"));
             log.warn("[LiveCandles] {}", healthMessage);
+            recordCoverage(ist, cov);
             return;
         }
 
         healthLevel = "OK";
         healthMessage = (inSession ? "Recording live. " : "Session complete. ") + describe(cov);
+        recordCoverage(ist, cov);
     }
 
     private String describe(Coverage c) {
@@ -356,6 +359,14 @@ public class LiveCandleAggregator {
                     .setParameter(1, ist.toLocalDate().toString())
                     .setParameter(2, intervalMinutes).getSingleResult();
                 c.symbols = sym == null ? 0 : ((Number) sym).intValue();
+
+                Object at = em.createNativeQuery(
+                    "SELECT MAX(candle_time) FROM broker_market_candles "
+                    + "WHERE trade_date = ?1 AND UPPER(COALESCE(candle_mode,'')) = 'INTRADAY' "
+                    + "AND COALESCE(interval_minutes, 0) = ?2")
+                    .setParameter(1, ist.toLocalDate().toString())
+                    .setParameter(2, intervalMinutes).getSingleResult();
+                c.measuredBucket = at == null ? null : String.valueOf(at);
             }
 
             Object want = em.createNativeQuery(
@@ -368,15 +379,88 @@ public class LiveCandleAggregator {
         return c;
     }
 
+    /**
+     * Keep the measurement, not just the sentence.
+     *
+     * <p>The watchdog knew the 2026-11-30 session was starved and said so to the application log,
+     * which scrolls away and lives on the server - so by the time anyone asked, the only way to
+     * establish what had happened was to reconstruct the session by hand out of
+     * broker_market_candles. A record that survives the session is the difference between
+     * diagnosing a bad day and re-deriving it.
+     *
+     * <p>Upserted on (trade_date, interval_minutes), so the table is one row per session rather
+     * than one per two-minute pass. {@code worst_coverage_pct} is kept alongside the latest
+     * reading because a feed that dies at 11:00 and recovers by 15:00 looks healthy in a closing
+     * measurement and was not; GREATEST/LEAST in SQL rather than a read-then-write here, so two
+     * passes cannot race each other into losing the worse figure.
+     *
+     * <p>Never allowed to break the watchdog. A diagnostic that can fail the thing it observes is
+     * worse than no diagnostic - the watchdog's own job is to keep reporting on a bad day.
+     */
+    private void recordCoverage(ZonedDateTime ist, Coverage c) {
+        if (!c.symbolsMeasurable()) return;   // nothing measured, nothing worth recording
+        try {
+            final String day = ist.toLocalDate().toString();
+            final String now = ist.toLocalDateTime().format(CANDLE_TS);
+            final double pct = Math.round(c.symbolFraction() * 10000.0) / 100.0;
+            new TransactionTemplate(transactionManager).executeWithoutResult(tx ->
+                em.createNativeQuery("""
+                    INSERT INTO candle_coverage_log
+                        (trade_date, interval_minutes, measured_bucket, expected_buckets,
+                         stored_buckets, symbols_covered, symbols_subscribed, coverage_pct,
+                         health_level, message, worst_coverage_pct, worst_at,
+                         first_seen_at, updated_at)
+                    VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?8,?11,?11,?11)
+                    ON CONFLICT (trade_date, interval_minutes) DO UPDATE SET
+                        measured_bucket = EXCLUDED.measured_bucket,
+                        expected_buckets = EXCLUDED.expected_buckets,
+                        stored_buckets = EXCLUDED.stored_buckets,
+                        symbols_covered = EXCLUDED.symbols_covered,
+                        symbols_subscribed = EXCLUDED.symbols_subscribed,
+                        coverage_pct = EXCLUDED.coverage_pct,
+                        health_level = EXCLUDED.health_level,
+                        message = EXCLUDED.message,
+                        worst_at = CASE
+                            WHEN EXCLUDED.coverage_pct <
+                                 COALESCE(candle_coverage_log.worst_coverage_pct, 999)
+                            THEN EXCLUDED.updated_at ELSE candle_coverage_log.worst_at END,
+                        worst_coverage_pct = LEAST(
+                            COALESCE(candle_coverage_log.worst_coverage_pct, 999),
+                            EXCLUDED.coverage_pct),
+                        updated_at = EXCLUDED.updated_at
+                    """)
+                    .setParameter(1, day)
+                    .setParameter(2, intervalMinutes)
+                    .setParameter(3, c.measuredBucket)
+                    .setParameter(4, c.expected)
+                    .setParameter(5, c.stored)
+                    .setParameter(6, c.symbols)
+                    .setParameter(7, c.expectedSymbols)
+                    .setParameter(8, pct)
+                    .setParameter(9, healthLevel)
+                    .setParameter(10, healthMessage)
+                    .setParameter(11, now)
+                    .executeUpdate());
+        } catch (Exception e) {
+            log.debug("[LiveCandles] Coverage record not written: {}", e.getMessage());
+        }
+    }
+
     private static final class Coverage {
         int expected, stored, missing;
         /** Distinct symbols in the newest stored bucket. */
         int symbols;
         /** Symbols the feed says it is subscribed to. */
         int expectedSymbols;
+        /** The bucket the symbol count was taken on, so a thin reading can be placed in time. */
+        String measuredBucket;
 
         /** Whether the universe is measurable at all - no subscriptions, no judgement. */
         boolean symbolsMeasurable() { return expectedSymbols > 0 && stored > 0; }
+
+        double symbolFraction() {
+            return expectedSymbols > 0 ? (double) symbols / (double) expectedSymbols : 0.0;
+        }
     }
 
     /**
