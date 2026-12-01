@@ -3575,7 +3575,7 @@ public class StockTrackerService {
         // measured" look identical on screen and have completely different remedies. These
         // counts are carried into the response so the section can say which it was.
         int fNoBars = 0, fNoPrevClose = 0, fNotCrossing = 0, fBelowBase = 0,
-            fNoVolume = 0, fVolBelowAvg = 0, fWindowShort = 0, fNoStoch = 0,
+            fNoVolume = 0, fVolBelowAvg = 0, fWindowShort = 0, fNoStoch = 0, fStochKHigh = 0,
             fNoRsiData = 0, fNoRsiCross = 0;
 
         // WHICH stocks could not be judged, not merely how many.
@@ -3741,6 +3741,14 @@ public class StockTrackerService {
             // Reported on every row whatever the caller is doing; it only EXCLUDES a stock when
             // the caller asks for it.
             if (requireStochCross && !stochCrossUp) { fNoStoch++; continue; }
+            // Condition 4 has two halves: the cross happened, AND it happened low in the range.
+            // Counted apart from the cross itself - "crossed at 84" and "did not cross" are
+            // different findings and a reader chasing one must not be handed the other.
+            double stochCeiling = getStochKCeiling();
+            if (requireStochCross && stochCeiling > 0 && stochK >= stochCeiling) {
+                fStochKHigh++;
+                continue;
+            }
 
             s.put("stoch_k", stochK);
             s.put("stoch_d", stochD);
@@ -3787,7 +3795,7 @@ public class StockTrackerService {
         entryFunnel.set(new int[]{rows.size(), fNoBars + fShortlistNoPrice, fNoPrevClose,
                                   fNotCrossing, fBelowBase + fShortlistBelowBase, fNoVolume,
                                   fVolBelowAvg, fWindowShort, fNoStoch,
-                                  fNoRsiData, fNoRsiCross, fTooFarAboveBase});
+                                  fNoRsiData, fNoRsiCross, fTooFarAboveBase, fStochKHigh});
         // The names behind the pending counts, so "23 pending" can be acted on rather than
         // only read. Same ThreadLocal discipline as the funnel: set on every path.
         Map<String, List<String>> pendSyms = new LinkedHashMap<>();
@@ -3864,7 +3872,7 @@ public class StockTrackerService {
             for (Map<String, Object> c : candidates) c.put("qualifying_count", qualified);
             entryFunnel.set(new int[]{shortlist.size(), fNoBars, fNoPrevClose, fNotCrossing,
                                       fBelowBase, fNoVolume, fVolBelowAvg, fWindowShort, fNoStoch,
-                                      fNoRsiData, fNoRsiCross, fTooFarAboveBase});
+                                      fNoRsiData, fNoRsiCross, fTooFarAboveBase, fStochKHigh});
             return screenLimit > 0 && candidates.size() > screenLimit
                 ? new ArrayList<>(candidates.subList(0, screenLimit))
                 : candidates;
@@ -4315,7 +4323,14 @@ public class StockTrackerService {
      * <p>Slots: tested, noBars, noPrevClose, notCrossing, belowBase, noVolume, volBelowAvg,
      * windowShort, noStoch, noRsiData, noRsiCross, tooFarAboveBase.
      */
-    private static final int FUNNEL_SLOTS = 12;
+    /**
+     * 13 since the stochastic ceiling became a condition in its own right.
+     *
+     * <p>Slot 12 counts a stock whose %K crossed above %D but did so too high in the range.
+     * Folding it into the existing no_stochastic_cross count would say the cross never happened,
+     * which is the opposite of what occurred and would send a reader looking for the wrong thing.
+     */
+    private static final int FUNNEL_SLOTS = 13;
     /**
      * Trading sessions that have CLOSED since {@code newest}, excluding {@code newest} itself.
      *
@@ -5801,6 +5816,9 @@ public class StockTrackerService {
             // Excluded before the entry test: the base price is too far below the current price
             // for a crossing to be reachable at all.
             why.put("too_far_above_base", f.length > 11 ? f[11] : 0);
+            // Condition 4's second half. Apart from no_stochastic_cross, because "crossed at 84"
+            // and "did not cross" are different findings and send a reader to different places.
+            why.put("stoch_k_at_or_above_ceiling", f.length > 12 ? f[12] : 0);
             out.put("entry_funnel", why);
 
             // ── Rejected by a CONDITION vs PENDING on missing DATA ────────────────────
@@ -5828,8 +5846,12 @@ public class StockTrackerService {
             // Price no more than 10% above the Base Price" - so a stock it removes has been
             // judged and failed, exactly like one that never crossed.
             int tooFarAboveBase = f.length > 11 ? f[11] : 0;
+            // Slot 12 belongs in REJECTED, not pending: the stochastic WAS measured and the
+            // stock failed a stated condition. Leaving a new slot out of this sum is exactly
+            // what produced an unreconciled funnel the last time one was added.
+            int stochKHigh = f.length > 12 ? f[12] : 0;
             int rejected = f[3] + f[4] + f[6] + f[8]
-                         + (f.length > 10 ? f[10] : 0) + tooFarAboveBase;
+                         + (f.length > 10 ? f[10] : 0) + tooFarAboveBase + stochKHigh;
 
             Map<String, Object> pendingWhy = new LinkedHashMap<>();
             pendingWhy.put("missing_daily_candle", pendingNoBars);
@@ -5905,6 +5927,8 @@ public class StockTrackerService {
                     + " were more than 10% above their base price");
                 if (f[6] > 0) parts.add(f[6] + " traded below their 20-session average volume");
                 if (f[8] > 0) parts.add(f[8] + " had no stochastic %K/%D cross");
+                if (stochKHigh > 0) parts.add(stochKHigh
+                    + " crossed, but with %K at or above " + round2(getStochKCeiling()));
                 if (f[5] > 0) parts.add(f[5] + (requireCrossing
                     ? " crossed their base price but had no volume recorded for the session"
                     : " had no volume recorded for the session"));
@@ -5958,6 +5982,22 @@ public class StockTrackerService {
      * download and the finalized snapshot. The checkbox on the section filters what is shown
      * live; this decides what the strategy actually is.
      */
+    /**
+     * The %K ceiling the crossover must happen below. 0 disables it.
+     *
+     * <p>Condition 4 is not "a crossover" but "a crossover out of the lower part of the range":
+     * %K must cross above %D AND be under this ceiling. A cross at %K 84 is a different event
+     * from a cross at %K 22 - the first is momentum already spent, the second is the turn the
+     * strategy is trying to catch. On the 2026-11-27 shortlist every one of the five crossed
+     * above it (79, 84, 90, 77, 48), so this is not a marginal filter.
+     *
+     * <p>Configurable rather than a literal, because it is a strategy parameter and the one
+     * place that decides it should be the same place an operator can change.
+     */
+    public double getStochKCeiling() {
+        return appConfig.getDouble("volbreakout.stoch.k.ceiling", 30.0);
+    }
+
     public boolean isStochCrossRequired() {
         return appConfig.getBoolean("volbreakout.require.stoch.cross", true);
     }
