@@ -5,6 +5,7 @@ import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { LivePriceService } from '../../core/services/live-price.service';
 import { MarketRefreshService } from '../../core/services/market-refresh.service';
+import { DataStatus, dataStatusOf } from './data-status';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
 import { Subject, Subscription, timeout, takeUntil } from 'rxjs';
@@ -4793,62 +4794,11 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
    * a six-day-old close looks exactly like one built this morning until it says otherwise.
    * SESSIONS BEHIND is therefore its own state rather than a footnote on UP TO DATE.
    */
-  dataStatus(src: any): { label: string; color: string; detail: string } {
-    if (!src) {
-      return { label: 'PENDING', color: '#94a3b8', detail: 'Not loaded yet' };
-    }
-    if (src.success === false) {
-      return { label: 'FAILED', color: '#f87171',
-               detail: src.message || 'The section could not be built' };
-    }
-    if (!src.as_of) {
-      return { label: 'UNAVAILABLE', color: '#f87171',
-               detail: 'No session with usable data' };
-    }
-
-    // TWO different "behind" figures, and the badge was reading only one of them.
-    //
-    // sessions_behind is how far the EVALUATED session sits behind the newest one STORED. It is
-    // 0 whenever the screen is using the freshest row the database holds - which it almost
-    // always is, including when the database itself is a session out of date.
-    //
-    // sessions_behind_today is how many trading sessions have CLOSED since that newest stored
-    // one. That is the figure that says data is missing, and it is the one the red banner under
-    // this badge has always used. So on 2 Dec 2026 the screen showed a green "UP TO DATE
-    // 2026-11-30" chip immediately beside "1 completed trading session(s) behind" - two
-    // statements, opposite meanings, one inch apart. The green chip is the one that gets
-    // believed, and it was the wrong one.
-    //
-    // Both are counted now. Either being non-zero means a stock that crossed since cannot
-    // appear, which is the only thing the badge needs to convey.
-    const behindStored = Number(src.sessions_behind ?? 0);
-    const behindToday = Number(src.sessions_behind_today ?? 0);
-    const behind = Math.max(behindStored, behindToday);
-    const pending = Number(src.pending_count ?? 0);
-    const open = this.dash?.market_status === 'OPEN';
-
-    // Stale beats everything else worth saying. A section one or more completed sessions behind
-    // cannot show a stock that crossed since, whatever its other figures look like.
-    if (behind > 0) {
-      return { label: 'SESSIONS BEHIND', color: '#fbbf24',
-               detail: behindToday > 0
-                 ? behindToday + ' trading session(s) have closed since ' + src.newest_stored_session
-                   + ', the newest session in the database. Backfill to bring this current.'
-                 : behindStored + ' completed session(s) newer than ' + src.as_of
-                   + ' are not loaded' };
-    }
-    // Judged on what is there, but not on everything. Distinct from DELAYED: the session is
-    // current, some stocks in it could not be measured.
-    if (pending > 0) {
-      return { label: 'PARTIALLY UPDATED', color: '#fbbf24',
-               detail: pending + ' stock(s) could not be judged for want of data' };
-    }
-    if (open) {
-      return { label: 'LIVE', color: '#22c55e',
-               detail: 'Market open - prices move and the list can change until the cut-off' };
-    }
-    return { label: 'UP TO DATE', color: '#34d399',
-             detail: 'Screened on ' + src.as_of + ', the newest completed session' };
+  dataStatus(src: any): DataStatus {
+    // Delegates to a pure function so the rule can be exercised without a browser, a TestBed or
+    // a running backend - see data-status.spec.ts. This badge has been wrong twice in ways that
+    // only appeared on screen, which is precisely what a rule nobody can unit-test produces.
+    return dataStatusOf(src, this.dash?.market_status === 'OPEN');
   }
 
   // ── F.9 screening detail ───────────────────────────────────────────────────
