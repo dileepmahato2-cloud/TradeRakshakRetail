@@ -5821,6 +5821,14 @@ public class StockTrackerService {
             why.put("stoch_k_at_or_above_ceiling", f.length > 12 ? f[12] : 0);
             out.put("entry_funnel", why);
 
+            // F.9: the same run as a sequential table, so a count can be read against what
+            // actually reached that condition rather than against the whole universe.
+            List<Map<String, Object>> steps = screeningSteps(
+                f, rows.size(), requireCrossing, requireVolume, requireRsiLevel,
+                requireStochCross, maxPctAboveBase, getStochKCeiling());
+            out.put("screening_steps", steps);
+            out.put("screening_steps_reconcile", stepsReconcile(steps, rows.size()));
+
             // ── Rejected by a CONDITION vs PENDING on missing DATA ────────────────────
             //
             // The funnel has always counted both, but nothing told them apart, so a session
@@ -6752,6 +6760,116 @@ public class StockTrackerService {
     static List<String> missingProvisionalColumns(Map<String, Object> row) {
         if (row == null) return PROVISIONAL_COLUMNS;
         return PROVISIONAL_COLUMNS.stream().filter(k -> !row.containsKey(k)).toList();
+    }
+
+    /**
+     * The screening funnel as a sequential table: what each condition was asked, and of those,
+     * how many passed, failed, or could not be judged.
+     *
+     * <p>The flat funnel gives a count per slot but not the shape of the run - it cannot show
+     * that a condition was asked of 180 stocks rather than 1,300, so a count of 40 reads as
+     * small when it may be most of what reached that point. Master Command F.9 asks for the
+     * stepped form, and specifically that each condition be measured against what survived the
+     * one before it.
+     *
+     * <p>The order here is the order the CODE evaluates, which is not the order F.9 lists them
+     * in: the current-price test runs during shortlisting, before the previous-close test. The
+     * listed order would produce a table that does not reconcile, and a table that does not
+     * reconcile is worse than no table - so the real sequence is shown and named.
+     *
+     * <p>Missing data is PENDING, never failed. "The stock did not meet this condition" and "we
+     * could not tell" are different statements, and collapsing them is what let an outage read
+     * as a result on 2026-11-27.
+     */
+    static List<Map<String, Object>> screeningSteps(int[] f, int qualified,
+                                                    boolean requireCrossing, boolean requireVolume,
+                                                    boolean requireRsi, boolean requireStoch,
+                                                    double maxPctAboveBase, double stochCeiling) {
+        List<Map<String, Object>> steps = new ArrayList<>();
+        int total = f.length > 0 ? f[0] : 0;
+        int[] remaining = { total };
+
+        steps.add(step("Total stocks tested", total, total, 0, 0, remaining[0]));
+
+        // Each entry: the slot, whether it is a condition FAILURE or a data gap, and the label.
+        addStep(steps, remaining, "Price and base price available", 0, slot(f, 1));
+        addStep(steps, remaining, "Current Price >= Base Price",    slot(f, 4), 0);
+        if (maxPctAboveBase > 0) {
+            addStep(steps, remaining, "Within " + trimNum(maxPctAboveBase) + "% of the base price",
+                    slot(f, 11), 0);
+        }
+        addStep(steps, remaining, "Previous close available",       0, slot(f, 2));
+        if (requireCrossing) {
+            addStep(steps, remaining, "Previous Close < Base Price", slot(f, 3), 0);
+        }
+        if (requireVolume) {
+            addStep(steps, remaining, "Volume recorded for the session",   0, slot(f, 5));
+            addStep(steps, remaining, "20-session average measurable",     0, slot(f, 7));
+            addStep(steps, remaining, "Volume > 20-session average",       slot(f, 6), 0);
+        }
+        if (requireRsi) {
+            addStep(steps, remaining, "RSI available",             0, slot(f, 9));
+            addStep(steps, remaining, "Daily RSI(14) at or above 45", slot(f, 10), 0);
+        }
+        if (requireStoch) {
+            addStep(steps, remaining, "Stochastic %K crossed above %D", slot(f, 8), 0);
+            if (stochCeiling > 0) {
+                addStep(steps, remaining, "Stochastic %K below " + trimNum(stochCeiling),
+                        slot(f, 12), 0);
+            }
+        }
+
+        steps.add(step("Final qualified stocks", qualified, qualified, 0, 0, qualified));
+        return steps;
+    }
+
+    /** A threshold rendered for a label: 30 rather than 30.0, 2.5 kept as 2.5. */
+    private static String trimNum(double v) {
+        return v == Math.rint(v) ? String.valueOf((long) v)
+                                 : String.valueOf(Math.round(v * 100.0) / 100.0);
+    }
+
+    /** Slot value, or 0 where an older funnel is shorter than this one. */
+    private static int slot(int[] f, int i) {
+        return f != null && f.length > i ? f[i] : 0;
+    }
+
+    private static void addStep(List<Map<String, Object>> steps, int[] remaining,
+                                String condition, int failed, int pending) {
+        int tested = remaining[0];
+        int passed = Math.max(0, tested - failed - pending);
+        remaining[0] = passed;
+        steps.add(step(condition, tested, passed, failed, pending, passed));
+    }
+
+    private static Map<String, Object> step(String condition, int tested, int passed,
+                                            int failed, int pending, int remaining) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("condition", condition);
+        m.put("tested", tested);
+        m.put("passed", passed);
+        m.put("failed", failed);
+        m.put("pending", pending);
+        m.put("remaining", remaining);
+        return m;
+    }
+
+    /**
+     * Does the stepped table account for every stock it started with?
+     *
+     * <p>Every tested stock must end up qualified, failed once, or pending once. If this is
+     * false a slot is being double-counted or missed, and the table is describing a run that did
+     * not happen - which is the one thing a diagnostic must never do.
+     */
+    static boolean stepsReconcile(List<Map<String, Object>> steps, int qualified) {
+        if (steps == null || steps.isEmpty()) return false;
+        int total = ((Number) steps.get(0).get("tested")).intValue();
+        int accounted = qualified;
+        for (Map<String, Object> st : steps) {
+            accounted += ((Number) st.get("failed")).intValue();
+            accounted += ((Number) st.get("pending")).intValue();
+        }
+        return accounted == total;
     }
 
     /** The four states a holding-day return can be in. Spec Part C section 7. */

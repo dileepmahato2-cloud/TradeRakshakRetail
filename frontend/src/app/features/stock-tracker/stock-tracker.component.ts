@@ -2494,6 +2494,55 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                 (click)="volStrategyDetailsOpen = false">Close</button>
       </div>
 
+      <!-- F.9: the run as a sequence, not a pile of counts.
+           A flat funnel cannot show that a condition was asked of 180 stocks rather than 1,300,
+           so a count of 40 reads as small when it may be nearly everything that got there.
+           "Tested" on each row is what survived the row above it. -->
+      @if (volTop?.screening_steps?.length) {
+        <h4 style="color:#e2e8f0; margin:16px 0 6px;">Screening diagnostic</h4>
+        <p style="color:#94a3b8; font-size:11.5px; line-height:1.65; margin:0 0 8px;">
+          Each condition is measured against the stocks that reached it. <strong>Pending</strong>
+          means the condition could not be evaluated for want of data &mdash; those stocks have
+          not failed it.
+        </p>
+        <div class="rwd-scroll">
+          <table style="width:100%; border-collapse:collapse; min-width:520px;">
+            <thead>
+              <tr>
+                <th class="sb-hdr">Condition</th>
+                <th class="sb-hdr" style="text-align:right;">Tested</th>
+                <th class="sb-hdr" style="text-align:right;">Passed</th>
+                <th class="sb-hdr" style="text-align:right;">Failed</th>
+                <th class="sb-hdr" style="text-align:right;">Pending</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (st of volTop.screening_steps; track st.condition) {
+                <tr>
+                  <td class="sb-cell" style="color:#cbd5e1;">{{ st.condition }}</td>
+                  <td class="sb-cell" style="text-align:right; color:#94a3b8;">{{ st.tested | number:'1.0-0' }}</td>
+                  <td class="sb-cell" style="text-align:right; color:#34d399; font-weight:700;">{{ st.passed | number:'1.0-0' }}</td>
+                  <td class="sb-cell" style="text-align:right;"
+                      [style.color]="st.failed > 0 ? '#f87171' : '#64748b'">{{ st.failed | number:'1.0-0' }}</td>
+                  <!-- Amber, not red: pending is a data gap to fill, not a stock that failed. -->
+                  <td class="sb-cell" style="text-align:right;"
+                      [style.color]="st.pending > 0 ? '#fbbf24' : '#64748b'">{{ st.pending | number:'1.0-0' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <!-- Said on screen rather than only asserted in a test. If the counts do not add up the
+             table is describing a run that did not happen, and the reader needs to know that
+             before drawing any conclusion from it. -->
+        @if (volTop.screening_steps_reconcile === false) {
+          <p style="color:#f87171; font-size:11px; font-weight:700; margin:8px 0 0;">
+            These counts do not add up to the number tested &mdash; treat them as unreliable and
+            report it.
+          </p>
+        }
+      }
+
       <div style="font-size:11.5px; font-weight:800; color:#e2e8f0; margin-bottom:6px;">
         Entry test &mdash; all of which must hold
       </div>
@@ -2574,6 +2623,55 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
         <button class="btn-outline" style="font-size:10px; padding:3px 12px;"
                 (click)="strategyDetailsOpen = false">Close</button>
       </div>
+
+      <!-- F.9: the run as a sequence, not a pile of counts.
+           A flat funnel cannot show that a condition was asked of 180 stocks rather than 1,300,
+           so a count of 40 reads as small when it may be nearly everything that got there.
+           "Tested" on each row is what survived the row above it. -->
+      @if (lowTop?.screening_steps?.length) {
+        <h4 style="color:#e2e8f0; margin:16px 0 6px;">Screening diagnostic</h4>
+        <p style="color:#94a3b8; font-size:11.5px; line-height:1.65; margin:0 0 8px;">
+          Each condition is measured against the stocks that reached it. <strong>Pending</strong>
+          means the condition could not be evaluated for want of data &mdash; those stocks have
+          not failed it.
+        </p>
+        <div class="rwd-scroll">
+          <table style="width:100%; border-collapse:collapse; min-width:520px;">
+            <thead>
+              <tr>
+                <th class="sb-hdr">Condition</th>
+                <th class="sb-hdr" style="text-align:right;">Tested</th>
+                <th class="sb-hdr" style="text-align:right;">Passed</th>
+                <th class="sb-hdr" style="text-align:right;">Failed</th>
+                <th class="sb-hdr" style="text-align:right;">Pending</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (st of lowTop.screening_steps; track st.condition) {
+                <tr>
+                  <td class="sb-cell" style="color:#cbd5e1;">{{ st.condition }}</td>
+                  <td class="sb-cell" style="text-align:right; color:#94a3b8;">{{ st.tested | number:'1.0-0' }}</td>
+                  <td class="sb-cell" style="text-align:right; color:#34d399; font-weight:700;">{{ st.passed | number:'1.0-0' }}</td>
+                  <td class="sb-cell" style="text-align:right;"
+                      [style.color]="st.failed > 0 ? '#f87171' : '#64748b'">{{ st.failed | number:'1.0-0' }}</td>
+                  <!-- Amber, not red: pending is a data gap to fill, not a stock that failed. -->
+                  <td class="sb-cell" style="text-align:right;"
+                      [style.color]="st.pending > 0 ? '#fbbf24' : '#64748b'">{{ st.pending | number:'1.0-0' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <!-- Said on screen rather than only asserted in a test. If the counts do not add up the
+             table is describing a run that did not happen, and the reader needs to know that
+             before drawing any conclusion from it. -->
+        @if (lowTop.screening_steps_reconcile === false) {
+          <p style="color:#f87171; font-size:11px; font-weight:700; margin:8px 0 0;">
+            These counts do not add up to the number tested &mdash; treat them as unreliable and
+            report it.
+          </p>
+        }
+      }
 
       <div style="font-size:11.5px; font-weight:800; color:#e2e8f0; margin-bottom:6px;">
         Entry test &mdash; all of which must hold
