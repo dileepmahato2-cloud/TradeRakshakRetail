@@ -6832,9 +6832,48 @@ public class StockTrackerService {
         long uid = userId == null ? 1L : userId;
         long inst = institutionId == null ? 1L : institutionId;
         Map<String, Object> out = new LinkedHashMap<>();
-        int entries = 0, exits = 0;
+        int entries = 0, exits = 0, cutoffEntries = 0;
         try {
-            // ENTRY: the close of the finalization day itself.
+            // ENTRY, first choice: the price at the CUT-OFF on the finalization day.
+            //
+            // The strategy opens its position at 15:15, so that is the price the record must
+            // hold. Only the daily close was ever written here, which is 15:30 - a different
+            // print, fifteen minutes of movement later, stored as though it were the entry. The
+            // screen showed it under "Entry @ Close" and the figure was therefore internally
+            // consistent and wrong against the strategy.
+            //
+            // Matched on the bar whose start IS the cut-off rather than on a window, because an
+            // intraday lookup that seeks forward would silently take a later bar and reintroduce
+            // the same error in a smaller amount.
+            String cutoff = getTop10LockTime();
+            cutoffEntries = em.createNativeQuery("""
+                UPDATE volbreakout_shortlist v SET entry_price = c.close,
+                       entry_price_source = 'CUTOFF:' || v.trade_date || 'T' || ?, updated_at = ?
+                  FROM broker_market_candles c
+                 WHERE c.trade_date = v.trade_date
+                   AND UPPER(COALESCE(c.candle_mode,'')) = 'INTRADAY'
+                   AND UPPER(COALESCE(c.symbol,'')) = UPPER(TRIM(v.symbol))
+                   AND substr(c.candle_time, 12, 5) = ?
+                   AND c.close > 0
+                   AND v.user_id = ? AND v.institution_id = ?
+                   AND (v.entry_price IS NULL OR v.entry_price <= 0)
+                """)
+                .setParameter(1, cutoff)
+                .setParameter(2, DateUtil.now())
+                .setParameter(3, cutoff)
+                .setParameter(4, uid).setParameter(5, inst)
+                .executeUpdate();
+            if (cutoffEntries > 0) {
+                log.info("[VolBreakout] {} entry price(s) taken at the {} cut-off.",
+                    cutoffEntries, cutoff);
+            }
+
+            // ENTRY, fallback: the close of the finalization day.
+            //
+            // Only reaches rows the cut-off left unset - a session with no intraday bar at that
+            // minute, which is most of them while intraday coverage is thin. entry_price_source
+            // records DAILY_CLOSE for these, so a close-priced entry is identifiable rather than
+            // passing as a cut-off print.
             entries = em.createNativeQuery("""
                 UPDATE volbreakout_shortlist v SET entry_price = c.close,
                        entry_price_source = 'DAILY_CLOSE:' || v.trade_date, updated_at = ?

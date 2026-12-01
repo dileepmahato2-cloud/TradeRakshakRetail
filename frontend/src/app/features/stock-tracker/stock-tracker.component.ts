@@ -1527,7 +1527,13 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                       <th class="sb-hdr">Sector</th>
                       <th class="sb-hdr" style="text-align:right;" title="The close on the session before this list was frozen">Prev Close</th>
                       <th class="sb-hdr" style="text-align:right;" title="The uploaded base price this stock had to cross">Base Price</th>
-                      <th class="sb-hdr" style="text-align:right;" title="The closing price on the day this list was frozen - what the position was opened at">Entry &#64; Close</th>
+                      <!-- The CUT-OFF price, not the close. The strategy opens at 15:15 and the
+                           stored entry now comes from that bar; only where no intraday bar exists
+                           at that minute does it fall back to the day's close, and
+                           entry_price_source records which. The header said "Close"
+                           unconditionally, which was the one thing it should not say. -->
+                      <th class="sb-hdr" style="text-align:right;"
+                          title="The price at the cut-off on the day this list was frozen - what the position was opened at. Falls back to that day's close only where no intraday bar exists at the cut-off.">Entry &#64; cut-off</th>
                       <th class="sb-hdr" style="text-align:right;">Current</th>
                       <!-- Exit is not "Current" renamed. Current marks the position to market
                            now; Exit is the close of the holding-period session, and before that
