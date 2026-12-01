@@ -1722,15 +1722,55 @@ public class DhanHistoricalBackfillService {
                 + " range, so nothing was downloaded. Widen the dates, or use Retry Failed &"
                 + " Skipped for the instruments that returned none.";
 
+            // Carry the date cap into the COMPLETION message.
+            //
+            // messageFor() states it correctly when the job is created, and then this line
+            // overwrote it - so the only text left at the end was "completed ... Saved 239478
+            // candle(s)", which reads as "your range was fetched". On 1 Dec 2026 a run was
+            // started at 15:26:34, four minutes before the 15:30 close; lastSettledTradingDay()
+            // was therefore still 30 Nov, the requested end of 1 Dec was capped away, and the
+            // whole 24-minute job fetched nothing newer than 30 Nov. The screens then showed the
+            // 30 Nov session and looked broken, because nothing in the completion line said the
+            // requested day had been dropped.
+            //
+            // The cap is correct - Dhan has no daily candle for a session that has not settled.
+            // Silently discarding a day the operator explicitly asked for is not.
+            String capNote = capNoteFor(jobId);
+
             updateJob(jobId, "completed",
                 "Dhan historical backfill completed. Batches: " + completedBatches + "/" + batches.size() +
                     ". Success: " + summary.getOrDefault("successfulInstruments", 0) +
                     ", Failed: " + summary.getOrDefault("failedInstruments", 0) +
-                    ", Skipped: " + summary.getOrDefault("skippedInstruments", 0) + "." + outcome,
+                    ", Skipped: " + summary.getOrDefault("skippedInstruments", 0) + "." + outcome + capNote,
                 Map.of("completed_at", DateUtil.now()));
             logSkipSummary(jobId);
         } catch (Exception e) {
             updateJob(jobId, "failed", friendlyJobError(e), Map.of("completed_at", DateUtil.now()));
+        }
+    }
+
+    /**
+     * What the job actually covered, when that is narrower than what was asked for.
+     *
+     * <p>Read back from the job row rather than recomputed, so the completion message cannot
+     * disagree with the range the run was created with. Returns empty when nothing was trimmed,
+     * because a note that appears on every run is a note nobody reads.
+     */
+    private String capNoteFor(Long jobId) {
+        try {
+            List<Object[]> rows = em.createNativeQuery(
+                "SELECT to_date, requested_to_date FROM dhan_historical_jobs WHERE id=?1")
+                .setParameter(1, jobId).getResultList();
+            if (rows.isEmpty()) return "";
+            String covered = rows.get(0)[0] == null ? null : String.valueOf(rows.get(0)[0]);
+            String asked = rows.get(0)[1] == null ? null : String.valueOf(rows.get(0)[1]);
+            if (covered == null || asked == null || covered.compareTo(asked) >= 0) return "";
+            return " NOTE: this run covered dates up to " + covered + ", not the " + asked
+                 + " requested. A daily candle exists only after its session settles, so the end"
+                 + " date was capped when the job started. Sessions after " + covered
+                 + " are NOT in this run - fetch them again once they have closed.";
+        } catch (Exception e) {
+            return "";
         }
     }
 

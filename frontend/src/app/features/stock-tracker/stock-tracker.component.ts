@@ -4806,7 +4806,24 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
                detail: 'No session with usable data' };
     }
 
-    const behind = Number(src.sessions_behind ?? 0);
+    // TWO different "behind" figures, and the badge was reading only one of them.
+    //
+    // sessions_behind is how far the EVALUATED session sits behind the newest one STORED. It is
+    // 0 whenever the screen is using the freshest row the database holds - which it almost
+    // always is, including when the database itself is a session out of date.
+    //
+    // sessions_behind_today is how many trading sessions have CLOSED since that newest stored
+    // one. That is the figure that says data is missing, and it is the one the red banner under
+    // this badge has always used. So on 2 Dec 2026 the screen showed a green "UP TO DATE
+    // 2026-11-30" chip immediately beside "1 completed trading session(s) behind" - two
+    // statements, opposite meanings, one inch apart. The green chip is the one that gets
+    // believed, and it was the wrong one.
+    //
+    // Both are counted now. Either being non-zero means a stock that crossed since cannot
+    // appear, which is the only thing the badge needs to convey.
+    const behindStored = Number(src.sessions_behind ?? 0);
+    const behindToday = Number(src.sessions_behind_today ?? 0);
+    const behind = Math.max(behindStored, behindToday);
     const pending = Number(src.pending_count ?? 0);
     const open = this.dash?.market_status === 'OPEN';
 
@@ -4814,8 +4831,11 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
     // cannot show a stock that crossed since, whatever its other figures look like.
     if (behind > 0) {
       return { label: 'SESSIONS BEHIND', color: '#fbbf24',
-               detail: behind + ' completed session(s) newer than ' + src.as_of
-                     + ' are not loaded' };
+               detail: behindToday > 0
+                 ? behindToday + ' trading session(s) have closed since ' + src.newest_stored_session
+                   + ', the newest session in the database. Backfill to bring this current.'
+                 : behindStored + ' completed session(s) newer than ' + src.as_of
+                   + ' are not loaded' };
     }
     // Judged on what is there, but not on everything. Distinct from DELAYED: the session is
     // current, some stocks in it could not be measured.
