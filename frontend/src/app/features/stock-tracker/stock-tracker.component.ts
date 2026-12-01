@@ -2279,15 +2279,27 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                   <table style="width:100%; border-collapse:collapse; min-width:720px;">
                     <thead>
                       <tr>
+                        <!-- The same columns the & Stochastic panel shows, so one strategy reads
+                             the same way in both places. Score and Weight Used are gone: this
+                             section states "no ranking" in its own heading, so a composite score
+                             described a selection it does not make.
+                             Stochastic is NOT shown here. This section screens on three
+                             conditions and never evaluates %K or %D, so a column of dashes would
+                             imply a test that was never run. -->
                         <th class="sb-hdr" style="text-align:center;">Rank</th>
                         <th class="sb-hdr">Symbol</th>
                         <th class="sb-hdr">Sector</th>
                         <th class="sb-hdr" style="text-align:right;">Prev Close</th>
                         <th class="sb-hdr" style="text-align:right;">Base Price</th>
+                        <th class="sb-hdr" style="text-align:right;" title="The price at the cut-off, which is what the position would be opened at.">Entry &#64; cut-off</th>
                         <th class="sb-hdr" style="text-align:right;">Current</th>
                         <th class="sb-hdr" style="text-align:right;">Return %</th>
-                        <th class="sb-hdr" style="text-align:right;">Score</th>
-                        <th class="sb-hdr" style="text-align:right;">Weight Used</th>
+                        <th class="sb-hdr" style="text-align:right;">Volume</th>
+                        <th class="sb-hdr" style="text-align:right;">20D Avg</th>
+                        <th class="sb-hdr" style="text-align:right;" title="Current day volume over the 20-session average. This orders the list.">Ratio</th>
+                        <th class="sb-hdr" style="text-align:right;">RSI</th>
+                        <th class="sb-hdr" style="text-align:center;">Status</th>
+                        <th class="sb-hdr" style="text-align:center;" title="Buy or sell this one stock, on its own">Action</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -2296,12 +2308,38 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                           <td class="sb-cell" style="text-align:center; font-weight:700; color:#facc15;">{{ p.rank }}</td>
                           <td class="sb-cell" style="color:#fff; font-weight:700;">{{ p.symbol }}</td>
                           <td class="sb-cell" style="color:#cbd5e1;">{{ p.sector || '-' }}</td>
-                          <td class="sb-cell" style="text-align:right; color:#94a3b8;">{{ p.previous_close | number:'1.2-2' }}</td>
-                          <td class="sb-cell" style="text-align:right; color:#cbd5e1;">{{ p.base_price | number:'1.2-2' }}</td>
-                          <td class="sb-cell" style="text-align:right; color:#fff; font-weight:600;">{{ p.current_price | number:'1.2-2' }}</td>
-                          <td class="sb-cell" style="text-align:right;" [class]="(p.return_pct || 0) >= 0 ? 'pos' : 'neg'">{{ p.return_pct | number:'1.2-2' }}%</td>
-                          <td class="sb-cell" style="text-align:right; color:#60a5fa; font-weight:800;">{{ p.score | number:'1.2-2' }}</td>
-                          <td class="sb-cell" style="text-align:right; color:#e2e8f0;">{{ p.weight_used | number:'1.0-0' }}</td>
+                          <td class="sb-cell" style="text-align:right; color:#94a3b8;">{{ p.previous_close != null ? (p.previous_close | number:'1.2-2') : '-' }}</td>
+                          <td class="sb-cell" style="text-align:right; color:#cbd5e1;">{{ p.base_price != null ? (p.base_price | number:'1.2-2') : '-' }}</td>
+                          <!-- Dash, not zero. Before the cut-off there is no entry price yet, and
+                               a 0 would read as one that had been captured. -->
+                          <td class="sb-cell" style="text-align:right; color:#cbd5e1;">{{ p.entry_price != null ? (p.entry_price | number:'1.2-2') : '-' }}</td>
+                          <td class="sb-cell" style="text-align:right; color:#fff; font-weight:600;">{{ p.current_price != null ? (p.current_price | number:'1.2-2') : '-' }}</td>
+                          <td class="sb-cell" style="text-align:right;"
+                              [class]="p.return_pct == null ? '' : ((p.return_pct || 0) >= 0 ? 'pos' : 'neg')">
+                            {{ p.return_pct != null ? ((p.return_pct | number:'1.2-2') + '%') : '-' }}</td>
+                          <td class="sb-cell" style="text-align:right; color:#94a3b8;">{{ p.volume != null ? (p.volume | number:'1.0-0') : '-' }}</td>
+                          <td class="sb-cell" style="text-align:right; color:#64748b;">{{ p.avg_20d_volume != null ? (p.avg_20d_volume | number:'1.0-0') : '-' }}</td>
+                          <td class="sb-cell" style="text-align:right; font-weight:800;"
+                              [style.color]="ratioColor(p.volume_ratio)">
+                            {{ p.volume_ratio != null ? ((p.volume_ratio | number:'1.2-2') + 'x') : '-' }}
+                            @if (p.volume_window_full === false) {
+                              <div style="font-size:8px; font-weight:700; color:#fbbf24;">{{ p.volume_sessions }}d</div>
+                            }</td>
+                          <td class="sb-cell" style="text-align:right; color:#cbd5e1;">{{ p.rsi14 != null ? (p.rsi14 | number:'1.1-1') : '-' }}</td>
+                          <td class="sb-cell" style="text-align:center;">
+                            <span style="font-size:9px; font-weight:800; border-radius:999px; padding:2px 8px;"
+                                  [style.background]="p.qualification_status === 'Qualified' ? '#0b3b37' : '#3a2608'"
+                                  [style.color]="p.qualification_status === 'Qualified' ? '#5ff5cd' : '#fde68a'">
+                              {{ p.qualification_status || 'Qualified' }}</span>
+                          </td>
+                          <td class="sb-cell" style="text-align:center; white-space:nowrap;">
+                            <button class="btn-row buy" [disabled]="volBreakPlacing"
+                                    (click)="buyVolBreakoutSymbols([p.symbol], p.symbol + ' only, from the provisional list.')"
+                                    title="Open a paper position in this stock alone">Buy</button>
+                            <button class="btn-row sell" style="margin-left:5px;" [disabled]="volBreakSelling"
+                                    (click)="sellVolBreakoutSymbols([p.symbol], p.symbol + ' only, from the provisional list.')"
+                                    title="Close the open paper position in this stock at the price read now">Sell</button>
+                          </td>
                         </tr>
                       }
                     </tbody>
@@ -5278,7 +5316,11 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
                       // Without it this panel screened on the crossing and volume only, so two
                       // lists under one heading answered different questions - on 26 Nov 2026 the
                       // table left 1 stock and this panel 13.
-                      { requireCrossing: 'true', applyRanking: 'false', limit: '10',
+                      // Five, not ten. The spec selects a Top 5 and the section beside this one
+                      // shows five; ten here meant the two halves of one strategy proposed
+                      // different numbers of positions for the same session.
+                      { requireCrossing: 'true', applyRanking: 'false',
+                        limit: String(this.LOW_SECTION_STOCKS),
                         requireRsiLevel: 'true',
                         // This section's own entry test, so the preview screens the same stocks
                         // the section does. Without these it previewed stocks below their

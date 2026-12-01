@@ -6896,6 +6896,10 @@ public class StockTrackerService {
      */
     static final List<String> PROVISIONAL_COLUMNS = List.of(
         "rank", "symbol", "sector", "previous_close", "base_price", "current_price",
+        // The cut-off entry. Contracted because BOTH provisional tables render it now, and a
+        // column the builder forgets renders as a dash that reads like missing market data
+        // rather than like a missing field.
+        "entry_price",
         "return_pct", "volume", "avg_20d_volume", "volume_ratio", "rsi14",
         "stoch_k", "stoch_d", "qualification_status");
 
@@ -7682,6 +7686,56 @@ public class StockTrackerService {
      *        base price, appeared as heading into tomorrow and then did not arrive. A preview
      *        that does not apply the section's own test is not a preview of that section.
      */
+    /**
+     * The traded price at today's cut-off, for the symbols a provisional list is proposing.
+     *
+     * <p>The Provisional table carries an "Entry @ cut-off" column because that is the price a
+     * position would actually be opened at - the strategy enters at the cut-off, not at the
+     * close. Before the cut-off has passed there is no such print, and this returns nothing for
+     * that symbol so the cell renders a dash. It does NOT substitute the current price: a
+     * live quote presented as the entry would be a figure the market never traded at that
+     * minute, and the whole point of this column is that the two are different.
+     *
+     * <p>Read exactly the way {@link #attachVolumeBreakoutPrices} reads it - the bar whose start
+     * IS the cut-off, never a window that could seek forward to a later bar - so the live
+     * preview and the frozen record cannot disagree about one stock's entry.
+     */
+    private Map<String, Double> cutoffPricesFor(List<Map<String, Object>> rows) {
+        Map<String, Double> out = new HashMap<>();
+        if (rows == null || rows.isEmpty()) return out;
+        List<String> symbols = new ArrayList<>(rows.size());
+        for (Map<String, Object> r : rows) {
+            String sym = normalizeSymbol(asText(r.get("symbol")));
+            if (sym != null && !sym.isBlank()) symbols.add(sym);
+        }
+        if (symbols.isEmpty()) return out;
+        try {
+            @SuppressWarnings("unchecked")
+            List<Object[]> found = em.createNativeQuery("""
+                SELECT UPPER(TRIM(c.symbol)), c.close
+                  FROM broker_market_candles c
+                 WHERE c.trade_date = ?1
+                   AND UPPER(COALESCE(c.candle_mode,'')) = 'INTRADAY'
+                   AND substr(c.candle_time, 12, 5) = ?2
+                   AND c.close > 0
+                   AND UPPER(TRIM(c.symbol)) IN (?3)
+                """)
+                .setParameter(1, priceSessionDate())
+                .setParameter(2, getTop10LockTime())
+                .setParameter(3, symbols)
+                .getResultList();
+            for (Object[] r : found) {
+                double px = getNumber(r[1]);
+                if (px > 0) out.put(asText(r[0]), Math.round(px * 100.0) / 100.0);
+            }
+        } catch (Exception e) {
+            // A missing entry column is a blank cell, not a failed section. The provisional list
+            // itself is unaffected by whether the cut-off bar has been stored yet.
+            log.warn("[Provisional] Could not read cut-off entry prices: {}", safeError(e.getMessage()));
+        }
+        return out;
+    }
+
     public Map<String, Object> getProvisionalTop10(Long userId, Long institutionId,
                                                    boolean requireCrossing,
                                                    boolean applyRanking,
@@ -7775,6 +7829,9 @@ public class StockTrackerService {
                     .collect(Collectors.toList());
             }
 
+            // One read for the whole list rather than one per row.
+            Map<String, Double> cutoffPrices = cutoffPricesFor(ranked);
+
             List<Map<String, Object>> rows = new ArrayList<>();
             int rank = 0;
             double sum = 0;
@@ -7786,6 +7843,11 @@ public class StockTrackerService {
                 row.put("sector", s.get("sector"));
                 row.put("base_price", s.get("base_price"));
                 row.put("previous_close", s.get("previous_close"));
+                // The cut-off print, or null while the cut-off is still ahead. Null and not the
+                // current price: the screen shows both columns, and filling this one from the
+                // other would make them agree by construction and say nothing.
+                row.put("entry_price",
+                        cutoffPrices.get(normalizeSymbol(asText(s.get("symbol")))));
                 // Rounded here, not left to the template: the raw quote is a float and reached the
                 // screen as 126.41999816894531 beside neighbours printed to two places.
                 row.put("current_price", round2(getD(s, "current_price")));
