@@ -1174,27 +1174,28 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                    selected holding period - entry price to that session's close. A stock whose
                    exit session has not closed is excluded, never counted as 0%, and the counts
                    are shown so a thin average is not read as a full one. -->
+              <!-- Reads this section's own bar, exactly as the Volume section does.
+                   It used to read holding_avg_return_pct, which is null whenever no settled
+                   exit exists - so the header said "Average Return Unavailable" while the
+                   Volume section beside it showed a figure for the same day off its bar. Two
+                   halves of one strategy answering the same question differently. -->
               <span style="display:inline-flex; align-items:baseline; gap:6px;
                            background:#0f172a; border-radius:5px; padding:3px 9px;"
-                    [title]="'Average of the return of each stock from its entry price to the Day '
-                             + lowTop.holding_days + ' close'
-                             + (lowTop.exit_trading_date ? ' (' + lowTop.exit_trading_date + ')' : '')
-                             + '. Stocks with no entry or no settled exit are excluded.'">
+                    [title]="'Average Day ' + lowHoldingDay + ' return of the trades recorded for '
+                             + (lowTop.as_of || 'this session')
+                             + '. The same number the bars below show for that day.'">
                 <span style="font-size:8.5px; color:#94a3b8; text-transform:uppercase;
                              letter-spacing:.5px;">Today Avg Return</span>
-                @if (lowTop.holding_avg_return_pct == null) {
+                @if (lowBarReturnFor(lowTop.as_of) == null) {
                   <span style="font-size:13px; font-weight:800; color:#94a3b8;">&mdash;</span>
-                  <span style="font-size:8.5px; color:#64748b;">Average Return Unavailable</span>
+                  <span style="font-size:8.5px; color:#64748b;">no Day {{ lowHoldingDay }} exit yet</span>
                 } @else {
                   <span style="font-size:13px; font-weight:800;"
-                        [class]="lowTop.holding_avg_return_pct >= 0 ? 'pos' : 'neg'">
-                    {{ lowTop.holding_avg_return_pct > 0 ? '+' : '' }}{{ lowTop.holding_avg_return_pct | number:'1.2-2' }}%
+                        [class]="(lowBarReturnFor(lowTop.as_of) || 0) >= 0 ? 'pos' : 'neg'">
+                    {{ (lowBarReturnFor(lowTop.as_of) || 0) > 0 ? '+' : '' }}{{ lowBarReturnFor(lowTop.as_of) | number:'1.2-2' }}%
                   </span>
                   <span style="font-size:8.5px; color:#64748b;">
-                    Day {{ lowTop.holding_days }}
-                    @if (lowTop.exit_trading_date) { &middot; exit {{ lowTop.exit_trading_date }} }
-                    &middot; {{ lowTop.holding_stocks_included }} in
-                    @if (lowTop.holding_stocks_excluded) { , {{ lowTop.holding_stocks_excluded }} out }
+                    Day {{ lowHoldingDay }} &middot; {{ lowBarTradesFor(lowTop.as_of) }} trade(s)
                   </span>
                 }
               </span>
@@ -4758,15 +4759,40 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
    * an absent one are different facts.
    */
   volBarReturnFor(tradeDate: string | null | undefined): number | null {
-    if (!tradeDate) return null;
-    const bar = this.volHoldingBars.find(b => b.trade_date === tradeDate);
-    return bar == null || bar.day_return == null ? null : Number(bar.day_return);
+    return this.barReturnFor(this.volHoldingBars, tradeDate);
   }
 
   /** How many trades stand behind that bar, so the header can show its basis. */
   volBarTradesFor(tradeDate: string | null | undefined): number {
+    return this.barTradesFor(this.volHoldingBars, tradeDate);
+  }
+
+  /** The & Stochastic section's header, reading its own bars. */
+  lowBarReturnFor(tradeDate: string | null | undefined): number | null {
+    return this.barReturnFor(this.lowHoldingBars, tradeDate);
+  }
+
+  lowBarTradesFor(tradeDate: string | null | undefined): number {
+    return this.barTradesFor(this.lowHoldingBars, tradeDate);
+  }
+
+  /**
+   * One implementation for both sections.
+   *
+   * <p>The Volume section was moved onto its bar and the & Stochastic section was not, so one
+   * header read "-0.62% Day 1 - 11 trade(s)" while the other still said "Average Return
+   * Unavailable" from holding_avg_return_pct - two sections of one strategy answering the same
+   * question differently. Sharing the lookup is what stops that recurring.
+   */
+  private barReturnFor(bars: any[], tradeDate: string | null | undefined): number | null {
+    if (!tradeDate) return null;
+    const bar = bars.find(b => b.trade_date === tradeDate);
+    return bar == null || bar.day_return == null ? null : Number(bar.day_return);
+  }
+
+  private barTradesFor(bars: any[], tradeDate: string | null | undefined): number {
     if (!tradeDate) return 0;
-    const bar = this.volHoldingBars.find(b => b.trade_date === tradeDate);
+    const bar = bars.find(b => b.trade_date === tradeDate);
     return bar == null ? 0 : (bar.day_trades || 0);
   }
 
