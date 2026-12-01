@@ -2917,8 +2917,13 @@ export class DataManagementComponent implements OnInit, OnDestroy {
       keys.reduce((n, k) => n + Number(c[k] || 0), 0);
     switch (key) {
       case 'active':      return sum('RUNNING', 'QUEUED');
-      case 'completed':   return sum('COMPLETED', 'PARTIALLY_COMPLETED');
-      case 'interrupted': return sum('INTERRUPTED');
+      // The L.23 statuses belong to tabs too, or an operation in one of them vanishes from
+      // every count while still sitting in the table. NO_DATA_AVAILABLE is finished work -
+      // the provider confirmed it holds nothing - so it belongs with completed, not failed.
+      case 'completed':   return sum('COMPLETED', 'PARTIALLY_COMPLETED',
+                                     'PARTIALLY_UPDATED', 'NO_DATA_AVAILABLE');
+      // Retryable work is outstanding work, which is what this tab is for.
+      case 'interrupted': return sum('INTERRUPTED', 'RETRY_PENDING');
       case 'failed':      return sum('FAILED');
       case 'cancelled':   return sum('CANCELLED');
       case 'all':         return Object.values(c).reduce((n: number, v: any) => n + Number(v || 0), 0);
@@ -2971,9 +2976,16 @@ export class DataManagementComponent implements OnInit, OnDestroy {
       case 'RUNNING':
       case 'QUEUED':              return 'badge badge-blue';
       case 'PARTIALLY_COMPLETED':
+      // Work outstanding, by two different routes. Orange for both: amber is this screen's
+      // "not finished", and a grey pill would read as nothing to do.
+      case 'PARTIALLY_UPDATED':
+      case 'RETRY_PENDING':
       case 'PENDING':
       case 'SKIPPED':
       case 'INTERRUPTED':         return 'badge badge-orange';
+      // Not an error and not success: the provider confirmed it holds nothing, so there is
+      // no action to take and nothing went wrong.
+      case 'NO_DATA_AVAILABLE':   return 'badge badge-slate';
       case 'FAILED':              return 'badge badge-red';
       case 'CANCELLED':           return 'badge badge-slate';
       default:                    return 'badge badge-slate';

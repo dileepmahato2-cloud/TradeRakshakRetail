@@ -404,8 +404,13 @@ public class DataWarehouseOperationService {
         long total = num(sum.get("total_units"));
         long done = num(sum.get("completed_units"));
         long failed = num(sum.get("failed_units"));
+        // Already gathered by checkpointSummary; they were simply not being used, which is why
+        // an operation that fetched nothing because the provider holds nothing reported the same
+        // status as one that half-finished.
+        long skipped = num(sum.get("skipped_units"));
+        long saved = num(sum.get("records_saved"));
 
-        String status = finalStatusFor(total, done, failed);
+        String status = finalStatusFor(total, done, failed, skipped, saved);
 
         em.createNativeQuery(
             "UPDATE dw_operation SET status = ?2, completed_at = CURRENT_TIMESTAMP,"
@@ -1051,14 +1056,56 @@ public class DataWarehouseOperationService {
      * @param done   units with status DONE
      * @param failed units with status FAILED
      */
+    /** Kept so existing callers compile; a run with no skip or save detail cannot be told apart. */
     static String finalStatusFor(long total, long done, long failed) {
+        return finalStatusFor(total, done, failed, 0, done > 0 ? 1 : 0);
+    }
+
+    /**
+     * The status an operation actually finished in, from what the checkpoints say.
+     *
+     * <p>L.23 separates processing completion from data availability, and the distinction is the
+     * whole point: "every chunk was attempted" and "the data is here" are different claims, and
+     * the specification is explicit that the first must not be reported as the second.
+     *
+     * <ul>
+     *   <li>NO_DATA_AVAILABLE - everything was dealt with and the provider confirmed it holds
+     *       nothing. Not a failure and not worth retrying; repeatedly asking for permanently
+     *       absent data is what L.23 asks to avoid.</li>
+     *   <li>PARTIALLY_UPDATED - every unit was dealt with and some data was persisted, but
+     *       failures remain. The database moved; synchronisation did not finish.</li>
+     *   <li>RETRY_PENDING - units failed and work is still outstanding. Recoverable, so it is
+     *       named as such rather than buried in PARTIALLY_COMPLETED where nobody would retry
+     *       it.</li>
+     *   <li>PARTIALLY_COMPLETED - progress was made and units remain.</li>
+     *   <li>FAILED - in scope, nothing achieved.</li>
+     * </ul>
+     *
+     * <p>Skipped units count as DEALT WITH, not outstanding. A unit the provider has confirmed
+     * empty is finished business; leaving it in the remaining count makes an operation look
+     * incomplete forever and invites a retry that cannot succeed.
+     */
+    static String finalStatusFor(long total, long done, long failed, long skipped, long saved) {
         // Nothing was in scope. Genuinely complete - there was no work, which is different from
         // work that was skipped.
         if (total <= 0) return "COMPLETED";
-        // Every unit finished. The only case that may claim completion.
-        if (done >= total) return "COMPLETED";
-        // Some progress, or an explicit failure: work remains, so say so.
-        if (done > 0 || failed > 0) return "PARTIALLY_COMPLETED";
+
+        long dealtWith = done + skipped;
+        if (dealtWith >= total) {
+            // Everything was attempted and nothing was stored, with the provider confirming it
+            // holds nothing for at least some of it. That is an availability answer, not a
+            // processing failure, and reporting it as COMPLETED is the exact confusion L.23
+            // names.
+            if (saved <= 0 && skipped > 0) return "NO_DATA_AVAILABLE";
+            // Dealt with, some data persisted, failures left over.
+            if (failed > 0) return "PARTIALLY_UPDATED";
+            return "COMPLETED";
+        }
+
+        // Work outstanding AND explicit failures: recoverable, and named so a retry is offered.
+        if (failed > 0) return "RETRY_PENDING";
+        // Some progress and units remain.
+        if (dealtWith > 0) return "PARTIALLY_COMPLETED";
         // In scope, nothing done, nothing explicitly failed - the run never achieved anything.
         return "FAILED";
     }

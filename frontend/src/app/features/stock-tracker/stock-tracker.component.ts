@@ -1200,6 +1200,19 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                 }
               </span>
             }
+              <!-- N.25. Derived from the payload, never a flag of its own, so it cannot
+                   disagree with the table below it. -->
+              <span style="display:inline-flex; align-items:center; gap:5px;
+                           background:#0f172a; border-radius:5px; padding:3px 9px;"
+                    [title]="dataStatus(lowTop).detail">
+                <span style="width:7px; height:7px; border-radius:50%;"
+                      [style.background]="dataStatus(lowTop).color"></span>
+                <span style="font-size:8.5px; font-weight:800; letter-spacing:.5px;"
+                      [style.color]="dataStatus(lowTop).color">{{ dataStatus(lowTop).label }}</span>
+                @if (lowTop?.as_of) {
+                  <span style="font-size:8.5px; color:#64748b;">{{ lowTop.as_of }}</span>
+                }
+              </span>
               <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
                       (click)="strategyDetailsOpen = true"
                       title="The complete entry test, shortlist rule and bar-chart basis for this section.">
@@ -1909,6 +1922,19 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                 }
               </span>
             }
+              <!-- N.25. Derived from the payload, never a flag of its own, so it cannot
+                   disagree with the table below it. -->
+              <span style="display:inline-flex; align-items:center; gap:5px;
+                           background:#0f172a; border-radius:5px; padding:3px 9px;"
+                    [title]="dataStatus(volTop).detail">
+                <span style="width:7px; height:7px; border-radius:50%;"
+                      [style.background]="dataStatus(volTop).color"></span>
+                <span style="font-size:8.5px; font-weight:800; letter-spacing:.5px;"
+                      [style.color]="dataStatus(volTop).color">{{ dataStatus(volTop).label }}</span>
+                @if (volTop?.as_of) {
+                  <span style="font-size:8.5px; color:#64748b;">{{ volTop.as_of }}</span>
+                }
+              </span>
               <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
                       (click)="volStrategyDetailsOpen = true"
                       title="The complete entry test for this section.">
@@ -4616,6 +4642,57 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
   }
 
   /** The full-screen strategy description for the Volume-only section. */
+  /**
+   * N.25: what state this section's data is actually in.
+   *
+   * <p>Every answer is derived from figures the payload already carries - the session it screened,
+   * how many sessions behind that is, whether anything was left unjudged - so the badge cannot
+   * disagree with the table beneath it. Nothing here is a separate flag that could go stale on
+   * its own.
+   *
+   * <p>The spec is explicit that UP TO DATE must not be shown merely because no session has
+   * closed since the last one loaded, and that is the case this exists for: a screen built from
+   * a six-day-old close looks exactly like one built this morning until it says otherwise.
+   * SESSIONS BEHIND is therefore its own state rather than a footnote on UP TO DATE.
+   */
+  dataStatus(src: any): { label: string; color: string; detail: string } {
+    if (!src) {
+      return { label: 'PENDING', color: '#94a3b8', detail: 'Not loaded yet' };
+    }
+    if (src.success === false) {
+      return { label: 'FAILED', color: '#f87171',
+               detail: src.message || 'The section could not be built' };
+    }
+    if (!src.as_of) {
+      return { label: 'UNAVAILABLE', color: '#f87171',
+               detail: 'No session with usable data' };
+    }
+
+    const behind = Number(src.sessions_behind ?? 0);
+    const pending = Number(src.pending_count ?? 0);
+    const open = this.dash?.market_status === 'OPEN';
+
+    // Stale beats everything else worth saying. A section one or more completed sessions behind
+    // cannot show a stock that crossed since, whatever its other figures look like.
+    if (behind > 0) {
+      return { label: 'SESSIONS BEHIND', color: '#fbbf24',
+               detail: behind + ' completed session(s) newer than ' + src.as_of
+                     + ' are not loaded' };
+    }
+    // Judged on what is there, but not on everything. Distinct from DELAYED: the session is
+    // current, some stocks in it could not be measured.
+    if (pending > 0) {
+      return { label: 'PARTIALLY UPDATED', color: '#fbbf24',
+               detail: pending + ' stock(s) could not be judged for want of data' };
+    }
+    if (open) {
+      return { label: 'LIVE', color: '#22c55e',
+               detail: 'Market open - prices move and the list can change until the cut-off' };
+    }
+    return { label: 'UP TO DATE', color: '#34d399',
+             detail: 'Screened on ' + src.as_of + ', the newest completed session' };
+  }
+
   // ── F.9 screening detail ───────────────────────────────────────────────────
   screenedOpen = false;
   screenedSrc: any = null;

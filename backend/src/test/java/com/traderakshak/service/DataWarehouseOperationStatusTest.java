@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import static com.traderakshak.service.DataWarehouseOperationService.finalStatusFor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 /**
  * The one rule the whole Data Warehouse recovery feature rests on.
@@ -45,10 +46,15 @@ class DataWarehouseOperationStatusTest {
     }
 
     @Test
-    @DisplayName("progress plus failures is partial, so the failures stay retryable")
-    void mixedProgressIsPartial() {
-        assertEquals("PARTIALLY_COMPLETED", finalStatusFor(10, 6, 4));
-        assertEquals("PARTIALLY_COMPLETED", finalStatusFor(10, 0, 4),
+    @DisplayName("progress plus failures is retryable, and now says so by name")
+    void mixedProgressIsRetryable() {
+        // Was PARTIALLY_COMPLETED. L.23 asks for RETRY_PENDING as its own status, and the
+        // intent behind this test is unchanged: the run must not read as finished while
+        // recoverable work remains. opCanRecover already returns true for either, because it
+        // also keys off remaining units - so naming the case costs nothing and tells a reader
+        // that a retry can actually succeed.
+        assertEquals("RETRY_PENDING", finalStatusFor(10, 6, 4));
+        assertEquals("RETRY_PENDING", finalStatusFor(10, 0, 4),
             "nothing succeeded, but four units failed explicitly and can be retried");
     }
 
@@ -71,8 +77,14 @@ class DataWarehouseOperationStatusTest {
     @DisplayName("a failure count alone never promotes an operation to COMPLETED")
     void failuresNeverComplete() {
         for (long failed = 1; failed <= 5; failed++) {
-            assertEquals("PARTIALLY_COMPLETED", finalStatusFor(10, 5, failed),
+            String st = finalStatusFor(10, 5, failed);
+            // The rule this test exists for is "not COMPLETED while units are outstanding".
+            // Which of the two outstanding statuses it lands on is a labelling choice; that it
+            // never claims completion is the invariant.
+            assertNotEquals("COMPLETED", st,
                 "failed=" + failed + " must not reach COMPLETED while units are outstanding");
+            assertEquals("RETRY_PENDING", st,
+                "explicit failures with work remaining are retryable and are named so");
         }
     }
 }
