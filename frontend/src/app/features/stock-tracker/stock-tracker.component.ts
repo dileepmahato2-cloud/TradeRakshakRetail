@@ -1861,24 +1861,30 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
           </span>
           <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
             @if (volTop?.top10?.length) {
+              <!-- Reads the SAME figure as this section's bar for the same session.
+                   It used to show avg_return_from_first_run - the average move since the first
+                   run of the day - under the label "Today Avg Return", while the bar beneath
+                   showed the holding-period return. Two different measurements under one name:
+                   +5.45% in the header beside -0.3 on the 27-Nov bar, and +5.25% beside -2.9 on
+                   the 30th. Neither was wrong arithmetic; they were answers to different
+                   questions, and only one of them is what Part D asks for. -->
               <span style="display:inline-flex; align-items:baseline; gap:6px;
                            background:#0f172a; border-radius:5px; padding:3px 9px;"
-                    [title]="volTop.first_run_is_today === false
-                               ? ('Average move of these stocks from the ' + volTop.first_run_date
-                                  + ' first run to the price now.')
-                               : 'Average move of these stocks from the first run of the day to now.'">
+                    [title]="'Average Day ' + volHoldingDay + ' return of the trades recorded for '
+                             + (volTop.as_of || 'this session')
+                             + '. The same number the bar below shows for that day.'">
                 <span style="font-size:8.5px; color:#94a3b8; text-transform:uppercase;
                              letter-spacing:.5px;">Today Avg Return</span>
-                @if (volTop.avg_return_from_first_run == null) {
+                @if (volBarReturnFor(volTop.as_of) == null) {
                   <span style="font-size:13px; font-weight:800; color:#94a3b8;">&mdash;</span>
+                  <span style="font-size:8.5px; color:#64748b;">no Day {{ volHoldingDay }} exit yet</span>
                 } @else {
                   <span style="font-size:13px; font-weight:800;"
-                        [class]="volTop.avg_return_from_first_run >= 0 ? 'pos' : 'neg'">
-                    {{ volTop.avg_return_from_first_run > 0 ? '+' : '' }}{{ volTop.avg_return_from_first_run | number:'1.2-2' }}%
+                        [class]="(volBarReturnFor(volTop.as_of) || 0) >= 0 ? 'pos' : 'neg'">
+                    {{ (volBarReturnFor(volTop.as_of) || 0) > 0 ? '+' : '' }}{{ volBarReturnFor(volTop.as_of) | number:'1.2-2' }}%
                   </span>
                   <span style="font-size:8.5px; color:#64748b;">
-                    @if (volTop.first_run_is_today === false) { {{ volTop.first_run_date }} }
-                    &middot; {{ volTop.first_run_priced }}/{{ volTop.count }}
+                    Day {{ volHoldingDay }} &middot; {{ volBarTradesFor(volTop.as_of) }} trade(s)
                   </span>
                 }
               </span>
@@ -4738,6 +4744,30 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
     // so the bar and the number cannot disagree. Drawn dotted and amber and dropped at the close,
     // because nothing here has been entered and the cut-off may keep a different set.
     return this.withProvisionalBar(settled, this.volProvisional?.stocks, this.volTop?.as_of, 'vol');
+  }
+
+  /**
+   * The return this section's bar shows for one session, or null when it has none.
+   *
+   * <p>The header and the bar must be one number. They were two: the header averaged the move
+   * since the first run of the day, the bar averaged the holding-period return, and both were
+   * labelled "Today Avg Return". Reading the bar directly makes disagreement impossible rather
+   * than merely unlikely - there is no second calculation left to drift.
+   *
+   * <p>Null rather than 0 when the session has no measurable return, because a flat average and
+   * an absent one are different facts.
+   */
+  volBarReturnFor(tradeDate: string | null | undefined): number | null {
+    if (!tradeDate) return null;
+    const bar = this.volHoldingBars.find(b => b.trade_date === tradeDate);
+    return bar == null || bar.day_return == null ? null : Number(bar.day_return);
+  }
+
+  /** How many trades stand behind that bar, so the header can show its basis. */
+  volBarTradesFor(tradeDate: string | null | undefined): number {
+    if (!tradeDate) return 0;
+    const bar = this.volHoldingBars.find(b => b.trade_date === tradeDate);
+    return bar == null ? 0 : (bar.day_trades || 0);
   }
 
   get volHoldingMax(): number {
