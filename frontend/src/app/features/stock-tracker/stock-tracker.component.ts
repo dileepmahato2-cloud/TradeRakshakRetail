@@ -2309,12 +2309,20 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                   </span>
                 </div>
               }
-              <!-- An empty list has to account for itself. The counts come from entry_funnel,
-                   which the backend attaches for exactly this and which this panel used to
-                   discard - so the only thing on screen was "No stock currently meets the entry
-                   test", which cannot distinguish a screen that ran and eliminated everything
-                   from one that never ran at all. -->
+              <!-- The panel shows STOCKS. The funnel is one click away, not on the face of it.
+                   An empty list still has to be able to account for itself - "No stock currently
+                   meets the entry test" cannot distinguish a screen that ran over 1,278 stocks
+                   and eliminated every one from a screen that never ran - but that is a question
+                   asked occasionally, not a permanent fixture of the section. Collapsed by
+                   default, and the control only exists on a day there is something to explain. -->
               @if (!volProvisional.stocks?.length && hasProvFunnel(volProvisional)) {
+                <button class="btn-outline" style="font-size:9px; padding:3px 10px; margin-bottom:8px;"
+                        (click)="volProvFunnelOpen = !volProvFunnelOpen"
+                        title="Account for the empty list: how many stocks each condition removed.">
+                  {{ volProvFunnelOpen ? 'Hide' : 'Why is this empty?' }}
+                </button>
+              }
+              @if (!volProvisional.stocks?.length && hasProvFunnel(volProvisional) && volProvFunnelOpen) {
                 <div style="font-size:9.5px; color:#cbd5e1; background:#0f172a; border-radius:6px;
                             padding:8px 10px; margin-bottom:8px;">
                   <div style="font-weight:800; color:#94a3b8; margin-bottom:5px;">
@@ -5366,6 +5374,9 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
     if (code >= 500)  return 'The server failed to build the list (HTTP ' + code + '). Its log has the reason.';
     return 'Could not load this section (HTTP ' + code + ').';
   }
+
+  /** Whether the empty-list explanation is expanded. Collapsed: the panel is for stocks. */
+  volProvFunnelOpen = false;
 
   /**
    * Why the provisional list is empty, from the funnel the payload already carries.
