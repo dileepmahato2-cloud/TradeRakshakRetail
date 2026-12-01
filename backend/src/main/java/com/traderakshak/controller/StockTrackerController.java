@@ -507,6 +507,15 @@ public class StockTrackerController {
             trackerService.getVolumeBreakoutPrevious(user.getId(), user.getInstitutionId())));
     }
 
+    @GetMapping("/volbreakout/today")
+    @Operation(summary = "Today's frozen five - the list that will be held on the next working "
+                       + "day. Empty until the cut-off has run.")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> volumeBreakoutToday(
+            @AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(ApiResponse.ok(
+            trackerService.getVolumeBreakoutToday(user.getId(), user.getInstitutionId())));
+    }
+
     @PostMapping("/volbreakout/finalize")
     @Operation(summary = "Freeze today's shortlist. Idempotent - a day already finalized is not "
                        + "recalculated, which is what makes it final.")

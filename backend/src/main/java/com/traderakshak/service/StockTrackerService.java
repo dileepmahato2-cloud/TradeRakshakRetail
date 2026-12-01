@@ -7256,25 +7256,68 @@ public class StockTrackerService {
      * the same entry test every time it is asked - so its membership CAN move as prices move, which
      * is exactly what this section is required not to do.
      */
-    @SuppressWarnings("unchecked")
+    /**
+     * Which session a shortlist panel is asking about, as the SQL comparison against today.
+     *
+     * <p>One character apart and opposite in meaning, which is why it is named rather than
+     * inlined. "Heading into tomorrow" asks what THIS session is producing; "Yesterday Qualified
+     * Stocks" asks what the last one produced and must exclude today, or today's cut-off would
+     * displace the held list mid-session. A single reader served both panels, which is how a
+     * section headed "Heading into tomorrow" came to display the previous trading day.
+     */
+    static String shortlistDateComparison(boolean todayOnly) {
+        return todayOnly ? "= ?" : "< ?";
+    }
+
     public Map<String, Object> getVolumeBreakoutPrevious(Long userId, Long institutionId) {
+        return getVolumeBreakoutShortlist(userId, institutionId, false);
+    }
+
+    /**
+     * TODAY's frozen shortlist - the five that will be held on the next working day.
+     *
+     * <p>A different question from {@link #getVolumeBreakoutPrevious}, and the two were being
+     * confused on screen. "Heading into tomorrow" was reading the PREVIOUS session's frozen five,
+     * so the panel that is supposed to show what the current session is producing showed what the
+     * last one produced - one whole trading day behind its own heading, and on the server it was
+     * showing 26 Nov while the session on screen was the 30th.
+     *
+     * <p>Empty until the cut-off, which is correct and is not the same as "nothing qualifies":
+     * before the cut-off the selection does not exist yet, and the caller shows the live screen
+     * instead. Once the cut-off has run, this is the record, and it does not move for the rest of
+     * the day.
+     */
+    public Map<String, Object> getVolumeBreakoutToday(Long userId, Long institutionId) {
+        return getVolumeBreakoutShortlist(userId, institutionId, true);
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> getVolumeBreakoutShortlist(Long userId, Long institutionId,
+                                                           boolean todayOnly) {
         Map<String, Object> out = new LinkedHashMap<>();
         long uid = userId == null ? 1L : userId;
         long inst = institutionId == null ? 1L : institutionId;
         try {
-            // The most recent finalized session STRICTLY BEFORE today. Monday's five are shown on
-            // Tuesday; Tuesday's own finalization at 15:30 does not displace them mid-session.
+            // Either today's own frozen list, or the most recent one STRICTLY BEFORE today.
+            // Both are legitimate questions and they belong to different panels: "Yesterday
+            // Qualified" asks the second, "Heading into tomorrow" asks the first.
             Object latest = em.createNativeQuery(
                 "SELECT MAX(trade_date) FROM volbreakout_shortlist "
-              + "WHERE user_id=? AND institution_id=? AND trade_date < ?")
+              + "WHERE user_id=? AND institution_id=? AND trade_date "
+              + shortlistDateComparison(todayOnly))
                 .setParameter(1, uid).setParameter(2, inst).setParameter(3, DateUtil.today())
                 .getSingleResult();
             String day = asText(latest);
             if (day == null || day.isBlank()) {
                 out.put("success", true);
                 out.put("top10", List.of());
-                out.put("message", "No finalized shortlist yet. The first one is stored at "
-                    + getVolumeBreakoutFinalizeTime() + " on the next trading day.");
+                out.put("awaiting_cutoff", todayOnly);
+                out.put("message", todayOnly
+                    ? "Today's shortlist is not frozen yet. It is stored at "
+                      + getVolumeBreakoutFinalizeTime() + ", and until then the list below is "
+                      + "live and can still change."
+                    : "No finalized shortlist yet. The first one is stored at "
+                      + getVolumeBreakoutFinalizeTime() + " on the next trading day.");
                 return out;
             }
 

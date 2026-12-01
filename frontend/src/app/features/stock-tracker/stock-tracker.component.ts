@@ -1484,13 +1484,19 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
             </table>
           </div>
           <!-- Heading into tomorrow - Provisional.
-               This replaced a "provisional" preview, and the difference is the whole point. The
-               preview recalculated the next selection every time it was asked, so its membership
-               moved with prices. This reads the IMMUTABLE snapshot written at the cut-off on the
-               previous trading day, so the five identities cannot change during a session - a
-               stock that no longer qualifies is retained, and a newly qualifying one cannot
-               enter until the next finalization replaces the whole list. Only the market data
-               moves. -->
+
+               TODAY's list, in whichever of its two states today is in:
+
+                 before the cut-off - the live screen, recalculated on every refresh. Membership
+                 moves with prices, nothing is committed, and that is what "provisional" means;
+
+                 after the cut-off - today's frozen five, which is what will be held tomorrow and
+                 which does not move again for the rest of the day.
+
+               It used to read the PREVIOUS session's frozen snapshot, which is a third thing
+               entirely and belongs to "Yesterday Qualified Stocks". That is why this panel ran a
+               full trading day behind its own heading - on the server it showed the 26 Nov list
+               while the session on screen was the 30th. -->
           <div style="border:1px dashed #3a4a5f; border-radius:6px; padding:9px 12px; margin-bottom:10px;">
             <div id="prevDayHeadControls"
                  style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:6px;">
@@ -1528,7 +1534,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                  controls alone and the two timestamps are not read as part of the average. -->
             <div id="provisionalMeta" style="font-size:9.5px; color:#94a3b8; margin-bottom:6px;">
                 @if (volPrev?.trade_date) {
-                Finalized {{ volPrev.trade_date }}
+                Frozen for tomorrow &mdash; {{ volPrev.trade_date }}
                 @if (volPrev.finalized_at) { at {{ volPrev.finalized_at }} }
                 @if (volPrev.data_complete === false) {
                   <span style="color:#facc15;" title="Fewer than the full shortlist had a complete 20-session window that day. Recorded short rather than padded.">
@@ -1541,7 +1547,13 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                 @if (volPrev.avg_priced != null) {
                   <span style="color:#64748b;">&middot; {{ volPrev.avg_priced }} of {{ volPrev.top10.length }} priced</span>
                 }
-              } @else { Identities frozen at the cut-off and fixed for the whole session }
+              } @else {
+                <!-- Neither frozen nor live-with-stocks. Before the cut-off this means nothing
+                     currently passes the entry test, which is a real answer and not the same as
+                     "the list is fixed" - the old text here claimed the identities were already
+                     frozen on a day that had not been frozen at all. -->
+                Nothing meets the entry test right now. This can still change before the cut-off.
+              }
               @if (volPrevReadAt) {
                 <span style="margin-left:6px; color:#64748b;">&middot; prices read {{ volPrevReadAt }}</span>
               }
@@ -2234,13 +2246,13 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                    read as part of the average beneath them. -->
               <div style="font-size:9.5px; color:#94a3b8; margin-bottom:6px;">
                 @if (volPrev?.trade_date) {
-                  Finalized {{ volPrev.trade_date }}
+                  Frozen for tomorrow &mdash; {{ volPrev.trade_date }}
                   @if (volPrev.finalized_at) { at {{ volPrev.finalized_at }} }
                   @if (volPrev.data_complete === false) {
                     <span style="color:#facc15;" title="Fewer than the full shortlist had a complete 20-session window that day. Recorded short rather than padded.">
                       &middot; stored short</span>
                   }
-                } @else { Not frozen yet - the shortlist is fixed at the cut-off }
+                } @else { Today is not frozen yet - the list below is live until the cut-off }
                 @if (volPrevReadAt) {
                   <span style="margin-left:6px; color:#64748b;">&middot; prices read {{ volPrevReadAt }}</span>
                 }
@@ -4439,31 +4451,43 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
 
 
 
+  /**
+   * What this session is producing for tomorrow.
+   *
+   * <p>TODAY's list, in both of its states - and it used to be yesterday's, which is the lag the
+   * panel was showing. /volbreakout/previous answers "the five finalized on the PREVIOUS trading
+   * session"; its own comment in the service says "Monday's five are shown on Tuesday". That is
+   * the right answer for "Yesterday Qualified Stocks" and the wrong one for a panel headed
+   * "Heading into tomorrow", which was therefore a whole trading day behind its own title - on
+   * the server it showed the 26 Nov list while the session on screen was the 30th.
+   *
+   * <p>The two states this panel actually has:
+   * <ul>
+   *   <li>before the cut-off - live, recalculated on every refresh, and genuinely provisional:
+   *       membership moves with prices and nothing has been committed;</li>
+   *   <li>after the cut-off - today's frozen five, which is the list that will be held tomorrow
+   *       and which does not move again.</li>
+   * </ul>
+   * Yesterday's list is neither of those and has its own section.
+   */
   loadVolumeBreakoutPrevious(): void {
     if (this.volPrevLoading) return;
     this.volPrevLoading = true;
-    this.api.get<any>('/tracker/volbreakout/previous').subscribe({
+    this.api.get<any>('/tracker/volbreakout/today').subscribe({
       next: r => {
         const frozen = r?.data || null;
         if (frozen?.top10?.length) {
-          // A frozen shortlist exists for that session. It is the record, so it wins.
+          // Today has been frozen. That IS tomorrow's list, so it wins and stops moving.
           this.volPrev = frozen;
           this.volPrevReadAt = new Date().toLocaleTimeString();
           this.volPrevLoading = false;
           return;
         }
-        // Nothing frozen yet - so show what is qualifying NOW.
-        //
-        // This panel is headed "Heading into tomorrow - Provisional" and rendered only the
-        // frozen shortlist, which is created at the 15:15 cut-off. Until one day had ever been
-        // finalized it was therefore permanently empty: no stocks, no Today Avg Return and
-        // nothing for the chart - while /volbreakout/current was returning five qualifying
-        // stocks the whole time. The panel showed the one list that is by definition NOT
-        // provisional, and hid the one that is.
+        // Before the cut-off: show what is qualifying NOW, and say that it is live.
         this.loadProvisionalFallback(frozen);
       },
       error: () => {
-        this.volPrev = { top10: [], message: 'Could not read the finalized shortlist.' };
+        this.volPrev = { top10: [], message: 'Could not read today\'s shortlist.' };
         this.volPrevLoading = false;
       }
     });
