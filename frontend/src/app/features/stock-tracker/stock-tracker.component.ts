@@ -1559,6 +1559,28 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
               }
             </div>
 
+            <!-- How stale this panel is, said where it is being read.
+                 Both section tables have carried this line for weeks; this panel never did,
+                 although the payload has always had the figure - getVolumeBreakoutCurrent
+                 delegates to getBelowPriceTop10, so sessions_behind_today is right there. The
+                 one thing it DID say was " . Prices as at the <date> close", in grey, at the end
+                 of a long paragraph of entry-test prose. So a panel headed "Heading into
+                 tomorrow", screening a two-day-old session, looked current. That is how a
+                 missing backfill reads as a calculation fault.
+
+                 Measured in TRADING sessions, never calendar days: Friday read on a Sunday is
+                 two calendar days old with nothing missing. -->
+            @if ((volPrev?.sessions_behind_today || 0) > 0) {
+              <div style="font-size:9.5px; margin-bottom:6px; padding:5px 8px; border-radius:5px;
+                          background:#3a1d1d; border:1px solid #7f1d1d; color:#fca5a5;">
+                <strong>{{ volPrev.sessions_behind_today }} completed trading session(s)
+                behind.</strong>
+                This list was screened on the {{ volPrev.newest_stored_session }} session, not on
+                today's. A stock that crossed after that cannot appear here whatever the entry
+                test says. Backfill the missing session(s) in Data Warehouse, then refresh.
+              </div>
+            }
+
             <!-- Today Avg Return, once. There were two on screen: this one and a full KPI tile
                  directly beneath it, both reporting the same number. -->
             @if (volPrev?.top10?.length) {
