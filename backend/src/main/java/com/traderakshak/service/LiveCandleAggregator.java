@@ -114,6 +114,9 @@ public class LiveCandleAggregator {
 
     /** Lazily resolved: the sync service reaches the live feed, which reaches this. Avoids a cycle. */
     private final ObjectProvider<StartupSyncService> syncProvider;
+    /** Through a provider, like syncProvider: the period folds need the exchange calendar, and
+     *  a hard constructor dependency here is a construction cycle waiting to happen. */
+    private final ObjectProvider<MarketCalendarService> calendarProvider;
 
     /** Wall-clock of the previous watchdog run, used to notice the machine having slept. */
     private volatile long lastWatchdogMillis = System.currentTimeMillis();
@@ -125,10 +128,12 @@ public class LiveCandleAggregator {
 
     public LiveCandleAggregator(EntityManager em, PlatformTransactionManager transactionManager,
                                 ObjectProvider<StartupSyncService> syncProvider,
+                                ObjectProvider<MarketCalendarService> calendarProvider,
                                 AppConfigService appConfig) {
         this.em = em;
         this.transactionManager = transactionManager;
         this.syncProvider = syncProvider;
+        this.calendarProvider = calendarProvider;
         this.appConfig = appConfig;
     }
 
@@ -860,6 +865,140 @@ public class LiveCandleAggregator {
         // already here from the backfill is the authority; this only fills a hole.
         + "ON CONFLICT (broker_name,broker_security_id,exchange_segment,candle_mode,"
         + "interval_key,candle_time) DO NOTHING";
+
+    /** Weekly and monthly bars are derived here too; kept distinct from the daily marker. */
+    static final String DERIVED_PERIOD_TYPE = "Period Candles (derived from daily)";
+
+    /**
+     * Fold a run of daily bars into one WEEKLY or MONTHLY candle.
+     *
+     * <p>Built from DAILY rows rather than from intraday, so a period candle inherits whatever
+     * the daily layer holds - the broker's own bars where they exist, the derived ones where
+     * they do not - instead of being limited to the symbols the live feed happened to tick.
+     *
+     * <p>Volume is SUMMED across the period, unlike the daily fold which takes the last
+     * cumulative reading. A daily bar's volume is already that session's total, so adding them
+     * is the whole-period figure; taking a maximum would report the busiest single day as the
+     * week's volume.
+     *
+     * <p>DO UPDATE, not DO NOTHING - the opposite of the daily fold, and deliberately. A daily
+     * bar from the broker is an authority that must never be overwritten by one built from
+     * ticks. A period bar has no such authority: it is a summary of rows that may still be
+     * backfilled, so a later run has to be able to correct it. The guard in the WHERE clause
+     * keeps that from reaching anything the broker supplied.
+     */
+    static final String PERIOD_FOLD_SQL =
+    "INSERT INTO broker_market_candles "
+        + "(broker_name,broker_security_id,exchange,exchange_segment,segment,instrument_type,"
+        + " symbol,trading_symbol,candle_mode,interval_key,interval_minutes,"
+        + " candle_time,trade_date,open,high,low,close,volume,total_volume,source,data_type) "
+        + "SELECT 'dhan', z.security_id, 'NSE', z.exchange_segment, 'EQUITY', 'EQUITY', "
+        + "       z.symbol, z.trading_symbol, :mode, 0, :mins, "
+        // Stamped on the period's CLOSING session, so a weekly bar sorts and joins beside the
+        // daily bar of the day it closed on rather than floating at the start of the week.
+        + "       :to || 'T00:00:00', :to, "
+        + "       z.open, z.high, z.low, z.close, z.vol, z.vol, 'LIVE_PERIOD', "
+        + "       '" + DERIVED_PERIOD_TYPE + "' "
+        + "FROM ("
+        + "  SELECT broker_security_id AS security_id, exchange_segment, symbol, trading_symbol, "
+        + "         (ARRAY_AGG(open  ORDER BY trade_date ASC))[1]  AS open, "
+        + "         (ARRAY_AGG(close ORDER BY trade_date DESC))[1] AS close, "
+        + "         MAX(high) AS high, MIN(low) AS low, "
+        + "         NULLIF(SUM(COALESCE(volume, 0)), 0) AS vol "
+        + "    FROM broker_market_candles "
+        + "   WHERE UPPER(COALESCE(candle_mode,'')) = 'DAILY' "
+        + "     AND trade_date >= :from AND trade_date <= :to "
+        + "     AND close IS NOT NULL AND close > 0 "
+        + "   GROUP BY broker_security_id, exchange_segment, symbol, trading_symbol"
+        + ") z "
+        + "ON CONFLICT (broker_name,broker_security_id,exchange_segment,candle_mode,"
+        + "interval_key,candle_time) DO UPDATE SET "
+        + "  open = EXCLUDED.open, high = EXCLUDED.high, low = EXCLUDED.low, "
+        + "  close = EXCLUDED.close, volume = EXCLUDED.volume, "
+        + "  total_volume = EXCLUDED.total_volume "
+        // Only ever correct a row this fold wrote. Anything the broker supplied stays as it is.
+        + "WHERE broker_market_candles.data_type = '" + DERIVED_PERIOD_TYPE + "'";
+
+    /**
+     * Whether {@code d} is the last trading day of its calendar week.
+     *
+     * <p>Static and taking the calendar as a predicate so it can be tested without a database.
+     * The point of asking rather than hard-coding Friday: when Friday is an exchange holiday the
+     * week closes on Thursday, and a weekly candle written on a day the market never opened -
+     * or not written at all - is a hole that only shows up weeks later.
+     */
+    static boolean isLastTradingDayOfWeek(java.util.function.Predicate<LocalDate> isTradingDay,
+                                          LocalDate d) {
+        LocalDate end = d.with(java.time.DayOfWeek.SUNDAY);
+        for (LocalDate x = d.plusDays(1); !x.isAfter(end); x = x.plusDays(1)) {
+            if (isTradingDay.test(x)) return false;
+        }
+        return true;
+    }
+
+    /** Whether {@code d} is the last trading day of its calendar month. Same reasoning. */
+    static boolean isLastTradingDayOfMonth(java.util.function.Predicate<LocalDate> isTradingDay,
+                                           LocalDate d) {
+        LocalDate end = d.withDayOfMonth(d.lengthOfMonth());
+        for (LocalDate x = d.plusDays(1); !x.isAfter(end); x = x.plusDays(1)) {
+            if (isTradingDay.test(x)) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Write the weekly and monthly bars on the sessions that close those periods.
+     *
+     * <p>Runs on the same repeating schedule as the daily fold and for the same reason: one shot
+     * at a fixed minute is one restart away from losing that period, and a missing weekly bar is
+     * not noticed until something reads it. The write is an upsert, so repetition is free.
+     *
+     * <p>Ordered after the daily fold within the hour - 15:50 against 15:40 - because a weekly
+     * bar built before today's daily bar exists would close on yesterday.
+     */
+    @Scheduled(cron = "0 50/10 15-18 * * MON-FRI", zone = "Asia/Kolkata")
+    public void writePeriodCloseCandles() {
+        if (!dailyCloseEnabled) return;
+        try {
+            MarketCalendarService cal = calendarProvider.getIfAvailable();
+            if (cal == null) return;
+            LocalDate today = LocalDate.now(IST);
+            if (!cal.isTradingDay(today)) return;
+
+            if (isLastTradingDayOfWeek(cal::isTradingDay, today)) {
+                LocalDate from = today.with(java.time.DayOfWeek.MONDAY);
+                int n = writePeriodCandlesFor("WEEKLY", 7 * 1440, from, today);
+                if (n > 0) log.info("[EodCandle] Weekly candle stored for {} symbol(s), {} to {}",
+                    n, from, today);
+            }
+            if (isLastTradingDayOfMonth(cal::isTradingDay, today)) {
+                LocalDate from = today.withDayOfMonth(1);
+                int n = writePeriodCandlesFor("MONTHLY", 30 * 1440, from, today);
+                if (n > 0) log.info("[EodCandle] Monthly candle stored for {} symbol(s), {} to {}",
+                    n, from, today);
+            }
+        } catch (Exception e) {
+            log.warn("[EodCandle] Period close write failed: {}", e.getMessage());
+        }
+    }
+
+    /** Visible for operations: rebuild one period's candle by hand. */
+    public int writePeriodCandlesFor(String mode, int nominalMinutes, LocalDate from, LocalDate to) {
+        if (mode == null || from == null || to == null || from.isAfter(to)) return 0;
+        try {
+            return new TransactionTemplate(transactionManager).execute(status ->
+                em.createNativeQuery(PERIOD_FOLD_SQL)
+                    .setParameter("mode", mode)
+                    .setParameter("mins", nominalMinutes)
+                    .setParameter("from", from.toString())
+                    .setParameter("to", to.toString())
+                    .executeUpdate());
+        } catch (Exception e) {
+            log.warn("[EodCandle] Could not write {} candles for {}..{}: {}",
+                mode, from, to, e.getMessage());
+            return 0;
+        }
+    }
 
     public int writeDailyCandlesFor(String tradeDate) {
         if (tradeDate == null || tradeDate.isBlank()) return 0;
