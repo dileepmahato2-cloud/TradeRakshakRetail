@@ -6258,8 +6258,23 @@ public class StockTrackerService {
             // list and the export above it all applied both. One section, two entry tests -
             // and the frozen list is the one that becomes tomorrow's positions, so the
             // discrepancy was in the part that actually trades.
-            false,                      // useNewestSession - this list is what is HELD, so it
-                                        //   stays a session behind, as it always has
+            // TRUE. The comment that stood here said "this list is what is HELD, so it stays a
+            // session behind, as it always has" - which was true of the panel this method used
+            // to serve, the frozen PREVIOUS-day list. That panel now reads
+            // /volbreakout/previous directly. What routes through here today is the
+            // pre-cut-off preview of what THIS session is producing for tomorrow, the 15:15
+            // freeze that stores it, and the export of that same list. All three are about the
+            // current session, and a session behind is exactly wrong for every one of them.
+            //
+            // The damage was not only on screen. finalizeVolumeBreakoutDay takes its trade date
+            // from this payload's as_of, so with useNewestSession=false the freeze stored the
+            // shortlist under the session BEFORE the newest - which is why "Heading into
+            // tomorrow" displayed "Finalized 2026-11-26" during the session of the 30th, and why
+            // a day that had just been finalized still reported itself as not frozen.
+            //
+            // With it true, as_of is the newest stored session and liveSessionBars overlays
+            // today's running prices on top of it, which is what a live preview is.
+            true,                       // useNewestSession
             false,                      // sortByReturn - the ratio orders this list
             true,                       // requireRsiLevel - daily RSI(14) >= 45
             // 0 - no ceiling. It was MAX_PCT_ABOVE_BASE (10%), and the screen stopped applying
@@ -6743,8 +6758,21 @@ public class StockTrackerService {
             Map<String, Object> panel = getVolumeBreakoutCurrent(uid, inst, 0, false);
             List<Map<String, Object>> all =
                 (List<Map<String, Object>>) panel.getOrDefault("top10", List.of());
-            String tradeDate = (forDate == null || forDate.isBlank())
-                ? String.valueOf(panel.getOrDefault("as_of", DateUtil.today())) : forDate;
+            // evaluating_session, not as_of.
+            //
+            // as_of is the newest session with STORED daily bars. During a live session that is
+            // yesterday, because today's daily bar is not written until the 15:40 fold - so a
+            // freeze run at the 15:15 cut-off stored today's shortlist under yesterday's date.
+            // The list was right and the label on it was a day out, which is the one thing a
+            // frozen record cannot afford: every reader of it, including the panel that asks
+            // whether today has been frozen yet, keys on that date.
+            //
+            // evaluating_session is today whenever the screen was built from the running feed,
+            // and falls back to as_of outside market hours. An explicit forDate still wins, so
+            // re-finalizing a past day by hand is unchanged.
+            String evaluated = String.valueOf(
+                panel.getOrDefault("evaluating_session", panel.getOrDefault("as_of", DateUtil.today())));
+            String tradeDate = (forDate == null || forDate.isBlank()) ? evaluated : forDate;
 
             if (tradeDate == null || tradeDate.isBlank()) {
                 out.put("success", false);
