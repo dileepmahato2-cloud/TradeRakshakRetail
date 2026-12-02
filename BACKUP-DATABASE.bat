@@ -55,12 +55,30 @@ set "OUTFILE=%BACKUP_ROOT%\%DB_NAME%-%LABEL%-%STAMP%.dump"
 
 echo  [..] Backing up %DB_NAME% to %OUTFILE%
 set "PGPASSWORD=%POSTGRES_PASSWORD%"
-"%PGDUMP_EXE%" -h localhost -p 5432 -U "%POSTGRES_USER%" -Fc -f "%OUTFILE%" "%DB_NAME%"
+:: Keep pg_dump's own words. Without this the script reported "pg_dump FAILED" and threw
+:: away the one sentence that says WHY: a version mismatch, a refused password, a full disk
+:: and a permission error all produced identical output, and START.bat then refused to start
+:: with nothing to go on.
+set "DUMPLOG=%BACKUP_ROOT%\pg_dump-last-error.txt"
+"%PGDUMP_EXE%" -h localhost -p 5432 -U "%POSTGRES_USER%" -Fc -f "%OUTFILE%" "%DB_NAME%" 2>"%DUMPLOG%"
 if errorlevel 1 (
     echo  [!] pg_dump FAILED. No backup was written.
+    echo.
+    echo      pg_dump said:
+    if exist "%DUMPLOG%" type "%DUMPLOG%"
+    echo.
+    echo      Saved to: %DUMPLOG%
+    echo      pg_dump in use: %PGDUMP_EXE%
+    rem The commonest cause, and the one the bare message hid completely: a pg_dump older
+    rem than the server refuses outright with "server version X; pg_dump version Y".
+    rem "rem" and not "::" - a :: label inside a parenthesised block is a cmd.exe parse error.
+    "%PGDUMP_EXE%" --version
+    echo.
     if exist "%OUTFILE%" del "%OUTFILE%" >nul 2>&1
     exit /b 1
 )
+:: A clean run must not leave a stale error file to be read as the current state.
+if exist "%DUMPLOG%" del "%DUMPLOG%" >nul 2>&1
 
 :: A dump that exists but is tiny is worse than none, because it looks like safety.
 set "OUTSIZE=0"
