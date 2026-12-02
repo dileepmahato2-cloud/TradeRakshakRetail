@@ -30,7 +30,7 @@ class LiveCandleBucketTest {
 
     /** intervalMinutes is @Value-injected, so set it the way Spring would. */
     private static LiveCandleAggregator aggregatorWithInterval(int minutes) throws Exception {
-        LiveCandleAggregator agg = new LiveCandleAggregator(null, null, null, null, null);
+        LiveCandleAggregator agg = new LiveCandleAggregator(null, null, null, null, null, null);
         Field f = LiveCandleAggregator.class.getDeclaredField("intervalMinutes");
         f.setAccessible(true);
         f.setInt(agg, minutes);

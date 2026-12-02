@@ -120,6 +120,19 @@ public class DhanLivePriceService {
      */
     private final List<WebSocket> sockets = new CopyOnWriteArrayList<>();
     private final Map<String, DhanLiveInstrument> subscribed = new ConcurrentHashMap<>();
+
+    /**
+     * How many instruments the feed is actually subscribed to, right now.
+     *
+     * <p>Not the same as the row count in {@code live_price_subscriptions}. That table is
+     * refreshed for TRACKED symbols only - even in ALL_NSE_EQ mode, where it is written purely so
+     * the "cannot receive live price" diagnostics keep working - so it reports the watchlist, not
+     * the feed. On this database it held 18 rows while 1,291 symbols were producing candles.
+     * Anything measuring coverage against that table is measuring the wrong denominator.
+     */
+    public int subscribedInstrumentCount() {
+        return subscribed.size();
+    }
     private final Map<String, LiveQuote> latestQuotes = new ConcurrentHashMap<>();
     /**
      * Quotes changed since the last database flush, keyed the same way as latestQuotes.

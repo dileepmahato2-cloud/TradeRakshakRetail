@@ -117,6 +117,8 @@ public class LiveCandleAggregator {
     /** Through a provider, like syncProvider: the period folds need the exchange calendar, and
      *  a hard constructor dependency here is a construction cycle waiting to happen. */
     private final ObjectProvider<MarketCalendarService> calendarProvider;
+    /** The live feed, for the one thing only it knows: how many instruments it subscribed to. */
+    private final ObjectProvider<DhanLivePriceService> livePriceProvider;
 
     /** Wall-clock of the previous watchdog run, used to notice the machine having slept. */
     private volatile long lastWatchdogMillis = System.currentTimeMillis();
@@ -129,11 +131,13 @@ public class LiveCandleAggregator {
     public LiveCandleAggregator(EntityManager em, PlatformTransactionManager transactionManager,
                                 ObjectProvider<StartupSyncService> syncProvider,
                                 ObjectProvider<MarketCalendarService> calendarProvider,
+                                ObjectProvider<DhanLivePriceService> livePriceProvider,
                                 AppConfigService appConfig) {
         this.em = em;
         this.transactionManager = transactionManager;
         this.syncProvider = syncProvider;
         this.calendarProvider = calendarProvider;
+        this.livePriceProvider = livePriceProvider;
         this.appConfig = appConfig;
     }
 
@@ -374,10 +378,30 @@ public class LiveCandleAggregator {
                 c.measuredBucket = at == null ? null : String.valueOf(at);
             }
 
-            Object want = em.createNativeQuery(
-                "SELECT COUNT(*) FROM live_price_subscriptions "
-                + "WHERE UPPER(COALESCE(status,'')) = 'SUBSCRIBED'").getSingleResult();
-            c.expectedSymbols = want == null ? 0 : ((Number) want).intValue();
+            // The denominator is what the FEED is subscribed to, asked of the feed itself.
+            //
+            // This counted rows in live_price_subscriptions, which is refreshed for TRACKED
+            // symbols only - even in ALL_NSE_EQ mode, where it is written purely to keep the
+            // "cannot receive live price" diagnostics working. It therefore reports the
+            // watchlist, not the universe. On this database it held 18 rows while 1,291 symbols
+            // were producing candles, so coverage measured against it reads 7,000% and the
+            // check that exists to catch a starved feed could never fire again.
+            //
+            // Through a provider: DhanLivePriceService already holds a reference to this class,
+            // so a hard dependency the other way is a construction cycle.
+            DhanLivePriceService feed = livePriceProvider == null
+                ? null : livePriceProvider.getIfAvailable();
+            int subscribed = feed == null ? 0 : feed.subscribedInstrumentCount();
+            if (subscribed <= 0) {
+                // The feed has not subscribed yet, or is not present. Fall back to the table -
+                // better a narrow denominator than none, and symbolsMeasurable() already treats
+                // zero as "no judgement".
+                Object want = em.createNativeQuery(
+                    "SELECT COUNT(*) FROM live_price_subscriptions "
+                    + "WHERE UPPER(COALESCE(status,'')) = 'SUBSCRIBED'").getSingleResult();
+                subscribed = want == null ? 0 : ((Number) want).intValue();
+            }
+            c.expectedSymbols = subscribed;
         } catch (Exception e) {
             log.debug("[LiveCandles] Coverage check failed: {}", e.getMessage());
         }
