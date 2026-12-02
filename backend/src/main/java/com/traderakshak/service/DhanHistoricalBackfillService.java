@@ -1718,9 +1718,7 @@ public class DhanHistoricalBackfillService {
             long importedCandles = totalImportedForJob(jobId);
             String outcome = importedCandles > 0
                 ? " Saved " + importedCandles + " candle(s)."
-                : " No candles were saved: every instrument already held complete data for this"
-                + " range, so nothing was downloaded. Widen the dates, or use Retry Failed &"
-                + " Skipped for the instruments that returned none.";
+                : " No candles were saved." + zeroCandleReason(jobId);
 
             // Carry the date cap into the COMPLETION message.
             //
@@ -1772,6 +1770,75 @@ public class DhanHistoricalBackfillService {
         } catch (Exception e) {
             return "";
         }
+    }
+
+    /**
+     * Why a run saved nothing. There are two quite different reasons and they were reported as
+     * one.
+     *
+     * <p>This used to say, unconditionally, "every instrument already held complete data for this
+     * range, so nothing was downloaded. Widen the dates." Job 32 on this database saved 0 and
+     * said exactly that - while every one of its 3,222 instruments had been REFUSED by the
+     * broker: 3,025 DH-907 ("no data present") and 197 DH-905 ("missing required fields, bad
+     * values"). Nothing had been skipped for already holding data. The message asserted the
+     * opposite of what happened and sent the operator to widen a date range that was correct,
+     * while the real answer - the broker had not published that session yet - was sitting in
+     * dhan_historical_errors.
+     *
+     * <p>A run that fetched nothing because there was nothing to fetch and a run that fetched
+     * nothing because every request was rejected are not the same event, and the difference is
+     * the whole of what the operator needs.
+     */
+    private String zeroCandleReason(Long jobId) {
+        try {
+            List<Object[]> codes = em.createNativeQuery(
+                "SELECT COALESCE(NULLIF(TRIM(error_code),''),'(no code)') AS code, COUNT(DISTINCT symbol) " +
+                "FROM dhan_historical_errors WHERE job_id=?1 AND status IN ('FAILED','SKIPPED') " +
+                "GROUP BY 1 ORDER BY 2 DESC")
+                .setParameter(1, jobId).getResultList();
+
+            if (codes.isEmpty()) {
+                return " Every instrument already held complete data for this range, so nothing"
+                     + " was downloaded. Widen the dates if you expected more.";
+            }
+
+            StringBuilder m = new StringBuilder(" The broker returned no usable data for ANY"
+                + " instrument in this run - nothing was skipped for already being complete.");
+            long total = 0;
+            for (Object[] row : codes) {
+                String code = String.valueOf(row[0]);
+                long n = row[1] instanceof Number num ? num.longValue() : 0;
+                total += n;
+                m.append(" ").append(n).append(" x ").append(code)
+                 .append(" (").append(explainDhanCode(code)).append(").");
+            }
+            m.append(" ").append(total).append(" symbol(s) in total.");
+            // The actionable half. DH-907 on a session that HAS settled is almost always the
+            // provider not having published it yet, and the only useful response is to wait -
+            // retrying immediately spends the rate limit to receive the same answer.
+            if (codes.stream().anyMatch(r -> PERMANENT_NO_DATA.equals(String.valueOf(r[0])))) {
+                m.append(" DH-907 across the whole universe usually means the broker has not"
+                       + " published that session yet rather than that the data is missing;"
+                       + " fetch it again later in the day rather than immediately.");
+            }
+            m.append(" Download Error Log lists every symbol and its reason.");
+            return m.toString();
+        } catch (Exception e) {
+            return " The reason could not be read back from the error log: "
+                 + String.valueOf(e.getMessage());
+        }
+    }
+
+    /** Plain words for the Dhan error codes this path actually sees. */
+    private static String explainDhanCode(String code) {
+        if (code == null) return "unknown";
+        return switch (code) {
+            case "DH-907" -> "broker holds no data for that range";
+            case "DH-905" -> "the request parameters were rejected";
+            case "DH-904" -> "rate limited";
+            case "(no code)" -> "no code returned";
+            default -> "see the error log";
+        };
     }
 
     private String friendlyJobError(Exception e) {
