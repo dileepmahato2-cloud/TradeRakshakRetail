@@ -109,7 +109,8 @@ public class MarketRegimeService {
           + "  FROM broker_market_candles"
           + "  WHERE UPPER(COALESCE(candle_mode,'')) = 'DAILY' AND close > 0"
           + "    AND UPPER(TRIM(symbol)) IN (:syms)"
-          + ") SELECT sym,"
+          + "), agg AS ("
+          + "  SELECT sym,"
           + "  MAX(close) FILTER (WHERE rn = 1)   AS last_close,"
           + "  MAX(close) FILTER (WHERE rn = 2)   AS prev_close,"
           + "  AVG(close) FILTER (WHERE rn <= 20)  AS dma20,"
@@ -123,10 +124,47 @@ public class MarketRegimeService {
           // rather than against an average it is itself a twentieth of.
           + "  AVG(vol)   FILTER (WHERE rn BETWEEN 2 AND 21) AS avg_vol20,"
           + "  COUNT(*)   AS bars"
-          + " FROM b WHERE rn <= " + LOOKBACK_SESSIONS + " GROUP BY sym";
+          + "  FROM b WHERE rn <= " + LOOKBACK_SESSIONS + " GROUP BY sym"
+          // ── The live overlay ────────────────────────────────────────────────────────
+          //
+          // Breadth is built from daily closes, and during a session today's daily close does
+          // not exist - it is not written until the 15:40 fold. So every figure on the screen
+          // described the last COMPLETED session, and said so, while the market moved in front
+          // of the reader. "% above 20 DMA" during a live session means today's price against
+          // the 20-session average, not the previous close against it.
+          //
+          // The moving averages deliberately stay on completed sessions: a 20-DMA is an average
+          // of closes, and folding a half-formed session into it would make the line itself move
+          // intraday. Only the CURRENT price is replaced, which is the comparison, not the
+          // benchmark.
+          //
+          // prev_close shifts with it. With today live, "advancing" has to mean today against
+          // the last close - leaving prev_close on rn=2 would compare a live price against the
+          // session before last and report the wrong direction for the whole market.
+          //
+          // The 52-week extremes extend rather than shift: a new high made this morning is a new
+          // high, and GREATEST/LEAST is how it becomes one without waiting for the close.
+          + "), q AS ("
+          + "  SELECT DISTINCT ON (UPPER(TRIM(symbol))) UPPER(TRIM(symbol)) AS sym,"
+          + "         current_price AS ltp, volume AS lvol"
+          + "    FROM live_price_quotes WHERE current_price > 0"
+          + "   ORDER BY UPPER(TRIM(symbol)), price_updated_at DESC"
+          + ") SELECT a.sym,"
+          + "  CASE WHEN :live = 1 AND q.ltp > 0 THEN q.ltp ELSE a.last_close END AS last_close,"
+          + "  CASE WHEN :live = 1 AND q.ltp > 0 THEN a.last_close ELSE a.prev_close END AS prev_close,"
+          + "  a.dma20, a.dma50, a.dma100, a.dma200,"
+          + "  CASE WHEN :live = 1 AND q.ltp > 0 THEN GREATEST(a.hi52, q.ltp) ELSE a.hi52 END AS hi52,"
+          + "  CASE WHEN :live = 1 AND q.ltp > 0 THEN LEAST(a.lo52, q.ltp)   ELSE a.lo52 END AS lo52,"
+          + "  CASE WHEN :live = 1 AND COALESCE(q.lvol,0) > 0 THEN q.lvol ELSE a.last_vol END AS last_vol,"
+          // avg_vol20 is unchanged either way: it is the twenty sessions BEFORE today, which is
+          // the same twenty whether or not today has closed.
+          + "  a.avg_vol20, a.bars"
+          + " FROM agg a LEFT JOIN q ON q.sym = a.sym";
 
         List<Object[]> rows = em.createNativeQuery(sql)
-            .setParameter("syms", u.symbols()).getResultList();
+            .setParameter("syms", u.symbols())
+            .setParameter("live", liveOverlayActive() ? 1 : 0)
+            .getResultList();
 
         List<StockState> out = new ArrayList<>(rows.size());
         for (Object[] r : rows) {
@@ -592,7 +630,13 @@ public class MarketRegimeService {
         }
 
         out.put("success", true);
-        out.put("as_of", latestSession());
+        // The session these figures describe. With the overlay on, that is TODAY - the prices
+        // are today's - and saying 2026-11-30 while showing live prices would be the same
+        // mislabel in the other direction.
+        boolean liveNow = liveOverlayActive();
+        out.put("as_of", liveNow ? DateUtil.today() : latestSession());
+        out.put("live_overlay", liveNow);
+        out.put("dma_basis_session", latestSession());
         out.put("generated_at", DateUtil.now());
         out.put("market_status", status);
         out.put("status_colour", colour);
@@ -660,6 +704,33 @@ public class MarketRegimeService {
         double sum = 0;
         for (int i = series.size() - n; i < series.size(); i++) sum += series.get(i);
         return sum / n;
+    }
+
+    /**
+     * Whether live quotes should stand in for today's unwritten daily close.
+     *
+     * <p>Not "is the market open" - that is a clock, and a clock cannot tell whether the feed is
+     * actually delivering. The test is whether a quote exists that is NEWER than the newest
+     * stored daily session: if so, the market has moved since that session closed and the screen
+     * should say what it has done. If the feed is dead, the newest quote is from the last
+     * session that ran and the overlay silently does not engage, which is the correct behaviour -
+     * better a figure labelled with the session it came from than a live label on stale prices.
+     */
+    boolean liveOverlayActive() {
+        try {
+            String newestDaily = latestSession();
+            if (newestDaily == null || newestDaily.isBlank()) return false;
+            Object o = em.createNativeQuery(
+                "SELECT MAX(price_updated_at) FROM live_price_quotes WHERE current_price > 0")
+                .getSingleResult();
+            String newestQuote = o == null ? null : String.valueOf(o);
+            if (newestQuote == null || newestQuote.length() < 10) return false;
+            // Compare dates only. A quote stamped later on the SAME day as the stored session is
+            // an after-close tick, not a newer session, and must not relabel the day as live.
+            return newestQuote.substring(0, 10).compareTo(newestDaily) > 0;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private String latestSession() {
