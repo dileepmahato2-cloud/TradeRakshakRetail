@@ -498,22 +498,31 @@ public class StockTrackerController {
             trackerService.dailyCloseSeries(symbol, Math.max(2, Math.min(days, 500)))));
     }
 
+    /**
+     * strategy: STOCH (default) or VOLUME.
+     *
+     * <p>Optional and defaulted, so every existing caller keeps the behaviour it had. The Volume
+     * section passes VOLUME to read its own frozen list rather than the Stochastic section's -
+     * before strategy_key existed there was only one list and both sections showed it.
+     */
     @GetMapping("/volbreakout/previous")
     @Operation(summary = "The five finalized on the previous trading session. Identities frozen, "
                        + "market data live.")
     public ResponseEntity<ApiResponse<Map<String, Object>>> volumeBreakoutPrevious(
+            @RequestParam(required = false) String strategy,
             @AuthenticationPrincipal User user) {
         return ResponseEntity.ok(ApiResponse.ok(
-            trackerService.getVolumeBreakoutPrevious(user.getId(), user.getInstitutionId())));
+            trackerService.getVolumeBreakoutPrevious(user.getId(), user.getInstitutionId(), strategy)));
     }
 
     @GetMapping("/volbreakout/today")
     @Operation(summary = "Today's frozen five - the list that will be held on the next working "
                        + "day. Empty until the cut-off has run.")
     public ResponseEntity<ApiResponse<Map<String, Object>>> volumeBreakoutToday(
+            @RequestParam(required = false) String strategy,
             @AuthenticationPrincipal User user) {
         return ResponseEntity.ok(ApiResponse.ok(
-            trackerService.getVolumeBreakoutToday(user.getId(), user.getInstitutionId())));
+            trackerService.getVolumeBreakoutToday(user.getId(), user.getInstitutionId(), strategy)));
     }
 
     @PostMapping("/volbreakout/finalize")
@@ -524,7 +533,9 @@ public class StockTrackerController {
             // rewritten whatever is passed.
             @RequestParam(required = false) String forDate,
             @AuthenticationPrincipal User user) {
-        return ResponseEntity.ok(ApiResponse.ok(trackerService.finalizeVolumeBreakoutDay(
+        // BOTH strategies. The cut-off belongs to the DAY, not to whichever section the
+        // button sits in - freezing one left the other with no record to show the next morning.
+        return ResponseEntity.ok(ApiResponse.ok(trackerService.finalizeVolumeBreakoutAll(
             user.getId(), user.getInstitutionId(), forDate)));
     }
 

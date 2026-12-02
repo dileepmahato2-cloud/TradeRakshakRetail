@@ -6207,6 +6207,20 @@ public class StockTrackerService {
     @SuppressWarnings("unchecked")
     public Map<String, Object> getVolumeBreakoutCurrent(Long userId, Long institutionId,
                                                         int screenLimit, boolean applyLiquidityGate) {
+        return getVolumeBreakoutCurrent(userId, institutionId, screenLimit, applyLiquidityGate, null);
+    }
+
+    /**
+     * The live screen for ONE strategy.
+     *
+     * <p>{@code requireStochOverride} null keeps the configured behaviour, which is what every
+     * existing caller wants. TRUE and FALSE are how the two strategies are distinguished: they
+     * are identical but for the stochastic cross, so one parameter separates them rather than a
+     * second copy of a 200-line screen that would then have to be kept in step by hand.
+     */
+    public Map<String, Object> getVolumeBreakoutCurrent(Long userId, Long institutionId,
+                                                        int screenLimit, boolean applyLiquidityGate,
+                                                        Boolean requireStochOverride) {
         // The safeguards must be applied BEFORE the top-N cut, so they change which five are
         // shortlisted rather than merely thinning the five already chosen. That means asking for
         // the uncapped list and cutting here. Only when one is actually configured: with both off
@@ -6248,7 +6262,7 @@ public class StockTrackerService {
             // the download file and the finalized snapshot, and those must be the strategy's
             // definition - a frozen day that depended on how a toggle happened to be set when
             // someone last looked at the page would not be reproducible.
-            isStochCrossRequired(),
+            requireStochOverride != null ? requireStochOverride : isStochCrossRequired(),
             // The section's remaining two conditions, which this call was NOT applying.
             //
             // It stopped at requireStochCross, so the overload chain supplied requireRsiLevel
@@ -6750,12 +6764,54 @@ public class StockTrackerService {
     // a reason nothing on screen could explain.
     @Transactional
     @SuppressWarnings("unchecked")
+    /**
+     * Freeze BOTH strategies for the session.
+     *
+     * <p>The screen has two sections and the cut-off belongs to the day, not to whichever section
+     * the button was pressed in. Freezing only one left the other with no record to show the next
+     * morning, which is the whole of "Yesterday Qualified Stocks" for that section.
+     *
+     * <p>Each is reported separately. One strategy qualifying nothing is a real and ordinary
+     * outcome - on the 2026-11-30 session the stochastic strategy had 8 candidates and the volume
+     * strategy 23 - and must not read as the other having failed.
+     */
+    public Map<String, Object> finalizeVolumeBreakoutAll(Long userId, Long institutionId,
+                                                         String forDate) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        List<Map<String, Object>> each = new ArrayList<>();
+        int stored = 0;
+        boolean allOk = true;
+        for (String key : new String[]{STRATEGY_STOCH, STRATEGY_VOLUME}) {
+            Map<String, Object> r = finalizeVolumeBreakoutDay(userId, institutionId, key, forDate);
+            r.put("strategy_key", key);
+            each.add(r);
+            Object c = r.get("count");
+            if (c instanceof Number n) stored += n.intValue();
+            if (!Boolean.TRUE.equals(r.get("success"))) allOk = false;
+        }
+        out.put("success", allOk);
+        out.put("strategies", each);
+        out.put("count", stored);
+        out.put("message", "Finalized " + stored + " row(s) across "
+            + each.size() + " strategies. Each section's list is stored separately.");
+        return out;
+    }
+
     public Map<String, Object> finalizeVolumeBreakoutDay(Long userId, Long institutionId, String forDate) {
+        return finalizeVolumeBreakoutDay(userId, institutionId, STRATEGY_STOCH, forDate);
+    }
+
+    public Map<String, Object> finalizeVolumeBreakoutDay(Long userId, Long institutionId,
+                                                         String strategyKey, String forDate) {
         Map<String, Object> out = new LinkedHashMap<>();
         long uid = userId == null ? 1L : userId;
         long inst = institutionId == null ? 1L : institutionId;
         try {
-            Map<String, Object> panel = getVolumeBreakoutCurrent(uid, inst, 0, false);
+            String strategy = normalizeStrategyKey(strategyKey);
+            // VOLUME is the same test without the stochastic cross. Asking the screen for the
+            // right one here is what makes the two frozen lists differ at all.
+            Map<String, Object> panel = getVolumeBreakoutCurrent(
+                uid, inst, 0, false, STRATEGY_VOLUME.equals(strategy) ? Boolean.FALSE : null);
             List<Map<String, Object>> all =
                 (List<Map<String, Object>>) panel.getOrDefault("top10", List.of());
             // evaluating_session, not as_of.
@@ -6781,7 +6837,7 @@ public class StockTrackerService {
             }
             // Already frozen? Say so and stop. Reported as a success, because "the day is already
             // final" is the desired state, not a failure.
-            long existing = countFinalizedRows(uid, inst, tradeDate);
+            long existing = countFinalizedRows(uid, inst, strategy, tradeDate);
             if (existing > 0) {
                 out.put("success", true);
                 out.put("already_finalized", true);
@@ -6841,7 +6897,7 @@ public class StockTrackerService {
             int written = 0;
             for (int i = 0; i < eligible.size(); i++) {
                 Map<String, Object> r = eligible.get(i);
-                written += insertFinalizedRow(uid, inst, tradeDate, i + 1, r, all.size(), complete,
+                written += insertFinalizedRow(uid, inst, strategy, tradeDate, i + 1, r, all.size(), complete,
                                               now, priceAsOf, pricesAreForThisSession);
             }
             out.put("price_as_of", priceAsOf);
@@ -6876,11 +6932,25 @@ public class StockTrackerService {
     }
 
     private long countFinalizedRows(long userId, long institutionId, String tradeDate) {
+        return countFinalizedRows(userId, institutionId, STRATEGY_STOCH, tradeDate);
+    }
+
+    /**
+     * How many rows one STRATEGY has frozen for a session.
+     *
+     * <p>Per strategy, not per day. Unscoped, the first strategy to freeze a session made the
+     * second one report "already finalized" and return without writing - so only ever one of the
+     * two lists existed, and the Volume section had nothing of its own to read.
+     */
+    private long countFinalizedRows(long userId, long institutionId, String strategyKey,
+                                    String tradeDate) {
         try {
             Object n = em.createNativeQuery(
                 "SELECT COUNT(*) FROM volbreakout_shortlist WHERE user_id=? AND institution_id=? "
-              + "AND trade_date=?")
-                .setParameter(1, userId).setParameter(2, institutionId).setParameter(3, tradeDate)
+              + "AND COALESCE(strategy_key,'STOCH')=? AND trade_date=?")
+                .setParameter(1, userId).setParameter(2, institutionId)
+                .setParameter(3, normalizeStrategyKey(strategyKey))
+                .setParameter(4, tradeDate)
                 .getSingleResult();
             return n instanceof Number num ? num.longValue() : 0;
         } catch (Exception e) {
@@ -6922,6 +6992,27 @@ public class StockTrackerService {
      *
      * <p>Naming the contract turns a silent omission into a logged one.
      */
+    /**
+     * The two strategies this application freezes, as stored on volbreakout_shortlist.
+     *
+     * <p>They differ by exactly one condition. Both require previous close below the base price,
+     * current price at or above it, session volume above the 20-session average and RSI(14) at or
+     * above 45; STOCH additionally requires %K to have crossed above %D from the previous candle
+     * to the current one.
+     *
+     * <p>Named constants rather than string literals at each call site: the value is a database
+     * key, and a silent typo would write a third strategy nobody reads - on a table whose whole
+     * purpose is "this is the record", that is the worst failure mode available.
+     */
+    public static final String STRATEGY_STOCH  = "STOCH";
+    public static final String STRATEGY_VOLUME = "VOLUME";
+
+    /** Valid, or the stochastic strategy - never a key the readers will not find. */
+    public static String normalizeStrategyKey(String raw) {
+        String k = raw == null ? "" : raw.trim().toUpperCase();
+        return STRATEGY_VOLUME.equals(k) ? STRATEGY_VOLUME : STRATEGY_STOCH;
+    }
+
     static final List<String> PROVISIONAL_COLUMNS = List.of(
         "rank", "symbol", "sector", "previous_close", "base_price", "current_price",
         // The cut-off entry. Contracted because BOTH provisional tables render it now, and a
@@ -7106,6 +7197,22 @@ public class StockTrackerService {
     private int insertFinalizedRow(long userId, long institutionId, String tradeDate, int rank,
                                    Map<String, Object> r, int qualifying, boolean complete,
                                    String now, String priceAsOf, boolean pricesAreCurrent) {
+        return insertFinalizedRow(userId, institutionId, STRATEGY_STOCH, tradeDate, rank, r,
+                                  qualifying, complete, now, priceAsOf, pricesAreCurrent);
+    }
+
+    /**
+     * Store one row of a strategy's frozen shortlist.
+     *
+     * <p>strategy_key is appended as the LAST column and the last bind, deliberately: putting it
+     * first would have shifted all twenty-eight existing positional parameters by one, and a
+     * silent off-by-one across twenty-eight binds on the table that IS the record is not a risk
+     * worth taking for tidier column order.
+     */
+    private int insertFinalizedRow(long userId, long institutionId, String strategyKey,
+                                   String tradeDate, int rank,
+                                   Map<String, Object> r, int qualifying, boolean complete,
+                                   String now, String priceAsOf, boolean pricesAreCurrent) {
         try {
             return em.createNativeQuery(
                 "INSERT INTO volbreakout_shortlist(user_id,institution_id,trade_date,rank,symbol,"
@@ -7116,9 +7223,13 @@ public class StockTrackerService {
               // read at 15:15, whether the stock was judged or merely held, and the real clock
               // time the entry was captured rather than the finalize time it was assumed to be.
               + "stoch_k,stoch_d,stoch_k_prev,stoch_d_prev,qualification_status,entry_captured_at,"
-              + "price_as_of) "
-              + "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
-              + "ON CONFLICT (user_id,institution_id,trade_date,symbol) DO NOTHING")
+              + "price_as_of,strategy_key) "
+              + "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
+              // The conflict target carries the strategy now, matching
+              // ux_volbreak_strategy_day_symbol. Without it the second strategy's freeze for a
+              // session collided with the first and was dropped by DO NOTHING - no error, no
+              // row - which is why the Volume section has never had a frozen list of its own.
+              + "ON CONFLICT (user_id,institution_id,strategy_key,trade_date,symbol) DO NOTHING")
                 .setParameter(1, userId).setParameter(2, institutionId).setParameter(3, tradeDate)
                 .setParameter(4, rank)
                 .setParameter(5, String.valueOf(r.get("symbol")))
@@ -7150,6 +7261,7 @@ public class StockTrackerService {
                 // The provider's own session for this price. Null when nothing reported one -
                 // an assumed timestamp is worse than an absent one.
                 .setParameter(28, priceAsOf)
+                .setParameter(29, normalizeStrategyKey(strategyKey))
                 .executeUpdate();
         } catch (Exception e) {
             log.warn("[VolBreakout] Could not store {} for {}: {}",
@@ -7298,7 +7410,13 @@ public class StockTrackerService {
     }
 
     public Map<String, Object> getVolumeBreakoutPrevious(Long userId, Long institutionId) {
-        return getVolumeBreakoutShortlist(userId, institutionId, false);
+        return getVolumeBreakoutPrevious(userId, institutionId, STRATEGY_STOCH);
+    }
+
+    /** The previous session's frozen five for ONE strategy. */
+    public Map<String, Object> getVolumeBreakoutPrevious(Long userId, Long institutionId,
+                                                         String strategyKey) {
+        return getVolumeBreakoutShortlist(userId, institutionId, strategyKey, false);
     }
 
     /**
@@ -7316,11 +7434,18 @@ public class StockTrackerService {
      * the day.
      */
     public Map<String, Object> getVolumeBreakoutToday(Long userId, Long institutionId) {
-        return getVolumeBreakoutShortlist(userId, institutionId, true);
+        return getVolumeBreakoutToday(userId, institutionId, STRATEGY_STOCH);
+    }
+
+    /** Today's frozen five for ONE strategy - the list that will be held tomorrow. */
+    public Map<String, Object> getVolumeBreakoutToday(Long userId, Long institutionId,
+                                                      String strategyKey) {
+        return getVolumeBreakoutShortlist(userId, institutionId, strategyKey, true);
     }
 
     @SuppressWarnings("unchecked")
     private Map<String, Object> getVolumeBreakoutShortlist(Long userId, Long institutionId,
+                                                           String strategyKey,
                                                            boolean todayOnly) {
         Map<String, Object> out = new LinkedHashMap<>();
         long uid = userId == null ? 1L : userId;
@@ -7329,11 +7454,18 @@ public class StockTrackerService {
             // Either today's own frozen list, or the most recent one STRICTLY BEFORE today.
             // Both are legitimate questions and they belong to different panels: "Yesterday
             // Qualified" asks the second, "Heading into tomorrow" asks the first.
+            // Scoped to ONE strategy. Without this the Volume section would read whichever
+            // session the Stochastic strategy last froze and present it as its own - two
+            // different entry tests under one list, which is exactly what the strategy_key
+            // column exists to prevent.
+            String strategy = normalizeStrategyKey(strategyKey);
             Object latest = em.createNativeQuery(
                 "SELECT MAX(trade_date) FROM volbreakout_shortlist "
-              + "WHERE user_id=? AND institution_id=? AND trade_date "
+              + "WHERE user_id=? AND institution_id=? AND COALESCE(strategy_key,'STOCH')=? "
+              + "AND trade_date "
               + shortlistDateComparison(todayOnly))
-                .setParameter(1, uid).setParameter(2, inst).setParameter(3, DateUtil.today())
+                .setParameter(1, uid).setParameter(2, inst).setParameter(3, strategy)
+                .setParameter(4, DateUtil.today())
                 .getSingleResult();
             String day = asText(latest);
             if (day == null || day.isBlank()) {
@@ -7358,9 +7490,11 @@ public class StockTrackerService {
               // now", not "what did it read when this stock was chosen" - and the second is what
               // a record of a past selection has to be able to show.
               + "stoch_k,stoch_d,stoch_k_prev,stoch_d_prev,qualification_status,entry_captured_at "
-              + "FROM volbreakout_shortlist WHERE user_id=? AND institution_id=? AND trade_date=? "
+              + "FROM volbreakout_shortlist WHERE user_id=? AND institution_id=? "
+              + "AND COALESCE(strategy_key,'STOCH')=? AND trade_date=? "
               + "ORDER BY rank ASC")
-                .setParameter(1, uid).setParameter(2, inst).setParameter(3, day)
+                .setParameter(1, uid).setParameter(2, inst).setParameter(3, strategy)
+                .setParameter(4, day)
                 .getResultList();
 
             List<String> symbols = rows.stream().map(r -> asText(r[1])).toList();
