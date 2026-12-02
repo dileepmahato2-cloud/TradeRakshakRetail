@@ -666,17 +666,26 @@ public class DhanLivePriceService {
      *
      * <p>{@code livefeed.universe}:
      * <ul>
-     *   <li>{@code TRACKED} (default) — only uploaded stocks. Keeps tick volume and DB writes
-     *       proportional to what the tracker actually ranks.</li>
-     *   <li>{@code ALL_NSE_EQ} — every NSE equity in the Dhan instrument master (~9,600).
-     *       Quotes land in live_price_quotes for the whole universe; tracked_stocks is still
-     *       only updated for uploaded symbols, because that UPDATE matches on symbol.</li>
+     *   <li>{@code ALL_NSE_EQ} (default) — every NSE equity in the Dhan instrument master.
+     *       Quotes land in live_price_quotes for the whole universe, and every one of them is
+     *       folded into a candle, so the market is stored during the session rather than only
+     *       the part of it that happens to be uploaded.</li>
+     *   <li>{@code TRACKED} — only uploaded stocks. Keeps tick volume and DB writes
+     *       proportional to what the tracker ranks; set this when the host cannot carry the
+     *       wide feed.</li>
      * </ul>
-     * The wide universe costs roughly 8x the ticks and DB writes, and needs more than one
-     * feed connection — size the host accordingly.
+     *
+     * <p>The default was TRACKED, which answered a narrower question than the application asks:
+     * the candle table is the master record of the market, not of one user's watchlist, and a
+     * stock cannot be screened, ranked or backfilled from bars that were never recorded.
+     *
+     * <p>The wide universe costs roughly 8x the ticks and database writes and opens one feed
+     * connection per {@link #MAX_CONNECTION_INSTRUMENTS} instruments. On a small host set
+     * {@code livefeed.universe=TRACKED} in app_config and give the JVM an explicit heap - a bare
+     * {@code java -jar} on a 2 GB box takes ~512 MB and will not carry this.
      */
     private List<DhanLiveInstrument> loadSubscriptionUniverse() {
-        if ("ALL_NSE_EQ".equalsIgnoreCase(appConfig.getString("livefeed.universe", "TRACKED"))) {
+        if ("ALL_NSE_EQ".equalsIgnoreCase(appConfig.getString("livefeed.universe", "ALL_NSE_EQ"))) {
             List<DhanLiveInstrument> wide = loadWideUniverse();
             if (!wide.isEmpty()) {
                 // Still refresh mappings/subscription rows for tracked symbols so the
@@ -703,6 +712,18 @@ public class DhanLivePriceService {
                 "AND COALESCE(underlying_symbol,'')<>'' " +
                 "AND UPPER(COALESCE(exchange_segment,''))='NSE_EQ' " +
                 "AND UPPER(COALESCE(instrument,'')) IN ('EQUITY','ES','EQ') " +
+                // instrument_type='ES' is what makes this EQUITY STOCKS rather than everything
+                // Dhan files under NSE_EQ. Without it the match is 10,049 rows on this database,
+                // and the great majority are debt: state development loans and corporate bonds
+                // ("SDL MH 6.4% 2030", "CHOLA 8.65% 2029 SR 636") that carry instrument='EQUITY'
+                // in the master. Subscribing to those would spend three feed connections and
+                // most of the tick budget on instruments no equity strategy will ever screen.
+                //
+                // The same predicate the Data Warehouse backfill uses for its "ES - Equity Stock"
+                // filter, deliberately: the live feed and the backfill must cover the same
+                // universe, or a stock is stored by one and not the other. 3,222 rows here,
+                // which is the figure the backfill reports.
+                "AND UPPER(COALESCE(instrument_type,''))='ES' " +
                 "ORDER BY underlying_symbol").getResultList();
             Map<String, DhanLiveInstrument> byKey = new LinkedHashMap<>();
             for (Object[] row : rows) {
@@ -962,11 +983,23 @@ public class DhanLivePriceService {
         LiveQuote previous = latestQuotes.put(quote.key(), quote);
         ticksReceived.incrementAndGet();
         lastTickMillis.set(System.currentTimeMillis());
-        if (previous != null && previous.sameMarketValues(quote)) return;
-
-        // Fold the tick into its 5-minute bar. Done here rather than in the flush because the
-        // flush deliberately drops ticks whose market values are unchanged, and a bar still needs
-        // to see them to close on the right price. This call does no I/O.
+        // Fold the tick into its bar BEFORE the unchanged-values guard below.
+        //
+        // The comment that used to sit here said the fold was placed before the flush precisely
+        // so that ticks with unchanged market values still reach the bar - and it sat UNDER an
+        // early return that had already discarded exactly those ticks. The code did the opposite
+        // of what it said.
+        //
+        // The consequence is the coverage gap. A stock whose quote does not change between
+        // pushes - which is most of a 3,000-name equity universe for most of a session - folded
+        // its FIRST tick and then nothing ever again, so it got a bar in one bucket and none in
+        // any later one. On 2026-11-30 that left 194 of 1,266 subscribed symbols with a bar all
+        // day and 1,072 with none, and the 15:15 cut-off bar the entry price is read from
+        // existed for 177 symbols instead of the universe.
+        //
+        // A bar must see every tick. An unchanged price is still a price at that minute, and
+        // folding it is what makes the bar exist and close on the right figure. onTick does no
+        // I/O - it writes into an in-memory map - so this is not a cost worth optimising away.
         if (candleAggregator != null) {
             try {
                 candleAggregator.onTick(quote.symbol(), quote.tradingSymbol(), quote.securityId(),
@@ -975,6 +1008,10 @@ public class DhanLivePriceService {
                 log.debug("Live candle fold failed for {}: {}", quote.symbol(), e.getMessage());
             }
         }
+
+        // Nothing new to broadcast or persist: the screen already shows these values. The BAR,
+        // above, has already seen the tick.
+        if (previous != null && previous.sameMarketValues(quote)) return;
 
         // Buffer for the next flush; the screen is updated straight away either way.
         pendingQuotes.put(quote.key(), quote);
