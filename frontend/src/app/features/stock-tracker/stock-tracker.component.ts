@@ -2268,10 +2268,12 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                    both sections look at the same day. Its own row, so the timestamps are never
                    read as part of the average beneath them. -->
               <div style="font-size:9.5px; color:#94a3b8; margin-bottom:6px;">
-                @if (volPrev?.trade_date) {
-                  Frozen for tomorrow &mdash; {{ volPrev.trade_date }}
-                  @if (volPrev.finalized_at) { at {{ volPrev.finalized_at }} }
-                  @if (volPrev.data_complete === false) {
+                <!-- volPrevVolume, not volPrev. This section's freeze is its own now; volPrev
+                     is the & Stochastic section's, and the two select different stocks. -->
+                @if (volPrevVolume?.trade_date) {
+                  Frozen for tomorrow &mdash; {{ volPrevVolume.trade_date }}
+                  @if (volPrevVolume.finalized_at) { at {{ volPrevVolume.finalized_at }} }
+                  @if (volPrevVolume.data_complete === false) {
                     <span style="color:#facc15;" title="Fewer than the full shortlist had a complete 20-session window that day. Recorded short rather than padded.">
                       &middot; stored short</span>
                   }
@@ -4532,6 +4534,28 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
    * </ul>
    * Yesterday's list is neither of those and has its own section.
    */
+  /** The Volume section's own frozen shortlist for today. Null until it is read. */
+  volPrevVolume: any = null;
+  volPrevVolumeLoading = false;
+
+  /**
+   * The Volume section's freeze, read with its own strategy key.
+   *
+   * <p>This section's header rendered volPrev - the STOCHASTIC section's frozen list - because
+   * until strategy_key existed there was only one list and both sections showed it. The two
+   * strategies select different stocks (8 against 23 on the 2026-11-30 session), so that header
+   * was stating another section's result as this one's.
+   */
+  loadVolumeBreakoutPreviousVolume(): void {
+    if (this.volPrevVolumeLoading) return;
+    this.volPrevVolumeLoading = true;
+    this.api.get<any>('/tracker/volbreakout/today', { strategy: 'VOLUME' })
+      .pipe(takeUntil(this.pageGone$)).subscribe({
+        next: r => { this.volPrevVolume = r?.data || null; this.volPrevVolumeLoading = false; },
+        error: () => { this.volPrevVolume = null; this.volPrevVolumeLoading = false; }
+      });
+  }
+
   loadVolumeBreakoutPrevious(): void {
     if (this.volPrevLoading) return;
     this.volPrevLoading = true;
@@ -5436,6 +5460,8 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
     // the line read "Not frozen yet" on a day that had been frozen, purely because nothing on
     // this screen had asked for it.
     if (!this.volPrev && !this.volPrevLoading) this.loadVolumeBreakoutPrevious();
+    // This section's own freeze, not the & Stochastic section's.
+    if (!this.volPrevVolume && !this.volPrevVolumeLoading) this.loadVolumeBreakoutPreviousVolume();
     if (this.volTopLoading) return;
     this.volTopLoading = true;
     // Top 10 by raw traded volume across every candidate, not the whole shortlist.
