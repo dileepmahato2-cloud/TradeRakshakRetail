@@ -7409,6 +7409,90 @@ public class StockTrackerService {
         return todayOnly ? "= ?" : "< ?";
     }
 
+    /**
+     * Whether the frozen record can be used yet, and what it holds.
+     *
+     * <p>The screens run a hybrid: a section reads the database when a freeze exists for the
+     * session it is showing, and falls back to live screening when it does not. A reader has to
+     * be able to tell which they are looking at - a live-screened list and a frozen one answer
+     * different questions, and presenting either as the other is the whole class of fault this
+     * section has produced.
+     *
+     * <p>Counts are read back from the table rather than remembered from the write, because a
+     * write that reported success and stored nothing is exactly the failure this is meant to
+     * surface.
+     */
+    public Map<String, Object> getFreezeStatus(Long userId, Long institutionId) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        long uid = userId == null ? 1L : userId;
+        long inst = institutionId == null ? 1L : institutionId;
+        List<Map<String, Object>> per = new ArrayList<>();
+        long grandTotal = 0;
+        boolean anyUsable = false;
+        try {
+            for (String key : new String[]{STRATEGY_STOCH, STRATEGY_VOLUME}) {
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("strategy_key", key);
+                row.put("strategy_name", STRATEGY_STOCH.equals(key)
+                    ? "RSI 45 Previous Close Less Than Base Price with Volume & Stochastic"
+                    : "RSI 45 Previous Close Less Than Base Price with Volume");
+
+                List<Object[]> agg = em.createNativeQuery(
+                    "SELECT COUNT(*), MAX(trade_date), MAX(finalized_at), "
+                  + "       COUNT(DISTINCT trade_date) "
+                  + "  FROM volbreakout_shortlist "
+                  + " WHERE user_id=?1 AND institution_id=?2 AND COALESCE(strategy_key,'STOCH')=?3")
+                    .setParameter(1, uid).setParameter(2, inst).setParameter(3, key)
+                    .getResultList();
+                long rows = 0; String lastDay = null, lastAt = null; long sessions = 0;
+                if (!agg.isEmpty()) {
+                    Object[] a = agg.get(0);
+                    rows = a[0] instanceof Number n ? n.longValue() : 0;
+                    lastDay = asText(a[1]);
+                    lastAt = asText(a[2]);
+                    sessions = a[3] instanceof Number n2 ? n2.longValue() : 0;
+                }
+                grandTotal += rows;
+                // Usable means: a freeze exists for a session STRICTLY BEFORE today. That is what
+                // "Yesterday Qualified" reads. A freeze written today is tomorrow's list and does
+                // not make the database ready for today's table.
+                Object prior = em.createNativeQuery(
+                    "SELECT MAX(trade_date) FROM volbreakout_shortlist "
+                  + " WHERE user_id=?1 AND institution_id=?2 AND COALESCE(strategy_key,'STOCH')=?3 "
+                  + "   AND trade_date < ?4")
+                    .setParameter(1, uid).setParameter(2, inst).setParameter(3, key)
+                    .setParameter(4, DateUtil.today()).getSingleResult();
+                String usableDay = asText(prior);
+                boolean usable = usableDay != null && !usableDay.isBlank();
+                anyUsable = anyUsable || usable;
+
+                row.put("total_records", rows);
+                row.put("sessions_stored", sessions);
+                row.put("last_frozen_session", lastDay);
+                row.put("last_frozen_at", lastAt);
+                row.put("database_ready", usable);
+                row.put("readable_session", usableDay);
+                row.put("mode", usable ? "DATABASE" : "LIVE_SCREENING");
+                per.add(row);
+            }
+            out.put("success", true);
+        } catch (Exception e) {
+            out.put("success", false);
+            out.put("message", safeError(e.getMessage()));
+        }
+        out.put("strategies", per);
+        out.put("total_records", grandTotal);
+        out.put("any_database_ready", anyUsable);
+        out.put("freeze_time", getVolumeBreakoutFinalizeTime());
+        out.put("as_of", DateUtil.now());
+        out.put("message", anyUsable
+            ? "Frozen records are available; sections backed by them read the database."
+            : "No frozen records for a completed session yet. Sections show live-calculated "
+              + "results until the " + getVolumeBreakoutFinalizeTime() + " freeze has run and "
+              + "the next session begins.");
+        return out;
+    }
+
     public Map<String, Object> getVolumeBreakoutPrevious(Long userId, Long institutionId) {
         return getVolumeBreakoutPrevious(userId, institutionId, STRATEGY_STOCH);
     }
@@ -7806,9 +7890,29 @@ public class StockTrackerService {
                     // other timed job in the application.
                     uploadExecutor.submit(() -> {
                         try {
+                            // BOTH strategies. The cut-off belongs to the day, and freezing only
+                            // one left the other section with no record to show the next morning.
                             Map<String, Object> r = callInTransaction(
-                                () -> finalizeVolumeBreakoutDay(1L, 1L, null));
+                                () -> finalizeVolumeBreakoutAll(1L, 1L, null));
                             log.info("[VolBreakout] Finalize tick: {}", r.get("message"));
+                            // Verify what actually landed, by reading it back.
+                            //
+                            // "Finalized 5 rows" is the writer's opinion of its own work. On
+                            // 2026-11-xx every insert in this path failed inside a caught
+                            // exception and the method still reported success, so the one thing
+                            // worth logging is the COUNT THE DATABASE HOLDS afterwards.
+                            for (String key : new String[]{STRATEGY_STOCH, STRATEGY_VOLUME}) {
+                                long stored = countFinalizedRows(1L, 1L, key, DateUtil.today());
+                                log.info("[VolBreakout] Freeze verified | strategy={} | stored={} "
+                                       + "| session={} | at={}",
+                                    key, stored, DateUtil.today(), DateUtil.now());
+                                if (stored == 0) {
+                                    log.warn("[VolBreakout] Strategy {} froze NOTHING for {}. "
+                                           + "Either no stock met its entry test, or the write "
+                                           + "failed - check the rows above for which.",
+                                        key, DateUtil.today());
+                                }
+                            }
                         } catch (Exception e) {
                             log.error("[VolBreakout] Finalize tick failed: {}", e.getMessage(), e);
                         }

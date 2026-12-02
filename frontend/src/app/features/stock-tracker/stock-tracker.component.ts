@@ -1309,6 +1309,26 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
             <!-- Measured in TRADING sessions, not calendar days. Friday's session read on a
                  Sunday is two calendar days old and nothing is missing; saying "2 days behind"
                  there sent people to backfill sessions that never existed. -->
+            <!-- Which source this section is reading, stated always and not only when
+                 something is wrong. A live-screened list and a frozen record answer different
+                 questions, and a reader who believes they are looking at one while shown the
+                 other is the fault this transition exists to prevent. -->
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+                        font-size:9px; margin:2px 0 6px;">
+              <span style="font-weight:800; border-radius:999px; padding:2px 9px;
+                           background:#0f172a;"
+                    [style.color]="sourceLabel('STOCH').color">
+                {{ sourceLabel('STOCH').mode }}
+              </span>
+              <span style="color:#94a3b8;">{{ sourceLabel('STOCH').detail }}</span>
+              @if (freezeFor('STOCH'); as f) {
+                @if (f.last_frozen_at) {
+                  <span style="color:#64748b;">&middot; last freeze {{ f.last_frozen_session }}
+                    at {{ f.last_frozen_at }}</span>
+                }
+                <span style="color:#64748b;">&middot; {{ f.total_records }} stored record(s)</span>
+              }
+            </div>
             @if ((lowTop.sessions_behind_today || 0) > 0) {
               <span>. <strong>{{ lowTop.sessions_behind_today }} completed trading
               session(s) behind.</strong>
@@ -2060,6 +2080,26 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
               &mdash; the newest stored is {{ volTop.newest_stored_session }}
             }
             }
+            <!-- Which source this section is reading, stated always and not only when
+                 something is wrong. A live-screened list and a frozen record answer different
+                 questions, and a reader who believes they are looking at one while shown the
+                 other is the fault this transition exists to prevent. -->
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+                        font-size:9px; margin:2px 0 6px;">
+              <span style="font-weight:800; border-radius:999px; padding:2px 9px;
+                           background:#0f172a;"
+                    [style.color]="sourceLabel('VOLUME').color">
+                {{ sourceLabel('VOLUME').mode }}
+              </span>
+              <span style="color:#94a3b8;">{{ sourceLabel('VOLUME').detail }}</span>
+              @if (freezeFor('VOLUME'); as f) {
+                @if (f.last_frozen_at) {
+                  <span style="color:#64748b;">&middot; last freeze {{ f.last_frozen_session }}
+                    at {{ f.last_frozen_at }}</span>
+                }
+                <span style="color:#64748b;">&middot; {{ f.total_records }} stored record(s)</span>
+              }
+            </div>
             @if ((volTop.sessions_behind_today || 0) > 0) {
               <span>&middot; <strong>{{ volTop.sessions_behind_today }} completed trading
               session(s) behind.</strong>
@@ -4556,6 +4596,58 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
       });
   }
 
+  /** Freeze verification: what the stored record holds and whether it can back a section yet. */
+  freezeStatus: any = null;
+  private freezeStatusLoading = false;
+
+  /**
+   * Which source each section is entitled to use.
+   *
+   * <p>Deliberately separate from the section loaders. A section must be able to say what it is
+   * showing even when its own request failed, and a status that travelled inside the section
+   * payload would disappear exactly when it is most needed.
+   */
+  loadFreezeStatus(): void {
+    if (this.freezeStatusLoading) return;
+    this.freezeStatusLoading = true;
+    this.api.get<any>('/tracker/volbreakout/freeze-status').pipe(takeUntil(this.pageGone$))
+      .subscribe({
+        next: r => { this.freezeStatus = r?.data || null; this.freezeStatusLoading = false; },
+        error: () => { this.freezeStatus = null; this.freezeStatusLoading = false; }
+      });
+  }
+
+  /** One strategy's freeze record, by key. */
+  freezeFor(key: string): any {
+    return (this.freezeStatus?.strategies || []).find((x: any) => x?.strategy_key === key) || null;
+  }
+
+  /**
+   * What a section is actually reading, in words the reader can act on.
+   *
+   * <p>"Live screening" and "frozen record" answer different questions - one is what qualifies
+   * now, the other is what was committed to - and a section that shows one while the reader
+   * believes the other is the fault this whole transition exists to prevent. So the source is
+   * stated on the section, always, not only when something is wrong.
+   */
+  sourceLabel(key: string): { mode: string; detail: string; color: string } {
+    const f = this.freezeFor(key);
+    if (!f) {
+      return { mode: 'LIVE SCREENING', color: '#fbbf24',
+               detail: 'Freeze status unavailable - results are calculated live from the feed.' };
+    }
+    if (f.database_ready) {
+      return { mode: 'DATABASE', color: '#5ff5cd',
+               detail: 'Reading the frozen record for ' + f.readable_session
+                     + '. ' + f.total_records + ' row(s) stored across '
+                     + f.sessions_stored + ' session(s).' };
+    }
+    return { mode: 'LIVE SCREENING', color: '#fbbf24',
+             detail: 'Historical freeze data not available. Showing live-calculated results. '
+                   + 'The first freeze runs at ' + (this.freezeStatus?.freeze_time || '15:15')
+                   + ' and becomes readable on the next trading day.' };
+  }
+
   loadVolumeBreakoutPrevious(): void {
     if (this.volPrevLoading) return;
     this.volPrevLoading = true;
@@ -5459,6 +5551,7 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
     // rather than relying on the & Stochastic section having been opened first. Without this
     // the line read "Not frozen yet" on a day that had been frozen, purely because nothing on
     // this screen had asked for it.
+    this.loadFreezeStatus();
     if (!this.volPrev && !this.volPrevLoading) this.loadVolumeBreakoutPrevious();
     // This section's own freeze, not the & Stochastic section's.
     if (!this.volPrevVolume && !this.volPrevVolumeLoading) this.loadVolumeBreakoutPreviousVolume();

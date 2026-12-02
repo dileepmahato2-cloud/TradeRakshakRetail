@@ -525,6 +525,16 @@ public class StockTrackerController {
             trackerService.getVolumeBreakoutToday(user.getId(), user.getInstitutionId(), strategy)));
     }
 
+    /** Which source each section can use, and what the frozen record holds. */
+    @GetMapping("/volbreakout/freeze-status")
+    @Operation(summary = "Freeze verification: records stored per strategy, last freeze, and "
+                       + "whether the database can back Yesterday Qualified yet.")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> volumeBreakoutFreezeStatus(
+            @AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(ApiResponse.ok(
+            trackerService.getFreezeStatus(user.getId(), user.getInstitutionId())));
+    }
+
     @PostMapping("/volbreakout/finalize")
     @Operation(summary = "Freeze today's shortlist. Idempotent - a day already finalized is not "
                        + "recalculated, which is what makes it final.")
