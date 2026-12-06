@@ -1163,17 +1163,17 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
               RSI 45 Previous Close Less the Base Price with Volume &amp; Stochastic
             </span>
             <div class="sec-desc" style="font-size:10px; color:#94a3b8; margin-top:3px; line-height:1.6;">
-              Entry test, all of which must hold: Previous Close &lt; Base Price
-              <strong>and</strong> Current Price &ge; Base Price (the crossing),
-              <strong>and</strong> the day's <strong>closing volume</strong> &gt; the average
-              volume of the previous <strong>20 completed trading sessions</strong> (the current
-              session excluded),
+              Entry test, all of which must hold, judged <strong>at 15:15</strong>: Previous
+              Close &lt; Base Price <strong>and</strong> the <strong>15:15 price</strong> &ge; Base
+              Price (the crossing), <strong>and</strong> the day's <strong>volume up to 15:15</strong>
+              (cumulative) &gt; the average volume of the previous <strong>20 completed trading
+              sessions</strong> (the current session excluded),
               <strong>and</strong> daily <strong>RSI(14) at or above 45</strong>@if (lowRequireStoch) {,
               <strong>and</strong> stochastic <strong>%K crossed above %D</strong> on this session}.
               <strong>No ranking</strong> &mdash; the <strong>{{ LOW_SECTION_STOCKS }} highest volume
               ratios</strong> are shortlisted. The volume ratio orders the list; it never excludes
               a stock. The bars below average these same {{ LOW_SECTION_STOCKS }}, bought at
-              <strong>that day's closing price</strong> and sold at the next trading day's
+              <strong>that day's 15:15 price</strong> and sold at the next trading day's
               close &mdash; when that day is not a working day, the next working day's close.
             </div>
           </div>
@@ -1301,6 +1301,14 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
               &middot; <strong style="color:#fca5a5;">Data Incomplete - Missing Daily Candle</strong>
             } @else {
               &middot; {{ lowTop.qualifying_count || lowTop.count || 0 }} qualified
+            }
+            <!-- Which moment the stocks were judged at. A past day with no intraday bars falls
+                 back to the daily close, and how many did is said rather than left implied. -->
+            @if (lowTop.session_basis === 'CUTOFF' && ((lowTop.judged_at_cutoff || 0) + (lowTop.judged_at_daily_close || 0)) > 0) {
+              &middot; judged at {{ lowTop.cutoff_time }}
+              @if ((lowTop.judged_at_daily_close || 0) > 0) {
+                <span style="color:#fde68a;">({{ lowTop.judged_at_daily_close }} on the daily close &mdash; no intraday bars that day)</span>
+              }
             }
             @if (!lowShowAll && (lowTop.qualifying_count || 0) > LOW_SECTION_STOCKS) {
               <span>, showing the top {{ LOW_SECTION_STOCKS }} by volume ratio &mdash;
@@ -1953,10 +1961,11 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
               RSI 45 Previous Close Less the Base Price with Volume
             </span>
             <div style="font-size:10px; color:#94a3b8; margin-top:3px;">
-              Entry test, all of which must hold: Previous Close &lt; Base Price <strong>and</strong>
-              Current Price &ge; Base Price (the crossing), <strong>and</strong> the day's
-              <strong>closing volume</strong> &gt; the average volume of the previous 20
-              completed trading sessions (the current session excluded), <strong>and</strong> daily
+              Entry test, all of which must hold, judged <strong>at 15:15</strong>: Previous Close
+              &lt; Base Price <strong>and</strong> the <strong>15:15 price</strong> &ge; Base Price
+              (the crossing), <strong>and</strong> the day's <strong>volume up to 15:15</strong>
+              (cumulative) &gt; the average volume of the previous 20 completed trading sessions
+              (the current session excluded), <strong>and</strong> daily
               <strong>RSI(14) at or above 45</strong>. <strong>No ranking</strong> &mdash;
               <!-- The claim follows the view. It read "every stock that qualifies is listed"
                    unconditionally, and a cap of ten once silently contradicted exactly that
@@ -1967,7 +1976,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
               @else {
                 the {{ LOW_SECTION_STOCKS }} highest volume ratios are shown@if (volTop?.qualifying_count) { of {{ volTop.qualifying_count }} that qualified },
               }
-              strongest move first. Bought at the closing price and sold at the next trading day's
+              strongest move first. Bought at the 15:15 price and sold at the next trading day's
               close; when that day is not a working day, the next working day's close.
             </div>
           </div>
@@ -2087,6 +2096,14 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
             }
             @if (volTop.data_incomplete) {
               &middot; <strong style="color:#fca5a5;">Data Incomplete - Missing Daily Candle</strong>
+            }
+            <!-- Which moment the stocks were judged at. A past day with no intraday bars falls
+                 back to the daily close, and how many did is said rather than left implied. -->
+            @if (volTop.session_basis === 'CUTOFF' && ((volTop.judged_at_cutoff || 0) + (volTop.judged_at_daily_close || 0)) > 0) {
+              &middot; judged at {{ volTop.cutoff_time }}
+              @if ((volTop.judged_at_daily_close || 0) > 0) {
+                <span style="color:#fde68a;">({{ volTop.judged_at_daily_close }} on the daily close &mdash; no intraday bars that day)</span>
+              }
             }
             <!-- Which source this section is reading, stated always and not only when
                  something is wrong. A live-screened list and a frozen record answer different
@@ -2899,10 +2916,10 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
         Entry test &mdash; all of which must hold
       </div>
       <ol style="margin:0 0 16px 18px; padding:0; font-size:12px; line-height:1.85; color:#cbd5e1;">
-        <li>Previous Close &lt; Base Price <strong>and</strong> Current Price &ge; Base Price
-            <span style="color:#94a3b8;">(the crossing)</span></li>
-        <li>The day's <strong>closing volume</strong> &gt; the average volume of the previous
-            20 completed trading sessions
+        <li>Previous Close &lt; Base Price <strong>and</strong> the <strong>15:15 price</strong>
+            &ge; Base Price <span style="color:#94a3b8;">(the crossing)</span></li>
+        <li>The day's <strong>cumulative volume up to 15:15</strong> &gt; the average volume of
+            the previous 20 completed trading sessions
             <span style="color:#94a3b8;">(the current session excluded)</span></li>
         <li>Daily RSI(14) at or above 45</li>
       </ol>
@@ -2926,11 +2943,14 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
       <!-- The one thing a reader cannot infer from the condition list: what the volume and
            price figures mean before the session has closed. -->
       <p style="color:#94a3b8; font-size:12px; line-height:1.7; margin:10px 0 0;">
-        Entry is the selection day's <strong>closing price</strong>; the exit is the next
-        trading day's close. The volume tested is that day's <strong>closing volume</strong>.
+        Entry is the selection day's <strong>15:15 price</strong>; the exit is the next
+        trading day's close. The volume tested is that day's <strong>cumulative volume up to
+        15:15</strong>, and RSI and the stochastic are read on the same 15:15 figures - the moment
+        the decision is made, not the 15:30 close it could not have seen. For a past day with no
+        intraday bars the daily close is used instead, and the section says how many.
         While the market is open neither has settled yet, so the section shows the session
         so far - the latest traded price and the volume accumulated to this point - and
-        refreshes every 60 seconds while the market is open. Both become final at the close,
+        refreshes every 60 seconds while the market is open. Both become final at 15:15,
         and a stock can therefore qualify later in the day that did not earlier. Once the
         session has closed nothing here can move, so the refresh stops until the next one.
       </p>
@@ -3029,10 +3049,10 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
         Entry test &mdash; all of which must hold
       </div>
       <ol style="margin:0 0 16px 18px; padding:0; font-size:12px; line-height:1.85; color:#cbd5e1;">
-        <li>Previous Close &lt; Base Price <strong>and</strong> Current Price &ge; Base Price
-            <span style="color:#94a3b8;">(the crossing)</span></li>
-        <li>The day's <strong>closing volume</strong> &gt; the average volume of the previous
-            20 completed trading sessions
+        <li>Previous Close &lt; Base Price <strong>and</strong> the <strong>15:15 price</strong>
+            &ge; Base Price <span style="color:#94a3b8;">(the crossing)</span></li>
+        <li>The day's <strong>cumulative volume up to 15:15</strong> &gt; the average volume of
+            the previous 20 completed trading sessions
             <span style="color:#94a3b8;">(the current session excluded)</span></li>
         <li>Daily RSI(14) at or above 45</li>
         <li>Stochastic %K crossed above %D on this session</li>
@@ -3041,11 +3061,14 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
       <!-- The one thing a reader cannot infer from the condition list: what the volume and
            price figures mean before the session has closed. -->
       <p style="color:#94a3b8; font-size:12px; line-height:1.7; margin:10px 0 0;">
-        Entry is the selection day's <strong>closing price</strong>; the exit is the next
-        trading day's close. The volume tested is that day's <strong>closing volume</strong>.
+        Entry is the selection day's <strong>15:15 price</strong>; the exit is the next
+        trading day's close. The volume tested is that day's <strong>cumulative volume up to
+        15:15</strong>, and RSI and the stochastic are read on the same 15:15 figures - the moment
+        the decision is made, not the 15:30 close it could not have seen. For a past day with no
+        intraday bars the daily close is used instead, and the section says how many.
         While the market is open neither has settled yet, so the section shows the session
         so far - the latest traded price and the volume accumulated to this point - and
-        refreshes every 60 seconds while the market is open. Both become final at the close,
+        refreshes every 60 seconds while the market is open. Both become final at 15:15,
         and a stock can therefore qualify later in the day that did not earlier. Once the
         session has closed nothing here can move, so the refresh stops until the next one.
       </p>
@@ -3065,7 +3088,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
 
       <div style="font-size:11.5px; font-weight:800; color:#e2e8f0; margin-bottom:6px;">The bars below</div>
       <p style="margin:0 0 16px; font-size:12px; line-height:1.85; color:#cbd5e1;">
-        The bars average these same 5, bought at that day's closing price and sold at the next
+        The bars average these same 5, bought at that day's 15:15 price and sold at the next
         trading day&rsquo;s close &mdash; when that day is not a working day, the next working
         day&rsquo;s close.
       </p>

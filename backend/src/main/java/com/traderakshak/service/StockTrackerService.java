@@ -3484,6 +3484,19 @@ public class StockTrackerService {
                                                      useCurrentBasePrice);
         if (rows.isEmpty()) return List.of();
 
+        // A COMPLETED session is judged as it stood at the cut-off. A session still running is
+        // left exactly as it was: its running quote is already "now", and at the cut-off that IS
+        // the cut-off figure, which is what the 15:15 freeze stores. Mirrors liveSessionBars'
+        // own gate, so the two can never both apply to one stock.
+        priceBasisCounts.set(new int[2]);
+        boolean liveOverlayWillApply = asOf.equals(newestStoredSession())
+            && asOf.compareTo(DateUtil.today()) < 0 && isTradingSessionLive();
+        boolean cutoffBasis = !liveOverlayWillApply && isCutoffBasisEnabled();
+        String cutoffTime = getTop10LockTime();
+        Map<String, DayBar> cutoff = cutoffBasis
+            ? cutoffSnapshots(rows.stream().map(r -> String.valueOf(r[0])).toList(), asOf, cutoffTime)
+            : Map.of();
+
         // ------------------------------------------------------------------ IDENTIFICATION
         // Price-only tests first, so the (heavier) history load runs for survivors only. The order
         // matters and is deliberate: the universe is narrowed to eligible candidates BEFORE any
@@ -3502,6 +3515,11 @@ public class StockTrackerService {
         for (Object[] r : rows) {
             double base  = r[1] == null ? 0 : ((Number) r[1]).doubleValue();
             double close = r[5] == null ? 0 : ((Number) r[5]).doubleValue();
+            // Current Price >= Base Price, judged on the 15:15 price. The daily close stays as a
+            // fallback for a day with no intraday bars - before November 2026 most days have
+            // none - and every such stock is counted, so the screen can say how many.
+            DayBar atCutoff = cutoff.get(normalizeSymbol(String.valueOf(r[0])));
+            if (atCutoff != null) close = atCutoff.close();
             // The shortlist stage drops stocks too, and its rejections belong in the per-stock
             // view for the same reason they belong in the funnel: the universe is every uploaded
             // stock, and a list that starts at the entry test describes a filtered set while the
@@ -3541,6 +3559,8 @@ public class StockTrackerService {
             s.put("upload_date",     r[4] == null ? "" : r[4].toString());
             s.put("current_price",   close);
             s.put("return_pct",      retPct);
+            s.put("price_basis", atCutoff != null ? "CUTOFF_" + cutoffTime
+                                 : cutoffBasis ? "DAILY_CLOSE_FALLBACK" : "DAILY_CLOSE");
             shortlist.add(s);
         }
         if (shortlist.isEmpty()) {
@@ -3563,6 +3583,25 @@ public class StockTrackerService {
         // at exactly 45 is enough to flip a marginal stock. At RSI_SMOOTHING_DEPTH the seed is
         // down to 3%, and every other window here needs far less history than that.
         Map<String, List<DayBar>> hist = dailyBarsUpTo(shortSyms, asOf, RSI_SMOOTHING_DEPTH);
+
+        // The session bar becomes the 15:15 snapshot, so volume (cumulative to 15:15), RSI and
+        // the stochastic are all computed on what existed at the cut-off - the same figures the
+        // crossing was judged on above. Judging price at 15:15 and volume at 15:30 would test a
+        // moment that never existed.
+        if (cutoffBasis) {
+            int applied = 0, fallback = 0;
+            for (Map.Entry<String, List<DayBar>> e : hist.entrySet()) {
+                List<DayBar> bars = e.getValue();
+                if (bars == null || bars.isEmpty() || !asOf.equals(bars.get(0).date())) continue;
+                DayBar snap = cutoff.get(e.getKey());
+                if (snap == null) { fallback++; continue; }
+                List<DayBar> swapped = new ArrayList<>(bars);
+                swapped.set(0, snap);
+                e.setValue(swapped);
+                applied++;
+            }
+            priceBasisCounts.set(new int[]{applied, fallback});
+        }
 
         // Today, while the exchange is still open. Prepended so bars[0] is the session being
         // measured and bars[1] is the previous CLOSE - which is what every test below assumes.
@@ -4583,7 +4622,92 @@ public class StockTrackerService {
     private final ThreadLocal<int[]> entryFunnel =
         ThreadLocal.withInitial(() -> new int[FUNNEL_SLOTS]);
 
+    /** [0] stocks judged on the 15:15 snapshot, [1] on the daily candle because no intraday
+     *  bars existed for that day. Carried into the response so the screen can say which. */
+    private final ThreadLocal<int[]> priceBasisCounts =
+        ThreadLocal.withInitial(() -> new int[2]);
+
     record DayBar(String date, double close, double high, double low, double volume) {}
+
+    /**
+     * Whether a completed session is judged as it stood at the cut-off rather than at the close.
+     *
+     * <p>On by default: the strategy buys at 15:15, so the price it crosses on, the volume it is
+     * compared against and the indicators built from both are the 15:15 figures - not the 15:30
+     * close, which is fifteen minutes of trading the decision could never have seen. Set
+     * {@code volbreakout.session.basis=CLOSE} in app_config to go back without a redeploy.
+     */
+    boolean isCutoffBasisEnabled() {
+        return !"CLOSE".equalsIgnoreCase(appConfig.getString("volbreakout.session.basis", "CUTOFF"));
+    }
+
+    /**
+     * One session as it stood at the cut-off, per symbol, from that day's intraday bars.
+     *
+     * <p>Every bar that STARTS before the cut-off: with hourly bars anchored at 09:15 that is
+     * 09:15 to 14:15, whose last one ends exactly at 15:15. Thin stocks carry bars stamped at
+     * their first trade in a bucket (09:16, 14:58...), which is why this filters on start time
+     * rather than on fixed bucket labels.
+     *
+     * <ul>
+     *   <li>close - the close of the last such bar: the last traded price at the cut-off;</li>
+     *   <li>high / low - across those bars, so the stochastic sees the range the day had made by
+     *       then and not the range it went on to make;</li>
+     *   <li>volume - cumulative to the cut-off. Broker bars carry per-bar volume and are summed;
+     *       bars this application folded from ticks carry a running total and the latest is
+     *       taken, the same rule the daily fold uses.</li>
+     * </ul>
+     *
+     * <p>One bar width per symbol: hourly when present, otherwise the widest available. Two
+     * widths of the same session summed together would count every trade twice.
+     *
+     * <p>Verified on 1 Dec 2026: hourly bars summed over the whole day come to 98.6% of the
+     * daily candle's volume, and the cut-off figure to 91.2% on average.
+     */
+    @SuppressWarnings("unchecked")
+    Map<String, DayBar> cutoffSnapshots(Collection<String> symbols, String date, String cutoff) {
+        Map<String, DayBar> out = new HashMap<>();
+        if (symbols == null || symbols.isEmpty() || date == null || cutoff == null) return out;
+        List<String> syms = symbols.stream().map(this::normalizeSymbol).distinct().toList();
+        String norm = normalizedSql("symbol");
+        try {
+            List<Object[]> rows = em.createNativeQuery(
+                "WITH b AS ("
+              + "  SELECT " + norm + " AS sym, candle_time, close, high, low, volume, total_volume,"
+              + "         source, COALESCE(interval_minutes, 0) AS iv"
+              + "    FROM broker_market_candles"
+              + "   WHERE UPPER(COALESCE(candle_mode,'')) = 'INTRADAY' AND trade_date = :d"
+              + "     AND substr(candle_time, 12, 5) < :cut AND close > 0"
+              + "     AND " + norm + " IN (:syms)"
+              + "), pick AS ("
+              + "  SELECT sym, iv, ROW_NUMBER() OVER (PARTITION BY sym"
+              + "           ORDER BY (iv = 60) DESC, iv DESC) AS rn"
+              + "    FROM b GROUP BY sym, iv"
+              + ") SELECT b.sym,"
+              + "  (ARRAY_AGG(b.close ORDER BY b.candle_time DESC))[1],"
+              + "  MAX(b.high), MIN(b.low),"
+              + "  COALESCE(MAX(CASE WHEN b.source = 'LIVE' THEN NULLIF(b.total_volume, 0) END),"
+              + "           SUM(COALESCE(b.volume, 0)))"
+              + "  FROM b JOIN pick p ON p.sym = b.sym AND p.iv = b.iv AND p.rn = 1"
+              + " GROUP BY b.sym")
+                .setParameter("d", date)
+                .setParameter("cut", cutoff)
+                .setParameter("syms", syms)
+                .getResultList();
+            for (Object[] r : rows) {
+                double close = r[1] == null ? 0 : ((Number) r[1]).doubleValue();
+                double vol = r[4] == null ? 0 : ((Number) r[4]).doubleValue();
+                if (close <= 0 || vol <= 0) continue;   // half a snapshot is not a snapshot
+                double hi = r[2] == null ? close : ((Number) r[2]).doubleValue();
+                double lo = r[3] == null ? close : ((Number) r[3]).doubleValue();
+                out.put(String.valueOf(r[0]), new DayBar(date, close, hi, lo, vol));
+            }
+        } catch (Exception e) {
+            log.warn("[Cutoff] Could not read {} snapshots for {}: {}", cutoff, date,
+                     safeError(e.getMessage()));
+        }
+        return out;
+    }
 
     /**
      * The day's volume against its own recent average.
@@ -5476,6 +5600,12 @@ public class StockTrackerService {
             // arithmetically impossible: counts that did not sum, rejections for conditions that
             // were switched off, and a day with no data presenting as a day with 503 candidates.
             int[] asOfFunnel = entryFunnel.get().clone();
+            // Which moment this answer describes. Snapshotted with the funnel, for the same reason.
+            int[] asOfBasis = priceBasisCounts.get().clone();
+            out.put("session_basis", isCutoffBasisEnabled() ? "CUTOFF" : "CLOSE");
+            out.put("cutoff_time", getTop10LockTime());
+            out.put("judged_at_cutoff", asOfBasis[0]);
+            out.put("judged_at_daily_close", asOfBasis[1]);
             // Snapshotted here for the same reason the funnel is: the prevDay call below
             // overwrites this ThreadLocal, and reporting that day's names beside this day's
             // rows is the bug this clone exists to prevent.
@@ -5505,7 +5635,7 @@ public class StockTrackerService {
             // Entry: the closing price of the selection day when the section is priced
             // close-to-close, otherwise the traded price at the cut-off.
             Map<String, Double> entryPrices = priceAtClose
-                ? closesOn(topSyms, asOf)
+                ? entryPricesOn(topSyms, asOf)
                 : intradayPricesAt(topSyms, asOf, getTop10LockTime());
 
             // Exit: the next trading day's close. provisionalDay is the session after asOf in a
@@ -5549,7 +5679,8 @@ public class StockTrackerService {
                 Double entry = entryPrices.get(normalizeSymbol(symbol));
                 if (entry == null || entry <= 0) entry = closePrice;
                 row.put("entry_price", entry > 0 ? Math.round(entry * 100.0) / 100.0 : null);
-                row.put("entry_time", priceAtClose ? "close" : getTop10LockTime());
+                row.put("entry_time", priceAtClose && !isCutoffBasisEnabled()
+                                      ? "close" : getTop10LockTime());
                 if (priceAtClose) {
                     // Say which two prints the return was measured between, so a row can be
                     // checked rather than taken on trust.
@@ -7385,15 +7516,27 @@ public class StockTrackerService {
             // intraday lookup that seeks forward would silently take a later bar and reintroduce
             // the same error in a smaller amount.
             String cutoff = getTop10LockTime();
+            // The close of the last bar that STARTS BEFORE the cut-off - the last trade at 15:15.
+            //
+            // This used to take the close of the bar starting AT the cut-off. With hourly bars
+            // that bar runs 15:15 to the 15:30 close, so its close IS the 15:30 price: the very
+            // figure the comment above set out to avoid, arriving by a different route and
+            // labelled "CUTOFF". The same bar set as the screen's 15:15 snapshot, so the stored
+            // entry and the price the stock was selected on are one number.
             cutoffEntries = em.createNativeQuery("""
-                UPDATE volbreakout_shortlist v SET entry_price = c.close,
+                UPDATE volbreakout_shortlist v SET entry_price = x.close,
                        entry_price_source = 'CUTOFF:' || v.trade_date || 'T' || ?, updated_at = ?
-                  FROM broker_market_candles c
-                 WHERE c.trade_date = v.trade_date
-                   AND UPPER(COALESCE(c.candle_mode,'')) = 'INTRADAY'
-                   AND UPPER(COALESCE(c.symbol,'')) = UPPER(TRIM(v.symbol))
-                   AND substr(c.candle_time, 12, 5) = ?
-                   AND c.close > 0
+                  FROM (SELECT DISTINCT ON (UPPER(TRIM(c.symbol)), c.trade_date)
+                               UPPER(TRIM(c.symbol)) AS sym, c.trade_date, c.close
+                          FROM broker_market_candles c
+                         WHERE UPPER(COALESCE(c.candle_mode,'')) = 'INTRADAY'
+                           AND substr(c.candle_time, 12, 5) < ?
+                           AND c.close > 0
+                           AND c.trade_date IN (SELECT DISTINCT trade_date FROM volbreakout_shortlist
+                                                 WHERE entry_price IS NULL OR entry_price <= 0)
+                         ORDER BY UPPER(TRIM(c.symbol)), c.trade_date, c.candle_time DESC) x
+                 WHERE x.trade_date = v.trade_date
+                   AND x.sym = UPPER(TRIM(v.symbol))
                    AND v.user_id = ? AND v.institution_id = ?
                    AND (v.entry_price IS NULL OR v.entry_price <= 0)
                 """)
@@ -8107,23 +8250,20 @@ public class StockTrackerService {
         }
         if (symbols.isEmpty()) return out;
         try {
-            @SuppressWarnings("unchecked")
-            List<Object[]> found = em.createNativeQuery("""
-                SELECT UPPER(TRIM(c.symbol)), c.close
-                  FROM broker_market_candles c
-                 WHERE c.trade_date = ?1
-                   AND UPPER(COALESCE(c.candle_mode,'')) = 'INTRADAY'
-                   AND substr(c.candle_time, 12, 5) = ?2
-                   AND c.close > 0
-                   AND UPPER(TRIM(c.symbol)) IN (?3)
-                """)
-                .setParameter(1, priceSessionDate())
-                .setParameter(2, getTop10LockTime())
-                .setParameter(3, symbols)
-                .getResultList();
-            for (Object[] r : found) {
-                double px = getNumber(r[1]);
-                if (px > 0) out.put(asText(r[0]), Math.round(px * 100.0) / 100.0);
+            String session = priceSessionDate();
+            String cut = getTop10LockTime();
+            // Before the cut-off of a session still in progress there is no entry yet. The bars
+            // before 15:15 exist all morning, so without this guard the 10:15 price would be
+            // shown under "Entry @ cut-off" as though the position had been opened.
+            if (session.equals(DateUtil.today())
+                && java.time.LocalTime.now(IST).isBefore(java.time.LocalTime.parse(cut))) {
+                return out;
+            }
+            // The last trade before the cut-off, via the same snapshot the screen selects on.
+            // Reading the bar that starts AT 15:15 returned the 15:30 close.
+            for (Map.Entry<String, DayBar> e : cutoffSnapshots(symbols, session, cut).entrySet()) {
+                double px = e.getValue().close();
+                if (px > 0) out.put(e.getKey(), Math.round(px * 100.0) / 100.0);
             }
         } catch (Exception e) {
             // A missing entry column is a blank cell, not a failed section. The provisional list
@@ -8537,8 +8677,16 @@ public class StockTrackerService {
                 "WHERE " + norm + " IN (:syms) AND trade_date = :d " +
                 "AND UPPER(COALESCE(candle_mode,'')) = 'INTRADAY' " +
                 "AND close IS NOT NULL AND close > 0 " +
-                "AND candle_time >= :cutoff " +
-                "ORDER BY " + norm + ", candle_time ASC")
+                // The close of the last bar that STARTS BEFORE the time - the last trade at it.
+                //
+                // This took the first bar starting AT OR AFTER the time. That was right for
+                // minute bars, where the bar at 15:15 opens on the 15:15 trade. Bars are hourly
+                // now, and the bar starting at 15:15 runs to the 15:30 close - so its close is
+                // the 15:30 price, and every "entry at the 15:15 cut-off" this returned was the
+                // closing price under another name. A bar starting before the time ends at or
+                // before it, at any width, so this is the price at the time for all of them.
+                "AND candle_time < :cutoff " +
+                "ORDER BY " + norm + ", candle_time DESC")
                 .setParameter("syms", symbols.stream().map(this::normalizeSymbol).toList())
                 .setParameter("d", date)
                 .setParameter("cutoff", date + "T" + hhmm)
@@ -8546,6 +8694,27 @@ public class StockTrackerService {
             for (Object[] r : rows) out.put(String.valueOf(r[0]), ((Number) r[1]).doubleValue());
         } catch (Exception e) {
             log.debug("Intraday price lookup {} {} failed: {}", date, hhmm, e.getMessage());
+        }
+        return out;
+    }
+
+    /**
+     * The price a selection on {@code date} is entered at: the cut-off price, the daily close only
+     * for a symbol with no intraday bars that day.
+     *
+     * <p>The table and the bars must enter at the same price as the selection was made on, or the
+     * Return % beside a stock and the bar it feeds measure two different trades - which is the
+     * one disagreement these sections have repeatedly produced.
+     */
+    private Map<String, Double> entryPricesOn(List<String> symbols, String date) {
+        if (!isCutoffBasisEnabled()) return closesOn(symbols, date);
+        Map<String, Double> out = new HashMap<>(intradayPricesAt(symbols, date, getTop10LockTime()));
+        List<String> missing = symbols.stream()
+            .filter(x -> !out.containsKey(normalizeSymbol(x))).toList();
+        if (!missing.isEmpty()) {
+            for (Map.Entry<String, Double> e : closesOn(missing, date).entrySet()) {
+                out.putIfAbsent(normalizeSymbol(e.getKey()), e.getValue());
+            }
         }
         return out;
     }
@@ -9055,7 +9224,7 @@ public class StockTrackerService {
                 // that has not sold yet is not priced on a different footing from the days
                 // around it.
                 Map<String, Double> openBuys = priceAtClose
-                    ? closesOn(syms, day) : intradayPricesAt(syms, day, bt);
+                    ? entryPricesOn(syms, day) : intradayPricesAt(syms, day, bt);
                 double s2 = 0;
                 int m = 0, up = 0, down = 0;
                 // Per stock, so the holding panel can list the open day's stocks with their entry
@@ -9129,7 +9298,7 @@ public class StockTrackerService {
             // Falling back between the two would quietly measure a different trade from the one
             // the section says it is showing.
             Map<String, Double> buyPrices  = new HashMap<>(priceAtClose
-                ? closesOn(syms, day)  : intradayPricesAt(syms, day,  bt));
+                ? entryPricesOn(syms, day)  : intradayPricesAt(syms, day,  bt));
 
             // Fall back to the session close when there is no intraday bar at the entry time.
             //
