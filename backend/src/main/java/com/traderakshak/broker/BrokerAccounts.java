@@ -33,6 +33,23 @@ public class BrokerAccounts {
         this.registry = registry;
     }
 
+    /**
+     * The account whose broker choices govern system-wide work: the live feed, the scheduled
+     * catch-up, the 15:15 freeze. Every scheduled job in this application already runs as user 1
+     * of institution 1, so the system follows that account's choices rather than inventing a
+     * second setting.
+     */
+    public static final long SYSTEM_USER_ID = 1L;
+
+    public BrokerRegistry registry() {
+        return registry;
+    }
+
+    /** The broker this user chose for {@code role}. */
+    public String brokerFor(long userId, BrokerRole role) {
+        return registry.brokerFor(userId, role);
+    }
+
     /** The account for the broker this user chose for {@code role}, or null when there is none usable. */
     public BrokerAccount forRole(long userId, BrokerRole role) {
         return active(userId, registry.brokerFor(userId, role));

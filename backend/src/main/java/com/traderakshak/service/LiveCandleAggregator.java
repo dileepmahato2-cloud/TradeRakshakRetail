@@ -512,7 +512,18 @@ public class LiveCandleAggregator {
      */
     public void onTick(String symbol, String tradingSymbol, String securityId, String exchangeSegment,
                        double ltp, double cumulativeVolume) {
+        onTick("dhan", symbol, tradingSymbol, securityId, exchangeSegment, ltp, cumulativeVolume);
+    }
+
+    /**
+     * A tick from {@code broker}. The Dhan feed calls the overload above; the quote poller for any
+     * other Market Data broker calls this one, so its bars are labelled with the broker that
+     * actually supplied them.
+     */
+    public void onTick(String broker, String symbol, String tradingSymbol, String securityId,
+                       String exchangeSegment, double ltp, double cumulativeVolume) {
         if (!enabled || ltp <= 0 || securityId == null || securityId.isBlank()) return;
+        final String brokerKey = brokerSql(broker);
 
         ZonedDateTime now = ZonedDateTime.now(IST);
         LocalTime t = now.toLocalTime();
@@ -533,8 +544,10 @@ public class LiveCandleAggregator {
         final double cumulative = Math.max(cumulativeVolume, 0);
         openBars.compute(barKey, (k, bar) -> {
             if (bar == null) {
-                return new Bar(symbol, tradingSymbol, securityId, exchangeSegment, bucket, ltp,
-                               addVolume, cumulative);
+                Bar fresh = new Bar(symbol, tradingSymbol, securityId, exchangeSegment, bucket, ltp,
+                                    addVolume, cumulative);
+                fresh.broker = brokerKey;
+                return fresh;
             }
             bar.accept(ltp, addVolume, cumulative);
             return bar;
@@ -638,7 +651,8 @@ public class LiveCandleAggregator {
             "(broker_name,broker_security_id,exchange,exchange_segment,segment,instrument_type," +
             " symbol,trading_symbol,candle_mode,interval_key,interval_minutes," +
             " candle_time,trade_date,open,high,low,close,volume,total_volume,source,data_type) " +
-            "VALUES ('dhan',?,'NSE',?,'EQUITY','EQUITY',?,?,'INTRADAY',?,?,?,?,?,?,?,?,?,?,'LIVE',?) " +
+            // Inlined (sanitised) so the positional parameters below keep their numbers.
+            "VALUES ('" + brokerSql(bar.broker) + "',?,'NSE',?,'EQUITY','EQUITY',?,?,'INTRADAY',?,?,?,?,?,?,?,?,?,?,'LIVE',?) " +
             "ON CONFLICT (broker_name,broker_security_id,exchange_segment,candle_mode,interval_key,candle_time) " +
             "DO UPDATE SET high=GREATEST(broker_market_candles.high,EXCLUDED.high)," +
             "              low=LEAST(broker_market_candles.low,EXCLUDED.low)," +
@@ -704,8 +718,16 @@ public class LiveCandleAggregator {
     }
 
     /** One bar being built. Guarded by ConcurrentHashMap.compute, so mutation is single-threaded. */
+    /** Broker key for inlining into SQL: only [a-z0-9_] survives. */
+    static String brokerSql(String broker) {
+        String k = broker == null ? "dhan" : broker.toLowerCase().replaceAll("[^a-z0-9_]", "");
+        return k.isEmpty() ? "dhan" : k;
+    }
+
     private static final class Bar {
         final String symbol, tradingSymbol, securityId, exchangeSegment;
+        /** The broker whose ticks built this bar; written as broker_name. Was always 'dhan'. */
+        String broker = "dhan";
         final LocalDateTime bucket;
         final double open;
         double high, low, close, volume;
@@ -844,7 +866,7 @@ public class LiveCandleAggregator {
         + "(broker_name,broker_security_id,exchange,exchange_segment,segment,instrument_type,"
         + " symbol,trading_symbol,candle_mode,interval_key,interval_minutes,"
         + " candle_time,trade_date,open,high,low,close,volume,total_volume,source,data_type) "
-        + "SELECT 'dhan', z.security_id, 'NSE', z.exchange_segment, 'EQUITY', 'EQUITY', "
+        + "SELECT z.broker_name, z.security_id, 'NSE', z.exchange_segment, 'EQUITY', 'EQUITY', "
         // interval_key is an INTEGER column and this wrote the string 'DAY', so every
         // execution failed with "invalid input syntax for type integer" and was swallowed
         // by the catch below. This fold has therefore never written a single row. 0 is
@@ -861,7 +883,7 @@ public class LiveCandleAggregator {
         + "       z.open, z.high, z.low, z.close, z.vol, z.vol, 'LIVE_EOD', "
         + "       '" + DERIVED_DAILY_TYPE + "' "
         + "FROM ("
-        + "  SELECT broker_security_id AS security_id, exchange_segment, symbol, "
+        + "  SELECT broker_name, broker_security_id AS security_id, exchange_segment, symbol, "
         + "         trading_symbol, trade_date, "
         + "         (ARRAY_AGG(open  ORDER BY candle_time ASC))[1]  AS open, "
         + "         (ARRAY_AGG(close ORDER BY candle_time DESC))[1] AS close, "
@@ -882,7 +904,7 @@ public class LiveCandleAggregator {
         + "  FROM broker_market_candles "
         + "  WHERE UPPER(COALESCE(candle_mode,'')) = 'INTRADAY' "
         + "    AND trade_date = :d AND close IS NOT NULL AND close > 0 "
-        + "  GROUP BY broker_security_id, exchange_segment, symbol, trading_symbol, "
+        + "  GROUP BY broker_name, broker_security_id, exchange_segment, symbol, trading_symbol, "
         + "           trade_date, COALESCE(interval_minutes,0)"
         + ") z WHERE z.pick = 1 "
         // Never overwrite the broker's own daily bar with one built from ticks. A row
@@ -916,7 +938,7 @@ public class LiveCandleAggregator {
         + "(broker_name,broker_security_id,exchange,exchange_segment,segment,instrument_type,"
         + " symbol,trading_symbol,candle_mode,interval_key,interval_minutes,"
         + " candle_time,trade_date,open,high,low,close,volume,total_volume,source,data_type) "
-        + "SELECT 'dhan', z.security_id, 'NSE', z.exchange_segment, 'EQUITY', 'EQUITY', "
+        + "SELECT z.broker_name, z.security_id, 'NSE', z.exchange_segment, 'EQUITY', 'EQUITY', "
         + "       z.symbol, z.trading_symbol, :mode, 0, :mins, "
         // Stamped on the period's CLOSING session, so a weekly bar sorts and joins beside the
         // daily bar of the day it closed on rather than floating at the start of the week.
@@ -924,7 +946,7 @@ public class LiveCandleAggregator {
         + "       z.open, z.high, z.low, z.close, z.vol, z.vol, 'LIVE_PERIOD', "
         + "       '" + DERIVED_PERIOD_TYPE + "' "
         + "FROM ("
-        + "  SELECT broker_security_id AS security_id, exchange_segment, symbol, trading_symbol, "
+        + "  SELECT broker_name, broker_security_id AS security_id, exchange_segment, symbol, trading_symbol, "
         + "         (ARRAY_AGG(open  ORDER BY trade_date ASC))[1]  AS open, "
         + "         (ARRAY_AGG(close ORDER BY trade_date DESC))[1] AS close, "
         + "         MAX(high) AS high, MIN(low) AS low, "
@@ -933,7 +955,7 @@ public class LiveCandleAggregator {
         + "   WHERE UPPER(COALESCE(candle_mode,'')) = 'DAILY' "
         + "     AND trade_date >= :from AND trade_date <= :to "
         + "     AND close IS NOT NULL AND close > 0 "
-        + "   GROUP BY broker_security_id, exchange_segment, symbol, trading_symbol"
+        + "   GROUP BY broker_name, broker_security_id, exchange_segment, symbol, trading_symbol"
         + ") z "
         + "ON CONFLICT (broker_name,broker_security_id,exchange_segment,candle_mode,"
         + "interval_key,candle_time) DO UPDATE SET "

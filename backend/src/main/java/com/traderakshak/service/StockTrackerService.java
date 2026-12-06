@@ -24,6 +24,11 @@ package com.traderakshak.service;
 //   • Impact reviewed: Dashboard, Screener, StockRankingEngine, SectorAI
 // =============================================================================
 
+import com.traderakshak.broker.BrokerAccounts;
+import com.traderakshak.broker.BrokerModels;
+import com.traderakshak.broker.BrokerRole;
+import com.traderakshak.broker.HistoricalDataProvider;
+import com.traderakshak.broker.MarketDataProvider;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.traderakshak.service.TechnicalIndicatorEngine;
@@ -823,6 +828,8 @@ public class StockTrackerService {
      */
     private Map<String, double[]> fetchBatchQuoteData(List<String> symbols,
                                                        DhanBrokerService.Credential credential) {
+        if (!dhanServes(BrokerRole.MARKET_DATA)) return quotesViaSelectedBroker(symbols);
+        if (credential == VIA_SELECTED_BROKER) return new LinkedHashMap<>();   // Dhan serves it, no Dhan login
         Map<String, double[]> result = new LinkedHashMap<>();
 
         // Do not call Dhan for prices on a token we already know is expired.
@@ -1106,6 +1113,14 @@ public class StockTrackerService {
     }
 
     private int batchUpdateCurrentPrices(List<String> symbols, List<Double> prices, Long institutionId) {
+        return batchUpdateCurrentPrices(symbols, prices, institutionId, "DHAN_LTP_REFRESH");
+    }
+
+    /** {@code source} is recorded as current_price_source; inlined after sanitising so the
+     *  existing positional parameters keep their numbers. */
+    private int batchUpdateCurrentPrices(List<String> symbols, List<Double> prices, Long institutionId,
+                                         String source) {
+        final String sourceSql = source == null ? "BROKER" : source.replaceAll("[^A-Za-z0-9_]", "");
         if (symbols.isEmpty()) return 0;
         String now = DateUtil.now();
         // The session the price belongs to, not the day this thread runs on - see
@@ -1121,7 +1136,7 @@ public class StockTrackerService {
                     "current_price=?, last_traded_price=?, price_updated_at=?, " +
                     "return_pct=CASE WHEN base_price IS NOT NULL AND base_price>0 " +
                     "THEN ((? - base_price) / base_price)*100 ELSE 0 END, " +
-                    "current_price_source='DHAN_LTP_REFRESH', current_price_date=?, last_refreshed=?, updated_at=? " +
+                    "current_price_source='" + sourceSql + "', current_price_date=?, last_refreshed=?, updated_at=? " +
                     "WHERE UPPER(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(TRIM(symbol),'.NS',''),'.BO',''),'-EQ',''),'-BE',''),'-BZ',''),'-SM',''),'-ST',''))=? " +
                     "AND institution_id=? AND is_active=1")
                     .setParameter(1, prices.get(i))
@@ -1246,6 +1261,11 @@ public class StockTrackerService {
     }
 
     public void refreshSingleStockPrice(String symbol, Long userId, Long institutionId) {
+        brokerUser.set(brokerUserId(userId));
+        if (!dhanServes(BrokerRole.MARKET_DATA)) {          // the selected Market Data broker
+            refreshViaSelectedBroker(List.of(symbol), institutionId);
+            return;
+        }
         Optional<DhanBrokerService.Credential> credential = findVerifiedDhanCredential(userId, institutionId);
         if (credential.isEmpty()) return;
         Map<String, DhanInstrumentRef> refs = resolveDhanInstruments(List.of(symbol));
@@ -1284,6 +1304,10 @@ public class StockTrackerService {
      */
     public int refreshBatchCurrentPrices(List<String> symbols, Long userId, Long institutionId) {
         if (symbols == null || symbols.isEmpty()) return 0;
+        brokerUser.set(brokerUserId(userId));
+        if (!dhanServes(BrokerRole.MARKET_DATA)) {          // the selected Market Data broker
+            return refreshViaSelectedBroker(symbols, institutionId);
+        }
         Optional<DhanBrokerService.Credential> credential = findVerifiedDhanCredential(userId, institutionId);
         if (credential.isEmpty()) return 0;
 
@@ -2312,6 +2336,14 @@ public class StockTrackerService {
 
     private DhanPriceRefreshOutcome refreshPricesFromDhan(List<String> symbols, Long userId, Long institutionId) {
         DhanPriceRefreshOutcome outcome = new DhanPriceRefreshOutcome();
+        brokerUser.set(brokerUserId(userId));
+        if (!dhanServes(BrokerRole.MARKET_DATA)) {          // the selected Market Data broker
+            int n = refreshViaSelectedBroker(symbols, institutionId);
+            outcome.connected = n > 0;
+            outcome.updated = n;
+            outcome.apiCalls = 1;
+            return outcome;
+        }
         if (symbols == null || symbols.isEmpty()) {
             outcome.message = "No active tracked stocks found.";
             return outcome;
@@ -2517,7 +2549,29 @@ public class StockTrackerService {
         }
     }
 
+    /**
+     * The login the price and history paths below start from.
+     *
+     * <p>Every one of those paths opens with this call and gives up when it is empty. Before the
+     * broker roles existed that was right - Dhan was the only source. Now a user may take live
+     * data or history from another broker and hold no Dhan login at all, and "no Dhan login" must
+     * not mean "nothing to do". So when another broker serves either role, the paths receive
+     * {@link #VIA_SELECTED_BROKER}, and the two primitives they all reach - the quote fetch and
+     * the daily-candle fetch - send the request to the selected broker instead.
+     *
+     * <p>Also records whose choices apply, for those primitives, which have no user parameter.
+     */
     private Optional<DhanBrokerService.Credential> findVerifiedDhanCredential(Long userId, Long institutionId) {
+        brokerUser.set(brokerUserId(userId));
+        Optional<DhanBrokerService.Credential> dhan = findDhanLogin(userId, institutionId);
+        if (dhan.isPresent()) return dhan;
+        if (!dhanServes(BrokerRole.MARKET_DATA) || !dhanServes(BrokerRole.BACKFILL)) {
+            return Optional.of(VIA_SELECTED_BROKER);
+        }
+        return Optional.empty();
+    }
+
+    private Optional<DhanBrokerService.Credential> findDhanLogin(Long userId, Long institutionId) {
         if (dhanTokenBlocked) {
             log.debug("Dhan API calls blocked — token was rejected. Reconnect broker to resume.");
             return Optional.empty();
@@ -2559,6 +2613,116 @@ public class StockTrackerService {
         } catch (Exception e) {
             log.debug("Verified Dhan credential lookup failed: {}", e.getMessage());
             return Optional.empty();
+        }
+    }
+
+    // ── Broker roles ───────────────────────────────────────────────────────────
+    //
+    // Optional and field-injected on purpose: unit tests build this service with positional
+    // arguments, and with no BrokerAccounts every check below answers "Dhan" - exactly the
+    // behaviour before roles existed - so those tests keep testing what they always tested.
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.beans.factory.ObjectProvider<BrokerAccounts> brokerAccountsProvider;
+
+    /** Whose broker choices apply to the request running on this thread. */
+    private final ThreadLocal<Long> brokerUser = ThreadLocal.withInitial(() -> BrokerAccounts.SYSTEM_USER_ID);
+
+    /** Handed to the price/history paths when another broker serves them; never sent to Dhan. */
+    private static final DhanBrokerService.Credential VIA_SELECTED_BROKER =
+        new DhanBrokerService.Credential(-1L, "", "");
+
+    private BrokerAccounts brokerAccounts() {
+        return brokerAccountsProvider == null ? null : brokerAccountsProvider.getIfAvailable();
+    }
+
+    private static long brokerUserId(Long userId) {
+        return userId != null ? userId : BrokerAccounts.SYSTEM_USER_ID;
+    }
+
+    /** Whether Dhan is the broker for {@code role} for the current request's user. */
+    private boolean dhanServes(BrokerRole role) {
+        BrokerAccounts a = brokerAccounts();
+        if (a == null) return true;
+        try {
+            return "dhan".equalsIgnoreCase(a.brokerFor(brokerUser.get(), role));
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    /** Latest quotes from the selected Market Data broker (with its failover), as [ltp, close]. */
+    private Map<String, double[]> quotesViaSelectedBroker(List<String> symbols) {
+        Map<String, double[]> out = new LinkedHashMap<>();
+        BrokerAccounts a = brokerAccounts();
+        if (a == null || symbols == null || symbols.isEmpty()) return out;
+        try {
+            Map<String, BrokerModels.Quote> q = a.registry().call(brokerUser.get(), BrokerRole.MARKET_DATA,
+                MarketDataProvider.class, "refresh-prices", p -> {
+                    Map<String, BrokerModels.Quote> m = p.latestQuotes(symbols);
+                    // An empty answer is a failure for failover purposes: a feed that is up but
+                    // silent must hand over to the backup, not report "nothing changed".
+                    if (m == null || m.isEmpty()) {
+                        throw new BrokerModels.BrokerException("MARKET-DATA-EMPTY",
+                            p.displayName() + " returned no quotes.");
+                    }
+                    return m;
+                });
+            for (String sym : symbols) {
+                String key = normalizeSymbol(sym);
+                BrokerModels.Quote quote = q.get(key);
+                if (quote == null) quote = q.get(sym == null ? "" : sym.trim().toUpperCase());
+                if (quote != null && quote.ltp() > 0) out.put(key, new double[]{quote.ltp(), quote.close()});
+            }
+        } catch (Exception e) {
+            log.warn("[Refresh] Market data broker could not supply quotes: {}", e.getMessage());
+        }
+        return out;
+    }
+
+    /** Current prices from the selected Market Data broker, written as the Dhan refresh writes them. */
+    private int refreshViaSelectedBroker(List<String> symbols, Long institutionId) {
+        Map<String, double[]> q = quotesViaSelectedBroker(symbols);
+        List<String> syms = new ArrayList<>();
+        List<Double> prices = new ArrayList<>();
+        for (Map.Entry<String, double[]> e : q.entrySet()) {
+            syms.add(e.getKey());
+            prices.add(e.getValue()[0]);
+        }
+        if (syms.isEmpty()) return 0;
+        BrokerAccounts a = brokerAccounts();
+        String source = a == null ? "BROKER" : a.brokerFor(brokerUser.get(), BrokerRole.MARKET_DATA);
+        return batchUpdateCurrentPrices(syms, prices, institutionId, source.toUpperCase() + "_LTP_REFRESH");
+    }
+
+    /** Daily candles from the selected Backfill broker (with its failover). */
+    private List<CandleBar> candlesViaSelectedBroker(String symbol, LocalDate from, LocalDate to) {
+        BrokerAccounts a = brokerAccounts();
+        if (a == null || symbol == null) return List.of();
+        long uid = brokerUser.get();
+        String[] servedBy = {""};
+        try {
+            List<BrokerModels.Candle> candles = a.registry().call(uid, BrokerRole.BACKFILL,
+                HistoricalDataProvider.class, "daily-candles", p -> {
+                    BrokerModels.BrokerAccount acct = a.active(uid, p.key());
+                    if (acct == null) {
+                        throw new BrokerModels.BrokerException("BACKFILL-AUTH",
+                            "No usable " + p.displayName() + " login.");
+                    }
+                    servedBy[0] = p.key();
+                    return p.candles(acct, new BrokerModels.CandleRequest(symbol,
+                        BrokerModels.Interval.DAY_1, from, to, "", ""));
+                });
+            List<CandleBar> out = new ArrayList<>(candles.size());
+            String source = servedBy[0].toUpperCase() + "_API";
+            for (BrokerModels.Candle c : candles) {
+                String day = c.time() == null || c.time().length() < 10 ? c.time() : c.time().substring(0, 10);
+                out.add(new CandleBar(day, c.close(), c.high(), c.low(), c.volume(), source));
+            }
+            return out;
+        } catch (Exception e) {
+            log.warn("[History] Backfill broker could not supply {} candles: {}", symbol, e.getMessage());
+            return List.of();
         }
     }
 
@@ -14071,6 +14235,8 @@ public class StockTrackerService {
 
     private List<CandleBar> fetchDhanDailyCandles(DhanInstrumentRef ref, LocalDate from, LocalDate to,
                                                   DhanBrokerService.Credential credential) throws Exception {
+        if (!dhanServes(BrokerRole.BACKFILL)) return candlesViaSelectedBroker(ref.symbol, from, to);
+        if (credential == VIA_SELECTED_BROKER) return List.of();               // Dhan serves it, no Dhan login
         validateDhanHistoricalRequest(ref, from, to);
         Map<String, String> headers = Map.of(
             "Accept", "application/json",

@@ -60,7 +60,7 @@ class DailyFoldStatementTest {
 
     private static List<String> projection() {
         int from = SQL.indexOf("FROM (");
-        int select = SQL.indexOf("SELECT 'dhan'");
+        int select = SQL.indexOf("SELECT z.broker_name");
         assertTrue(select > 0 && from > select, "could not locate the SELECT projection");
         return splitTopLevel(SQL.substring(select + "SELECT".length(), from));
     }
