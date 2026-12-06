@@ -4394,6 +4394,86 @@ public class StockTrackerService {
      * @param holiday tests whether a date is an exchange holiday; a no-op predicate still gives
      *        the right answer for weekends, which is the common case.
      */
+    /** Below this share of tracked stocks carrying a candle, a session is not complete. */
+    static final double SESSION_COVERAGE_FLOOR = 0.95;
+
+    /**
+     * Decide whether the data is complete enough to state a result, before a result is stated.
+     *
+     * <p>Two ways a session can be incomplete, and the screen used to show "0 qualified" for
+     * both. One: trading days have closed since the newest stored candle and none of them is
+     * stored - on 6 Dec 2026 that was 2, 3 and 4 December, because the application had not run
+     * since 2 Dec 11:40. Two: the newest session exists but only partly - on the morning of 2 Dec
+     * 1 December held 2,254 daily rows against 2,909 the day before, so 290 tracked stocks could
+     * not be judged at all. Either way the honest statement is "data incomplete", and an empty
+     * list must not be presented as the market having produced nothing.
+     *
+     * <p>Display only. It changes no condition and removes no stock: a list built on the newest
+     * available session is still shown, labelled with what is missing.
+     *
+     * <p>Only sessions STRICTLY BEFORE today are required, which is the "previous trading day"
+     * rule: today's candle does not exist until the session closes and the daily fold runs, so
+     * demanding it would flag every live session as broken.
+     */
+    void attachDataCompleteness(Map<String, Object> out, Long institutionId,
+                                java.time.LocalDate newest, java.time.LocalDate today) {
+        long inst = institutionId == null ? 1L : institutionId;
+        List<String> missing = new ArrayList<>();
+        if (newest != null && today != null) {
+            for (java.time.LocalDate d = newest.plusDays(1); d.isBefore(today); d = d.plusDays(1)) {
+                if (d.getDayOfWeek().getValue() >= 6 || isMarketHoliday(d)) continue;
+                missing.add(d.toString());
+            }
+        }
+        long total = 0, covered = 0;
+        try {
+            Object[] r = (Object[]) em.createNativeQuery(
+                "SELECT COUNT(*), COUNT(b.sym) FROM ("
+              + "  SELECT DISTINCT UPPER(TRIM(symbol)) sym FROM tracked_stocks"
+              + "   WHERE institution_id=?1 AND is_active=1 AND base_price > 0) t "
+              + "LEFT JOIN (SELECT DISTINCT UPPER(TRIM(symbol)) sym FROM broker_market_candles"
+              + "   WHERE UPPER(COALESCE(candle_mode,''))='DAILY' AND trade_date=?2 AND close > 0) b"
+              + "  ON b.sym = t.sym")
+                .setParameter(1, inst)
+                .setParameter(2, newest == null ? "" : newest.toString())
+                .getSingleResult();
+            total = r[0] instanceof Number n ? n.longValue() : 0;
+            covered = r[1] instanceof Number n2 ? n2.longValue() : 0;
+        } catch (Exception e) {
+            log.debug("[Completeness] coverage query failed: {}", e.getMessage());
+        }
+        double coverage = total > 0 ? (double) covered / total : 0.0;
+        boolean partial = total > 0 && coverage < SESSION_COVERAGE_FLOOR;
+        boolean incomplete = !missing.isEmpty() || partial;
+
+        out.put("tracked_total", total);
+        out.put("tracked_with_newest_candle", covered);
+        out.put("newest_session_coverage_pct", Math.round(coverage * 1000.0) / 10.0);
+        out.put("missing_sessions", missing);
+        out.put("data_incomplete", incomplete);
+        out.put("data_incomplete_reason", incomplete
+            ? dataIncompleteReason(missing, newest == null ? null : newest.toString(),
+                                   covered, total)
+            : null);
+    }
+
+    /** Visible for testing: the sentence the screen shows in place of "0 qualified". */
+    static String dataIncompleteReason(List<String> missing, String newest, long covered, long total) {
+        StringBuilder m = new StringBuilder("Data Incomplete - Missing Daily Candle.");
+        if (missing != null && !missing.isEmpty()) {
+            m.append(" No daily candle is stored for ")
+             .append(String.join(", ", missing))
+             .append(missing.size() == 1 ? "; it closed after " : "; they closed after ")
+             .append(newest).append(", the newest session in the database.");
+        }
+        if (total > 0 && (double) covered / total < SESSION_COVERAGE_FLOOR) {
+            m.append(" Only ").append(covered).append(" of ").append(total)
+             .append(" tracked stocks have a candle for ").append(newest).append(".");
+        }
+        m.append(" Backfill the missing daily candles; results below are not a market verdict.");
+        return m.toString();
+    }
+
     static int tradingSessionsBetween(java.time.LocalDate newest, java.time.LocalDate today,
                                       java.util.function.Predicate<java.time.LocalDate> holiday) {
         if (newest == null || today == null || !newest.isBefore(today)) return 0;
@@ -5684,6 +5764,7 @@ public class StockTrackerService {
                 int sessionsBehind = tradingSessionsBetween(newestDate, today, this::isMarketHoliday);
                 out.put("sessions_behind_today", sessionsBehind);
                 out.put("data_is_current", sessionsBehind <= 0);
+                attachDataCompleteness(out, institutionId, newestDate, today);
             } catch (Exception ignored) { }
             out.put("previous_day", prevDay);
             // So the screen can say which session is held and which is still only provisional.
@@ -6087,7 +6168,14 @@ public class StockTrackerService {
                 if (f[1] > 0) parts.add(f[1] + " had no stored price history");
                 if (f[2] > 0) parts.add(f[2] + " had no previous close");
                 m.append(parts.isEmpty() ? "no reason was recorded." : String.join(", ", parts) + ".");
-                out.put("message", m.toString());
+                // Missing data first, the funnel after it. "No stock met the entry test" on a day
+                // whose candle was never stored reads as a market verdict when it is a data gap -
+                // which is how 2 December came to be investigated as a strategy fault.
+                if (Boolean.TRUE.equals(out.get("data_incomplete"))) {
+                    out.put("message", out.get("data_incomplete_reason") + " " + m);
+                } else {
+                    out.put("message", m.toString());
+                }
             }
         } catch (Exception e) {
             log.warn("Below-price Top 10 failed: {}", e.getMessage());

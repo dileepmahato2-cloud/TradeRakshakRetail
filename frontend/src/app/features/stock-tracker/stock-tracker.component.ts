@@ -1296,7 +1296,12 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
             } @else {
               Entry test run on the <strong>{{ lowTop.as_of }}</strong> session
             }
-            &middot; {{ lowTop.qualifying_count || lowTop.count || 0 }} qualified
+            <!-- "0 qualified" is a result; over a missing candle it is not one. -->
+            @if (lowTop.data_incomplete && !(lowTop.qualifying_count || lowTop.count)) {
+              &middot; <strong style="color:#fca5a5;">Data Incomplete - Missing Daily Candle</strong>
+            } @else {
+              &middot; {{ lowTop.qualifying_count || lowTop.count || 0 }} qualified
+            }
             @if (!lowShowAll && (lowTop.qualifying_count || 0) > LOW_SECTION_STOCKS) {
               <span>, showing the top {{ LOW_SECTION_STOCKS }} by volume ratio &mdash;
               press <strong>View all qualifying</strong> for the rest</span>
@@ -2079,6 +2084,9 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
             @if (volTop.newest_stored_session && volTop.newest_stored_session !== volTop.as_of) {
               &mdash; the newest stored is {{ volTop.newest_stored_session }}
             }
+            }
+            @if (volTop.data_incomplete) {
+              &middot; <strong style="color:#fca5a5;">Data Incomplete - Missing Daily Candle</strong>
             }
             <!-- Which source this section is reading, stated always and not only when
                  something is wrong. A live-screened list and a frozen record answer different

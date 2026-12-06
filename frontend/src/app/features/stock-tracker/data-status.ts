@@ -37,6 +37,15 @@ export function dataStatusOf(src: any, marketOpen: boolean): DataStatus {
              detail: 'No session with usable data' };
   }
 
+  // Missing data outranks every result state. The server checks, before stating a result,
+  // whether every trading day before today has a stored daily candle and whether the newest one
+  // covers the tracked universe. When it does not, nothing the section shows - least of all
+  // "0 qualified" - is a verdict on the market, and the badge must say so first.
+  if (src.data_incomplete === true) {
+    return { label: 'DATA INCOMPLETE', color: '#f87171',
+             detail: src.data_incomplete_reason || 'Data Incomplete - Missing Daily Candle.' };
+  }
+
   // sessions_behind is how far the EVALUATED session sits behind the newest one STORED. It is 0
   // whenever the screen is using the freshest row the database holds - which it almost always
   // is, including when the database itself is a session out of date.

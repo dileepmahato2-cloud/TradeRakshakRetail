@@ -73,6 +73,30 @@ describe('dataStatusOf', () => {
       .withContext('no as_of means no session was judged at all').toBe('UNAVAILABLE');
   });
 
+  it('missing daily candles read DATA INCOMPLETE, never as a result', () => {
+    // 6 Dec 2026: newest stored session 1 Dec; 2, 3 and 4 Dec closed and were never stored
+    // because the application was not running.
+    const src = { ...serverOn2Dec, as_of: '2026-12-01', newest_stored_session: '2026-12-01',
+                  sessions_behind_today: 3, data_incomplete: true,
+                  data_incomplete_reason: 'Data Incomplete - Missing Daily Candle. No daily candle '
+                    + 'is stored for 2026-12-02, 2026-12-03, 2026-12-04.' };
+    const s = dataStatusOf(src, false);
+    expect(s.label).toBe('DATA INCOMPLETE');
+    expect(s.detail).toContain('2026-12-02');
+  });
+
+  it('DATA INCOMPLETE outranks LIVE', () => {
+    const src = { ...serverOn2Dec, data_incomplete: true };
+    expect(dataStatusOf(src, true).label)
+      .withContext('an open market must not make missing candles look healthy')
+      .toBe('DATA INCOMPLETE');
+  });
+
+  it('a complete payload is unaffected by the new state', () => {
+    const src = { ...serverOn2Dec, sessions_behind_today: 0, data_incomplete: false };
+    expect(dataStatusOf(src, false).label).toBe('UP TO DATE');
+  });
+
   it('a missing count is not a passing count', () => {
     // Absent fields must not read as zero-and-therefore-fine when the payload is older than the
     // field. Here both are absent, which is genuinely unknown rather than current - but the
