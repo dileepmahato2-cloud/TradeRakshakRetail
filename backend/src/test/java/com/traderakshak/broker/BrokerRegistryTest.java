@@ -58,6 +58,10 @@ class BrokerRegistryTest {
         }
         @Override public JsonNode holdings(BrokerAccount a) { calls.add("holdings"); return null; }
         @Override public JsonNode positions(BrokerAccount a) { calls.add("positions"); return null; }
+        @Override public JsonNode funds(BrokerAccount a) { calls.add("funds"); return null; }
+        @Override public JsonNode tradeBook(BrokerAccount a) { calls.add("trades"); return null; }
+        @Override public JsonNode orderBook(BrokerAccount a) { calls.add("orderBook"); return null; }
+        @Override public JsonNode orderByCorrelation(BrokerAccount a, String c) { calls.add("order:" + c); return null; }
         @Override public Map<String, Quote> latestQuotes(Collection<String> s) {
             calls.add("quotes");
             if (fail) throw new IllegalStateException(key + " feed down");

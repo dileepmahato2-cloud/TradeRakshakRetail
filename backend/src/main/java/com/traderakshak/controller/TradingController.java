@@ -9,6 +9,7 @@ import com.traderakshak.broker.BrokerModels.BrokerAccount;
 import com.traderakshak.broker.BrokerModels.BrokerException;
 import com.traderakshak.broker.BrokerModels.OrderRequest;
 import com.traderakshak.broker.BrokerModels.OrderResult;
+import com.traderakshak.broker.BrokerAccounts;
 import com.traderakshak.broker.BrokerRegistry;
 import com.traderakshak.broker.BrokerRole;
 import com.traderakshak.broker.OrderExecutionProvider;
@@ -74,6 +75,7 @@ public class TradingController {
     private final TradingGateClient tradingGate;
     /** Which broker does what. Orders reach a broker only through this. */
     private final BrokerRegistry brokerRegistry;
+    private final BrokerAccounts brokerAccounts;
     private final AppConfigService appConfig;
     private final StockTrackerService stockTracker;
     private final BrokerageCalculator brokerage;
@@ -97,7 +99,8 @@ public class TradingController {
                              AutoStrategySourceService autoSources,
                              BrokerTradeImportService tradeImport,
                              StrategyAuditService strategyAudit,
-                             BrokerRegistry brokerRegistry) {
+                             BrokerRegistry brokerRegistry,
+                             BrokerAccounts brokerAccounts) {
         this.tradeImport = tradeImport;
         this.strategyAudit = strategyAudit;
         this.pnl = pnl;
@@ -115,6 +118,7 @@ public class TradingController {
         this.demoAccount = demoAccount;
         this.brokerFunds = brokerFunds;
         this.brokerRegistry = brokerRegistry;
+        this.brokerAccounts = brokerAccounts;
     }
 
     /**
@@ -1389,16 +1393,13 @@ public class TradingController {
         return list;
     }
 
+    /**
+     * The login used when a batch order names no broker: the user's selected Trading Broker.
+     * This looked only for broker_name='dhan', so with any other Trading Broker the batch picked a
+     * Dhan login and submitRealOrder then refused it as the wrong broker.
+     */
     private Long firstVerifiedTradingBrokerId(User user) {
-        try {
-            List<?> rows = em.createNativeQuery(
-                "SELECT id FROM broker_credentials WHERE user_id=? AND broker_name='dhan' AND is_active=1 AND is_verified=1 AND COALESCE(read_only,0)=0 ORDER BY id DESC LIMIT 1")
-                .setParameter(1, user.getId()).getResultList();
-            if (rows.isEmpty()) return null;
-            return lng(rows.get(0));
-        } catch (Exception e) {
-            return null;
-        }
+        return brokerAccounts.tradingCredentialId(user.getId());
     }
 
     /**

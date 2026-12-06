@@ -1,5 +1,9 @@
 package com.traderakshak.service;
 
+import com.traderakshak.broker.BrokerAccounts;
+import com.traderakshak.broker.BrokerModels.BrokerAccount;
+import com.traderakshak.broker.BrokerRole;
+import com.traderakshak.broker.PortfolioProvider;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.traderakshak.entity.User;
@@ -51,17 +55,18 @@ public class BrokerTradeImportService {
 
     private final BlockingHttpService http;
     private final ObjectMapper mapper;
-    private final DhanBrokerService broker;
+    /** The user's Trading Broker: its trade book is the one imported. */
+    private final BrokerAccounts accounts;
     private final BrokerageCalculator charges;
     private final DhanTokenStatus tokenStatus;
     private final TransactionTemplate tx;
 
     public BrokerTradeImportService(BlockingHttpService http, ObjectMapper mapper,
-                                    DhanBrokerService broker, BrokerageCalculator charges,
+                                    BrokerAccounts accounts, BrokerageCalculator charges,
                                     DhanTokenStatus tokenStatus, TransactionTemplate tx) {
         this.http = http;
         this.mapper = mapper;
-        this.broker = broker;
+        this.accounts = accounts;
         this.charges = charges;
         this.tokenStatus = tokenStatus;
         this.tx = tx;
@@ -89,8 +94,13 @@ public class BrokerTradeImportService {
             return out;
         }
 
-        // Ask the stored expiry before spending a call Dhan will answer with an empty body.
-        String expired = tokenStatus.expiredMessage();
+        PortfolioProvider portfolio = accounts.provider(user.getId(), BrokerRole.TRADING,
+                                                        PortfolioProvider.class);
+        // Ask the stored expiry before spending a call Dhan will answer with an empty body. Dhan's
+        // own check, so only when Dhan IS the trading broker - a dead Dhan token must not block an
+        // import from another broker. Every other broker's expiry is checked by BrokerAccounts.
+        String expired = portfolio != null && "dhan".equals(portfolio.key())
+            ? tokenStatus.expiredMessage() : null;
         if (expired != null) {
             out.put("success", false);
             out.put("trades", rows);
@@ -98,25 +108,20 @@ public class BrokerTradeImportService {
             return out;
         }
 
-        DhanBrokerService.Credential cred = broker.activeDhanCredential(user);
+        BrokerAccount cred = portfolio == null ? null : accounts.trading(user.getId());
         if (cred == null) {
             out.put("success", false);
             out.put("trades", rows);
-            out.put("message", "No verified Dhan connection, so the broker's trade book cannot "
-                + "be read. Connect and verify Dhan in Broker first.");
+            out.put("message", "No verified connection for your Trading Broker, so its trade book "
+                + "cannot be read. Connect and verify it on the Broker screen first.");
             return out;
         }
 
         JsonNode book;
         try {
-            String body = http.get(DHAN_API + "/trades", Map.of(
-                "Accept", "application/json",
-                "Content-Type", "application/json",
-                "access-token", cred.accessToken(),
-                "client-id", cred.clientId()), TIMEOUT_MS);
-            book = mapper.readTree(body);
+            book = portfolio.tradeBook(cred);
         } catch (Exception e) {
-            log.warn("[TradeImport] Could not read the Dhan trade book: {}", e.getMessage());
+            log.warn("[TradeImport] Could not read the {} trade book: {}", portfolio.displayName(), e.getMessage());
             out.put("success", false);
             out.put("trades", rows);
             out.put("message", "Could not read the broker's trade book: " + e.getMessage());

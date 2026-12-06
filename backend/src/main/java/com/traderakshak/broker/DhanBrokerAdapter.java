@@ -164,6 +164,48 @@ public class DhanBrokerAdapter implements AuthenticationProvider, OrderExecution
         catch (Exception e) { throw new BrokerException("PORTFOLIO-DHAN", String.valueOf(e.getMessage()), e); }
     }
 
+    @Override
+    public JsonNode funds(BrokerAccount a) throws BrokerException {
+        return get(a, "/fundlimit", "PORTFOLIO-DHAN");
+    }
+
+    @Override
+    public JsonNode tradeBook(BrokerAccount a) throws BrokerException {
+        return get(a, "/trades", "PORTFOLIO-DHAN");
+    }
+
+    // ── Order status: Dhan's own field names ARE the canonical shape ────────
+
+    @Override
+    public JsonNode orderBook(BrokerAccount a) throws BrokerException {
+        return get(a, "/orders", "ORDERS-DHAN");
+    }
+
+    @Override
+    public JsonNode orderByCorrelation(BrokerAccount a, String correlationId) throws BrokerException {
+        try {
+            JsonNode n = mapper.readTree(http.get(DHAN_API + "/orders/external/" + correlationId,
+                                                  headers(a), 15000));
+            return n != null && n.has("orderId") ? n : null;
+        } catch (Exception e) {
+            // A 404 is the normal answer for an order that never reached Dhan.
+            return null;
+        }
+    }
+
+    private JsonNode get(BrokerAccount a, String path, String code) throws BrokerException {
+        try {
+            return mapper.readTree(http.get(DHAN_API + path, headers(a), 15000));
+        } catch (Exception e) {
+            throw new BrokerException(code, String.valueOf(e.getMessage()), e);
+        }
+    }
+
+    private static Map<String, String> headers(BrokerAccount a) {
+        return Map.of("Accept", "application/json", "Content-Type", "application/json",
+                      "access-token", a.accessToken(), "client-id", a.clientId());
+    }
+
     // ── Market data: the Dhan feed's latest quote per symbol ─────────────────
 
     @Override

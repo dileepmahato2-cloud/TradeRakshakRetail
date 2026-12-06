@@ -1,5 +1,6 @@
 package com.traderakshak.broker;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.traderakshak.broker.BrokerModels.BrokerAccount;
 import com.traderakshak.broker.BrokerModels.BrokerException;
 import com.traderakshak.broker.BrokerModels.OrderRequest;
@@ -19,4 +20,18 @@ import com.traderakshak.broker.BrokerModels.OrderResult;
 public interface OrderExecutionProvider extends BrokerAdapter {
 
     OrderResult placeOrder(BrokerAccount account, OrderRequest request) throws BrokerException;
+
+    /**
+     * Today's order book, as a JSON array in the CANONICAL shape - the fields
+     * OrderReconciliationService reads, which happen to be Dhan's own names:
+     * {@code orderId, correlationId, orderStatus, filledQty, averageTradedPrice}.
+     *
+     * <p>{@code orderStatus} uses the vocabulary BrokerOrderStatus understands (TRADED,
+     * PART_TRADED, PENDING, TRANSIT, REJECTED, CANCELLED, EXPIRED). Another broker maps its own
+     * names into these; it does not get a reconciler of its own.
+     */
+    JsonNode orderBook(BrokerAccount account) throws BrokerException;
+
+    /** One order by the correlation id this application sent with it, canonical shape; null if none. */
+    JsonNode orderByCorrelation(BrokerAccount account, String correlationId) throws BrokerException;
 }

@@ -1,5 +1,9 @@
 package com.traderakshak.service;
 
+import com.traderakshak.broker.BrokerAccounts;
+import com.traderakshak.broker.BrokerModels.BrokerAccount;
+import com.traderakshak.broker.BrokerRole;
+import com.traderakshak.broker.PortfolioProvider;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.traderakshak.entity.User;
@@ -37,7 +41,8 @@ public class BrokerFundsService {
     private static final int TIMEOUT_MS = 15_000;
 
     @PersistenceContext private EntityManager em;
-    private final DhanBrokerService broker;
+    /** The user's Trading Broker: its account is the real balance. */
+    private final BrokerAccounts accounts;
     private final BlockingHttpService http;
     private final ObjectMapper mapper;
 
@@ -51,14 +56,12 @@ public class BrokerFundsService {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("account_type", "REAL");
         out.put("is_real", true);
-        out.put("broker_name", "Dhan");
+        // The broker this user trades through, not a fixed one.
+        PortfolioProvider portfolio = accounts.provider(user.getId(), BrokerRole.TRADING,
+                                                        PortfolioProvider.class);
+        out.put("broker_name", portfolio == null ? "Not connected" : portfolio.displayName());
 
-        DhanBrokerService.Credential cred;
-        try {
-            cred = broker.activeDhanCredential(user);
-        } catch (Exception e) {
-            cred = null;
-        }
+        BrokerAccount cred = portfolio == null ? null : accounts.trading(user.getId());
         if (cred == null) {
             out.put("connected", false);
             out.put("stale", true);
@@ -71,8 +74,8 @@ public class BrokerFundsService {
         out.put("client_id", maskClientId(cred.clientId()));
 
         try {
-            String body = http.get(DHAN_API + "/fundlimit", headers(cred), TIMEOUT_MS);
-            JsonNode n = mapper.readTree(body);
+            JsonNode n = portfolio.funds(cred);
+            String body = n == null ? null : n.toString();
             if (n == null || n.isNull()) throw new IllegalStateException("empty response");
 
             // Dhan's field spellings, including availabelBalance - their typo, not one to
@@ -102,7 +105,7 @@ public class BrokerFundsService {
             return out;
 
         } catch (Exception e) {
-            log.warn("[BrokerFunds] Could not read Dhan fund limit: {}", e.getMessage());
+            log.warn("[BrokerFunds] Could not read the {} fund limit: {}", portfolio.displayName(), e.getMessage());
             // The requirement in full: the last balance, its timestamp, and a clear statement
             // that it could not be refreshed.
             Map<String, Object> last = lastSnapshot(user, cred);
@@ -121,7 +124,7 @@ public class BrokerFundsService {
     }
 
     @Transactional
-    protected void saveSnapshot(User user, DhanBrokerService.Credential cred,
+    protected void saveSnapshot(User user, BrokerAccount cred,
                                 double available, double withdrawable, double utilized,
                                 double collateral, double buyingPower, String raw) {
         try {
@@ -129,7 +132,7 @@ public class BrokerFundsService {
                 "INSERT INTO broker_funds_snapshot (user_id, institution_id, broker_name, client_id, "
               + "available_balance, withdrawable_balance, utilized_margin, collateral_amount, "
               + "buying_power, fetched_at, raw_response) "
-              + "VALUES (?,?,'dhan',?,?,?,?,?,?,now(),?) "
+              + "VALUES (?,?,'" + brokerSql(cred) + "',?,?,?,?,?,?,now(),?) "
               + "ON CONFLICT (user_id, institution_id, broker_name, client_id) DO UPDATE SET "
               + "available_balance = EXCLUDED.available_balance, "
               + "withdrawable_balance = EXCLUDED.withdrawable_balance, "
@@ -152,7 +155,7 @@ public class BrokerFundsService {
     }
 
     /** The last reading for this account, with its age, or empty if there has never been one. */
-    private Map<String, Object> lastSnapshot(User user, DhanBrokerService.Credential cred) {
+    private Map<String, Object> lastSnapshot(User user, BrokerAccount cred) {
         Map<String, Object> out = new LinkedHashMap<>();
         try {
             Object[] r = (Object[]) em.createNativeQuery(
@@ -160,7 +163,7 @@ public class BrokerFundsService {
               + "collateral_amount, buying_power, to_char(fetched_at,'YYYY-MM-DD HH24:MI:SS'), "
               + "EXTRACT(EPOCH FROM (now() - fetched_at)) "
               + "FROM broker_funds_snapshot WHERE user_id = ? AND institution_id = ? "
-              + "AND broker_name = 'dhan' AND client_id = ?")
+              + "AND broker_name = '" + brokerSql(cred) + "' AND client_id = ?")
                 .setParameter(1, user.getId())
                 .setParameter(2, user.getInstitutionId() == null ? 1L : user.getInstitutionId())
                 .setParameter(3, cred.clientId())
@@ -179,12 +182,13 @@ public class BrokerFundsService {
         return out;
     }
 
-    private Map<String, String> headers(DhanBrokerService.Credential cred) {
-        return Map.of(
-            "Accept", "application/json",
-            "Content-Type", "application/json",
-            "access-token", cred.accessToken(),
-            "client-id", cred.clientId());
+    /**
+     * The broker key for SQL. Inlined rather than bound so the existing positional parameters
+     * keep their numbers; safe because only [a-z0-9_] survives, and keys come from the registry.
+     */
+    static String brokerSql(BrokerAccount cred) {
+        String k = cred == null || cred.brokerKey() == null ? "" : cred.brokerKey().toLowerCase();
+        return k.replaceAll("[^a-z0-9_]", "");
     }
 
     /** The first of these fields the response actually carries. */

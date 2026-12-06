@@ -1,5 +1,9 @@
 package com.traderakshak.service;
 
+import com.traderakshak.broker.BrokerAccounts;
+import com.traderakshak.broker.BrokerModels.BrokerAccount;
+import com.traderakshak.broker.BrokerRole;
+import com.traderakshak.broker.OrderExecutionProvider;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.traderakshak.entity.User;
@@ -55,16 +59,17 @@ public class OrderReconciliationService {
 
     private final BlockingHttpService http;
     private final ObjectMapper mapper;
-    private final DhanBrokerService broker;
+    /** The user's Trading Broker: its order book is the one reconciled against. */
+    private final BrokerAccounts accounts;
     private final AppConfigService appConfig;
     private final TransactionTemplate tx;
 
     public OrderReconciliationService(BlockingHttpService http, ObjectMapper mapper,
-                                      DhanBrokerService broker, AppConfigService appConfig,
+                                      BrokerAccounts accounts, AppConfigService appConfig,
                                       TransactionTemplate tx, MarketCalendarService marketCalendar) {
         this.http = http;
         this.mapper = mapper;
-        this.broker = broker;
+        this.accounts = accounts;
         this.appConfig = appConfig;
         this.tx = tx;
         this.marketCalendar = marketCalendar;
@@ -97,21 +102,24 @@ public class OrderReconciliationService {
                 return out;
             }
 
-            DhanBrokerService.Credential cred = broker.activeDhanCredential(user);
-            if (cred == null) {
+            // The Trading Broker's book - the broker the orders were actually sent to.
+            BrokerAccount cred = accounts.trading(user.getId());
+            OrderExecutionProvider orders = accounts.provider(user.getId(), BrokerRole.TRADING,
+                                                               OrderExecutionProvider.class);
+            if (cred == null || orders == null) {
                 // Not an error to shout about: a user with no live broker link simply has nothing
                 // to reconcile against, and the rows stay as they are rather than being guessed at.
                 out.put("success", false);
                 out.put("examined", openRows.size());
                 out.put("changes", List.of());
-                out.put("message", "No verified Dhan connection, so the broker's order book "
+                out.put("message", "No verified connection for your Trading Broker, so its order book "
                     + "cannot be read. " + openRows.size() + " order(s) remain unsettled.");
                 return out;
             }
 
             Map<String, JsonNode> byOrderId = new LinkedHashMap<>();
             Map<String, JsonNode> byCorrelation = new LinkedHashMap<>();
-            JsonNode book = fetchOrderBook(cred);
+            JsonNode book = fetchOrderBook(orders, cred);
             if (book == null || !book.isArray()) {
                 out.put("success", false);
                 out.put("examined", openRows.size());
@@ -148,7 +156,7 @@ public class OrderReconciliationService {
                     o = byCorrelation.get(cid);
                     matchedBy = "correlationId";
                     if (o == null) {
-                        o = fetchByCorrelation(cred, cid);
+                        o = fetchByCorrelation(orders, cred, cid);
                         matchedBy = "correlationId (direct)";
                     }
                 }
@@ -266,21 +274,19 @@ public class OrderReconciliationService {
             .executeUpdate());
     }
 
-    private JsonNode fetchOrderBook(DhanBrokerService.Credential cred) {
+    private JsonNode fetchOrderBook(OrderExecutionProvider orders, BrokerAccount cred) {
         try {
-            String body = http.get(DHAN_API + "/orders", headers(cred), TIMEOUT_MS);
-            return mapper.readTree(body);
+            return orders.orderBook(cred);
         } catch (Exception e) {
-            log.warn("[Reconcile] Could not read the Dhan order book: {}", e.getMessage());
+            log.warn("[Reconcile] Could not read the {} order book: {}", orders.displayName(), e.getMessage());
             return null;
         }
     }
 
-    private JsonNode fetchByCorrelation(DhanBrokerService.Credential cred, String correlationId) {
+    private JsonNode fetchByCorrelation(OrderExecutionProvider orders, BrokerAccount cred,
+                                        String correlationId) {
         try {
-            String body = http.get(DHAN_API + "/orders/external/" + correlationId,
-                                   headers(cred), TIMEOUT_MS);
-            JsonNode n = mapper.readTree(body);
+            JsonNode n = orders.orderByCorrelation(cred, correlationId);
             return n != null && n.has("orderId") ? n : null;
         } catch (Exception e) {
             // A 404 here is the normal answer for an order that never reached Dhan, so this is
@@ -290,13 +296,6 @@ public class OrderReconciliationService {
         }
     }
 
-    private Map<String, String> headers(DhanBrokerService.Credential cred) {
-        return Map.of(
-            "Accept", "application/json",
-            "Content-Type", "application/json",
-            "access-token", cred.accessToken(),
-            "client-id", cred.clientId());
-    }
 
     /**
      * Sweep every five minutes during and just after market hours.

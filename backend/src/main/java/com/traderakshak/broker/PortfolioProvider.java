@@ -16,4 +16,17 @@ public interface PortfolioProvider extends BrokerAdapter {
     JsonNode holdings(BrokerAccount account) throws BrokerException;
 
     JsonNode positions(BrokerAccount account) throws BrokerException;
+
+    /**
+     * Funds, CANONICAL shape: {@code availableBalance} (Dhan's own spelling
+     * {@code availabelBalance} is also read), {@code sodLimit}, {@code utilizedAmount},
+     * {@code withdrawableBalance}, {@code collateralAmount}.
+     */
+    JsonNode funds(BrokerAccount account) throws BrokerException;
+
+    /**
+     * Today's executed trades, JSON array, CANONICAL shape: {@code orderId, exchangeTradeId,
+     * tradingSymbol, transactionType, tradedQuantity, tradedPrice, exchangeTime}.
+     */
+    JsonNode tradeBook(BrokerAccount account) throws BrokerException;
 }
