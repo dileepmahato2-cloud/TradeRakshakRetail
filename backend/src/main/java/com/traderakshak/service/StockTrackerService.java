@@ -3753,6 +3753,18 @@ public class StockTrackerService {
         // crossing was judged on above. Judging price at 15:15 and volume at 15:30 would test a
         // moment that never existed.
         if (cutoffBasis) {
+            // Into a COPY of the map, never the map dailyBarsUpTo returned.
+            //
+            // That map can be shared: dailyBarsUpTo caches what it returns and hands the same map
+            // to the next caller with the same key, and the bar window behind the Day-k exit
+            // prices is built from the same loader. Swapping entries in place therefore leaked
+            // the 15:15 snapshot into data other code reads as the DAILY CLOSE. Seen on the
+            // & Stochastic bar chart: five 1 Dec buys - SCHAEFFLER, JSWENERGY, TRIVENI, RIIL,
+            // IFGLEXPOR - carried 2 Dec's 15:15 price as their Day 1 exit (SCHAEFFLER 3777.4
+            // against an official close of 3780.9), while the other 109 Day-1 prices were right.
+            // The snapshot is the ENTRY basis for this session only; it must never become
+            // anyone's exit.
+            Map<String, List<DayBar>> atCutoffHist = new HashMap<>(hist);
             int applied = 0, fallback = 0;
             for (Map.Entry<String, List<DayBar>> e : hist.entrySet()) {
                 List<DayBar> bars = e.getValue();
@@ -3761,9 +3773,10 @@ public class StockTrackerService {
                 if (snap == null) { fallback++; continue; }
                 List<DayBar> swapped = new ArrayList<>(bars);
                 swapped.set(0, snap);
-                e.setValue(swapped);
+                atCutoffHist.put(e.getKey(), swapped);
                 applied++;
             }
+            hist = atCutoffHist;
             priceBasisCounts.set(new int[]{applied, fallback});
         }
 
@@ -5213,7 +5226,13 @@ public class StockTrackerService {
             && System.currentTimeMillis() - (Long) hit[1] < DAILY_BARS_CACHE_TTL_MS) {
             @SuppressWarnings("unchecked")
             Map<String, List<DayBar>> cached = (Map<String, List<DayBar>>) hit[2];
-            return cached;
+            // A copy, never the cached map itself. This cache is an AtomicReference shared by
+            // every request, and callers replace entries in what they get back - the 15:15
+            // snapshot swap and the live-session overlay both do. Handing out the cached object let
+            // one request's 15:15 price become another request's stored DAILY close: five 1 Dec
+            // buys on the & Stochastic bar chart exited at 2 Dec's 15:15 price (SCHAEFFLER 3777.4
+            // against an official close of 3780.9). Entry replacement on a copy stays local.
+            return new HashMap<>(cached);
         }
 
         try {
@@ -5286,7 +5305,8 @@ public class StockTrackerService {
         }
         // Published only on the success path. A failure returns what it managed to read, which
         // must not become the answer every other caller gets for the next half minute.
-        dailyBarsCache.set(new Object[]{cacheKey, System.currentTimeMillis(), out});
+        // The cache keeps its own map; the caller gets one it may change freely.
+        dailyBarsCache.set(new Object[]{cacheKey, System.currentTimeMillis(), new HashMap<>(out)});
         return out;
     }
 
@@ -8871,13 +8891,19 @@ public class StockTrackerService {
      * one disagreement these sections have repeatedly produced.
      */
     private Map<String, Double> entryPricesOn(List<String> symbols, String date) {
+        return entryPricesOn(symbols, date, null);
+    }
+
+    /** As above; symbols priced at the daily close because no intraday bar existed go into {@code fellBack}. */
+    private Map<String, Double> entryPricesOn(List<String> symbols, String date, Set<String> fellBack) {
         if (!isCutoffBasisEnabled()) return closesOn(symbols, date);
         Map<String, Double> out = new HashMap<>(intradayPricesAt(symbols, date, getTop10LockTime()));
         List<String> missing = symbols.stream()
             .filter(x -> !out.containsKey(normalizeSymbol(x))).toList();
         if (!missing.isEmpty()) {
             for (Map.Entry<String, Double> e : closesOn(missing, date).entrySet()) {
-                out.putIfAbsent(normalizeSymbol(e.getKey()), e.getValue());
+                String k = normalizeSymbol(e.getKey());
+                if (out.putIfAbsent(k, e.getValue()) == null && fellBack != null) fellBack.add(k);
             }
         }
         return out;
@@ -9231,7 +9257,7 @@ public class StockTrackerService {
         // The buy leg: the official close only when the whole trade is priced close-to-close.
         // With sellAtClose the buy stays intraday and defaults to the cut-off the shortlist is
         // frozen at, so the bars and the shortlist describe the same moment.
-        final String bt = priceAtClose ? "close"
+        final String bt = priceAtClose ? (isCutoffBasisEnabled() ? getTop10LockTime() : "close")
             : (buyTime  == null || buyTime.isBlank())
                 ? (sellAtClose ? getVolumeBreakoutFinalizeTime() : getTradeBuyTime())
                 : buyTime;
@@ -9461,8 +9487,9 @@ public class StockTrackerService {
             // measures: opened at the lock on the ranking day and closed the next trading day.
             // Falling back between the two would quietly measure a different trade from the one
             // the section says it is showing.
+            Set<String> entryFellBack = new HashSet<>();
             Map<String, Double> buyPrices  = new HashMap<>(priceAtClose
-                ? entryPricesOn(syms, day)  : intradayPricesAt(syms, day,  bt));
+                ? entryPricesOn(syms, day, entryFellBack)  : intradayPricesAt(syms, day,  bt));
 
             // Fall back to the session close when there is no intraday bar at the entry time.
             //
@@ -9518,7 +9545,11 @@ public class StockTrackerService {
                 boolean hasSell = sell != null && sell > 0;
                 // Which price the entry actually is: the 15:15 candle, or that day's close because
                 // no candle existed at 15:15. Never a previous day's price.
-                String entrySource = priceAtClose || closeEntries.contains(key) ? "close" : bt;
+                // "close" only where the entry really is a close: the daily-close basis, a symbol
+                // with no intraday bar that day, or the sellAtClose fallback below. A 15:15 entry
+                // labelled "close" made the bar's tooltip contradict its own buy price.
+                String entrySource = (priceAtClose && !isCutoffBasisEnabled())
+                        || entryFellBack.contains(key) || closeEntries.contains(key) ? "close" : bt;
                 row.put("entry_source", hasBuy ? entrySource : null);
                 if (!hasBuy || !hasSell) {
                     row.put("buy_date",   day);

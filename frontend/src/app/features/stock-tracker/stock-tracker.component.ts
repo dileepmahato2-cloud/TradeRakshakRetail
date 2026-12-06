@@ -4735,11 +4735,25 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
     this.api.get<any>('/tracker/volbreakout/current').subscribe({
       next: r2 => {
         const live = r2?.data || null;
-        const rows = live?.top10 || [];
+        // Return % on a PROVISIONAL row is the session's move - previous close to current price -
+        // the same basis the Volume section's Provisional panel uses (return_basis
+        // previous_close_to_current). This list arrives carrying the HOLDING return instead
+        // (entry to the exit close), which cannot exist before the next session closes: on a
+        // weekend every row read blank and Today Avg Return said nothing, while the identical
+        // stock in the other section's Provisional panel showed EPACKPEB +8.16%. One panel, one
+        // meaning, in both sections.
+        const rows = (live?.top10 || []).map((r: any) => {
+          const prev = Number(r?.previous_close);
+          const cur = Number(r?.current_price);
+          const move = prev > 0 && cur > 0 ? Math.round(((cur - prev) / prev) * 10000) / 100 : null;
+          return { ...r, holding_return_pct: r?.return_pct ?? null, return_pct: move,
+                   return_basis: 'previous_close_to_current' };
+        });
         if (rows.length) {
           const vals = this.pricedReturns(rows);
           this.volPrev = {
             ...live,
+            top10: rows,
             is_provisional: true,
             avg_return_pct: vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null,
             avg_priced: vals.length,
