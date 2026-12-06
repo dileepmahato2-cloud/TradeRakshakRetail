@@ -3283,6 +3283,27 @@ public class DhanHistoricalBackfillService {
      * Retrying here instead means every failure also widens the gap, which is the response the
      * API is actually asking for.
      */
+    /**
+     * One symbol's candles for the broker abstraction layer (DhanBrokerAdapter).
+     *
+     * <p>The backfill engine's own request, throttle and retry - the same rate-limit handling
+     * that keeps a 3,000-symbol job from being banned - without the job bookkeeping and without
+     * the write. Exposed rather than copied so there is one definition of how Dhan is asked for
+     * candles, whichever path asks.
+     *
+     * @param mode "DAILY" or "INTRADAY"; interval is minutes for INTRADAY (1, 5, 15, 25, 60)
+     */
+    public JsonNode fetchCandlesForAdapter(String clientId, String accessToken, String securityId,
+                                           String exchangeSegment, String instrument, String mode,
+                                           int interval, LocalDate from, LocalDate to) throws Exception {
+        Map<String, String> headers = Map.of(
+            "Accept", "application/json", "Content-Type", "application/json",
+            "access-token", accessToken, "client-id", clientId);
+        Instrument ins = new Instrument(securityId, "NSE", normalizeExchangeSegment(exchangeSegment),
+                                        normalizeInstrument(instrument), "", "");
+        return fetchCandlesWithRetry(headers, ins, mode, interval, new DateRange(from, to));
+    }
+
     private JsonNode fetchCandlesWithRetry(Map<String, String> headers, Instrument instrument, String mode, int interval, DateRange range) throws Exception {
         int maxRetries = 5;
         for (int attempt = 1; attempt <= maxRetries; attempt++) {

@@ -240,6 +240,15 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
   <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; flex-wrap:wrap; gap:10px;">
     <div style="display:flex; align-items:center; gap:10px;">
       <span style="color:#fff; font-size:18px; font-weight:700;">Stock Upload &amp; Performance Tracker</span>
+      <!-- Which broker is doing which job, so a price or a fill can be traced to its source. -->
+      @if (brokerRoles) {
+        <span style="font-size:9.5px; color:#94a3b8; background:#0f172a; border:1px solid #233852;
+                     border-radius:999px; padding:2px 10px;" title="Set on the Broker screen">
+          Trading <strong style="color:#e2e8f0;">{{ brokerRoles.tradingBroker }}</strong>
+          &middot; Market data <strong style="color:#e2e8f0;">{{ brokerRoles.marketDataBroker }}</strong>
+          &middot; Backfill <strong style="color:#e2e8f0;">{{ brokerRoles.backfillBroker }}</strong>
+        </span>
+      }
       <span style="color:#60a5fa; font-size:14px; cursor:help; border:1px solid #2563eb; border-radius:50%; width:18px; height:18px; display:inline-flex; align-items:center; justify-content:center; font-size:10px;">i</span>
     </div>
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -3702,7 +3711,7 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
   // Return Trend panel they fed. runBacktestTrend in particular rebuilt every ranking day from
   // stored candles on EVERY page load - the single most expensive call this screen made - to
   // draw a chart that is no longer on it.
-  loadAll() { this.loadRealBrokers(); this.initBelowPricePanel(); this.loadDashboard(); this.loadChartData(); this.loadPositions(); this.loadPortfolios(); this.loadUploadedStocks(); this.recalcAllocation(); this.loadUploadStats(); this.loadVolumeBreakoutPrevious();
+  loadAll() { this.loadBrokerRoles(); this.loadRealBrokers(); this.initBelowPricePanel(); this.loadDashboard(); this.loadChartData(); this.loadPositions(); this.loadPortfolios(); this.loadUploadedStocks(); this.recalcAllocation(); this.loadUploadStats(); this.loadVolumeBreakoutPrevious();
               // The "with Volume" section's own table and bars. Restored with the
               // section: without these it renders its empty state forever.
               this.loadVolumeTop10(); this.runVolumeTrend(); }
@@ -4625,6 +4634,16 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
         next: r => { this.volPrevVolume = r?.data || null; this.volPrevVolumeLoading = false; },
         error: () => { this.volPrevVolume = null; this.volPrevVolumeLoading = false; }
       });
+  }
+
+  /** Current broker per role, for the header. */
+  brokerRoles: any = null;
+
+  loadBrokerRoles(): void {
+    this.api.get<any>('/broker/preferences').pipe(takeUntil(this.pageGone$)).subscribe({
+      next: r => { this.brokerRoles = r?.data || null; },
+      error: () => { this.brokerRoles = null; }
+    });
   }
 
   /** Freeze verification: what the stored record holds and whether it can back a section yet. */

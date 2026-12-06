@@ -350,6 +350,56 @@ interface BrokerForm {
     </div>
   </section>
 
+  <!-- Broker roles. Each job goes to the broker chosen for it. Only brokers with a working
+       adapter are offered: a broker you can SAVE a login for (the catalogue above) is not one the
+       application can necessarily USE, and offering it here would fail at the first order. -->
+  <section class="section">
+    <div class="section-header">
+      <div>
+        <h2>Broker Roles</h2>
+        <p class="subtle">Choose which broker places orders, which supplies live prices, and which supplies history.
+          Each works on its own.</p>
+      </div>
+    </div>
+    <div class="panel-grid">
+      <div class="field">
+        <label>Trading Broker <span class="subtle">(buy and sell orders, holdings, positions)</span></label>
+        <select class="input" [(ngModel)]="roles.tradingBroker">
+          @for (b of providersFor('TRADING'); track b.key) { <option [value]="b.key">{{ b.name }}</option> }
+        </select>
+      </div>
+      <div class="field">
+        <label>Market Data Broker <span class="subtle">(live prices, OHLC, volume)</span></label>
+        <select class="input" [(ngModel)]="roles.marketDataBroker">
+          @for (b of providersFor('MARKET_DATA'); track b.key) { <option [value]="b.key">{{ b.name }}</option> }
+        </select>
+      </div>
+      <div class="field">
+        <label>Backfill Broker <span class="subtle">(historical candles)</span></label>
+        <select class="input" [(ngModel)]="roles.backfillBroker">
+          @for (b of providersFor('BACKFILL'); track b.key) { <option [value]="b.key">{{ b.name }}</option> }
+        </select>
+      </div>
+      <div class="field">
+        <label>Failover order <span class="subtle">(backups for live data and backfill, comma separated)</span></label>
+        <input class="input" [(ngModel)]="failoverText" placeholder="e.g. zerodha, upstox" />
+      </div>
+      <div class="field full">
+        <p class="subtle" style="margin:0;">
+          Orders never fail over. An order that timed out at your Trading Broker may still have been accepted there,
+          and sending it to a second broker would open the position twice.
+          @if (rolesUnavailable().length) {
+            <br><strong>No working adapter yet:</strong> {{ rolesUnavailable().join(', ') }} - logins can be saved, but they cannot be selected for a role.
+          }
+        </p>
+      </div>
+      <div class="field full" style="flex-direction:row; gap:10px; align-items:center;">
+        <button class="btn btn-primary" (click)="saveRoles()" [disabled]="rolesSaving">{{ rolesSaving ? 'Saving...' : 'Save broker roles' }}</button>
+        @if (rolesMessage) { <span class="subtle">{{ rolesMessage }}</span> }
+      </div>
+    </div>
+  </section>
+
   <section class="section">
     <div class="section-header">
       <div>
@@ -430,9 +480,55 @@ export class BrokerComponent implements OnInit {
 
   constructor(private api: ApiService) {}
 
+  /** Brokers with a working adapter and the roles each can take. */
+  providers: { key: string; name: string; roles: string[] }[] = [];
+  roles = { tradingBroker: 'dhan', marketDataBroker: 'dhan', backfillBroker: 'dhan' };
+  failoverText = '';
+  rolesSaving = false;
+  rolesMessage = '';
+
   ngOnInit(): void {
     this.loadSupportedBrokers();
     this.loadMyBrokers();
+    this.loadRoles();
+  }
+
+  loadRoles(): void {
+    this.api.get<any>('/broker/providers').subscribe({
+      next: r => { this.providers = r?.data || []; },
+      error: () => { this.providers = []; }
+    });
+    this.api.get<any>('/broker/preferences').subscribe({
+      next: r => {
+        const p = r?.data || {};
+        this.roles = {
+          tradingBroker: p.tradingBroker || 'dhan',
+          marketDataBroker: p.marketDataBroker || 'dhan',
+          backfillBroker: p.backfillBroker || 'dhan'
+        };
+        this.failoverText = (p.failoverOrder || []).join(', ');
+      }
+    });
+  }
+
+  providersFor(role: string) {
+    return this.providers.filter(p => (p.roles || []).includes(role));
+  }
+
+  /** Catalogue brokers that have no adapter: savable, not selectable. */
+  rolesUnavailable(): string[] {
+    const usable = new Set(this.providers.map(p => p.key));
+    return (this.supportedBrokers || []).filter((b: any) => !usable.has(b.id)).map((b: any) => b.name);
+  }
+
+  saveRoles(): void {
+    this.rolesSaving = true;
+    this.rolesMessage = '';
+    const failoverOrder = this.failoverText.split(/[,\s]+/).map(x => x.trim().toLowerCase()).filter(x => !!x);
+    this.api.put<any>('/broker/preferences', { ...this.roles, failoverOrder }).subscribe({
+      next: () => { this.rolesSaving = false; this.rolesMessage = 'Saved. New orders, live data and backfills use these brokers.'; this.loadRoles(); },
+      error: e => { this.rolesSaving = false; this.rolesMessage = e?.error?.message || 'Could not save broker roles.'; }
+    });
   }
 
   get selectedBrokerMeta(): BrokerMeta | undefined {

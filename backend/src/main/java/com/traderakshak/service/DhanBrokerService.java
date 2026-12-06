@@ -51,12 +51,12 @@ public class DhanBrokerService {
         if (type.contains("option")) {
             payload.put("message", "Dhan option chain requires underlying security ID and expiry. Broker connection verified; configure instrument mapping to fetch option-chain rows.");
         } else if (type.contains("daily") || type.contains("bhavcopy") || type.contains("52w") || type.contains("snapshot")) {
-            payload.put("holdings", mapper.readTree(http.get(DHAN_API + "/holdings", headers, 15000)));
-            payload.put("positions", mapper.readTree(http.get(DHAN_API + "/positions", headers, 15000)));
+            payload.put("holdings", holdings(credential.clientId(), credential.accessToken()));
+            payload.put("positions", positions(credential.clientId(), credential.accessToken()));
             payload.put("message", "Dhan holdings and positions fetched. Historical candle fetch needs Dhan security IDs for each symbol.");
         } else {
-            payload.put("holdings", mapper.readTree(http.get(DHAN_API + "/holdings", headers, 15000)));
-            payload.put("positions", mapper.readTree(http.get(DHAN_API + "/positions", headers, 15000)));
+            payload.put("holdings", holdings(credential.clientId(), credential.accessToken()));
+            payload.put("positions", positions(credential.clientId(), credential.accessToken()));
         }
 
         Long jobId = createCompletedJob(user, credential, dataType, fromDate, toDate, targetTableFor(dataType), mapper.writeValueAsString(Map.of(
@@ -101,10 +101,27 @@ public class DhanBrokerService {
         return result;
     }
 
+    /**
+     * Dhan holdings and positions, read-only. One definition, used by fetchForWarehouse below and
+     * by the broker abstraction layer (DhanBrokerAdapter), so the request exists once.
+     */
+    public JsonNode holdings(String clientId, String accessToken) throws Exception {
+        return mapper.readTree(http.get(DHAN_API + "/holdings", dhanHeaders(clientId, accessToken), 15000));
+    }
+
+    public JsonNode positions(String clientId, String accessToken) throws Exception {
+        return mapper.readTree(http.get(DHAN_API + "/positions", dhanHeaders(clientId, accessToken), 15000));
+    }
+
+    private static Map<String, String> dhanHeaders(String clientId, String accessToken) {
+        return Map.of("Accept", "application/json", "Content-Type", "application/json",
+                      "access-token", accessToken, "client-id", clientId);
+    }
+
     public Credential activeDhanCredential(User user) {
         @SuppressWarnings("unchecked")
         List<Object[]> rows = em.createNativeQuery(
-            "SELECT id, client_id, access_token_enc FROM broker_credentials " +
+            "SELECT id, client_id, access_token_enc, token_expiry FROM broker_credentials " +
             "WHERE user_id=? AND broker_name='dhan' AND is_active=1 AND is_verified=1 AND access_token_enc IS NOT NULL AND access_token_enc<>'' " +
             "ORDER BY is_verified DESC, id DESC LIMIT 1")
             .setParameter(1, user.getId())
@@ -113,13 +130,14 @@ public class DhanBrokerService {
             throw new IllegalStateException("Dhan authentication is not verified. Open Broker Connect and re-authenticate the Dhan token.");
         }
         Object[] row = rows.get(0);
+        assertTokenLive(row.length > 3 ? row[3] : null, "Dhan");
         return new Credential(((Number) row[0]).longValue(), String.valueOf(row[1]), decode(String.valueOf(row[2])));
     }
 
     public Credential activeDhanCredential(User user, Long brokerCredentialId) {
         @SuppressWarnings("unchecked")
         List<Object[]> rows = em.createNativeQuery(
-            "SELECT id, client_id, access_token_enc FROM broker_credentials " +
+            "SELECT id, client_id, access_token_enc, token_expiry FROM broker_credentials " +
             "WHERE id=? AND user_id=? AND broker_name='dhan' AND is_active=1 AND is_verified=1 AND access_token_enc IS NOT NULL AND access_token_enc<>'' " +
             "LIMIT 1")
             .setParameter(1, brokerCredentialId)
@@ -129,8 +147,47 @@ public class DhanBrokerService {
             throw new IllegalStateException("Selected Dhan broker authentication is not verified. Open Broker Connect and re-authenticate the token.");
         }
         Object[] row = rows.get(0);
+        assertTokenLive(row.length > 3 ? row[3] : null, "Selected Dhan broker");
         return new Credential(((Number) row[0]).longValue(), String.valueOf(row[1]), decode(String.valueOf(row[2])));
     }
+
+    /**
+     * Refuses a token whose recorded expiry has passed.
+     *
+     * <p>{@code is_verified} records that a token was once accepted, not that it still is -
+     * nothing clears it when the token lapses. Measured on this installation on 2026-11-29: the
+     * row read {@code is_verified=1} with {@code token_expiry=2026-11-26T20:12:40}, three days
+     * gone. Every caller was therefore handed a dead token and failed at Dhan's end instead,
+     * which surfaces as whatever HTTP error the API happens to return - while Broker Connect
+     * went on showing the broker as verified.
+     *
+     * <p>Saying it here, once, means a lapsed token reads as a lapsed token at every call site
+     * rather than as an unrelated API fault.
+     *
+     * <p>A blank or unparseable expiry is deliberately NOT treated as expired. Rows predating
+     * the column exist, and refusing them would turn a missing field into an outage.
+     */
+    private static void assertTokenLive(Object expiry, String which) {
+        if (expiry == null) return;
+        String raw = String.valueOf(expiry).trim();
+        if (raw.isEmpty() || "null".equalsIgnoreCase(raw)) return;
+        java.time.LocalDateTime when;
+        try {
+            String iso = raw.replace(' ', 'T');
+            int dot = iso.indexOf('.');
+            if (dot > 0) iso = iso.substring(0, dot);
+            when = java.time.LocalDateTime.parse(iso);
+        } catch (Exception e) {
+            return;  // unreadable, not demonstrably expired
+        }
+        if (when.isBefore(java.time.LocalDateTime.now(IST_ZONE))) {
+            throw new IllegalStateException(which + " access token expired on " + raw
+                + ". Open Broker Connect and re-authenticate the Dhan token - it is marked"
+                + " verified from an earlier login, but it is no longer accepted.");
+        }
+    }
+
+    private static final java.time.ZoneId IST_ZONE = java.time.ZoneId.of("Asia/Kolkata");
 
     public String decode(String value) {
         if (value == null || value.isBlank()) return "";

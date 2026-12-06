@@ -4,6 +4,14 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.traderakshak.dto.response.ApiResponse;
 import com.traderakshak.entity.User;
+import com.traderakshak.broker.BrokerModels;
+import com.traderakshak.broker.BrokerModels.BrokerAccount;
+import com.traderakshak.broker.BrokerModels.BrokerException;
+import com.traderakshak.broker.BrokerModels.OrderRequest;
+import com.traderakshak.broker.BrokerModels.OrderResult;
+import com.traderakshak.broker.BrokerRegistry;
+import com.traderakshak.broker.BrokerRole;
+import com.traderakshak.broker.OrderExecutionProvider;
 import com.traderakshak.service.AppConfigService;
 import com.traderakshak.service.BrokerFundsService;
 import com.traderakshak.service.DemoAccountService;
@@ -56,7 +64,6 @@ public class TradingController {
 
     private static final org.slf4j.Logger log =
         org.slf4j.LoggerFactory.getLogger(TradingController.class);
-    private static final String DHAN_API = "https://api.dhan.co/v2";
 
     @PersistenceContext
     private EntityManager em;
@@ -65,6 +72,8 @@ public class TradingController {
     private final BlockingHttpService http;
     private final ObjectMapper mapper;
     private final TradingGateClient tradingGate;
+    /** Which broker does what. Orders reach a broker only through this. */
+    private final BrokerRegistry brokerRegistry;
     private final AppConfigService appConfig;
     private final StockTrackerService stockTracker;
     private final BrokerageCalculator brokerage;
@@ -87,7 +96,8 @@ public class TradingController {
                              VolumeBreakoutAutoTradeService autoTrade,
                              AutoStrategySourceService autoSources,
                              BrokerTradeImportService tradeImport,
-                             StrategyAuditService strategyAudit) {
+                             StrategyAuditService strategyAudit,
+                             BrokerRegistry brokerRegistry) {
         this.tradeImport = tradeImport;
         this.strategyAudit = strategyAudit;
         this.pnl = pnl;
@@ -104,6 +114,7 @@ public class TradingController {
         this.allocation = allocation;
         this.demoAccount = demoAccount;
         this.brokerFunds = brokerFunds;
+        this.brokerRegistry = brokerRegistry;
     }
 
     /**
@@ -1192,24 +1203,33 @@ public class TradingController {
             return ResponseEntity.badRequest().body(ApiResponse.error("TRADING-BROKER", "Broker must be active, verified, and Trading Enabled."));
         }
         String brokerName = String.valueOf(broker[1]);
-        if (!"dhan".equalsIgnoreCase(brokerName)) {
+        // Orders go to the user's selected TRADING broker and nowhere else. A request naming a
+        // different saved connection is refused rather than quietly routed, because an order at a
+        // broker the user did not pick for trading is a position they did not intend to hold.
+        String tradingBroker = brokerRegistry.brokerFor(user.getId(), BrokerRole.TRADING);
+        if (!tradingBroker.equalsIgnoreCase(brokerName)) {
+            String message = "Orders go only to your selected Trading Broker (" + tradingBroker
+                + "). This order named " + broker[2] + ". Change the Trading Broker on the Broker screen to use it.";
+            audit(user, text(req.get("strategyKey")), text(req.get("strategyName")), "REAL", "BROKER_RESPONSE", symbol, side, "rejected",
+                message, String.valueOf(broker[2]), "", req);
+            return ResponseEntity.badRequest().body(ApiResponse.error("TRADING-BROKER", message));
+        }
+        // Through the abstraction layer: whichever adapter implements order execution for this
+        // broker. No adapter means the broker is saved but has no API code yet - the same
+        // refusal this path always gave non-Dhan connections, now decided by the registry.
+        OrderExecutionProvider orderProvider =
+            brokerRegistry.provider(brokerName, OrderExecutionProvider.class).orElse(null);
+        if (orderProvider == null) {
             audit(user, text(req.get("strategyKey")), text(req.get("strategyName")), "REAL", "BROKER_RESPONSE", symbol, side, "rejected",
                 "Real order adapter for " + broker[2] + " is not enabled yet.", String.valueOf(broker[2]), "", req);
             journal(user, req, "REAL", side, symbol, integer(req.get("quantity"), 0), "BUY".equals(side) ? dbl(req.get("price"), 0) : 0, "SELL".equals(side) ? dbl(req.get("price"), 0) : 0, 0, "Failed Trade", "Broker Adapter", "Real adapter is not enabled for " + broker[2] + ".");
             return ResponseEntity.badRequest().body(ApiResponse.error("TRADING-ADAPTER", "This broker connection is saved, but real order placement adapter is not enabled yet."));
         }
-        DhanOrderInstrument instrument = resolveDhanOrderInstrument(symbol, text(req.get("securityId")), text(req.get("exchangeSegment")));
-        if (instrument == null) {
-            String message = "Dhan mapping missing for " + symbol + ". Refresh Dhan Stock List so underlying_symbol maps to a valid Security ID.";
-            audit(user, text(req.get("strategyKey")), text(req.get("strategyName")), "REAL", "MAPPING_FAILED", symbol, side, "rejected",
-                message, "Dhan", "", req);
-            return ResponseEntity.badRequest().body(ApiResponse.error("TRADING-MAPPING", message));
-        }
         int quantity = integer(req.get("quantity"), 1);
         if (quantity <= 0) {
             return ResponseEntity.badRequest().body(ApiResponse.error("TRADING-QTY", "Quantity must be greater than zero."));
         }
-        String orderType = dhanOrderType(text(req.get("orderType")));
+        String orderType = BrokerModels.normalizeOrderType(text(req.get("orderType")));
         double price = dbl(req.get("price"), 0);
         double triggerPrice = dbl(req.get("triggerPrice"), 0);
         if (("LIMIT".equals(orderType) || "STOP_LOSS".equals(orderType)) && price <= 0) {
@@ -1229,13 +1249,8 @@ public class TradingController {
             return ResponseEntity.badRequest().body(ApiResponse.error(gate.code(), gate.message()));
         }
 
+        String brokerLabel = orderProvider.displayName();
         try {
-            Map<String, String> headers = Map.of(
-                "Accept", "application/json",
-                "Content-Type", "application/json",
-                "access-token", decode(String.valueOf(broker[4])),
-                "client-id", String.valueOf(broker[3])
-            );
             // The deterministic correlation id is what makes a lost placement response
             // recoverable. If this POST times out the order may well have reached Dhan - the
             // request succeeded and only the reply was lost - and without an id of our own there
@@ -1253,33 +1268,37 @@ public class TradingController {
             String correlationId = BrokerOrderStatus.correlationId(
                 user.getId(), DateUtil.today(), idemKey);
 
-            Map<String, Object> body = new LinkedHashMap<>();
-            body.put("dhanClientId", String.valueOf(broker[3]));
-            body.put("correlationId", correlationId);
-            body.put("transactionType", side);
-            body.put("exchangeSegment", instrument.exchangeSegment());
-            body.put("productType", text(req.getOrDefault("productType", "CNC")));
-            body.put("orderType", orderType);
-            body.put("validity", "DAY");
-            body.put("securityId", instrument.securityId());
-            body.put("quantity", quantity);
-            body.put("price", price);
-            body.put("triggerPrice", triggerPrice);
-            String response = http.postJson(DHAN_API + "/orders", headers, body, 15000);
-            JsonNode json = mapper.readTree(response);
+            BrokerAccount account = new BrokerAccount(((Number) broker[0]).longValue(), brokerName,
+                String.valueOf(broker[3]), decode(String.valueOf(broker[4])));
+            OrderRequest orderRequest = new OrderRequest(symbol, side, quantity, orderType, price,
+                triggerPrice, text(req.getOrDefault("productType", "CNC")), correlationId,
+                text(req.get("securityId")), text(req.get("exchangeSegment")));
+            OrderResult placed = orderProvider.placeOrder(account, orderRequest);
+            String response = String.valueOf(placed.brokerResponse());
             audit(user, text(req.get("strategyKey")), text(req.get("strategyName")), "REAL", side + "_EXECUTION", symbol, side, "success",
-                "Dhan real order sent.", "Dhan", response, body);
-            journal(user, req, "REAL", side, symbol, quantity, "BUY".equals(side) ? price : 0, "SELL".equals(side) ? price : 0, 0, "Order Sent", "Broker Execution", "Dhan real order sent.");
+                brokerLabel + " real order sent.", brokerLabel, response, placed.sentBody());
+            journal(user, req, "REAL", side, symbol, quantity, "BUY".equals(side) ? price : 0, "SELL".equals(side) ? price : 0, 0, "Order Sent", "Broker Execution", brokerLabel + " real order sent.");
             Map<String, Object> result = new LinkedHashMap<>();
-            result.put("brokerResponse", json);
+            result.put("brokerResponse", placed.brokerResponse());
             result.put("calculation", orderCalculation(req));
-            result.put("resolvedInstrument", instrument.toMap());
-            return ResponseEntity.ok(ApiResponse.ok("Real order sent to Dhan.", result));
+            result.put("resolvedInstrument", placed.resolvedInstrument());
+            result.put("broker", brokerLabel);
+            return ResponseEntity.ok(ApiResponse.ok("Real order sent to " + brokerLabel + ".", result));
+        } catch (BrokerException e) {
+            // A mapping failure is a refusal before anything was sent; everything else is a
+            // failed send. Kept as the two audit events they always were.
+            boolean mapping = "TRADING-MAPPING".equals(e.code());
+            audit(user, text(req.get("strategyKey")), text(req.get("strategyName")), "REAL", mapping ? "MAPPING_FAILED" : "FAILED_ORDER", symbol, side,
+                mapping ? "rejected" : "failed", e.getMessage(), brokerLabel, mapping ? "" : e.getMessage(), req);
+            if (!mapping) {
+                journal(user, req, "REAL", side, symbol, integer(req.get("quantity"), 0), "BUY".equals(side) ? dbl(req.get("price"), 0) : 0, "SELL".equals(side) ? dbl(req.get("price"), 0) : 0, 0, "Failed Trade", "Broker Response", e.getMessage());
+            }
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.code(), e.getMessage()));
         } catch (Exception e) {
             audit(user, text(req.get("strategyKey")), text(req.get("strategyName")), "REAL", "FAILED_ORDER", symbol, side, "failed",
-                UserMessage.of(e), "Dhan", UserMessage.of(e), req);
+                UserMessage.of(e), brokerLabel, UserMessage.of(e), req);
             journal(user, req, "REAL", side, symbol, integer(req.get("quantity"), 0), "BUY".equals(side) ? dbl(req.get("price"), 0) : 0, "SELL".equals(side) ? dbl(req.get("price"), 0) : 0, 0, "Failed Trade", "Broker Response", UserMessage.of(e));
-            return ResponseEntity.badRequest().body(ApiResponse.error("TRADING-DHAN", UserMessage.of(e, "Dhan order failed.")));
+            return ResponseEntity.badRequest().body(ApiResponse.error("TRADING-" + brokerName.toUpperCase(Locale.ROOT), UserMessage.of(e, brokerLabel + " order failed.")));
         }
     }
 
@@ -1708,76 +1727,10 @@ public class TradingController {
     }
 
     @SuppressWarnings("unchecked")
-    private DhanOrderInstrument resolveDhanOrderInstrument(String symbol, String requestedSecurityId, String requestedExchangeSegment) {
-        String normalizedSymbol = normalizeDhanSymbol(symbol);
-        String securityId = text(requestedSecurityId);
-        String exchangeSegment = text(requestedExchangeSegment).toUpperCase(Locale.ROOT);
-        if (normalizedSymbol.isBlank()) return null;
-        StringBuilder sql = new StringBuilder(
-            "SELECT security_id,COALESCE(NULLIF(exchange_segment,''),'NSE_EQ')," +
-            "COALESCE(NULLIF(instrument_type,''),NULLIF(instrument,''),'EQUITY'),underlying_symbol," +
-            "COALESCE(NULLIF(trading_symbol,''),symbol_name) FROM dhan_instruments " +
-            "WHERE security_id IS NOT NULL AND security_id<>'' AND COALESCE(underlying_symbol,'')<>'' " +
-            "AND UPPER(COALESCE(exchange_segment,'')) IN ('NSE_EQ','BSE_EQ') ");
-        List<Object> params = new ArrayList<>();
-        if (!securityId.isBlank()) {
-            sql.append("AND security_id=? ");
-            params.add(securityId);
-        } else {
-            sql.append("AND ").append(normalizedDhanSql("underlying_symbol")).append("=? ");
-            params.add(normalizedSymbol);
-        }
-        if (!exchangeSegment.isBlank()) {
-            sql.append("AND UPPER(exchange_segment)=? ");
-            params.add(exchangeSegment);
-        }
-        sql.append("ORDER BY CASE WHEN exchange_segment='NSE_EQ' THEN 0 WHEN exchange_segment='BSE_EQ' THEN 1 ELSE 2 END LIMIT 5");
-        try {
-            var query = em.createNativeQuery(sql.toString());
-            for (int i = 0; i < params.size(); i++) query.setParameter(i + 1, params.get(i));
-            for (Object[] row : (List<Object[]>) query.getResultList()) {
-                String underlying = text(row[3]);
-                if (!normalizeDhanSymbol(underlying).equals(normalizedSymbol)) continue;
-                return new DhanOrderInstrument(text(row[0]), text(row[1]), text(row[2]), underlying, text(row[4]));
-            }
-        } catch (Exception ignored) {}
-        return null;
-    }
 
-    private String normalizeDhanSymbol(String symbol) {
-        String s = text(symbol).toUpperCase(Locale.ROOT)
-            .replace(".NS", "")
-            .replace(".BO", "")
-            .replace(" ", "");
-        for (String suffix : List.of("-EQ", "-BE", "-BZ", "-SM", "-ST")) {
-            if (s.endsWith(suffix)) return s.substring(0, s.length() - suffix.length());
-        }
-        return s;
-    }
 
-    private String normalizedDhanSql(String column) {
-        return "UPPER(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(TRIM(COALESCE(" + column + ",'')),'.NS',''),'.BO',''),'-EQ',''),'-BE',''),'-BZ',''),'-SM',''),'-ST',''),' ',''))";
-    }
 
-    private record DhanOrderInstrument(String securityId, String exchangeSegment, String instrumentType,
-                                       String underlyingSymbol, String tradingSymbol) {
-        Map<String, Object> toMap() {
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("securityId", securityId);
-            m.put("exchangeSegment", exchangeSegment);
-            m.put("instrumentType", instrumentType);
-            m.put("underlyingSymbol", underlyingSymbol);
-            m.put("tradingSymbol", tradingSymbol);
-            return m;
-        }
-    }
 
-    private String dhanOrderType(String value) {
-        String v = upper(value, "MARKET");
-        if (v.contains("LIMIT")) return "LIMIT";
-        if (v.contains("STOP")) return "STOP_LOSS";
-        return "MARKET";
-    }
     private String decode(String value) {
         try { return new String(Base64.getDecoder().decode(value), StandardCharsets.UTF_8); } catch (Exception e) { return value == null ? "" : value; }
     }

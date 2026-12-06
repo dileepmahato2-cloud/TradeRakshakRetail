@@ -23,6 +23,9 @@ package com.traderakshak.controller;
 //   â€¢ All changes are audit-logged
 // =============================================================================
 
+import com.traderakshak.broker.BrokerPreferenceService;
+import com.traderakshak.broker.BrokerPreferenceService.BrokerPreferences;
+import com.traderakshak.broker.BrokerRegistry;
 import com.traderakshak.dto.response.ApiResponse;
 import com.traderakshak.entity.User;
 import com.traderakshak.service.BlockingHttpService;
@@ -67,6 +70,11 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Tag(name = "Broker Connect", description = "Indian broker authentication management â€” Zerodha, Upstox, Angel, Fyers, Dhan, Shoonya, Kotak, ICICI")
 public class BrokerController {
+
+    /** Which broker does what. */
+    private final BrokerRegistry brokerRegistry;
+    private final BrokerPreferenceService brokerPreferences;
+
 
     private final BlockingHttpService http;
     private final ObjectMapper mapper;
@@ -195,6 +203,65 @@ public class BrokerController {
     );
 
     // â”€â”€ GET /broker/list â€” all supported brokers with field requirements â”€â”€â”€â”€â”€â”€â”€
+    // ── Broker roles (multi-broker) ───────────────────────────────────────────
+    //
+    // The catalogue above lists every broker a user can SAVE a login for. These endpoints are
+    // about which ones the application can actually USE, and for what: an entry appears in
+    // /providers only when an adapter implements it, so the role dropdowns can never offer a
+    // broker that would fail at the first order or the first backfill.
+
+    @GetMapping("/providers")
+    @Operation(summary = "Brokers with working adapters, their capabilities and the roles they can take")
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> brokerProviders() {
+        return ResponseEntity.ok(ApiResponse.ok(brokerRegistry.catalogue()));
+    }
+
+    @GetMapping("/preferences")
+    @Operation(summary = "This user's Trading, Market Data and Backfill broker, and failover order")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> brokerPreferences(
+            @AuthenticationPrincipal User user) {
+        BrokerPreferences p = brokerRegistry.preferences(user.getId());
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("tradingBroker", p.tradingBroker());
+        out.put("marketDataBroker", p.marketDataBroker());
+        out.put("backfillBroker", p.backfillBroker());
+        out.put("failoverOrder", p.failoverOrder());
+        out.put("stored", p.stored());
+        out.put("failoverAppliesTo", List.of("MARKET_DATA", "BACKFILL"));
+        out.put("note", "Orders never fail over: a timed-out order may have been accepted by the "
+            + "primary broker, and re-sending it elsewhere would open the position twice.");
+        return ResponseEntity.ok(ApiResponse.ok(out));
+    }
+
+    @PutMapping("/preferences")
+    @Operation(summary = "Set the Trading, Market Data and Backfill broker independently")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> saveBrokerPreferences(
+            @RequestBody Map<String, Object> body, @AuthenticationPrincipal User user) {
+        Object fo = body.get("failoverOrder");
+        List<String> failover = new ArrayList<>();
+        if (fo instanceof List<?> l) {
+            for (Object o : l) if (o != null && !String.valueOf(o).isBlank()) failover.add(String.valueOf(o).trim().toLowerCase(Locale.ROOT));
+        } else if (fo != null) {
+            for (String x : String.valueOf(fo).split("[,\\s]+")) if (!x.isBlank()) failover.add(x.trim().toLowerCase(Locale.ROOT));
+        }
+        BrokerPreferences p = new BrokerPreferences(
+            lower(body.get("tradingBroker")), lower(body.get("marketDataBroker")),
+            lower(body.get("backfillBroker")), failover, true);
+        // Refused here, on the screen, rather than at 15:15 when the freeze or an order needs it.
+        List<String> errors = brokerRegistry.validate(p);
+        if (!errors.isEmpty()) {
+            return ResponseEntity.badRequest().body(
+                ApiResponse.error("BROKER-PREFERENCES", String.join(" ", errors)));
+        }
+        brokerPreferences.save(user.getId(), user.getInstitutionId(), p);
+        return brokerPreferences(user);
+    }
+
+    private static String lower(Object v) {
+        String s = v == null ? "" : String.valueOf(v).trim().toLowerCase(Locale.ROOT);
+        return s.isEmpty() ? BrokerPreferenceService.DEFAULT_BROKER : s;
+    }
+
     @GetMapping("/list")
     @Operation(summary = "List all supported Indian brokers with credential field requirements")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> listBrokers() {
