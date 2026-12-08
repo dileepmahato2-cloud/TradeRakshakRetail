@@ -10,38 +10,38 @@ import { InrPipe, PctPipe, PnlClassPipe } from '../../shared/pipes/inr.pipe';
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink, InrPipe, PctPipe, PnlClassPipe],
   styles: [`
-    .card { background:#1e2a3b; border:1px solid #2d3f55; border-radius:10px; padding:16px; }
-    .card-header { color:#fff; font-size:13px; font-weight:600; padding:12px 16px; border-bottom:1px solid #2d3f55; margin:-16px -16px 12px; }
-    .input { background:#0f172a; border:1px solid #2d3f55; border-radius:6px; padding:8px 12px; color:#fff; font-size:13px; width:100%; }
-    .input:focus { outline:none; border-color:#3b82f6; }
-    .label { display:block; font-size:11px; color:#94a3b8; margin-bottom:4px; }
-    .btn-primary   { background:#1d6adb; color:#fff; border:none; border-radius:7px; padding:9px 20px; font-size:13px; font-weight:600; cursor:pointer; }
-    .btn-secondary { background:#1e2a3b; color:#94a3b8; border:1px solid #2d3f55; border-radius:7px; padding:8px 16px; font-size:13px; cursor:pointer; }
-    .btn-danger    { background:#7f1d1d; color:#f87171; border:1px solid #dc2626; border-radius:7px; padding:8px 16px; font-size:13px; cursor:pointer; }
+    .card { background:var(--card-bg); border:1px solid var(--border); border-radius:var(--radius-lg); box-shadow:var(--shadow-card); padding:16px; }
+    .card-header { color:var(--tx-ffffff, #fff); font-size:13px; font-weight:600; padding:12px 16px; border-bottom:1px solid var(--border); margin:-16px -16px 12px; }
+    .input { background:var(--surface-sunken); border:1px solid var(--border); border-radius:6px; padding:8px 12px; color:var(--tx-ffffff, #fff); font-size:13px; width:100%; }
+    .input:focus { outline:none; border-color:var(--bd-3b82f6, #3b82f6); }
+    .label { display:block; font-size:11px; color:var(--text-muted); margin-bottom:4px; }
+    .btn-primary   { background:var(--primary); color:#fff; border:none; border-radius:7px; padding:9px 20px; font-size:13px; font-weight:600; cursor:pointer; }
+    .btn-secondary { background:var(--surface); color:var(--text-muted); border:1px solid var(--border); border-radius:7px; padding:8px 16px; font-size:13px; cursor:pointer; }
+    .btn-danger    { background:var(--bg-7f1d1d, #7f1d1d); color:var(--tx-f87171, #f87171); border:1px solid var(--bd-dc2626, #dc2626); border-radius:7px; padding:8px 16px; font-size:13px; cursor:pointer; }
     .table-base { width:100%; border-collapse:collapse; font-size:12px; }
-    .table-base th { background:#1a3a5c; color:#fff; padding:8px 12px; text-align:left; font-size:11px; font-weight:600; }
-    .table-base td { padding:8px 12px; border-bottom:1px solid #1a2535; color:#cbd5e1; }
-    .table-base tr:hover td { background:#1a2535; }
-    .badge-green { background:#14532d; color:#4ade80; border:1px solid #16a34a; padding:2px 8px; border-radius:12px; font-size:10px; }
-    .badge-red   { background:#450a0a; color:#f87171; border:1px solid #dc2626; padding:2px 8px; border-radius:12px; font-size:10px; }
-    .badge-gold  { background:#451a03; color:#fcd34d; border:1px solid #d97706; padding:2px 8px; border-radius:12px; font-size:10px; }
-    .section-title { color:#fff; font-size:18px; font-weight:700; }
+    .table-base th { background:var(--table-head); color:var(--tx-ffffff, #fff); padding:8px 12px; text-align:left; font-size:11px; font-weight:600; }
+    .table-base td { padding:8px 12px; border-bottom:1px solid var(--surface-hover); color:var(--text-2); }
+    .table-base tr:hover td { background:var(--surface-hover); }
+    .badge-green { background:var(--bg-14532d, #14532d); color:var(--tx-4ade80, #4ade80); border:1px solid var(--bd-16a34a, #16a34a); padding:2px 8px; border-radius:12px; font-size:10px; }
+    .badge-red   { background:var(--bg-450a0a, #450a0a); color:var(--tx-f87171, #f87171); border:1px solid var(--bd-dc2626, #dc2626); padding:2px 8px; border-radius:12px; font-size:10px; }
+    .badge-gold  { background:var(--bg-451a03, #451a03); color:var(--tx-fcd34d, #fcd34d); border:1px solid var(--bd-d97706, #d97706); padding:2px 8px; border-radius:12px; font-size:10px; }
+    .section-title { color:var(--tx-ffffff, #fff); font-size:18px; font-weight:700; }
 
     /* Trade mode selector */
     .trade-mode-card {
-      border:2px solid #2d3f55; border-radius:10px; padding:16px; cursor:pointer;
-      transition:all .15s; background:#1e2a3b;
+      border:2px solid var(--border); border-radius:10px; padding:16px; cursor:pointer;
+      transition:all .15s; background:var(--surface);
     }
     .trade-mode-card.selected-virtual {
-      border-color:#16a34a; background:#14532d22; box-shadow:0 0 0 3px rgba(22,163,74,.15);
+      border-color:var(--bd-16a34a, #16a34a); background:#14532d22; box-shadow:0 0 0 3px rgba(22,163,74,.15);
     }
     .trade-mode-card.selected-real {
-      border-color:#d97706; background:#78350f22; box-shadow:0 0 0 3px rgba(217,119,6,.15);
+      border-color:var(--bd-d97706, #d97706); background:#78350f22; box-shadow:0 0 0 3px rgba(217,119,6,.15);
     }
   `],
   template: `
 <div class="p-6">
-  <div class="flex items-center justify-between mb-4">
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
     <div>
       <h1 class="section-title">💼 Trading — Virtual &amp; Real</h1>
       <p class="text-slate-400 text-sm">Choose virtual (paper) trading with simulated money, or real trading through your broker.</p>
@@ -53,7 +53,7 @@ import { InrPipe, PctPipe, PnlClassPipe } from '../../shared/pipes/inr.pipe';
   </div>
 
   <!-- SEBI Disclaimer -->
-  <div style="background:#451a03;border:1px solid #d97706;border-radius:8px;padding:8px 14px;margin-bottom:16px;font-size:11px;color:#fcd34d;">
+  <div style="background:var(--bg-451a03, #451a03);border:1px solid var(--bd-d97706, #d97706);border-radius:8px;padding:8px 14px;margin-bottom:16px;font-size:11px;color:var(--tx-fcd34d, #fcd34d);">
     ⚠ <strong>SEBI Disclaimer:</strong> TradeRakshak™ is NOT a SEBI-registered Investment Advisor.
     For educational purposes only. Real trades require a connected broker and are your sole responsibility.
   </div>
@@ -175,7 +175,7 @@ import { InrPipe, PctPipe, PnlClassPipe } from '../../shared/pipes/inr.pipe';
   <!-- ── CREATE PORTFOLIO MODAL ────────────────────────────────────────────── -->
   @if (showCreate()) {
     <div class="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-      <div style="background:#112138;border-radius:12px;border:1px solid #2d3f55;width:100%;max-width:440px;padding:24px;">
+      <div style="background:var(--surface);border-radius:12px;border:1px solid var(--border);width:100%;max-width:440px;padding:24px;">
         <div class="flex justify-between mb-5">
           <h2 class="text-lg font-semibold text-white">+ Create Portfolio</h2>
           <button (click)="showCreate.set(false)" class="text-slate-400 hover:text-white text-lg">✕</button>
@@ -184,7 +184,7 @@ import { InrPipe, PctPipe, PnlClassPipe } from '../../shared/pipes/inr.pipe';
         <input [(ngModel)]="newPortfolio.name" class="input text-sm mb-4" placeholder="My Trading Portfolio" />
         <label class="label">Initial Capital (₹)</label>
         <input [(ngModel)]="newPortfolio.initialCapital" type="number" class="input text-sm mb-1" />
-        <div style="font-size:10px;color:#64748b;margin-bottom:16px;">
+        <div style="font-size:10px;color:var(--text-faint);margin-bottom:16px;">
           Used as virtual balance for paper trades. No real money deposited.
         </div>
         <div class="flex justify-end gap-3">
@@ -200,7 +200,7 @@ import { InrPipe, PctPipe, PnlClassPipe } from '../../shared/pipes/inr.pipe';
   <!-- ════════════════════════════════════════════════════════════════════════ -->
   @if (showTrade()) {
     <div class="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-      <div style="background:#0d1829;border-radius:14px;border:1px solid #2d3f55;width:100%;max-width:520px;max-height:92vh;overflow-y:auto;padding:24px;">
+      <div style="background:var(--surface-sunken);border-radius:14px;border:1px solid var(--border);width:100%;max-width:520px;max-height:92vh;overflow-y:auto;padding:24px;">
 
         <div class="flex justify-between mb-2">
           <h2 class="text-lg font-semibold text-white">
@@ -223,13 +223,13 @@ import { InrPipe, PctPipe, PnlClassPipe } from '../../shared/pipes/inr.pipe';
               [class.selected-virtual]="newTrade.tradeMode === 'virtual'"
               (click)="newTrade.tradeMode = 'virtual'">
               <div style="font-size:32px;margin-bottom:8px;text-align:center;">🎭</div>
-              <div style="color:#fff;font-size:13px;font-weight:700;text-align:center;margin-bottom:6px;">
+              <div style="color:var(--tx-ffffff, #fff);font-size:13px;font-weight:700;text-align:center;margin-bottom:6px;">
                 Virtual Currency
               </div>
-              <div style="color:#86efac;font-size:11px;text-align:center;margin-bottom:10px;">
+              <div style="color:var(--tx-86efac, #86efac);font-size:11px;text-align:center;margin-bottom:10px;">
                 Paper / Simulated Trading
               </div>
-              <ul style="font-size:10px;color:#94a3b8;list-style:none;padding:0;display:flex;flex-direction:column;gap:4px;">
+              <ul style="font-size:10px;color:var(--text-muted);list-style:none;padding:0;display:flex;flex-direction:column;gap:4px;">
                 <li>✓ No real money involved</li>
                 <li>✓ Uses virtual balance only</li>
                 <li>✓ No broker required</li>
@@ -237,7 +237,7 @@ import { InrPipe, PctPipe, PnlClassPipe } from '../../shared/pipes/inr.pipe';
                 <li>✓ P&L is simulated</li>
               </ul>
               @if (newTrade.tradeMode === 'virtual') {
-                <div style="margin-top:10px;background:#14532d;border-radius:6px;padding:6px;text-align:center;font-size:11px;color:#4ade80;font-weight:600;">
+                <div style="margin-top:10px;background:var(--bg-14532d, #14532d);border-radius:6px;padding:6px;text-align:center;font-size:11px;color:var(--tx-4ade80, #4ade80);font-weight:600;">
                   ✓ Selected
                 </div>
               }
@@ -248,13 +248,13 @@ import { InrPipe, PctPipe, PnlClassPipe } from '../../shared/pipes/inr.pipe';
               [class.selected-real]="newTrade.tradeMode === 'real'"
               (click)="selectRealMode()">
               <div style="font-size:32px;margin-bottom:8px;text-align:center;">💰</div>
-              <div style="color:#fff;font-size:13px;font-weight:700;text-align:center;margin-bottom:6px;">
+              <div style="color:var(--tx-ffffff, #fff);font-size:13px;font-weight:700;text-align:center;margin-bottom:6px;">
                 Real Currency
               </div>
-              <div style="color:#fcd34d;font-size:11px;text-align:center;margin-bottom:10px;">
+              <div style="color:var(--tx-fcd34d, #fcd34d);font-size:11px;text-align:center;margin-bottom:10px;">
                 Live Market Order
               </div>
-              <ul style="font-size:10px;color:#94a3b8;list-style:none;padding:0;display:flex;flex-direction:column;gap:4px;">
+              <ul style="font-size:10px;color:var(--text-muted);list-style:none;padding:0;display:flex;flex-direction:column;gap:4px;">
                 <li>⚠ REAL money is used</li>
                 <li>⚠ Requires broker connection</li>
                 <li>⚠ Orders go to exchange</li>
@@ -262,7 +262,7 @@ import { InrPipe, PctPipe, PnlClassPipe } from '../../shared/pipes/inr.pipe';
                 <li>🔒 Broker auth required</li>
               </ul>
               @if (newTrade.tradeMode === 'real') {
-                <div style="margin-top:10px;background:#78350f;border-radius:6px;padding:6px;text-align:center;font-size:11px;color:#fcd34d;font-weight:600;">
+                <div style="margin-top:10px;background:var(--bg-78350f, #78350f);border-radius:6px;padding:6px;text-align:center;font-size:11px;color:var(--tx-fcd34d, #fcd34d);font-weight:600;">
                   ⚠ Selected — Real Money
                 </div>
               }
@@ -271,21 +271,21 @@ import { InrPipe, PctPipe, PnlClassPipe } from '../../shared/pipes/inr.pipe';
 
           <!-- Real mode: broker picker -->
           @if (newTrade.tradeMode === 'real') {
-            <div style="background:#1e2a3b;border:1px solid #d97706;border-radius:10px;padding:14px;margin-bottom:16px;">
-              <div style="color:#fcd34d;font-size:12px;font-weight:700;margin-bottom:10px;">
+            <div style="background:var(--surface);border:1px solid var(--bd-d97706, #d97706);border-radius:10px;padding:14px;margin-bottom:16px;">
+              <div style="color:var(--tx-fcd34d, #fcd34d);font-size:12px;font-weight:700;margin-bottom:10px;">
                 🔗 Select Broker for Real Order
               </div>
 
               @if (activeBrokers.length === 0) {
                 <!-- No broker connected -->
-                <div style="background:#0f172a;border-radius:8px;padding:12px;text-align:center;">
+                <div style="background:var(--surface-sunken);border-radius:8px;padding:12px;text-align:center;">
                   <div style="font-size:24px;margin-bottom:6px;">🔌</div>
-                  <div style="color:#fff;font-size:12px;font-weight:600;margin-bottom:4px;">No Verified Broker Connected</div>
-                  <div style="color:#64748b;font-size:11px;margin-bottom:12px;">
+                  <div style="color:var(--tx-ffffff, #fff);font-size:12px;font-weight:600;margin-bottom:4px;">No Verified Broker Connected</div>
+                  <div style="color:var(--text-faint);font-size:11px;margin-bottom:12px;">
                     You must add and verify a broker before placing real trades.
                   </div>
                   <a routerLink="/broker"
-                    style="background:#1d6adb;color:#fff;padding:8px 18px;border-radius:7px;font-size:12px;font-weight:600;text-decoration:none;display:inline-block;">
+                    style="background:var(--primary);color:#fff;padding:8px 18px;border-radius:7px;font-size:12px;font-weight:600;text-decoration:none;display:inline-block;">
                     🔗 Go to Broker Settings →
                   </a>
                 </div>
@@ -295,27 +295,27 @@ import { InrPipe, PctPipe, PnlClassPipe } from '../../shared/pipes/inr.pipe';
                   @for (b of activeBrokers; track b.id) {
                     <div (click)="newTrade.brokerCredentialId = b.id"
                       style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:8px;cursor:pointer;transition:border-color .15s;"
-                      [style.border]="newTrade.brokerCredentialId===b.id ? '2px solid #16a34a' : '1px solid #2d3f55'"
-                      [style.background]="newTrade.brokerCredentialId===b.id ? '#14532d22' : '#0f172a'">
+                      [style.border]="newTrade.brokerCredentialId===b.id ? '2px solid var(--bd-16a34a, #16a34a)' : '1px solid var(--border)'"
+                      [style.background]="newTrade.brokerCredentialId===b.id ? '#14532d22' : 'var(--surface-sunken)'">
                       <div style="display:flex;align-items:center;gap:8px;">
                         <span style="font-size:18px;">{{ brokerEmoji(b.broker_name) }}</span>
                         <div>
-                          <div style="color:#fff;font-size:12px;font-weight:600;">{{ b.broker_label }}</div>
-                          <div style="color:#64748b;font-size:10px;">Client: {{ b.client_id }}</div>
+                          <div style="color:var(--tx-ffffff, #fff);font-size:12px;font-weight:600;">{{ b.broker_label }}</div>
+                          <div style="color:var(--text-faint);font-size:10px;">Client: {{ b.client_id }}</div>
                         </div>
                       </div>
                       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;">
                         @if (b.read_only) {
-                          <span style="background:#172554;color:#93c5fd;border:1px solid #1d4ed8;padding:1px 6px;border-radius:10px;font-size:9px;">
+                          <span style="background:var(--primary-soft);color:var(--tx-93c5fd, #93c5fd);border:1px solid var(--bd-1d4ed8, #1d4ed8);padding:1px 6px;border-radius:10px;font-size:9px;">
                             🔒 Read-Only
                           </span>
                         } @else {
-                          <span style="background:#14532d;color:#4ade80;border:1px solid #16a34a;padding:1px 6px;border-radius:10px;font-size:9px;">
+                          <span style="background:var(--bg-14532d, #14532d);color:var(--tx-4ade80, #4ade80);border:1px solid var(--bd-16a34a, #16a34a);padding:1px 6px;border-radius:10px;font-size:9px;">
                             ⚡ Trade Enabled
                           </span>
                         }
                         @if (newTrade.brokerCredentialId===b.id) {
-                          <span style="color:#4ade80;font-size:10px;">✓ Selected</span>
+                          <span style="color:var(--tx-4ade80, #4ade80);font-size:10px;">✓ Selected</span>
                         }
                       </div>
                     </div>
@@ -324,9 +324,9 @@ import { InrPipe, PctPipe, PnlClassPipe } from '../../shared/pipes/inr.pipe';
 
                 <!-- Warn if selected broker is read-only -->
                 @if (selectedBrokerReadOnly()) {
-                  <div style="background:#172554;border:1px solid #1d4ed8;border-radius:8px;padding:10px;font-size:11px;color:#93c5fd;">
+                  <div style="background:var(--primary-soft);border:1px solid var(--bd-1d4ed8, #1d4ed8);border-radius:8px;padding:10px;font-size:11px;color:var(--tx-93c5fd, #93c5fd);">
                     🔒 This broker is in <strong>Read-Only mode</strong>. To place real orders, go to
-                    <a routerLink="/broker" style="color:#60a5fa;">Broker Settings</a>
+                    <a routerLink="/broker" style="color:var(--tx-60a5fa, #60a5fa);">Broker Settings</a>
                     and disable read-only mode first.
                   </div>
                 }
@@ -350,12 +350,12 @@ import { InrPipe, PctPipe, PnlClassPipe } from '../../shared/pipes/inr.pipe';
 
           <!-- Mode banner -->
           @if (newTrade.tradeMode === 'virtual') {
-            <div style="background:#14532d;border:1px solid #16a34a;border-radius:8px;padding:10px 14px;margin-bottom:14px;display:flex;gap:8px;font-size:11px;color:#4ade80;">
+            <div style="background:var(--bg-14532d, #14532d);border:1px solid var(--bd-16a34a, #16a34a);border-radius:8px;padding:10px 14px;margin-bottom:14px;display:flex;gap:8px;font-size:11px;color:var(--tx-4ade80, #4ade80);">
               <span>🎭</span>
               <span><strong>Virtual Trade</strong> — This uses simulated balance only. No real money involved.</span>
             </div>
           } @else {
-            <div style="background:#78350f;border:2px solid #d97706;border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:11px;color:#fcd34d;">
+            <div style="background:var(--bg-78350f, #78350f);border:2px solid var(--bd-d97706, #d97706);border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:11px;color:var(--tx-fcd34d, #fcd34d);">
               <div style="font-weight:700;margin-bottom:4px;">⚠ REAL MONEY TRADE — {{ selectedBrokerName() }}</div>
               <div>This will place a REAL order through your broker. Real money will be spent.
                 This action CANNOT be easily undone. Proceed only if you are certain.</div>
@@ -404,17 +404,17 @@ import { InrPipe, PctPipe, PnlClassPipe } from '../../shared/pipes/inr.pipe';
           </div>
 
           <!-- Amount summary -->
-          <div style="background:#0f172a;border-radius:8px;padding:12px 14px;margin-bottom:12px;">
+          <div style="background:var(--surface-sunken);border-radius:8px;padding:12px 14px;margin-bottom:12px;">
             <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px;">
-              <span style="color:#94a3b8;">{{ newTrade.tradeMode === 'real' ? 'Real Order Amount:' : 'Virtual Amount:' }}</span>
-              <span style="color:#fff;font-weight:700;">₹{{ (newTrade.qty * newTrade.price) | number:'1.0-2' }}</span>
+              <span style="color:var(--text-muted);">{{ newTrade.tradeMode === 'real' ? 'Real Order Amount:' : 'Virtual Amount:' }}</span>
+              <span style="color:var(--tx-ffffff, #fff);font-weight:700;">₹{{ (newTrade.qty * newTrade.price) | number:'1.0-2' }}</span>
             </div>
             @if (newTrade.tradeMode === 'real') {
-              <div style="font-size:10px;color:#fcd34d;display:flex;gap:4px;">
+              <div style="font-size:10px;color:var(--tx-fcd34d, #fcd34d);display:flex;gap:4px;">
                 <span>⚠</span><span>This amount will be deducted from your real broker account.</span>
               </div>
             } @else {
-              <div style="font-size:10px;color:#4ade80;display:flex;gap:4px;">
+              <div style="font-size:10px;color:var(--tx-4ade80, #4ade80);display:flex;gap:4px;">
                 <span>✓</span><span>Virtual money only — no real funds used.</span>
               </div>
             }
@@ -422,11 +422,11 @@ import { InrPipe, PctPipe, PnlClassPipe } from '../../shared/pipes/inr.pipe';
 
           <!-- Real money: explicit risk consent -->
           @if (newTrade.tradeMode === 'real') {
-            <div style="background:#450a0a;border:2px solid #dc2626;border-radius:8px;padding:12px 14px;margin-bottom:14px;">
+            <div style="background:var(--bg-450a0a, #450a0a);border:2px solid var(--bd-dc2626, #dc2626);border-radius:8px;padding:12px 14px;margin-bottom:14px;">
               <label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;">
                 <input type="checkbox" [(ngModel)]="newTrade.riskConsent"
                   style="margin-top:2px;width:16px;height:16px;flex-shrink:0;accent-color:#dc2626;">
-                <span style="font-size:11px;color:#f87171;line-height:1.5;">
+                <span style="font-size:11px;color:var(--tx-f87171, #f87171);line-height:1.5;">
                   <strong>I confirm I am placing a REAL MONEY trade.</strong>
                   I understand that ₹{{ (newTrade.qty * newTrade.price) | number:'1.0-2' }} of real money will be used.
                   TradeRakshak™ is NOT SEBI-registered and is NOT responsible for losses.
@@ -437,7 +437,7 @@ import { InrPipe, PctPipe, PnlClassPipe } from '../../shared/pipes/inr.pipe';
           }
 
           @if (tradeError()) {
-            <div style="background:#450a0a;border:1px solid #dc2626;border-radius:6px;padding:10px;margin-bottom:10px;color:#f87171;font-size:12px;">
+            <div style="background:var(--bg-450a0a, #450a0a);border:1px solid var(--bd-dc2626, #dc2626);border-radius:6px;padding:10px;margin-bottom:10px;color:var(--tx-f87171, #f87171);font-size:12px;">
               ✗ {{ tradeError() }}
             </div>
           }
@@ -448,11 +448,11 @@ import { InrPipe, PctPipe, PnlClassPipe } from '../../shared/pipes/inr.pipe';
               <button class="btn-secondary" (click)="closeTrade()">Cancel</button>
               <button (click)="addTrade()" [disabled]="!canSubmitTrade()"
                 style="padding:9px 20px;border:none;border-radius:7px;font-size:13px;font-weight:700;cursor:pointer;transition:all .15s;"
-                [style.background]="newTrade.tradeMode === 'real' ? '#dc2626' : '#1d6adb'"
-                [style.color]="'#fff'"
+                [style.background]="newTrade.tradeMode === 'real' ? 'var(--bg-dc2626, #dc2626)' : 'var(--primary)'"
+                [style.color]="'var(--tx-ffffff, #fff)'"
                 [style.opacity]="!canSubmitTrade() ? '0.5' : '1'">
                 @if (submitting()) {
-                  <span style="display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite;margin-right:6px;"></span>
+                  <span style="display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.3);border-top-color:var(--bd-ffffff, #fff);border-radius:50%;animation:spin .7s linear infinite;margin-right:6px;"></span>
                 }
                 {{ newTrade.tradeMode === 'real' ? '⚠ Place Real Order' : '✓ Add Virtual Trade' }}
               </button>

@@ -117,6 +117,81 @@ public class BacktestEngine {
      * labelled "entry", the FIRST group encountered is treated as the entry group - and only
      * that one, so a strategy that separately defines "exit" keeps them apart.
      */
+    /**
+     * A copy of the entry rules with swept values substituted in.
+     *
+     * <p>Used by the parameter sweep so one strategy can be tested at several settings without
+     * a hundred near-identical strategies being saved - and, more importantly, without the
+     * stored strategy being edited. Every map is rebuilt rather than mutated: the lists handed
+     * back by the loader can be shared, and writing through them would leave whichever
+     * combination ran last baked into the strategy the user actually owns.
+     *
+     * <p>Recognised keys:
+     * <ul>
+     *   <li>{@code rsiLevel} - the threshold an RSI condition compares against
+     *       ({@code valueRight}). Only applied where the left indicator IS RSI, so a rule
+     *       comparing something else to a number is left alone.</li>
+     *   <li>{@code volumeLookback} - the {@code period} of a volume-average indicator, which is
+     *       what "average volume of the previous N sessions" means in a rule.</li>
+     * </ul>
+     *
+     * <p>An override naming something the strategy does not test changes nothing, and the sweep
+     * reports which axes it was able to apply - a silent no-op would show as a hundred identical
+     * rows and read as a strategy insensitive to its own settings.
+     */
+    List<Map<String, Object>> applyParameterOverrides(List<Map<String, Object>> conditions,
+                                                      Map<String, Double> overrides) {
+        if (conditions == null || conditions.isEmpty()
+            || overrides == null || overrides.isEmpty()) {
+            return conditions;
+        }
+        Double rsiLevel = overrides.get("rsiLevel");
+        Double volLookback = overrides.get("volumeLookback");
+        if (rsiLevel == null && volLookback == null) return conditions;
+
+        List<Map<String, Object>> out = new ArrayList<>(conditions.size());
+        for (Map<String, Object> cond : conditions) {
+            if (cond == null) { out.add(null); continue; }
+            Map<String, Object> copy = new LinkedHashMap<>(cond);
+
+            // Nested groups carry their own condition lists; recurse so a rule inside an
+            // AND/OR group is swept exactly like one at the top level.
+            Object nested = copy.get("conditions");
+            if (nested instanceof List<?> list && !list.isEmpty()
+                && list.get(0) instanceof Map) {
+                @SuppressWarnings("unchecked")
+                List<Map<String, Object>> inner = (List<Map<String, Object>>) list;
+                copy.put("conditions", applyParameterOverrides(inner, overrides));
+            }
+
+            String left = String.valueOf(copy.getOrDefault("indicatorLeft", "")).toUpperCase(Locale.ROOT);
+
+            if (rsiLevel != null && left.startsWith("RSI")
+                && copy.get("indicatorRight") == null) {
+                // Only a comparison against a NUMBER is a level. "RSI crosses above its own
+                // signal" has an indicator on the right and no threshold to move.
+                copy.put("valueRight", rsiLevel);
+            }
+
+            if (volLookback != null
+                && (left.contains("AVG_VOLUME") || left.contains("VOLUME_SMA")
+                    || left.contains("VOLUME_EMA") || left.contains("VOLUME_RATIO"))) {
+                Map<String, Object> params = copy.get("paramsLeft") instanceof Map
+                    ? new LinkedHashMap<>(castMap(copy.get("paramsLeft")))
+                    : new LinkedHashMap<>();
+                params.put("period", (int) Math.round(volLookback));
+                copy.put("paramsLeft", params);
+            }
+            out.add(copy);
+        }
+        return out;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> castMap(Object o) {
+        return o instanceof Map ? (Map<String, Object>) o : Map.of();
+    }
+
     private List<Map<String, Object>> normaliseEntryGroup(List<Map<String, Object>> conditions) {
         if (conditions == null || conditions.isEmpty()) return List.of();
         boolean hasEntry = conditions.stream().anyMatch(c ->
@@ -263,6 +338,35 @@ public class BacktestEngine {
                                    double initialCapital, int maxPositions,
                                    double stopLossPct, double targetPct,
                                    double brokeragePct, String universe) {
+        return run(strategyId, fromDate, toDate, initialCapital, maxPositions,
+                   stopLossPct, targetPct, brokeragePct, universe, 0, java.util.Map.of());
+    }
+
+    public Map<String, Object> run(Long strategyId, String fromDate, String toDate,
+                                   double initialCapital, int maxPositions,
+                                   double stopLossPct, double targetPct,
+                                   double brokeragePct, String universe,
+                                   int holdingDaysOverride) {
+        return run(strategyId, fromDate, toDate, initialCapital, maxPositions,
+                   stopLossPct, targetPct, brokeragePct, universe,
+                   holdingDaysOverride, java.util.Map.of());
+    }
+
+    /**
+     * @param holdingDaysOverride hold for exactly this many sessions; 0 keeps the configured
+     *        maximum.
+     *
+     *        <p>A parameter rather than the global {@code backtest.max_holding_days} setting,
+     *        because sweeping holding periods by writing that config would change the setting
+     *        every other caller reads - and a sweep that mutates shared state leaves the
+     *        application on whatever value the last combination happened to use.
+     */
+    public Map<String, Object> run(Long strategyId, String fromDate, String toDate,
+                                   double initialCapital, int maxPositions,
+                                   double stopLossPct, double targetPct,
+                                   double brokeragePct, String universe,
+                                   int holdingDaysOverride,
+                                   Map<String, Double> parameterOverrides) {
 
         // Validate strategy
         List<?> stratList;
@@ -335,7 +439,8 @@ public class BacktestEngine {
         // - and StrategyConditionEvaluator, which the screener and the ranking service both
         // depend on, was never called from this class. Every backtest therefore measured the
         // same buy-everything portfolio no matter which strategy had been selected.
-        List<Map<String, Object>> entryConditions = loadEntryConditions(strategyId);
+        List<Map<String, Object>> entryConditions =
+            applyParameterOverrides(loadEntryConditions(strategyId), parameterOverrides);
         if (entryConditions.isEmpty()) {
             Map<String, Object> err = new LinkedHashMap<>();
             err.put("status", "failed");
@@ -383,7 +488,9 @@ public class BacktestEngine {
         List<Map<String, Object>> trades  = new ArrayList<>();
         Map<String, Map<String, Object>> equityCurve = new LinkedHashMap<>();
         int maxPos = maxPositions > 0 ? maxPositions : 10;
-        int maxHold = appConfig.getInt("backtest.max_holding_days", 20);
+        int maxHold = holdingDaysOverride > 0
+            ? holdingDaysOverride
+            : appConfig.getInt("backtest.max_holding_days", 20);
 
         // How many bars of each symbol are visible on the day being simulated. Days run in
         // ascending order, so each cursor only ever moves forward.
@@ -593,6 +700,38 @@ public class BacktestEngine {
         // Sharpe ratio (simplified)
         double sharpe = computeSharpe(equityCurve, Math.max(1, equityCurve.size()) / 252.0);
 
+        // ── Profit factor ──────────────────────────────────────────────────────
+        // Gross profit divided by gross loss. Above 1 means the winners paid for the losers.
+        //
+        // A run with no losing trade has no denominator. That is reported as null, not as a
+        // huge number or as zero: "nothing lost yet" is a short, lucky sample, and printing
+        // 999 there would read as a superb strategy rather than as too little evidence.
+        Double profitFactor = totalLoss > 0 ? round2(totalWin / totalLoss) : null;
+
+        // ── Average return per trade, as a percentage ──────────────────────────
+        // Averaged over the per-trade return percentages, not derived from total P&L, so a
+        // single large position cannot stand in for a good average.
+        double sumReturnPct = 0; int countedReturns = 0;
+        for (Map<String, Object> t : trades) {
+            Object rp = t.get("returnPct");
+            if (rp instanceof Number n) { sumReturnPct += n.doubleValue(); countedReturns++; }
+        }
+        double avgReturnPct = countedReturns > 0 ? round2(sumReturnPct / countedReturns) : 0;
+
+        // ── CAGR ───────────────────────────────────────────────────────────────
+        // Compound annual growth rate over the span the equity curve actually covers.
+        //
+        // Null below roughly a month of sessions, and null when capital reached zero or less.
+        // Annualising three weeks of trading implies a year of evidence that does not exist -
+        // a 4% gain over a fortnight annualises to over 100%, which is arithmetic, not a
+        // forecast - and a wiped-out account has no growth rate to report.
+        Double cagr = null;
+        int sessions = equityCurve.size();
+        if (sessions >= 21 && initialCapital > 0 && finalCapital > 0) {
+            double years = sessions / 252.0;
+            cagr = round2((Math.pow(finalCapital / initialCapital, 1.0 / years) - 1.0) * 100.0);
+        }
+
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("totalTrades",   total);
         m.put("wins",          wins);
@@ -605,6 +744,15 @@ public class BacktestEngine {
         m.put("expectancy",    expectancy);
         m.put("maxDrawdown",   round2(maxDD));
         m.put("sharpeRatio",   round2(sharpe));
+        m.put("profitFactor",  profitFactor);
+        m.put("avgReturnPct",  avgReturnPct);
+        m.put("cagr",          cagr);
+        // Why a null is null, so the screen can say so instead of rendering a blank cell.
+        m.put("profitFactorNote", profitFactor == null
+            ? "No losing trade yet, so there is no loss to divide by." : null);
+        m.put("cagrNote", cagr != null ? null
+            : sessions < 21 ? "Too few sessions to annualise (" + sessions + ")."
+            : "Capital did not finish above zero.");
         return m;
     }
 

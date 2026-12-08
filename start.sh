@@ -1,9 +1,95 @@
 #!/bin/bash
-echo ""
-echo "  Starting TradeRakshak(tm) v11.4..."
-echo "  Open your browser to: http://localhost"
-echo "  (Wait 30-60 seconds)"
-echo "  Login: superadmin@traderakshak.local / Admin@123"
-echo ""
+# =============================================================================
+#  TradeRakshak - Linux start (the counterpart of START.bat)
+#
+#  1. Refuses to start a second copy.
+#  2. Rebuilds first when any source is newer than the jar, so a `git pull`
+#     followed by ./start.sh runs the code that was pulled - not the previous
+#     build under the new code's name:
+#        no jar, or frontend changed  -> full build (Angular + backend)
+#        only backend changed         -> backend build, reusing the Angular build
+#  3. Hands over to start-server.sh, which owns the heap budget, the OOM guard
+#     and the production-credential check.
+#
+#  Run it as `bash start.sh` if the file is not executable after a checkout.
+#  Stop with ./stop.sh (saves the open candle) or Ctrl+C.
+# =============================================================================
+set -euo pipefail
 cd "$(dirname "$0")"
-docker compose up 2>/dev/null || docker-compose up
+APP_DIR="$(pwd)"
+
+if [ -x "$APP_DIR/jdk21/bin/java" ]; then
+    export JAVA_HOME="$APP_DIR/jdk21"
+    export PATH="$JAVA_HOME/bin:$PATH"
+fi
+
+set -a; source "$APP_DIR/.env" 2>/dev/null || true; set +a
+APP_PORT="${PORT:-8080}"
+
+if pgrep -f "traderakshak-backend" >/dev/null 2>&1; then
+    echo ""
+    echo "  TradeRakshak is ALREADY RUNNING - open http://localhost:${APP_PORT}"
+    echo "  To restart: ./stop.sh, then ./start.sh"
+    echo ""
+    exit 0
+fi
+
+newest_jar() {
+    ls -t "$APP_DIR"/backend/target/traderakshak-backend-*.jar 2>/dev/null | grep -v '\.original$' | head -1 || true
+}
+
+# Everything that ends up in the jar. Kept in step with START.bat and install.sh.
+FRONTEND_SOURCES=(frontend/src frontend/package.json frontend/package-lock.json frontend/angular.json
+                  frontend/tailwind.config.js frontend/tsconfig.json frontend/tsconfig.app.json)
+BACKEND_SOURCES=(backend/src/main/java backend/pom.xml backend/src/main/resources/application.yml
+                 backend/src/main/resources/db backend/src/main/resources/logback-spring.xml)
+
+newer_than() {   # first file under the given paths that is newer than $1, or nothing
+    local ref="$1"; shift
+    local existing=()
+    for p in "$@"; do [ -e "$APP_DIR/$p" ] && existing+=("$APP_DIR/$p"); done
+    [ ${#existing[@]} -eq 0 ] && return 0
+    find "${existing[@]}" -type f -newer "$ref" -print -quit 2>/dev/null || true
+}
+
+JAR="$(newest_jar)"
+BUILD=""
+if [ -z "$JAR" ] || [ ! -d "$APP_DIR/frontend/dist/traderakshak-frontend/browser" ]; then
+    BUILD="full"
+elif [ -n "$(newer_than "$JAR" "${FRONTEND_SOURCES[@]}")" ]; then
+    BUILD="full"
+elif [ -n "$(newer_than "$JAR" "${BACKEND_SOURCES[@]}")" ]; then
+    BUILD="backend"
+fi
+
+if [ -n "$BUILD" ]; then
+    echo ""
+    if [ "$BUILD" = "full" ]; then
+        echo "  [..] Code changed - rebuilding application (Angular + backend, a few minutes)..."
+        MVN_ARGS=(clean package -Dmaven.test.skip=true --no-transfer-progress)
+    else
+        echo "  [..] Backend code changed - rebuilding (reusing the Angular build)..."
+        MVN_ARGS=(clean package -Dmaven.test.skip=true -Dfrontend.skip=true --no-transfer-progress)
+    fi
+    BUILD_OK=1
+    ( cd "$APP_DIR/backend" && bash ./mvnw "${MVN_ARGS[@]}" ) || BUILD_OK=0
+    JAR="$(newest_jar)"
+    if [ "$BUILD_OK" = "0" ]; then
+        if [ -z "$JAR" ]; then
+            echo "  [!!] BUILD FAILED and there is no previous build to run. See the messages above." >&2
+            exit 1
+        fi
+        echo ""
+        echo "  [!!] BUILD FAILED. Starting the PREVIOUS build instead - your latest code"
+        echo "       changes are NOT running until the build succeeds. Ctrl+C to cancel."
+        echo ""
+        sleep 10
+    fi
+fi
+
+echo ""
+echo "  TradeRakshak starting..."
+echo "  Open: http://localhost:${APP_PORT}"
+echo "  Press Ctrl+C or run ./stop.sh to stop"
+echo ""
+JAR="$JAR" exec bash "$APP_DIR/start-server.sh"

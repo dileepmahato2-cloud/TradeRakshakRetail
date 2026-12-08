@@ -126,7 +126,10 @@ public class StockTrackerController {
         result.put("total",  total);
         result.put("page",   page);
         result.put("size",   size);
-        return ResponseEntity.ok(ApiResponse.ok(result));
+        // Polled every minute in session: never answered from a browser or proxy cache.
+        return ResponseEntity.ok()
+            .cacheControl(org.springframework.http.CacheControl.noStore())
+            .body(ApiResponse.ok(result));
     }
 
     @DeleteMapping("/stocks/{symbol}")
@@ -242,7 +245,8 @@ public class StockTrackerController {
      * come to disagree.
      */
     @GetMapping("/eligible/qualified")
-    @Operation(summary = "Eligible stocks with daily RSI 45-65 and month return 0-10%")
+    @Operation(summary = "Eligible Stocks 0-5%: crossing, 0-5% return, volume > 20-session average, "
+                       + "RSI 45-65, month return 0-10%, stochastic 28,3,3 cross; ranked by RS")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getEligibleQualified(
             @RequestParam(required = false) String date,
             @RequestParam(defaultValue = "false") boolean includeFailed,
@@ -264,7 +268,11 @@ public class StockTrackerController {
         } else {
             r = new LinkedHashMap<>(eligibleQualification.qualify(
                 user.getId(), user.getInstitutionId(), date));
-            eligibleQualification.record(user.getId(), user.getInstitutionId(), r);
+            // A live session is still moving: storing it would freeze an intraday snapshot as
+            // that day's record. It is stored once the session is complete.
+            if (!Boolean.TRUE.equals(r.get("live_session"))) {
+                eligibleQualification.record(user.getId(), user.getInstitutionId(), r);
+            }
             r.put("source", "computed");
             if (!includeFailed && r.get("stocks") instanceof List<?> all) {
                 r.put("stocks", all.stream()
@@ -525,6 +533,20 @@ public class StockTrackerController {
             trackerService.getVolumeBreakoutToday(user.getId(), user.getInstitutionId(), strategy)));
     }
 
+    /**
+     * "Yesterday Qualified Stocks": the five the Provisional panel finalized on the session
+     * before the one it is screening now - the stored 15:15 record, or that session rebuilt with
+     * the freeze's own rules when no record was stored. No entry test of its own.
+     */
+    @GetMapping("/volbreakout/yesterday")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> volumeBreakoutYesterday(
+            @RequestParam(defaultValue = "STOCH") String strategy,
+            @RequestParam(defaultValue = "1") int holdingDays,
+            @AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(ApiResponse.ok(trackerService.getVolumeBreakoutYesterday(
+            user.getId(), user.getInstitutionId(), strategy, holdingDays)));
+    }
+
     /** Which source each section can use, and what the frozen record holds. */
     @GetMapping("/volbreakout/freeze-status")
     @Operation(summary = "Freeze verification: records stored per strategy, last freeze, and "
@@ -606,7 +628,8 @@ public class StockTrackerController {
 
     @GetMapping("/volbreakout/current")
     @Operation(summary = "Volume Breakout: close at or above base price, with today's volume above "
-                       + "the 20-session average. Shortlisted by volume ratio.")
+                       + "the 20-session average. Ranked by Relative Strength vs Nifty 500 (55 sessions), "
+                       + "volume ratio breaking ties.")
     public ResponseEntity<ApiResponse<Map<String, Object>>> volumeBreakoutCurrent(
             // 0 lists every qualifying stock, which is what the download asks for. The screen
             // passes nothing and gets the configured shortlist size, so the screen and the file
@@ -615,12 +638,18 @@ public class StockTrackerController {
             // Only ever passed false by a caller that wants the unfiltered list - the export. The
             // gate is a display rule, so an export must not inherit it.
             @RequestParam(defaultValue = "true") boolean applyLiquidityGate,
+            // VOLUME screens without the stochastic cross - the same switch its 15:15 freeze
+            // uses - so that section's Provisional panel shows exactly what will be finalized.
+            // Absent or STOCH keeps the configured behaviour, as before.
+            @RequestParam(required = false) String strategy,
             @AuthenticationPrincipal User user) {
         int screenLimit = limit == null
             ? trackerService.getVolumeBreakoutShortlistSize()
             : Math.max(0, limit);
+        Boolean stoch = "VOLUME".equalsIgnoreCase(strategy == null ? "" : strategy.trim())
+            ? Boolean.FALSE : null;
         return ResponseEntity.ok(ApiResponse.ok(trackerService.getVolumeBreakoutCurrent(
-            user.getId(), user.getInstitutionId(), screenLimit, applyLiquidityGate)));
+            user.getId(), user.getInstitutionId(), screenLimit, applyLiquidityGate, stoch)));
     }
 
     @GetMapping("/ranking/below-price-top10")
@@ -781,6 +810,13 @@ public class StockTrackerController {
             // The section's own stock cap, so the bars average exactly the rows its table lists.
             // 0 averages every qualifying stock.
             @RequestParam(defaultValue = "0") int limit,
+            // The RSI 45 sections pick each day's five by Relative Strength vs Nifty 500, as
+            // their panels and 15:15 freeze do. Off for every other chart.
+            @RequestParam(defaultValue = "false") boolean rankByRs,
+            // A strategy key (VOLUME): buy each basket at the next working day's 09:30 and sell
+            // at that day's close, as Yesterday Qualified Stocks prices it. Ignored unless that
+            // strategy is in volbreakout.entry930.strategies.
+            @RequestParam(required = false) String entryAt930Strategy,
             @AuthenticationPrincipal User user) {
         // All three default OFF, which is the main trend's entry test: Current Price >= Base Price
         // and Current Volume > 20-Day Average Volume, ten picked straight by score. The crossing
@@ -803,7 +839,7 @@ public class StockTrackerController {
             band, cross, cap, rank, vol, atClose, Math.max(0, limit),
             requireFullVolumeWindow, sortByVolumeRatio, requireStochCrossBars, sellAtClose,
             requireRsiLevelBars, Math.max(0.0, maxPctAboveBaseBars),
-            Math.max(1, holdingDays))));
+            Math.max(1, holdingDays), rankByRs, entryAt930Strategy)));
     }
 
     @GetMapping("/ranking/reconstruct-day")
@@ -1108,6 +1144,13 @@ public class StockTrackerController {
             @AuthenticationPrincipal User user) {
         return ResponseEntity.ok(ApiResponse.ok(
             trackerService.dataHealth(user.getId(), user.getInstitutionId())));
+    }
+
+    @GetMapping("/market-health/coverage")
+    @Operation(summary = "Nifty 500 daily-history coverage behind the Market Health Score: which "
+                       + "constituents have the 200 sessions it needs, which are short, which have none")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> marketHealthCoverage() {
+        return ResponseEntity.ok(ApiResponse.ok(marketRegime.nifty500Coverage()));
     }
 
     @GetMapping("/market-health/history")

@@ -19,7 +19,7 @@ const EXAMPLE_PROMPTS = [
   imports: [CommonModule, FormsModule],
   template: `
 <div class="p-6 max-w-4xl mx-auto">
-  <div class="flex items-center justify-between mb-6">
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
     <div>
       <h1 class="section-title">🤖 AI Strategy Generator</h1>
       <p class="text-slate-400 text-sm">Describe your goal in plain English. AI generates complete entry/exit/risk rules instantly.</p>
@@ -89,7 +89,7 @@ const EXAMPLE_PROMPTS = [
   <!-- Generated Result -->
   @if (result) {
     <div class="card mb-5 border-blue-700/40">
-      <div class="flex items-center justify-between mb-4">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
         <h2 class="text-lg font-bold text-white">✅ Generated: {{ result.strategyName }}</h2>
         <div class="flex gap-2">
           <button (click)="saveStrategy()" [disabled]="saving()" class="btn-primary text-sm">

@@ -24,7 +24,9 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 JAR="${JAR:-traderakshak.jar}"
-[ -f "$JAR" ] || JAR="backend/target/$(ls -S backend/target 2>/dev/null | grep -E '^traderakshak-backend-.*\.jar$' | grep -v '\.original$' | head -1)"
+# Newest, not largest (ls -t, not ls -S): with two versions in target the larger one could be
+# the older build - START.bat had the same fault and was fixed the same way.
+[ -f "$JAR" ] || JAR="backend/target/$(ls -t backend/target 2>/dev/null | grep -E '^traderakshak-backend-.*\.jar$' | grep -v '\.original$' | head -1)"
 
 if [ ! -f "$JAR" ]; then
   echo "  [!] No jar found. Set JAR=/path/to/traderakshak.jar or build first." >&2
@@ -126,4 +128,8 @@ if [ "$PROFILE" = "prod" ]; then
 fi
 echo ""
 
-exec java $JAVA_HEAP_OPTS $JAVA_DIAG_OPTS -jar "$JAR"
+# The profile has to be HANDED to Java. This line used to omit it: the script checked the
+# prod variables and printed "profile : prod", while Spring - which reads
+# SPRING_PROFILES_ACTIVE, not SPRING_PROFILE - started on the default profile regardless.
+# application.yml has no dev section, so passing "dev" changes nothing for a dev start.
+exec java $JAVA_HEAP_OPTS $JAVA_DIAG_OPTS -Dspring.profiles.active="$PROFILE" -jar "$JAR"

@@ -476,9 +476,19 @@ public class SymbolSchemaGuard implements ApplicationRunner {
                 // ON CONFLICT DO NOTHING makes a second finalize for the same day a no-op even if
                 // two schedulers fire at once - which a check-then-insert in Java cannot promise,
                 // because both callers pass the check before either inserts.
+                //
+                // Per STRATEGY (V70). This used to re-create ux_volbreak_day_symbol - one row per
+                // (user, institution, day, symbol) - on every boot, undoing V70's drop of it. Both
+                // RSI 45 strategies freeze at 15:15 and often pick the same stock, so the second
+                // freeze hit that index: on 2026-12-08 the VOLUME insert of PACEDIGITK failed, the
+                // transaction aborted, and the day's freeze for both strategies was rolled back.
+                em.createNativeQuery(
+                    "ALTER TABLE volbreakout_shortlist ADD COLUMN IF NOT EXISTS strategy_key TEXT DEFAULT 'STOCH'")
+                    .executeUpdate();
+                em.createNativeQuery("DROP INDEX IF EXISTS ux_volbreak_day_symbol").executeUpdate();
                 em.createNativeQuery("""
-                    CREATE UNIQUE INDEX IF NOT EXISTS ux_volbreak_day_symbol
-                    ON volbreakout_shortlist(user_id, institution_id, trade_date, symbol)
+                    CREATE UNIQUE INDEX IF NOT EXISTS ux_volbreak_strategy_day_symbol
+                    ON volbreakout_shortlist(user_id, institution_id, strategy_key, trade_date, symbol)
                     """).executeUpdate();
                 em.createNativeQuery("""
                     CREATE TABLE IF NOT EXISTS strategy_signals (

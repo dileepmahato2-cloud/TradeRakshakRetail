@@ -68,6 +68,8 @@ public class DhanHistoricalBackfillService {
     public static final String ANOTHER_JOB_RUNNING_MARKER = "Only one backfill can run at a time";
 
     private final BlockingHttpService http;
+    /** Tells readers that cache daily candles (Market Health) that a backfill has just ended. */
+    private final org.springframework.context.ApplicationEventPublisher events;
 
     // Pace Dhan historical/intraday calls to avoid HTTP 429 (DH-904) rate-limit storms.
     //
@@ -370,12 +372,19 @@ public class DhanHistoricalBackfillService {
         int maxInstruments = intValue(req.get("maxInstruments"), 0);
         // A Data Warehouse fetch populates a whole category by default. Pass scope=TRACKED to
         // restrict it to uploaded symbols (what the startup sync does).
-        boolean scopeToTracked = "TRACKED".equalsIgnoreCase(norm(req.getOrDefault("scope", "ALL")));
+        // scope=NIFTY500 narrows it to the Nifty 500 constituents (stock_index_membership), which
+        // is what Market Health and the Opportunity Scanner read.
+        String scope = backfillScope(req.getOrDefault("scope", "ALL"));
+        if (SCOPE_NIFTY500.equals(scope) && countNifty500Members() == 0) {
+            throw new IllegalStateException("Nifty 500 membership is not loaded, so there is no list "
+                + "of constituents to fetch. Press Fetch Index Membership in Data Warehouse > "
+                + "Exchange & Market first.");
+        }
         long stockListRows = countDhanStockList();
         if (stockListRows == 0) {
             throw new IllegalStateException("Fetch Stock List from Data Warehouse first. Historical backfill uses saved Dhan security IDs from the Stock List.");
         }
-        int matchingRows = loadInstruments(exchanges, segments, instrumentFilter, maxInstruments, scopeToTracked).size();
+        int matchingRows = loadInstruments(exchanges, segments, instrumentFilter, maxInstruments, scope).size();
 
         // Tell the caller what is already stored before spending an hour re-fetching it, and
         // refuse date ranges that cannot return data. Previously every such request was sent
@@ -396,6 +405,11 @@ public class DhanHistoricalBackfillService {
         LocalDate cappedTo = requestedTo.isAfter(lastFetchable) ? lastFetchable : requestedTo;
         String coverageReport = describeExistingCoverage(effectiveFrom, cappedTo, matchingRows);
 
+        if (matchingRows == 0 && SCOPE_NIFTY500.equals(scope)) {
+            throw new IllegalStateException("None of the Nifty 500 constituents match a Dhan instrument in "
+                + exchanges + " / " + segments + " / " + instrumentFilter
+                + ". Fetch the Stock List in Data Warehouse first, and use NSE / NSE_EQ / ES.");
+        }
         if (matchingRows == 0) {
             // Name the three values and what each one on its own would have matched. The old
             // message just said "nothing matched", which gave no way to tell a broken Stock List
@@ -454,7 +468,7 @@ public class DhanHistoricalBackfillService {
             log.warn("Could not register operation envelope for backfill job {}: {}", jobId, e.getMessage());
         }
 
-        Thread worker = new Thread(() -> runJob(jobId, credential, mode, interval, effectiveFrom, cappedTo, exchanges, segments, instrumentFilter, maxInstruments, true, scopeToTracked),
+        Thread worker = new Thread(() -> runJob(jobId, credential, mode, interval, effectiveFrom, cappedTo, exchanges, segments, instrumentFilter, maxInstruments, true, scope),
             "dhan-history-job-" + jobId);
         worker.setDaemon(true);
         worker.start();
@@ -1596,14 +1610,14 @@ public class DhanHistoricalBackfillService {
 
     private void runJob(Long jobId, DhanBrokerService.Credential credential, String mode, int interval, LocalDate from, LocalDate to,
                         String exchanges, String segments, String instrumentFilter, int maxInstruments,
-                        boolean continueOnMissingData, boolean scopeToTracked) {
+                        boolean continueOnMissingData, String scope) {
         try {
             if (stopRequested(jobId)) {
                 updateJob(jobId, "stopped", "Dhan historical backfill stopped by user.", Map.of("completed_at", DateUtil.now()));
                 return;
             }
             updateJob(jobId, "running", "Dhan historical backfill running.", Map.of("started_at", DateUtil.now()));
-            List<Instrument> instruments = loadInstruments(exchanges, segments, instrumentFilter, maxInstruments, scopeToTracked);
+            List<Instrument> instruments = loadInstruments(exchanges, segments, instrumentFilter, maxInstruments, scope);
             if (instruments.isEmpty()) {
                 updateJob(jobId, "failed", "No Stock List instruments found for this backfill selection.", Map.of("completed_at", DateUtil.now()));
                 return;
@@ -2084,7 +2098,31 @@ public class DhanHistoricalBackfillService {
     @SuppressWarnings("unchecked")
     /** Keeps the historical default: fetch only what the tracker actually ranks. */
     private List<Instrument> loadInstruments(String exchanges, String segments, String instrumentFilter, int maxInstruments) {
-        return loadInstruments(exchanges, segments, instrumentFilter, maxInstruments, true);
+        return loadInstruments(exchanges, segments, instrumentFilter, maxInstruments, SCOPE_TRACKED);
+    }
+
+    static final String SCOPE_ALL = "ALL";
+    static final String SCOPE_TRACKED = "TRACKED";
+    static final String SCOPE_NIFTY500 = "NIFTY500";
+
+    /** ALL, TRACKED or NIFTY500; anything unrecognised is ALL, as before. */
+    static String backfillScope(Object raw) {
+        String v = raw == null ? "" : String.valueOf(raw).trim().toUpperCase(java.util.Locale.ROOT)
+            .replace("_", "").replace(" ", "");
+        if (SCOPE_TRACKED.equals(v)) return SCOPE_TRACKED;
+        if (SCOPE_NIFTY500.equals(v)) return SCOPE_NIFTY500;
+        return SCOPE_ALL;
+    }
+
+    private long countNifty500Members() {
+        try {
+            return ((Number) em.createNativeQuery(
+                "SELECT COUNT(DISTINCT UPPER(TRIM(symbol))) FROM stock_index_membership "
+              + "WHERE index_key = 'NIFTY_500' AND COALESCE(is_active,1) = 1 "
+              + "AND COALESCE(symbol,'') <> ''").getSingleResult()).longValue();
+        } catch (Exception e) {
+            return 0;
+        }
     }
 
     /**
@@ -2096,7 +2134,8 @@ public class DhanHistoricalBackfillService {
      */
     @SuppressWarnings("unchecked")
     private List<Instrument> loadInstruments(String exchanges, String segments, String instrumentFilter,
-                                             int maxInstruments, boolean scopeToTracked) {
+                                             int maxInstruments, String scope) {
+        boolean scopeToTracked = SCOPE_TRACKED.equals(scope);
         String base = instrumentSelectionSql(exchanges, segments, instrumentFilter,
             "SELECT security_id,exchange,exchange_segment,instrument,underlying_symbol AS app_symbol,trading_symbol FROM dhan_instruments");
         String order = " ORDER BY exchange_segment, underlying_symbol";
@@ -2109,7 +2148,16 @@ public class DhanHistoricalBackfillService {
             " AND (UPPER(TRIM(underlying_symbol)) IN (SELECT DISTINCT UPPER(TRIM(symbol)) FROM tracked_stocks WHERE is_active=1)" +
             " OR UPPER(TRIM(trading_symbol)) IN (SELECT DISTINCT UPPER(TRIM(symbol)) FROM tracked_stocks WHERE is_active=1))";
         List<Object[]> rows;
-        if (!scopeToTracked) {
+        if (SCOPE_NIFTY500.equals(scope)) {
+            // No fallback to the full category: a Nifty 500 fetch that silently became a
+            // 3,000-stock fetch would run for hours under the wrong name. Zero matches is
+            // reported by the caller instead.
+            String n500 = "SELECT DISTINCT UPPER(TRIM(symbol)) FROM stock_index_membership "
+                + "WHERE index_key = 'NIFTY_500' AND COALESCE(is_active,1) = 1";
+            rows = em.createNativeQuery(base
+                + " AND (UPPER(TRIM(underlying_symbol)) IN (" + n500 + ")"
+                + " OR UPPER(TRIM(trading_symbol)) IN (" + n500 + "))" + order + limit).getResultList();
+        } else if (!scopeToTracked) {
             rows = em.createNativeQuery(base + order + limit).getResultList();
         } else {
             try {
@@ -2157,7 +2205,9 @@ public class DhanHistoricalBackfillService {
                    duplicatesSkipped, String.join(", ", duplicateSymbolSkips));
         }
         log.info("[Backfill] Loaded {} instruments ({}){}.", result.size(),
-            scopeToTracked ? "scoped to tracked stocks" : "full " + segments + "/" + instrumentFilter + " category",
+            scopeToTracked ? "scoped to tracked stocks"
+                : SCOPE_NIFTY500.equals(scope) ? "scoped to Nifty 500 constituents"
+                : "full " + segments + "/" + instrumentFilter + " category",
             duplicatesSkipped > 0 ? " after skipping " + duplicatesSkipped + " duplicate listing(s)" : "");
         return result;
     }
@@ -2552,7 +2602,17 @@ public class DhanHistoricalBackfillService {
         // After the commit, not inside it: the envelope reads the job back, so it has to see
         // the committed row rather than this transaction's uncommitted view.
         syncOperationEnvelope(jobId);
+        // A finished job has changed the daily candles. Market Health caches its reading for an
+        // hour, so without this a completed Nifty 500 fetch went on showing "0 of 500 have 200
+        // sessions" for up to an hour afterwards - stored, but not shown.
+        if (!"running".equalsIgnoreCase(status) && !"queued".equalsIgnoreCase(status)) {
+            try { events.publishEvent(new DailyCandlesChangedEvent(jobId, status)); }
+            catch (Exception e) { log.debug("Candle-change notice not delivered: {}", e.getMessage()); }
+        }
     }
+
+    /** Published when a backfill job stops running, whatever its outcome. */
+    public record DailyCandlesChangedEvent(Long jobId, String status) {}
 
     /**
      * Releases jobs left marked running by a process that no longer exists.

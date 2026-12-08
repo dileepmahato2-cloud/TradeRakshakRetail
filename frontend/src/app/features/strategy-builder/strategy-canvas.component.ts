@@ -70,119 +70,119 @@ interface FieldDef {
   imports: [CommonModule, FormsModule],
   styles: [`
     :host { display:block; }
-    .wrap { background:#0a1422; min-height:100vh; padding:14px 18px 26px; color:#e2e8f0;
+    .wrap { background:var(--surface-sunken); min-height:100vh; padding:14px 18px 26px; color:var(--text);
             font-family:'Segoe UI',system-ui,-apple-system,sans-serif; }
 
     /* ── header ─────────────────────────────────────────────────────────── */
     .hdr { display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:14px; }
     .hdr-mark { width:42px; height:42px; border-radius:11px; display:flex; align-items:center;
                 justify-content:center; font-size:21px;
-                background:linear-gradient(135deg,#1d4ed8,#7c3aed); flex:0 0 auto; }
-    .hdr-title { font-size:23px; font-weight:800; color:#fff; line-height:1.15; }
-    .hdr-sub { font-size:11.5px; color:#8fa3bd; margin-top:2px; }
+                background:linear-gradient(135deg,var(--bg-1d4ed8, #1d4ed8),var(--bg-7c3aed, #7c3aed)); flex:0 0 auto; }
+    .hdr-title { font-size:23px; font-weight:800; color:var(--tx-ffffff, #fff); line-height:1.15; }
+    .hdr-sub { font-size:11.5px; color:var(--text-muted); margin-top:2px; }
     .hdr-right { margin-left:auto; display:flex; align-items:center; gap:9px; flex-wrap:wrap; }
 
     /* The mode switch is a segmented control, not two buttons: the two are mutually exclusive
        and only one can be in force, which a pair of buttons does not say. */
-    .seg { display:flex; background:#132033; border:1px solid #223449; border-radius:9px;
+    .seg { display:flex; background:var(--surface); border:1px solid var(--border); border-radius:9px;
            padding:3px; gap:3px; }
-    .seg button { background:transparent; border:none; color:#8fa3bd; font-size:12px;
+    .seg button { background:transparent; border:none; color:var(--text-muted); font-size:12px;
                   font-weight:700; padding:7px 15px; border-radius:7px; cursor:pointer;
                   display:flex; align-items:center; gap:7px; white-space:nowrap; }
-    .seg button.on { background:#1d4ed8; color:#fff; }
-    .seg button.on.real { background:#b91c1c; }
-    .seg button:hover:not(.on) { color:#cbd5e1; }
+    .seg button.on { background:var(--bg-1d4ed8, #1d4ed8); color:#fff; }
+    .seg button.on.real { background:var(--bg-b91c1c, #b91c1c); }
+    .seg button:hover:not(.on) { color:var(--text-2); }
 
     .btn { border-radius:8px; font-size:12px; font-weight:700; padding:8px 15px; cursor:pointer;
            border:1px solid transparent; white-space:nowrap; }
-    .btn-ghost { background:#132033; border-color:#223449; color:#cbd5e1; }
-    .btn-ghost:hover { background:#1b2c44; }
-    .btn-go { background:#16a34a; color:#fff; }
-    .btn-go:hover { background:#15803d; }
+    .btn-ghost { background:var(--surface); border-color:var(--border); color:var(--text-2); }
+    .btn-ghost:hover { background:var(--surface-raised); }
+    .btn-go { background:var(--bg-16a34a, #16a34a); color:#fff; }
+    .btn-go:hover { background:var(--bg-15803d, #15803d); }
     .btn[disabled] { opacity:.5; cursor:not-allowed; }
 
     .menu-host { position:relative; }
     .menu { position:absolute; right:0; top:calc(100% + 5px); z-index:40; min-width:216px;
-            background:#132033; border:1px solid #2a3f58; border-radius:9px; padding:5px;
+            background:var(--surface); border:1px solid var(--border); border-radius:9px; padding:5px;
             box-shadow:0 14px 34px rgba(0,0,0,.55); }
     .menu button { display:block; width:100%; text-align:left; background:transparent;
-                   border:none; color:#cbd5e1; font-size:11.5px; padding:8px 10px;
+                   border:none; color:var(--text-2); font-size:11.5px; padding:8px 10px;
                    border-radius:6px; cursor:pointer; }
-    .menu button:hover { background:#1d3050; color:#fff; }
-    .menu .mi-hint { display:block; font-size:9.5px; color:#64748b; margin-top:2px; }
+    .menu button:hover { background:var(--border); color:var(--tx-ffffff, #fff); }
+    .menu .mi-hint { display:block; font-size:9.5px; color:var(--text-faint); margin-top:2px; }
 
     /* ── three-column body ──────────────────────────────────────────────── */
     .cols { display:grid; grid-template-columns:234px minmax(0,1fr) 340px; gap:13px;
             align-items:start; }
-    .panel { background:#0f1b2d; border:1px solid #1d2c42; border-radius:12px; }
+    .panel { background:var(--surface-sunken); border:1px solid var(--surface-raised); border-radius:12px; }
     .panel-hd { display:flex; align-items:center; gap:9px; padding:12px 14px;
-                border-bottom:1px solid #1d2c42; }
-    .panel-ttl { font-size:14px; font-weight:800; color:#fff; }
+                border-bottom:1px solid var(--surface-raised); }
+    .panel-ttl { font-size:14px; font-weight:800; color:var(--tx-ffffff, #fff); }
     .panel-bd { padding:12px 13px; }
 
     /* ── indicator library ──────────────────────────────────────────────── */
-    .search { width:100%; background:#0b1626; border:1px solid #243750; border-radius:8px;
-              color:#e2e8f0; font-size:11.5px; padding:8px 10px 8px 28px; }
+    .search { width:100%; background:var(--surface-sunken); border:1px solid var(--border); border-radius:8px;
+              color:var(--text); font-size:11.5px; padding:8px 10px 8px 28px; }
     .search-host { position:relative; margin-bottom:9px; }
     .search-ico { position:absolute; left:9px; top:50%; transform:translateY(-50%);
-                  font-size:11px; color:#64748b; pointer-events:none; }
+                  font-size:11px; color:var(--text-faint); pointer-events:none; }
     .cat { border-radius:8px; margin-bottom:2px; }
     .cat-hd { display:flex; align-items:center; gap:8px; padding:7px 9px; cursor:pointer;
-              border-radius:8px; font-size:12px; font-weight:700; color:#cbd5e1; }
-    .cat-hd:hover { background:#16263d; }
-    .cat-hd.open { background:#1a3a5c; color:#fff; }
+              border-radius:8px; font-size:12px; font-weight:700; color:var(--text-2); }
+    .cat-hd:hover { background:var(--surface-raised); }
+    .cat-hd.open { background:var(--table-head); color:var(--tx-ffffff, #fff); }
     .cat-ico { font-size:13px; width:16px; text-align:center; }
-    .cat-chev { margin-left:auto; font-size:9px; color:#64748b; }
+    .cat-chev { margin-left:auto; font-size:9px; color:var(--text-faint); }
     .cat-items { padding:2px 0 5px 0; }
     .lib-item { display:block; width:100%; text-align:left; background:transparent; border:none;
-                color:#9eb8dd; font-size:11.5px; padding:6px 9px 6px 33px; cursor:pointer;
+                color:var(--text-muted); font-size:11.5px; padding:6px 9px 6px 33px; cursor:pointer;
                 border-radius:7px; }
-    .lib-item:hover { background:#1d4ed8; color:#fff; }
-    .lib-item.on { background:#1d4ed8; color:#fff; font-weight:700; }
-    .lib-item.off { color:#5a6b82; cursor:not-allowed; }
-    .lib-item.off:hover { background:transparent; color:#5a6b82; }
+    .lib-item:hover { background:var(--bg-1d4ed8, #1d4ed8); color:#fff; }
+    .lib-item.on { background:var(--bg-1d4ed8, #1d4ed8); color:#fff; font-weight:700; }
+    .lib-item.off { color:var(--tx-5a6b82, #5a6b82); cursor:not-allowed; }
+    .lib-item.off:hover { background:transparent; color:var(--tx-5a6b82, #5a6b82); }
 
     /* ── condition builder ──────────────────────────────────────────────── */
     .grp { border-radius:11px; padding:11px 12px; margin-bottom:11px; }
-    .grp-1 { background:#122744; border:1px solid #1e3a66; }
-    .grp-2 { background:#1d1a3f; border:1px solid #352f6b; }
+    .grp-1 { background:var(--surface-raised); border:1px solid var(--primary-soft); }
+    .grp-2 { background:var(--bg-1d1a3f, #1d1a3f); border:1px solid var(--bd-352f6b, #352f6b); }
     .grp-hd { display:flex; align-items:center; gap:9px; flex-wrap:wrap; margin-bottom:9px; }
-    .grp-name { font-size:15px; font-weight:800; color:#fff; }
-    .grp-mode { background:transparent; border:none; color:#9eb8dd; font-size:11.5px;
+    .grp-name { font-size:15px; font-weight:800; color:var(--tx-ffffff, #fff); }
+    .grp-mode { background:transparent; border:none; color:var(--text-muted); font-size:11.5px;
                 cursor:pointer; padding:2px 4px; border-radius:5px; }
-    .grp-mode:hover { color:#fff; background:rgba(255,255,255,.07); }
-    .grp-del { margin-left:auto; background:transparent; border:none; color:#7f8ea6;
+    .grp-mode:hover { color:var(--tx-ffffff, #fff); background:rgba(255,255,255,.07); }
+    .grp-del { margin-left:auto; background:transparent; border:none; color:var(--tx-7f8ea6, #7f8ea6);
                cursor:pointer; font-size:12px; padding:3px 6px; border-radius:6px; }
-    .grp-del:hover { color:#fca5a5; background:rgba(239,68,68,.12); }
+    .grp-del:hover { color:var(--tx-fca5a5, #fca5a5); background:rgba(239,68,68,.12); }
 
     .row { display:flex; align-items:center; gap:7px; margin-bottom:7px; flex-wrap:wrap; }
-    .row-no { width:23px; height:23px; flex:0 0 auto; border-radius:50%; background:#1d4ed8;
+    .row-no { width:23px; height:23px; flex:0 0 auto; border-radius:50%; background:var(--bg-1d4ed8, #1d4ed8);
               color:#fff; font-size:11px; font-weight:800; display:flex; align-items:center;
               justify-content:center; }
-    .grp-2 .row-no { background:#6d28d9; }
-    .sel, .num { background:#0e1d31; border:1px solid #2a3f58; border-radius:8px; color:#e2e8f0;
+    .grp-2 .row-no { background:var(--bg-6d28d9, #6d28d9); }
+    .sel, .num { background:var(--surface); border:1px solid var(--border); border-radius:8px; color:var(--text);
                  font-size:11.5px; padding:7px 9px; min-height:34px; }
     .sel { cursor:pointer; }
-    .sel:focus, .num:focus { outline:none; border-color:#3b82f6; }
+    .sel:focus, .num:focus { outline:none; border-color:var(--bd-3b82f6, #3b82f6); }
     .sel-tf { flex:0 0 92px; }
     .sel-ind { flex:1 1 150px; min-width:0; }
     .sel-op { flex:0 0 136px; }
     .operand { flex:1 1 170px; display:flex; gap:5px; min-width:0; }
     .operand .num, .operand .sel { flex:1 1 auto; min-width:0; width:100%; }
-    .kind { flex:0 0 34px; background:#0e1d31; border:1px solid #2a3f58; border-radius:8px;
-            color:#8fa3bd; font-size:10px; font-weight:800; cursor:pointer; min-height:34px; }
-    .kind:hover { color:#fff; border-color:#3b82f6; }
-    .row-del { flex:0 0 auto; background:transparent; border:none; color:#7f8ea6; cursor:pointer;
+    .kind { flex:0 0 34px; background:var(--surface); border:1px solid var(--border); border-radius:8px;
+            color:var(--text-muted); font-size:10px; font-weight:800; cursor:pointer; min-height:34px; }
+    .kind:hover { color:var(--tx-ffffff, #fff); border-color:var(--bd-3b82f6, #3b82f6); }
+    .row-del { flex:0 0 auto; background:transparent; border:none; color:var(--tx-7f8ea6, #7f8ea6); cursor:pointer;
                font-size:13px; padding:5px 7px; border-radius:6px; }
-    .row-del:hover { color:#fca5a5; background:rgba(239,68,68,.12); }
+    .row-del:hover { color:var(--tx-fca5a5, #fca5a5); background:rgba(239,68,68,.12); }
 
-    .dashed { width:100%; background:transparent; border:1px dashed #33507c; border-radius:9px;
-              color:#7fa9e8; font-size:11.5px; font-weight:700; padding:8px; cursor:pointer; }
-    .dashed:hover { background:rgba(59,130,246,.09); color:#bfdbfe; }
+    .dashed { width:100%; background:transparent; border:1px dashed var(--border-strong); border-radius:9px;
+              color:var(--tx-7fa9e8, #7fa9e8); font-size:11.5px; font-weight:700; padding:8px; cursor:pointer; }
+    .dashed:hover { background:rgba(59,130,246,.09); color:var(--tx-bfdbfe, #bfdbfe); }
 
     .joiner { display:flex; justify-content:center; margin:0 0 11px; }
-    .joiner select { background:#0e1d31; border:1px solid #2a3f58; border-radius:999px;
-                     color:#e2e8f0; font-size:11.5px; font-weight:800; padding:6px 17px;
+    .joiner select { background:var(--surface); border:1px solid var(--border); border-radius:999px;
+                     color:var(--text); font-size:11.5px; font-weight:800; padding:6px 17px;
                      cursor:pointer; }
 
     .foot { display:flex; gap:9px; flex-wrap:wrap; margin-top:3px; }
@@ -190,54 +190,54 @@ interface FieldDef {
 
     /* ── preview ────────────────────────────────────────────────────────── */
     .kv { display:flex; align-items:center; gap:9px; margin-bottom:9px; font-size:12px; }
-    .kv .k { color:#8fa3bd; flex:0 0 112px; }
-    .kv .v { color:#fff; font-weight:700; }
-    .name-in { background:transparent; border:none; border-bottom:1px dashed #33507c;
-               color:#fff; font-weight:700; font-size:12px; padding:2px 1px; min-width:0;
+    .kv .k { color:var(--text-muted); flex:0 0 112px; }
+    .kv .v { color:var(--tx-ffffff, #fff); font-weight:700; }
+    .name-in { background:transparent; border:none; border-bottom:1px dashed var(--border-strong);
+               color:var(--tx-ffffff, #fff); font-weight:700; font-size:12px; padding:2px 1px; min-width:0;
                flex:1 1 auto; }
-    .name-in:focus { outline:none; border-bottom-color:#3b82f6; }
+    .name-in:focus { outline:none; border-bottom-color:var(--bd-3b82f6, #3b82f6); }
     .pill { font-size:10.5px; font-weight:800; border-radius:999px; padding:3px 11px; }
-    .pill-paper { background:#0e3a5e; color:#7dd3fc; }
-    .pill-real { background:#4c1118; color:#fca5a5; }
+    .pill-paper { background:var(--primary-soft); color:var(--tx-7dd3fc, #7dd3fc); }
+    .pill-real { background:var(--bg-4c1118, #4c1118); color:var(--tx-fca5a5, #fca5a5); }
 
-    .logic { background:#0b1626; border:1px solid #223449; border-radius:9px; padding:10px 11px;
+    .logic { background:var(--surface-sunken); border:1px solid var(--border); border-radius:9px; padding:10px 11px;
              font-size:11px; line-height:1.75; }
     .logic-g { display:flex; gap:8px; margin-bottom:3px; }
-    .logic-g .lg-k { color:#7fa9e8; font-weight:800; flex:0 0 66px; }
-    .logic-g .lg-v { color:#dbeafe; overflow-wrap:anywhere; }
-    .logic-join { text-align:center; color:#a78bfa; font-weight:800; font-size:10.5px;
+    .logic-g .lg-k { color:var(--tx-7fa9e8, #7fa9e8); font-weight:800; flex:0 0 66px; }
+    .logic-g .lg-v { color:var(--tx-dbeafe, #dbeafe); overflow-wrap:anywhere; }
+    .logic-join { text-align:center; color:var(--tx-a78bfa, #a78bfa); font-weight:800; font-size:10.5px;
                   margin:3px 0; }
 
-    .sub-ttl { font-size:12.5px; font-weight:800; color:#fff; margin:13px 0 8px; }
+    .sub-ttl { font-size:12.5px; font-weight:800; color:var(--tx-ffffff, #fff); margin:13px 0 8px; }
     .issue { font-size:10.5px; line-height:1.6; border-radius:8px; padding:7px 10px;
              margin-top:9px; overflow-wrap:anywhere; }
-    .issue-err { background:#3b1116; border:1px solid #7f1d1d; color:#fca5a5; }
-    .issue-warn { background:#3a2608; border:1px solid #d97706; color:#fde68a; }
-    .issue-ok { background:#0b3b37; border:1px solid #16d6a4; color:#86efac; }
+    .issue-err { background:var(--bg-3b1116, #3b1116); border:1px solid var(--bd-7f1d1d, #7f1d1d); color:var(--tx-fca5a5, #fca5a5); }
+    .issue-warn { background:var(--bg-3a2608, #3a2608); border:1px solid var(--bd-d97706, #d97706); color:var(--tx-fde68a, #fde68a); }
+    .issue-ok { background:var(--bg-0b3b37, #0b3b37); border:1px solid var(--bd-16d6a4, #16d6a4); color:var(--tx-86efac, #86efac); }
 
     /* ── bottom tabs ────────────────────────────────────────────────────── */
     .tabs { display:flex; gap:3px; flex-wrap:wrap; margin:14px 0 0; }
-    .tabs button { background:#0f1b2d; border:1px solid #1d2c42; border-bottom:none;
-                   border-radius:9px 9px 0 0; color:#8fa3bd; font-size:12px; font-weight:700;
+    .tabs button { background:var(--surface-sunken); border:1px solid var(--surface-raised); border-bottom:none;
+                   border-radius:9px 9px 0 0; color:var(--text-muted); font-size:12px; font-weight:700;
                    padding:9px 15px; cursor:pointer; display:flex; align-items:center; gap:7px; }
-    .tabs button.on { background:#16263d; color:#fff; border-color:#2a3f58; }
-    .tab-bd { background:#0f1b2d; border:1px solid #1d2c42; border-radius:0 12px 12px 12px;
+    .tabs button.on { background:var(--surface-raised); color:var(--tx-ffffff, #fff); border-color:var(--border); }
+    .tab-bd { background:var(--surface-sunken); border:1px solid var(--surface-raised); border-radius:0 12px 12px 12px;
               padding:13px 15px; }
 
     .perf { display:flex; align-items:center; justify-content:space-between; gap:12px;
             font-size:12.5px; margin-bottom:9px; }
-    .perf .pl { color:#cbd5e1; }
+    .perf .pl { color:var(--text-2); }
     .perf .pv { font-weight:800; font-size:15px; }
 
     table { width:100%; border-collapse:collapse; }
-    th { font-size:10px; text-transform:uppercase; letter-spacing:.5px; color:#8fa3bd;
-         text-align:left; padding:6px 8px; border-bottom:1px solid #223449; font-weight:700; }
-    td { font-size:11.5px; color:#cbd5e1; padding:6px 8px; border-bottom:1px solid #16263d; }
+    th { font-size:10px; text-transform:uppercase; letter-spacing:.5px; color:var(--text-muted);
+         text-align:left; padding:6px 8px; border-bottom:1px solid var(--border); font-weight:700; }
+    td { font-size:11.5px; color:var(--text-2); padding:6px 8px; border-bottom:1px solid var(--surface-raised); }
     .num-col { text-align:right; }
     .scroll-x { width:100%; overflow-x:auto; }
 
-    .empty { font-size:11.5px; color:#8fa3bd; line-height:1.7; padding:10px 2px; }
-    .spin { width:12px; height:12px; border:2px solid rgba(255,255,255,.25); border-top-color:#fff;
+    .empty { font-size:11.5px; color:var(--text-muted); line-height:1.7; padding:10px 2px; }
+    .spin { width:12px; height:12px; border:2px solid rgba(255,255,255,.25); border-top-color:var(--bd-ffffff, #fff);
             border-radius:50%; animation:sp .7s linear infinite; display:inline-block; }
     @keyframes sp { to { transform:rotate(360deg); } }
 
@@ -464,7 +464,7 @@ interface FieldDef {
                    screen for Close, which has no period, is a box that invites a wrong answer. -->
               <div class="row" style="padding-left:30px; margin-top:-3px;">
                   @for (p of paramsOf(c.leftKey); track p.name) {
-                    <label style="font-size:10px; color:#8fa3bd; display:flex; align-items:center; gap:5px;">
+                    <label style="font-size:10px; color:var(--text-muted); display:flex; align-items:center; gap:5px;">
                       {{ shortKey(c.leftKey) }} {{ p.name }}
                       <input class="num" type="number" style="width:66px; min-height:28px; padding:4px 7px;"
                              [ngModel]="c.leftParams[p.name]"
@@ -475,7 +475,7 @@ interface FieldDef {
                   }
                   @if (c.rightKind === 'field') {
                     @for (p of paramsOf(c.rightKey); track p.name) {
-                      <label style="font-size:10px; color:#8fa3bd; display:flex; align-items:center; gap:5px;">
+                      <label style="font-size:10px; color:var(--text-muted); display:flex; align-items:center; gap:5px;">
                         {{ shortKey(c.rightKey) }} {{ p.name }}
                         <input class="num" type="number" style="width:66px; min-height:28px; padding:4px 7px;"
                                [ngModel]="c.rightParams[p.name]"
@@ -489,14 +489,14 @@ interface FieldDef {
                   <!-- Bars ago, per side. Kept on this second line rather than the main row:
                        it is zero on almost every condition, and a box that is almost always
                        zero should not be taking width from the ones that are not. -->
-                  <label style="font-size:10px; color:#8fa3bd; display:flex; align-items:center; gap:5px;"
+                  <label style="font-size:10px; color:var(--text-muted); display:flex; align-items:center; gap:5px;"
                          [title]="offsetHint(c, c.leftOffset)">
                     {{ shortKey(c.leftKey) }} bars ago
                     <input class="num" type="number" style="width:56px; min-height:28px; padding:4px 7px;"
                            [(ngModel)]="c.leftOffset" (ngModelChange)="revalidate()" min="0" max="500">
                   </label>
                   @if (c.rightKind === 'field') {
-                    <label style="font-size:10px; color:#8fa3bd; display:flex; align-items:center; gap:5px;"
+                    <label style="font-size:10px; color:var(--text-muted); display:flex; align-items:center; gap:5px;"
                            [title]="offsetHint(c, c.rightOffset)">
                       {{ shortKey(c.rightKey) }} bars ago
                       <input class="num" type="number" style="width:56px; min-height:28px; padding:4px 7px;"
@@ -543,7 +543,7 @@ interface FieldDef {
     <!-- ── strategy preview ────────────────────────────────────────────── -->
     <div class="panel">
       <div class="panel-hd">
-        <span style="color:#22c55e; font-size:15px;">&#10003;</span>
+        <span style="color:var(--tx-22c55e, #22c55e); font-size:15px;">&#10003;</span>
         <span class="panel-ttl">Strategy Preview</span>
       </div>
       <div class="panel-bd">
@@ -551,7 +551,7 @@ interface FieldDef {
           <span class="k">Strategy Name</span>
           <input class="name-in" [(ngModel)]="name" placeholder="My Custom Strategy"
                  title="Shown in the strategy list and on every backtest run.">
-          <span style="color:#64748b; font-size:11px;">&#9998;</span>
+          <span style="color:var(--text-faint); font-size:11px;">&#9998;</span>
         </div>
         <div class="kv">
           <span class="k">Stock Universe</span>
@@ -576,7 +576,7 @@ interface FieldDef {
         <div class="sub-ttl">Strategy Logic</div>
         <div class="logic">
           @if (!conditionCount) {
-            <span style="color:#64748b;">Nothing yet. Pick an indicator from the library to start.</span>
+            <span style="color:var(--text-faint);">Nothing yet. Pick an indicator from the library to start.</span>
           }
           @for (g of groups; track g.id; let gi = $index) {
             @if (g.conditions.length) {
@@ -603,7 +603,7 @@ interface FieldDef {
             } @else {
               <strong>{{ validation.ok ? 'Check these:' : 'Cannot run yet:' }}</strong>
               @for (i of betweenIssues(); track $index) {
-                <li style="color:#fca5a5;">{{ i }}</li>
+                <li style="color:var(--tx-fca5a5, #fca5a5);">{{ i }}</li>
               }
               @for (i of validation.issues || []; track $index) {
                 <div style="margin-top:3px;">&bull; {{ i.message }}</div>
@@ -617,7 +617,7 @@ interface FieldDef {
           <span class="v">
             <input class="num" type="number" style="width:52px; min-height:28px; padding:4px 7px;"
                    [(ngModel)]="topStocks" min="1" max="50">
-            <span style="color:#8fa3bd; font-weight:600; font-size:11px;"> by volume ratio</span>
+            <span style="color:var(--text-muted); font-weight:600; font-size:11px;"> by volume ratio</span>
           </span>
         </div>
         <div class="kv"><span class="k">Capital Allocation</span>
@@ -637,7 +637,7 @@ interface FieldDef {
         <div class="kv"><span class="k">Trading Time</span>
           <span class="v" style="display:flex; gap:5px; align-items:center;">
             <input class="num" type="time" style="min-height:28px; padding:4px 7px;" [(ngModel)]="windowStart">
-            <span style="color:#8fa3bd;">&ndash;</span>
+            <span style="color:var(--text-muted);">&ndash;</span>
             <input class="num" type="time" style="min-height:28px; padding:4px 7px;" [(ngModel)]="windowEnd">
           </span>
         </div>
@@ -647,10 +647,10 @@ interface FieldDef {
         </button>
         @if (showDetails) {
           <div class="logic" style="margin-top:8px;">
-            <div style="color:#8fa3bd; margin-bottom:5px;">Saved as</div>
-            <div style="color:#dbeafe; overflow-wrap:anywhere; font-family:ui-monospace,monospace;
+            <div style="color:var(--text-muted); margin-bottom:5px;">Saved as</div>
+            <div style="color:var(--tx-dbeafe, #dbeafe); overflow-wrap:anywhere; font-family:ui-monospace,monospace;
                         font-size:10px; max-height:200px; overflow:auto;">{{ astPreview() }}</div>
-            <div style="color:#64748b; margin-top:7px; line-height:1.6;">
+            <div style="color:var(--text-faint); margin-top:7px; line-height:1.6;">
               This is the rule tree the validator reads and the screener evaluates. Groups are
               preserved in it, which is what stops the conditions being re-folded in row order.
             </div>
@@ -676,13 +676,13 @@ interface FieldDef {
           <div class="sub-ttl" style="margin-top:0;">&#128200; Expected Performance (Backtest)</div>
           @if (backtest) {
             <div class="perf"><span class="pl">Win Rate</span>
-              <span class="pv" style="color:#22c55e;">{{ backtest.winRate | number:'1.1-1' }}%</span></div>
+              <span class="pv" style="color:var(--tx-22c55e, #22c55e);">{{ backtest.winRate | number:'1.1-1' }}%</span></div>
             <div class="perf"><span class="pl">Total Return</span>
-              <span class="pv" [style.color]="(backtest.totalReturn || 0) >= 0 ? '#22c55e' : '#ef4444'">
+              <span class="pv" [style.color]="(backtest.totalReturn || 0) >= 0 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)'">
                 {{ backtest.totalReturn | number:'1.1-1' }}%</span></div>
             <div class="perf"><span class="pl">Max Drawdown</span>
-              <span class="pv" style="color:#ef4444;">{{ backtest.maxDrawdown | number:'1.1-1' }}%</span></div>
-            <div style="font-size:9.5px; color:#64748b; line-height:1.6; margin-top:6px;">
+              <span class="pv" style="color:var(--tx-ef4444, #ef4444);">{{ backtest.maxDrawdown | number:'1.1-1' }}%</span></div>
+            <div style="font-size:9.5px; color:var(--text-faint); line-height:1.6; margin-top:6px;">
               From the run on {{ backtest.ranAt || 'this strategy' }}. Past performance is not a
               forecast, and a backtest flatters a rule that was chosen after seeing the data.
             </div>
@@ -713,14 +713,14 @@ interface FieldDef {
                   @for (r of scanRows.slice(0, topStocks); track r.symbol; let i = $index) {
                     <tr>
                       <td>{{ i + 1 }}</td>
-                      <td style="color:#fff; font-weight:700;">{{ r.symbol }}</td>
+                      <td style="color:var(--tx-ffffff, #fff); font-weight:700;">{{ r.symbol }}</td>
                       <td class="num-col">{{ r.cmp | number:'1.2-2' }}</td>
-                      <td class="num-col" [style.color]="(r.changePct || 0) >= 0 ? '#22c55e' : '#ef4444'">
+                      <td class="num-col" [style.color]="(r.changePct || 0) >= 0 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)'">
                         {{ r.changePct > 0 ? '+' : '' }}{{ r.changePct | number:'1.2-2' }}%</td>
                       <td class="num-col">{{ volFmt(r.volume) }}</td>
                       <td class="num-col">{{ r.stopLoss | number:'1.2-2' }}</td>
                       <td class="num-col">{{ r.target | number:'1.2-2' }}</td>
-                      <td class="num-col" style="color:#fbbf24;">{{ r.rrRatio | number:'1.2-2' }}</td>
+                      <td class="num-col" style="color:var(--tx-fbbf24, #fbbf24);">{{ r.rrRatio | number:'1.2-2' }}</td>
                     </tr>
                   }
                 </tbody>
@@ -740,7 +740,7 @@ interface FieldDef {
         <button class="btn btn-ghost" (click)="runScan()" [disabled]="scanning || !strategyId">
           @if (scanning) { <span class="spin"></span> Screening&hellip; } @else { Run Screener }
         </button>
-        <span style="font-size:10.5px; color:#64748b;">
+        <span style="font-size:10.5px; color:var(--text-faint);">
           @if (!strategyId) { Save the strategy first &mdash; the screener runs against a saved rule. }
           @else { Walks the {{ universeLabel() }} universe and applies every group above. }
         </span>
@@ -759,15 +759,15 @@ interface FieldDef {
               @for (r of scanRows; track r.symbol; let i = $index) {
                 <tr>
                   <td>{{ i + 1 }}</td>
-                  <td style="color:#fff; font-weight:700;">{{ r.symbol }}</td>
+                  <td style="color:var(--tx-ffffff, #fff); font-weight:700;">{{ r.symbol }}</td>
                   <td class="num-col">{{ r.cmp | number:'1.2-2' }}</td>
-                  <td class="num-col" [style.color]="(r.changePct || 0) >= 0 ? '#22c55e' : '#ef4444'">
+                  <td class="num-col" [style.color]="(r.changePct || 0) >= 0 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)'">
                     {{ r.changePct > 0 ? '+' : '' }}{{ r.changePct | number:'1.2-2' }}%</td>
                   <td class="num-col">{{ volFmt(r.volume) }}</td>
                   <td class="num-col">{{ r.deliveryPct | number:'1.1-1' }}</td>
                   <td class="num-col">{{ r.stopLoss | number:'1.2-2' }}</td>
                   <td class="num-col">{{ r.target | number:'1.2-2' }}</td>
-                  <td class="num-col" style="color:#fbbf24;">{{ r.rrRatio | number:'1.2-2' }}</td>
+                  <td class="num-col" style="color:var(--tx-fbbf24, #fbbf24);">{{ r.rrRatio | number:'1.2-2' }}</td>
                 </tr>
               }
             </tbody>
@@ -780,7 +780,7 @@ interface FieldDef {
 
     @if (tab === 'chart') {
       <div style="display:flex; align-items:center; gap:9px; flex-wrap:wrap; margin-bottom:11px;">
-        <label style="font-size:10.5px; color:#8fa3bd;">Symbol</label>
+        <label style="font-size:10.5px; color:var(--text-muted);">Symbol</label>
         @if (scanRows.length) {
           <select class="sel" [(ngModel)]="chartSymbol" (ngModelChange)="loadChart()"
                   title="Any stock the screener selected.">
@@ -790,7 +790,7 @@ interface FieldDef {
           <input class="num" [(ngModel)]="chartSymbol" (keyup.enter)="loadChart()"
                  placeholder="TCS" style="width:120px; text-transform:uppercase;">
         }
-        <label style="font-size:10.5px; color:#8fa3bd;">Sessions</label>
+        <label style="font-size:10.5px; color:var(--text-muted);">Sessions</label>
         <select class="sel" [(ngModel)]="chartDays" (ngModelChange)="loadChart()">
           <option [ngValue]="40">40</option>
           <option [ngValue]="90">90</option>
@@ -799,10 +799,10 @@ interface FieldDef {
         <button class="btn btn-ghost" (click)="loadChart()" [disabled]="chartLoading">
           @if (chartLoading) { <span class="spin"></span> Loading&hellip; } @else { Load }
         </button>
-        <span style="margin-left:auto; display:flex; gap:12px; font-size:10.5px; color:#8fa3bd;">
-          <span><span style="color:#38bdf8;">&#9679;</span> Close</span>
-          <span><span style="color:#f59e0b;">&#9679;</span> EMA({{ chartEmaPeriod }})</span>
-          <span><span style="color:#2563eb;">&#9679;</span> Volume</span>
+        <span style="margin-left:auto; display:flex; gap:12px; font-size:10.5px; color:var(--text-muted);">
+          <span><span style="color:var(--tx-38bdf8, #38bdf8);">&#9679;</span> Close</span>
+          <span><span style="color:var(--tx-f59e0b, #f59e0b);">&#9679;</span> EMA({{ chartEmaPeriod }})</span>
+          <span><span style="color:var(--tx-2563eb, #2563eb);">&#9679;</span> Volume</span>
         </span>
       </div>
 
@@ -810,9 +810,9 @@ interface FieldDef {
         <!-- Inline SVG rather than a charting library. The page already loads nothing for this
              tab, a line, an average and a volume histogram are three path elements, and a
              dependency that has to be code-split and themed is a poor trade for that. -->
-        <div style="font-size:12px; font-weight:700; color:#fff; margin-bottom:5px;">
+        <div style="font-size:12px; font-weight:700; color:var(--tx-ffffff, #fff); margin-bottom:5px;">
           {{ chartSymbol }} &ndash; Daily Chart
-          <span style="font-weight:500; color:#64748b; font-size:10.5px; margin-left:7px;">
+          <span style="font-weight:500; color:var(--text-faint); font-size:10.5px; margin-left:7px;">
             {{ chartCandles[0].trade_date }} to {{ chartCandles[chartCandles.length - 1].trade_date }}
           </span>
         </div>
@@ -822,26 +822,26 @@ interface FieldDef {
             <!-- price gridlines, labelled, so the line has a scale rather than a shape -->
             @for (g of chartGrid(); track g.y) {
               <line [attr.x1]="CPAD" [attr.x2]="CW - 44" [attr.y1]="g.y" [attr.y2]="g.y"
-                    stroke="#1b2c44" stroke-width="1"></line>
-              <text [attr.x]="CW - 40" [attr.y]="g.y + 3" fill="#64748b" font-size="9">{{ g.label }}</text>
+                    style="stroke:var(--bd-1b2c44, #1b2c44)" stroke-width="1"></line>
+              <text [attr.x]="CW - 40" [attr.y]="g.y + 3" style="fill:var(--tx-64748b, #64748b)" font-size="9">{{ g.label }}</text>
             }
             <!-- volume, on its own scale along the bottom -->
             @for (b of chartVolumeBars(); track b.x) {
               <rect [attr.x]="b.x" [attr.y]="b.y" [attr.width]="b.w" [attr.height]="b.h"
                     fill="#2563eb" opacity="0.5"></rect>
             }
-            <path [attr.d]="chartPath('close')" fill="none" stroke="#38bdf8" stroke-width="1.7"
+            <path [attr.d]="chartPath('close')" fill="none" style="stroke:var(--tx-38bdf8, #38bdf8)" stroke-width="1.7"
                   stroke-linejoin="round"></path>
-            <path [attr.d]="chartPath('ema')" fill="none" stroke="#f59e0b" stroke-width="1.5"
+            <path [attr.d]="chartPath('ema')" fill="none" style="stroke:var(--tx-f59e0b, #f59e0b)" stroke-width="1.5"
                   stroke-dasharray="4 3"></path>
             <!-- date ticks: first, middle and last, which is as many as fit honestly -->
             @for (t of chartDateTicks(); track t.x) {
-              <text [attr.x]="t.x" [attr.y]="CH - 3" fill="#64748b" font-size="9"
+              <text [attr.x]="t.x" [attr.y]="CH - 3" style="fill:var(--tx-64748b, #64748b)" font-size="9"
                     [attr.text-anchor]="t.anchor">{{ t.label }}</text>
             }
           </svg>
         </div>
-        <div style="font-size:9.5px; color:#64748b; line-height:1.6; margin-top:7px;">
+        <div style="font-size:9.5px; color:var(--text-faint); line-height:1.6; margin-top:7px;">
           Stored daily closes, oldest first. The EMA is computed in the browser from the same
           series, so it matches what a condition on EMA({{ chartEmaPeriod }}) is measured against
           &mdash; it is not a second opinion from somewhere else.
@@ -855,22 +855,22 @@ interface FieldDef {
 
     @if (tab === 'backtest') {
       <div style="display:flex; align-items:center; gap:9px; flex-wrap:wrap; margin-bottom:10px;">
-        <label style="font-size:10.5px; color:#8fa3bd;">From</label>
+        <label style="font-size:10.5px; color:var(--text-muted);">From</label>
         <input class="num" type="date" [(ngModel)]="btFrom">
-        <label style="font-size:10.5px; color:#8fa3bd;">To</label>
+        <label style="font-size:10.5px; color:var(--text-muted);">To</label>
         <input class="num" type="date" [(ngModel)]="btTo">
         <button class="btn btn-ghost" (click)="runBacktest()" [disabled]="btRunning || !strategyId">
           @if (btRunning) { <span class="spin"></span> Running&hellip; } @else { Run Backtest }
         </button>
         @if (!strategyId) {
-          <span style="font-size:10.5px; color:#64748b;">Save the strategy first.</span>
+          <span style="font-size:10.5px; color:var(--text-faint);">Save the strategy first.</span>
         }
       </div>
       @if (backtest) {
         <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:9px;">
           @for (m of backtestMetrics(); track m.label) {
-            <div style="background:#0b1626; border:1px solid #223449; border-radius:9px; padding:9px 11px;">
-              <div style="font-size:9px; color:#8fa3bd; text-transform:uppercase; letter-spacing:.5px;">{{ m.label }}</div>
+            <div style="background:var(--surface-sunken); border:1px solid var(--border); border-radius:9px; padding:9px 11px;">
+              <div style="font-size:9px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.5px;">{{ m.label }}</div>
               <div style="font-size:16px; font-weight:800; margin-top:2px;" [style.color]="m.color">{{ m.value }}</div>
             </div>
           }
@@ -883,32 +883,32 @@ interface FieldDef {
     @if (tab === 'settings') {
       <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:11px;">
         <label style="display:flex; flex-direction:column; gap:4px;">
-          <span style="font-size:9px; color:#8fa3bd; text-transform:uppercase; letter-spacing:.5px; font-weight:700;">Description</span>
+          <span style="font-size:9px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.5px; font-weight:700;">Description</span>
           <input class="num" [(ngModel)]="description" placeholder="What this strategy is for">
         </label>
         <label style="display:flex; flex-direction:column; gap:4px;">
-          <span style="font-size:9px; color:#8fa3bd; text-transform:uppercase; letter-spacing:.5px; font-weight:700;">Max open positions</span>
+          <span style="font-size:9px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.5px; font-weight:700;">Max open positions</span>
           <input class="num" type="number" [(ngModel)]="maxPositions" min="1" max="50">
         </label>
         <label style="display:flex; flex-direction:column; gap:4px;">
-          <span style="font-size:9px; color:#8fa3bd; text-transform:uppercase; letter-spacing:.5px; font-weight:700;">Minimum reward:risk</span>
+          <span style="font-size:9px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.5px; font-weight:700;">Minimum reward:risk</span>
           <input class="num" type="number" [(ngModel)]="rrMin" min="0" max="20" step="0.1">
-          <span style="font-size:9px; color:#64748b;">Target is raised to meet this if it falls short.</span>
+          <span style="font-size:9px; color:var(--text-faint);">Target is raised to meet this if it falls short.</span>
         </label>
         <label style="display:flex; flex-direction:column; gap:4px;">
-          <span style="font-size:9px; color:#8fa3bd; text-transform:uppercase; letter-spacing:.5px; font-weight:700;">Holding days</span>
+          <span style="font-size:9px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.5px; font-weight:700;">Holding days</span>
           <input class="num" type="number" [(ngModel)]="holdingDays" min="1" max="250">
         </label>
         <label style="display:flex; flex-direction:column; gap:4px;">
-          <span style="font-size:9px; color:#8fa3bd; text-transform:uppercase; letter-spacing:.5px; font-weight:700;">Risk per trade %</span>
+          <span style="font-size:9px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.5px; font-weight:700;">Risk per trade %</span>
           <input class="num" type="number" [(ngModel)]="riskPerTradePct" min="0" max="100" step="0.1">
         </label>
         <label style="display:flex; flex-direction:column; gap:4px;">
-          <span style="font-size:9px; color:#8fa3bd; text-transform:uppercase; letter-spacing:.5px; font-weight:700;">Tags</span>
+          <span style="font-size:9px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.5px; font-weight:700;">Tags</span>
           <input class="num" [(ngModel)]="tags" placeholder="swing, momentum">
         </label>
       </div>
-      <div style="font-size:10px; color:#64748b; line-height:1.7; margin-top:11px;">
+      <div style="font-size:10px; color:var(--text-faint); line-height:1.7; margin-top:11px;">
         Stop loss, target, universe and the trading window are on the preview panel, beside the
         logic they qualify.
       </div>
@@ -1365,14 +1365,18 @@ export class StrategyCanvasComponent implements OnInit {
   backtestMetrics(): Array<{ label: string; value: string; color: string }> {
     const b = this.backtest || {};
     const pct = (v: any) => (v == null ? '—' : Number(v).toFixed(2) + '%');
-    const sign = (v: any) => (Number(v) >= 0 ? '#22c55e' : '#ef4444');
+    const sign = (v: any) => (Number(v) >= 0 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)');
     return [
-      { label: 'Win Rate',     value: pct(b.winRate),      color: '#22c55e' },
+      { label: 'Win Rate',     value: pct(b.winRate),      color: 'var(--tx-22c55e, #22c55e)' },
       { label: 'Total Return', value: pct(b.totalReturn),  color: sign(b.totalReturn) },
-      { label: 'Max Drawdown', value: pct(b.maxDrawdown),  color: '#ef4444' },
-      { label: 'Trades',       value: b.totalTrades == null ? '—' : String(b.totalTrades), color: '#e2e8f0' },
-      { label: 'Profit Factor',value: b.profitFactor == null ? '—' : Number(b.profitFactor).toFixed(2), color: '#e2e8f0' },
-      { label: 'Avg Return',   value: pct(b.avgReturn),    color: sign(b.avgReturn) }
+      { label: 'Max Drawdown', value: pct(b.maxDrawdown),  color: 'var(--tx-ef4444, #ef4444)' },
+      { label: 'Trades',       value: b.totalTrades == null ? '—' : String(b.totalTrades), color: 'var(--tx-e2e8f0, #e2e8f0)' },
+      { label: 'Profit Factor',value: b.profitFactor == null ? '—' : Number(b.profitFactor).toFixed(2), color: 'var(--tx-e2e8f0, #e2e8f0)' },
+      { label: 'Avg Return',   value: pct(b.avgReturn),    color: sign(b.avgReturn) },
+      // Null shows a dash, never 0: a CAGR of zero reads as a flat year, while "too few
+      // sessions to annualise" is a different statement entirely.
+      { label: 'CAGR',         value: b.cagr == null ? '—' : Number(b.cagr).toFixed(2) + '%',
+        color: b.cagr == null ? 'var(--tx-94a3b8, #94a3b8)' : sign(b.cagr) }
     ];
   }
 
@@ -1781,7 +1785,11 @@ export class StrategyCanvasComponent implements OnInit {
           maxDrawdown: s.maxDrawdown ?? s.max_drawdown,
           totalTrades: s.totalTrades ?? s.total_trades,
           profitFactor: s.profitFactor ?? s.profit_factor,
-          avgReturn: s.avgReturn ?? s.avg_return,
+          // avgReturnPct is what the engine publishes now - the mean of the per-trade return
+          // percentages. The older spellings stay as fallbacks so an older response still fills
+          // the tile rather than showing a dash.
+          avgReturn: s.avgReturnPct ?? s.avgReturn ?? s.avg_return,
+          cagr: s.cagr,
           ranAt: new Date().toLocaleString()
         };
         this.btRunning = false;

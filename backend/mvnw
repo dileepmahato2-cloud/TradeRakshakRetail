@@ -32,11 +32,15 @@ fi
 echo "[..] Downloading Apache Maven 3.9.8 (~10 MB, one-time)..."
 MVN_TGZ="$APP_ROOT/maven_download.tar.gz"
 
-curl -L -o "$MVN_TGZ" "$MVN_URL" --connect-timeout 60 --max-time 300 2>/dev/null || \
-wget -O "$MVN_TGZ" "$MVN_URL" 2>/dev/null || \
-curl -L -o "$MVN_TGZ" "$MVN_URL_BACKUP" --connect-timeout 60 2>/dev/null
+# -f makes an HTTP error a failure. Without it the 404 that downloads.apache.org returns
+# once a release is no longer current (3.9.8 already is) was saved as the "archive", the
+# mirror below was never tried, and tar then failed on an HTML page.
+rm -f "$MVN_TGZ"
+curl -fL -o "$MVN_TGZ" "$MVN_URL" --connect-timeout 60 --max-time 300 2>/dev/null || \
+curl -fL -o "$MVN_TGZ" "$MVN_URL_BACKUP" --connect-timeout 60 --max-time 300 2>/dev/null || \
+wget -O "$MVN_TGZ" "$MVN_URL_BACKUP" 2>/dev/null || rm -f "$MVN_TGZ"
 
-if [ ! -f "$MVN_TGZ" ]; then
+if [ ! -s "$MVN_TGZ" ]; then
     echo "[!!] Failed to download Maven. Check internet connection."
     exit 1
 fi

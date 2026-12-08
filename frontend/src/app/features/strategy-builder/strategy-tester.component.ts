@@ -102,9 +102,9 @@ import { ApiService } from '../../core/services/api.service';
           <div class="mt-4">
             <div class="text-xs text-slate-400 mb-1">Equity curve</div>
             <svg [attr.viewBox]="'0 0 700 150'" preserveAspectRatio="none" style="width:100%; height:150px;">
-              <line x1="0" [attr.y1]="baseY()" x2="700" [attr.y2]="baseY()" stroke="#334155" stroke-dasharray="3 3"/>
+              <line x1="0" [attr.y1]="baseY()" x2="700" [attr.y2]="baseY()" style="stroke:var(--bd-334155, #334155)" stroke-dasharray="3 3"/>
               <polyline [attr.points]="curvePoints()" fill="none"
-                        [attr.stroke]="netPositive() ? '#22c55e' : '#ef4444'" stroke-width="1.6"/>
+                        [style.stroke]="netPositive() ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)'" stroke-width="1.6"/>
             </svg>
             <div class="flex justify-between text-[10px] text-slate-500">
               <span>{{ curve()[0].date }}</span>
@@ -126,7 +126,7 @@ import { ApiService } from '../../core/services/api.service';
           <div style="overflow-x:auto;">
             <table class="w-full text-xs" style="border-collapse:collapse; min-width:640px;">
               <thead>
-                <tr class="text-slate-400" style="background:#16202e;">
+                <tr class="text-slate-400" style="background:var(--surface);">
                   <th class="th">Symbol</th><th class="th">Entry</th><th class="th">Exit</th>
                   <th class="th tr">Entry ₹</th><th class="th tr">Exit ₹</th>
                   <th class="th tr">Return %</th><th class="th tr">Net P&amp;L</th><th class="th">Result</th>
@@ -134,19 +134,19 @@ import { ApiService } from '../../core/services/api.service';
               </thead>
               <tbody>
                 @for (t of result.trades; track $index) {
-                  <tr style="border-bottom:1px solid #22304a;">
+                  <tr style="border-bottom:1px solid var(--border);">
                     <td class="td text-white font-semibold">{{ t.symbol }}</td>
                     <td class="td text-slate-400">{{ t.entryDate }}</td>
                     <td class="td text-slate-400">{{ t.exitDate }}</td>
                     <td class="td tr">{{ t.entryPrice | number:'1.2-2' }}</td>
                     <td class="td tr">{{ t.exitPrice | number:'1.2-2' }}</td>
-                    <td class="td tr" [style.color]="(t.returnPct || 0) >= 0 ? '#22c55e' : '#ef4444'">
+                    <td class="td tr" [style.color]="(t.returnPct || 0) >= 0 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)'">
                       {{ t.returnPct != null ? (t.returnPct | number:'1.2-2') + '%' : '—' }}
                     </td>
-                    <td class="td tr" [style.color]="(t.netPnl || 0) >= 0 ? '#22c55e' : '#ef4444'">
+                    <td class="td tr" [style.color]="(t.netPnl || 0) >= 0 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)'">
                       {{ t.netPnl | number:'1.0-0' }}
                     </td>
-                    <td class="td" [style.color]="t.result === 'Win' ? '#22c55e' : t.result === 'Loss' ? '#ef4444' : '#94a3b8'">
+                    <td class="td" [style.color]="t.result === 'Win' ? 'var(--tx-22c55e, #22c55e)' : t.result === 'Loss' ? 'var(--tx-ef4444, #ef4444)' : 'var(--text-muted)'">
                       {{ t.result }}
                     </td>
                   </tr>
@@ -165,18 +165,18 @@ import { ApiService } from '../../core/services/api.service';
         <div style="overflow-x:auto;">
           <table class="w-full text-xs" style="border-collapse:collapse; min-width:600px;">
             <thead>
-              <tr class="text-slate-400" style="background:#16202e;">
+              <tr class="text-slate-400" style="background:var(--surface);">
                 <th class="th">Period</th><th class="th tr">Trades</th><th class="th tr">Win %</th>
                 <th class="th tr">Net P&amp;L</th><th class="th tr">Max DD</th><th class="th tr">Sharpe</th>
               </tr>
             </thead>
             <tbody>
               @for (r of pastRuns; track $index) {
-                <tr style="border-bottom:1px solid #22304a;">
+                <tr style="border-bottom:1px solid var(--border);">
                   <td class="td text-slate-400">{{ r[2] }} → {{ r[3] }}</td>
                   <td class="td tr">{{ r[12] }}</td>
                   <td class="td tr">{{ r[4] | number:'1.1-1' }}</td>
-                  <td class="td tr" [style.color]="(r[5] || 0) >= 0 ? '#22c55e' : '#ef4444'">{{ r[5] | number:'1.0-0' }}</td>
+                  <td class="td tr" [style.color]="(r[5] || 0) >= 0 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)'">{{ r[5] | number:'1.0-0' }}</td>
                   <td class="td tr text-amber-400">{{ r[7] | number:'1.2-2' }}</td>
                   <td class="td tr">{{ r[8] | number:'1.2-2' }}</td>
                 </tr>
@@ -189,18 +189,18 @@ import { ApiService } from '../../core/services/api.service';
   </div>
   `,
   styles: [`
-    .panel { background:#0f1c2e; border:1px solid #22304a; border-radius:10px; }
-    .lbl { display:block; font-size:10px; color:#94a3b8; text-transform:uppercase; letter-spacing:.5px; margin-bottom:3px; }
-    .sel, .inp { width:100%; background:#0b1a2d; border:1px solid #22304a; border-radius:6px;
-                 color:#e2e8f0; font-size:12px; padding:6px 8px; }
-    .btn-primary { background:#1d6adb; color:#fff; border:none; border-radius:6px;
+    .panel { background:var(--surface-sunken); border:1px solid var(--border); border-radius:10px; }
+    .lbl { display:block; font-size:10px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.5px; margin-bottom:3px; }
+    .sel, .inp { width:100%; background:var(--surface-sunken); border:1px solid var(--border); border-radius:6px;
+                 color:var(--text); font-size:12px; padding:6px 8px; }
+    .btn-primary { background:var(--primary); color:#fff; border:none; border-radius:6px;
                    font-size:12px; font-weight:600; padding:7px 14px; cursor:pointer; }
     .btn-primary:disabled { opacity:.55; cursor:not-allowed; }
-    .tile { background:#0b1a2d; border:1px solid #203650; border-radius:8px; padding:8px 10px; }
-    .tile-lbl { font-size:9px; color:#94a3b8; text-transform:uppercase; letter-spacing:.5px; }
+    .tile { background:var(--surface-sunken); border:1px solid var(--border); border-radius:8px; padding:8px 10px; }
+    .tile-lbl { font-size:9px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.5px; }
     .tile-val { font-size:16px; font-weight:800; margin-top:2px; }
     .th { font-size:9px; text-transform:uppercase; letter-spacing:.5px; padding:6px 9px; text-align:left; }
-    .td { padding:6px 9px; color:#e2e8f0; }
+    .td { padding:6px 9px; color:var(--text); }
     .tr { text-align:right; }
   `]
 })
@@ -284,20 +284,20 @@ export class StrategyTesterComponent implements OnInit {
   tiles(): Array<{ label: string; value: string; color: string; hint: string }> {
     const m = this.result?.metrics || {};
     const num = (v: any, s = '') => (v == null ? '—' : Number(v).toFixed(2) + s);
-    const pos = (v: any) => (Number(v) >= 0 ? '#22c55e' : '#ef4444');
+    const pos = (v: any) => (Number(v) >= 0 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)');
     return [
       { label: 'Net Profit', value: num(m.netProfitPct, '%'), color: pos(m.netProfitPct),
         hint: 'Change in capital over the period, after costs.' },
-      { label: 'Win Rate', value: num(m.winRate, '%'), color: '#e2e8f0',
+      { label: 'Win Rate', value: num(m.winRate, '%'), color: 'var(--tx-e2e8f0, #e2e8f0)',
         hint: 'Share of trades that closed in profit.' },
-      { label: 'Trades', value: String(m.totalTrades ?? '—'), color: '#60a5fa',
+      { label: 'Trades', value: String(m.totalTrades ?? '—'), color: 'var(--tx-60a5fa, #60a5fa)',
         hint: 'Completed round trips. A handful of trades is not evidence of anything.' },
-      { label: 'Wins / Losses', value: `${m.wins ?? '—'} / ${m.losses ?? '—'}`, color: '#e2e8f0', hint: '' },
-      { label: 'Max Drawdown', value: num(m.maxDrawdown, '%'), color: '#f59e0b',
+      { label: 'Wins / Losses', value: `${m.wins ?? '—'} / ${m.losses ?? '—'}`, color: 'var(--tx-e2e8f0, #e2e8f0)', hint: '' },
+      { label: 'Max Drawdown', value: num(m.maxDrawdown, '%'), color: 'var(--tx-f59e0b, #f59e0b)',
         hint: 'Deepest fall from a peak. The loss you would have had to sit through.' },
-      { label: 'Sharpe', value: num(m.sharpeRatio), color: '#e2e8f0',
+      { label: 'Sharpe', value: num(m.sharpeRatio), color: 'var(--tx-e2e8f0, #e2e8f0)',
         hint: 'Return per unit of volatility. Simplified, and unreliable on few trades.' },
-      { label: 'Reward / Risk', value: num(m.rewardRisk), color: '#e2e8f0',
+      { label: 'Reward / Risk', value: num(m.rewardRisk), color: 'var(--tx-e2e8f0, #e2e8f0)',
         hint: 'Average win divided by average loss.' },
       { label: 'Expectancy', value: num(m.expectancy), color: pos(m.expectancy),
         hint: 'Average result per trade. Negative means the strategy loses money on average.' }

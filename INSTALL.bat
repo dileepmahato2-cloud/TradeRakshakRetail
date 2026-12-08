@@ -140,7 +140,7 @@ for /f "delims=" %%f in ('powershell -NoProfile -Command "Get-ChildItem -Path '%
 if not defined JAR_FILE goto :run_maven_setup
 :: Only skip the build if the JAR is newer than all source. If you changed any
 :: Java or Angular code, rebuild so your changes actually take effect.
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$r='%APP_DIR%'; $jar=Get-ChildItem (Join-Path $r 'backend\target') -Filter 'traderakshak-backend-*.jar' -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike '*.original' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1; if(-not $jar){exit 1}; $jt=$jar.LastWriteTime; function Newest($p){$i=foreach($x in $p){if(Test-Path $x){Get-ChildItem $x -Recurse -File -ErrorAction SilentlyContinue}}; if($i){($i|Sort-Object LastWriteTime -Descending|Select-Object -First 1).LastWriteTime}else{[datetime]::MinValue}}; $src=Newest @((Join-Path $r 'backend\src'),(Join-Path $r 'backend\pom.xml'),(Join-Path $r 'frontend\src'),(Join-Path $r 'frontend\package.json'),(Join-Path $r 'frontend\angular.json')); if($src -gt $jt){exit 1}else{exit 0}"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$r='%APP_DIR%'; $jar=Get-ChildItem (Join-Path $r 'backend\target') -Filter 'traderakshak-backend-*.jar' -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike '*.original' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1; if(-not $jar){exit 1}; $jt=$jar.LastWriteTime; function Newest($p){$i=foreach($x in $p){if(Test-Path $x){Get-ChildItem $x -Recurse -File -ErrorAction SilentlyContinue}}; if($i){($i|Sort-Object LastWriteTime -Descending|Select-Object -First 1).LastWriteTime}else{[datetime]::MinValue}}; $src=Newest @((Join-Path $r 'backend\src'),(Join-Path $r 'backend\pom.xml'),(Join-Path $r 'frontend\src'),(Join-Path $r 'frontend\package.json'),(Join-Path $r 'frontend\package-lock.json'),(Join-Path $r 'frontend\angular.json'),(Join-Path $r 'frontend\tailwind.config.js'),(Join-Path $r 'frontend\tsconfig.json'),(Join-Path $r 'frontend\tsconfig.app.json')); if($src -gt $jt){exit 1}else{exit 0}"
 if errorlevel 1 goto :src_changed
 echo  [3/5] Already built and up to date
 echo  [OK] JAR: !JAR_FILE!
@@ -295,7 +295,10 @@ for /f "usebackq tokens=1,* delims==" %%a in (".env") do (
     if "%%a"=="DB_DRIVER" set "DB_DRIVER=%%b"
     if "%%a"=="POSTGRES_USER" set "POSTGRES_USER=%%b"
     if "%%a"=="POSTGRES_PASSWORD" set "POSTGRES_PASSWORD=%%b"
+    if "%%a"=="JAVA_HEAP_OPTS" set "JAVA_HEAP_OPTS=%%b"
 )
+:: Same default as START.bat, and the same .env override, so the two launch alike.
+if not defined JAVA_HEAP_OPTS set "JAVA_HEAP_OPTS=-Xms512m -Xmx2048m"
 echo  [OK] App port: %APP_PORT%
 echo.
 
@@ -308,6 +311,25 @@ if errorlevel 1 (
     exit /b 1
 )
 echo.
+
+:: Back up before Flyway can alter the schema - the same rule START.bat applies. INSTALL.bat
+:: launches the app too, so a migration arriving with an update ran here with no backup.
+set "NEED_BACKUP="
+for /f %%B in ('powershell -NoProfile -Command "$m=$null; foreach($x in @(Get-ChildItem '%APP_DIR%\backend\src\main\resources\db\migration' -Recurse -File -ErrorAction SilentlyContinue)){if(-not $m -or $x.LastWriteTime -gt $m.LastWriteTime){$m=$x}}; $b=$null; foreach($y in @(Get-ChildItem 'E:\TradeRakshak-Backups\traderakshak-*.dump' -ErrorAction SilentlyContinue)){if(-not $b -or $y.LastWriteTime -gt $b.LastWriteTime){$b=$y}}; if($m -and (-not $b -or $m.LastWriteTime -gt $b.LastWriteTime)){'YES'}else{'NO'}"') do set "NEED_BACKUP=%%B"
+if "%NEED_BACKUP%"=="YES" (
+    echo  [..] Schema change detected - backing up before it is applied.
+    call "%~dp0BACKUP-DATABASE.bat" premigration
+    if errorlevel 1 (
+        echo.
+        echo  [!] The pre-migration backup FAILED. Not starting.
+        echo      Fix the backup, or start anyway with:  set SKIP_MIGRATION_BACKUP=1
+        echo.
+        if not "%SKIP_MIGRATION_BACKUP%"=="1" (
+            pause
+            exit /b 1
+        )
+    )
+)
 
 :: Backups. This machine lost its database twice on 2026-08-23 with no backup of
 :: any kind on disk, so the schedule is part of installation rather than something
@@ -367,7 +389,7 @@ start "" /b cmd /c "timeout /t 25 /nobreak >nul && start http://localhost:%APP_P
 :: Launch application — runs in foreground so closing this window stops the app
 if not exist "%APP_DIR%\runtime-tmp" mkdir "%APP_DIR%\runtime-tmp" 2>nul
 "%JAVA_EXE%" ^
-  -Xms512m -Xmx2048m ^
+  %JAVA_HEAP_OPTS% ^
   --add-opens=java.base/sun.nio.ch=ALL-UNNAMED ^
   -Djava.net.preferIPv4Stack=true ^
   -Djava.io.tmpdir="%APP_DIR%runtime-tmp" ^

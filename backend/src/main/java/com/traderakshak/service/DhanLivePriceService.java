@@ -58,6 +58,10 @@ public class DhanLivePriceService {
 
     private static final String DHAN_FEED_URL = "wss://api-feed.dhan.co";
     private static final int REQUEST_SUBSCRIBE_QUOTE = 17;
+    /** Ticker mode: last price and time. What Dhan publishes for an index, which has no book or volume. */
+    private static final int REQUEST_SUBSCRIBE_TICKER = 15;
+    /** How long to wait before re-opening a dropped index connection. */
+    private static final long INDEX_RETRY_MS = 5 * 60 * 1000L;
 
     /**
      * Bytes a Dhan v2 Quote packet carries AFTER the last traded price.
@@ -119,6 +123,20 @@ public class DhanLivePriceService {
      * connection — previously the extra symbols were silently dropped by a .limit() call.
      */
     private final List<WebSocket> sockets = new CopyOnWriteArrayList<>();
+    /**
+     * The NSE index feed, on a connection of its own.
+     *
+     * <p>Kept out of {@link #sockets} on purpose. Everything that decides the equity feed is
+     * healthy - "no sockets", "no tick for N seconds", a disconnect packet - acts on the whole
+     * list. Had the indices shared a connection, a rejection of the index subscription would
+     * have taken the stock feed down with it, and index ticks arriving every second would have
+     * hidden a stalled stock feed from the staleness check. Neither can happen across sockets.
+     */
+    private final java.util.concurrent.atomic.AtomicReference<WebSocket> indexSocket = new java.util.concurrent.atomic.AtomicReference<>();
+    private volatile String feedUri;
+    private volatile long lastIndexConnectAttemptMs;
+    private volatile String indexFeedStatus = "NOT_STARTED";
+    private final AtomicLong indexLastTickMillis = new AtomicLong();
     private final Map<String, DhanLiveInstrument> subscribed = new ConcurrentHashMap<>();
 
     /**
@@ -131,7 +149,15 @@ public class DhanLivePriceService {
      * Anything measuring coverage against that table is measuring the wrong denominator.
      */
     public int subscribedInstrumentCount() {
-        return subscribed.size();
+        // Equities only. The candle watchdog divides the symbols that got a bar by this, and
+        // index bars are stored in their own table, so counting the indices here would report
+        // every session as ~4% short of coverage that was in fact complete.
+        return (int) subscribed.values().stream().filter(i -> !i.isIndex()).count();
+    }
+
+    /** NSE indices on the feed right now (stored as bars in broker_index_candles). */
+    public int subscribedIndexCount() {
+        return (int) subscribed.values().stream().filter(DhanLiveInstrument::isIndex).count();
     }
     private final Map<String, LiveQuote> latestQuotes = new ConcurrentHashMap<>();
     /**
@@ -148,6 +174,7 @@ public class DhanLivePriceService {
     private final AtomicLong flushBatches = new AtomicLong();
     private final AtomicLong ticksReceived = new AtomicLong();
     private final AtomicLong ticksIgnored = new AtomicLong();
+    private final AtomicLong indexTicks = new AtomicLong();
     private final AtomicLong dbUpdates = new AtomicLong();
     private final AtomicLong reconnectCount = new AtomicLong();
     private final AtomicLong lastTickMillis = new AtomicLong(0);
@@ -180,6 +207,11 @@ public class DhanLivePriceService {
     /** Closes every open feed connection; returns how many were closed. */
     private int closeAllSockets(String reason) {
         int closed = 0;
+        WebSocket ix = indexSocket.getAndSet(null);
+        if (ix != null) {
+            try { ix.sendClose(WebSocket.NORMAL_CLOSURE, reason); } catch (Exception ignored) {}
+            indexFeedStatus = "CLOSED";
+        }
         for (WebSocket ws : sockets) {
             try { ws.sendClose(WebSocket.NORMAL_CLOSURE, reason); closed++; } catch (Exception ignored) {}
         }
@@ -205,6 +237,10 @@ public class DhanLivePriceService {
         status.put("webSocketStatus", websocketStatus.get());
         status.put("apiStatus", apiStatus.get());
         status.put("subscribedSymbols", subscribed.size());
+        status.put("subscribedIndices", subscribedIndexCount());
+        status.put("indexTicksReceived", indexTicks.get());
+        status.put("indexFeedStatus", indexFeedStatus);
+        status.put("indexLastTickTime", indexLastTickMillis.get() > 0 ? formatMillis(indexLastTickMillis.get()) : "");
         status.put("pendingWrites", pendingQuotes.size());
         status.put("flushBatches", flushBatches.get());
         status.put("ticksReceivedPerSecond", ticksPerSecond);
@@ -251,6 +287,12 @@ public class DhanLivePriceService {
             }
             long sinceAttempt = System.currentTimeMillis() - lastConnectAttemptMillis.get();
             if (sinceAttempt > 10000) connectSafely();
+            return;
+        }
+        // Stock feed healthy; re-open a dropped index connection on its own slower schedule.
+        if (indexSocket.get() == null && subscribedIndexCount() > 0 && feedUri != null
+                && System.currentTimeMillis() - lastIndexConnectAttemptMs > INDEX_RETRY_MS) {
+            openIndexSocket();
         }
     }
 
@@ -609,7 +651,8 @@ public class DhanLivePriceService {
         // One connection per MAX_CONNECTION_INSTRUMENTS slice, each subscribing only its own
         // slice. A single connection would silently drop everything past the cap.
         closeAllSockets("resubscribe");
-        List<DhanLiveInstrument> all = new ArrayList<>(subscribed.values());
+        feedUri = uri;
+        List<DhanLiveInstrument> all = subscribed.values().stream().filter(i -> !i.isIndex()).toList();
         int connections = (all.size() + MAX_CONNECTION_INSTRUMENTS - 1) / MAX_CONNECTION_INSTRUMENTS;
         for (int c = 0; c < connections; c++) {
             List<DhanLiveInstrument> slice =
@@ -618,11 +661,12 @@ public class DhanLivePriceService {
                 .buildAsync(URI.create(uri), new FeedListener())
                 .join();
             sockets.add(ws);
-            subscribeInstruments(ws, slice);
+            subscribeInstruments(ws, slice, REQUEST_SUBSCRIBE_QUOTE);
             log.info("Dhan live feed connection {}/{} subscribed {} instruments.", c + 1, connections, slice.size());
         }
         connectionStatus.set("CONNECTED");
         websocketStatus.set("OPEN");
+        if (subscribedIndexCount() > 0) openIndexSocket();
         // Clear the diagnosis that got us here.
         //
         // apiStatus and lastApiError are set on every failure path above but were never reset
@@ -698,6 +742,55 @@ public class DhanLivePriceService {
      * {@code java -jar} on a 2 GB box takes ~512 MB and will not carry this.
      */
     private List<DhanLiveInstrument> loadSubscriptionUniverse() {
+        List<DhanLiveInstrument> stocks = loadStockUniverse();
+        if (stocks.isEmpty()) return stocks;            // no stocks = nothing to run the feed for
+        if (!appConfig.getBoolean("livefeed.indices", true)) return stocks;
+        List<DhanLiveInstrument> indices = loadIndexUniverse();
+        if (indices.isEmpty()) return stocks;
+        List<DhanLiveInstrument> all = new ArrayList<>(stocks);
+        all.addAll(indices);
+        log.info("Dhan live universe: + {} NSE indices (livefeed.indices=true).", indices.size());
+        return all;
+    }
+
+    /**
+     * Every NSE index in the instrument master (NIFTY, BANKNIFTY, NIFTY 500, the sector indices).
+     *
+     * <p>Indices were never subscribed, so nothing about them was stored during the session:
+     * index_data was filled only by a manual NSE fetch. Their ticks are folded into hourly and
+     * daily bars in broker_index_candles and go nowhere else - not live_price_quotes, not
+     * tracked_stocks - because every reader of those tables assumes a row is a tradeable stock.
+     *
+     * <p>Subscribed on the feed's index segment, IDX_I; the instrument master files the same
+     * instruments under NSE_I. Dhan publishes no traded volume for an index on this feed.
+     */
+    @SuppressWarnings("unchecked")
+    private List<DhanLiveInstrument> loadIndexUniverse() {
+        try {
+            List<Object[]> rows = em.createNativeQuery(
+                "SELECT security_id, underlying_symbol, trading_symbol FROM dhan_instruments " +
+                "WHERE security_id IS NOT NULL AND security_id<>'' " +
+                "AND UPPER(COALESCE(exchange_segment,'')) IN ('NSE_I','IDX_I') " +
+                "AND UPPER(COALESCE(instrument,'')) = 'INDEX' " +
+                "AND COALESCE(underlying_symbol, trading_symbol, '')<>'' " +
+                "ORDER BY underlying_symbol").getResultList();
+            Map<String, DhanLiveInstrument> byKey = new LinkedHashMap<>();
+            for (Object[] row : rows) {
+                String securityId = text(row[0]);
+                String name = text(row[1]).isBlank() ? text(row[2]) : text(row[1]);
+                if (securityId.isBlank() || name.isBlank()) continue;
+                DhanLiveInstrument instrument = new DhanLiveInstrument(
+                    name.toUpperCase(Locale.ROOT), text(row[2]), name, securityId, INDEX_SEGMENT, "INDEX");
+                byKey.putIfAbsent(instrument.key(), instrument);
+            }
+            return new ArrayList<>(byKey.values());
+        } catch (Exception e) {
+            log.warn("Live index universe load failed: {}", e.getMessage());
+            return List.of();
+        }
+    }
+
+    private List<DhanLiveInstrument> loadStockUniverse() {
         if ("ALL_NSE_EQ".equalsIgnoreCase(appConfig.getString("livefeed.universe", "ALL_NSE_EQ"))) {
             List<DhanLiveInstrument> wide = loadWideUniverse();
             if (!wide.isEmpty()) {
@@ -881,11 +974,35 @@ public class DhanLivePriceService {
         }
     }
 
-    private void subscribeInstruments(WebSocket ws, List<DhanLiveInstrument> instruments) throws Exception {
+    /**
+     * Opens the index connection. Never throws and never touches the stock feed: an index
+     * feed that will not open is logged and retried later, and the stocks carry on.
+     */
+    private void openIndexSocket() {
+        lastIndexConnectAttemptMs = System.currentTimeMillis();
+        List<DhanLiveInstrument> indices = subscribed.values().stream().filter(DhanLiveInstrument::isIndex).toList();
+        if (indices.isEmpty() || feedUri == null) return;
+        try {
+            WebSocket ws = httpClient().newWebSocketBuilder()
+                .buildAsync(URI.create(feedUri), new FeedListener(true))
+                .get(30, TimeUnit.SECONDS);
+            WebSocket old = indexSocket.getAndSet(ws);
+            if (old != null) { try { old.abort(); } catch (Exception ignored) {} }
+            subscribeInstruments(ws, indices, REQUEST_SUBSCRIBE_TICKER);
+            indexFeedStatus = "OPEN";
+            log.info("Dhan index feed subscribed {} NSE indices on its own connection.", indices.size());
+        } catch (Exception e) {
+            indexFeedStatus = "FAILED: " + safeError(e.getMessage());
+            log.warn("Dhan index feed could not be opened (stocks unaffected); retrying in {} min: {}",
+                INDEX_RETRY_MS / 60000, safeError(e.getMessage()));
+        }
+    }
+
+    private void subscribeInstruments(WebSocket ws, List<DhanLiveInstrument> instruments, int requestCode) throws Exception {
         for (int start = 0; start < instruments.size(); start += SUBSCRIPTION_CHUNK_SIZE) {
             List<DhanLiveInstrument> chunk = instruments.subList(start, Math.min(start + SUBSCRIPTION_CHUNK_SIZE, instruments.size()));
             Map<String, Object> request = new LinkedHashMap<>();
-            request.put("RequestCode", REQUEST_SUBSCRIBE_QUOTE);
+            request.put("RequestCode", requestCode);
             request.put("InstrumentCount", chunk.size());
             request.put("InstrumentList", chunk.stream().map(i -> Map.of(
                 "ExchangeSegment", i.exchangeSegment(),
@@ -897,6 +1014,10 @@ public class DhanLivePriceService {
     }
 
     private void handleBinary(ByteBuffer buffer) {
+        handleBinary(buffer, false);
+    }
+
+    private void handleBinary(ByteBuffer buffer, boolean fromIndexSocket) {
         ByteBuffer data = buffer.order(ByteOrder.LITTLE_ENDIAN);
         while (data.remaining() >= 8) {
             int start = data.position();
@@ -912,6 +1033,14 @@ public class DhanLivePriceService {
             ByteBuffer packet = data.slice(start, messageLength).order(ByteOrder.LITTLE_ENDIAN);
             data.position(start + messageLength);
             DhanLiveInstrument instrument = subscribed.get(exchangeSegment(exchangeCode) + ":" + securityId);
+            if (responseCode == RESPONSE_DISCONNECT && fromIndexSocket) {
+                // The index connection only: drop it and let the slow retry reopen it.
+                WebSocket ix = indexSocket.getAndSet(null);
+                if (ix != null) { try { ix.abort(); } catch (Exception ignored) {} }
+                indexFeedStatus = "DISCONNECTED_BY_DHAN";
+                log.warn("Dhan closed the index feed (stocks unaffected); retrying in {} min.", INDEX_RETRY_MS / 60000);
+                return;
+            }
             if (responseCode == RESPONSE_DISCONNECT) {
                 String reason = "Dhan disconnected feed. Code packet received.";
                 lastApiError.set(reason);
@@ -921,6 +1050,10 @@ public class DhanLivePriceService {
             }
             if (instrument == null) {
                 ticksIgnored.incrementAndGet();
+                continue;
+            }
+            if (instrument.isIndex()) {
+                applyIndexTick(responseCode, packet, instrument);
                 continue;
             }
             currentProcessingSymbol.set(instrument.symbol());
@@ -990,6 +1123,32 @@ public class DhanLivePriceService {
             instrument.securityId(), instrument.exchangeSegment(), ltp, 0, 0, open, high, low,
             close, volume, totalBuyQty, totalSellQty, tradeTime, change, changePct, DateUtil.now()
         );
+    }
+
+    /**
+     * An index tick goes into its bar and nowhere else.
+     *
+     * <p>Not into latestQuotes, live_price_quotes, tracked_stocks or the screen broadcast: each
+     * of those is read as "a stock", and "NIFTY 500" in a stock list or a ranking is wrong data,
+     * not extra data. Packets that carry no price (previous close, OI) are skipped quietly -
+     * they arrive once per index on subscribe and are not faults.
+     */
+    private void applyIndexTick(int responseCode, ByteBuffer packet, DhanLiveInstrument instrument) {
+        try {
+            LiveQuote quote = parseQuote(responseCode, packet, instrument);
+            if (quote == null || quote.ltp() <= 0) return;
+            indexTicks.incrementAndGet();
+            // NOT lastTickMillis: that is the stock feed's staleness clock, and index ticks would
+            // keep it fresh while the stocks had stopped.
+            indexLastTickMillis.set(System.currentTimeMillis());
+            if (candleAggregator != null) {
+                // Volume 0 here is "none on the feed"; the aggregator stores index volume as NULL.
+                candleAggregator.onTick(quote.symbol(), quote.tradingSymbol(), quote.securityId(),
+                    quote.exchangeSegment(), quote.ltp(), 0);
+            }
+        } catch (Exception e) {
+            log.debug("Index tick fold failed for {}: {}", instrument.symbol(), e.getMessage());
+        }
     }
 
     private void applyQuote(LiveQuote quote) {
@@ -1220,6 +1379,7 @@ public class DhanLivePriceService {
 
     private String exchangeSegment(int exchangeCode) {
         return switch (exchangeCode) {
+            case 0 -> INDEX_SEGMENT;
             case 1 -> "NSE_EQ";
             case 4 -> "BSE_EQ";
             default -> String.valueOf(exchangeCode);
@@ -1322,7 +1482,11 @@ public class DhanLivePriceService {
     private record DhanLiveInstrument(String symbol, String tradingSymbol, String underlyingSymbol,
                                       String securityId, String exchangeSegment, String instrumentType) {
         String key() { return exchangeSegment + ":" + securityId; }
+        boolean isIndex() { return INDEX_SEGMENT.equals(exchangeSegment); }
     }
+
+    /** The live feed's segment name for indices (exchange code 0). */
+    private static final String INDEX_SEGMENT = "IDX_I";
 
     /**
      * {@code bid} and {@code ask} are best-bid and best-offer prices, which only the Full packet
@@ -1377,10 +1541,24 @@ public class DhanLivePriceService {
 
     private class FeedListener implements WebSocket.Listener {
         private final ByteArrayOutputStream partial = new ByteArrayOutputStream();
+        private final boolean index;
+
+        FeedListener() { this(false); }
+        FeedListener(boolean index) { this.index = index; }
+
+        /** An index connection ending is handled on its own; it never reconnects the stocks. */
+        private boolean indexClosed(WebSocket ws, String why) {
+            if (!index) return false;
+            indexSocket.compareAndSet(ws, null);
+            indexFeedStatus = why;
+            log.warn("Dhan index feed {} (stocks unaffected); retrying in {} min.", why, INDEX_RETRY_MS / 60000);
+            return true;
+        }
 
         @Override
         public void onOpen(WebSocket webSocket) {
             WebSocket.Listener.super.onOpen(webSocket);
+            if (index) return;               // the stock feed's status is not the index's to set
             websocketStatus.set("OPEN");
         }
 
@@ -1391,7 +1569,7 @@ public class DhanLivePriceService {
             synchronized (partial) {
                 partial.writeBytes(bytes);
                 if (last) {
-                    handleBinary(ByteBuffer.wrap(partial.toByteArray()));
+                    handleBinary(ByteBuffer.wrap(partial.toByteArray()), index);
                     partial.reset();
                 }
             }
@@ -1407,6 +1585,9 @@ public class DhanLivePriceService {
 
         @Override
         public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
+            if (indexClosed(webSocket, "CLOSED " + statusCode + " " + reason)) {
+                return WebSocket.Listener.super.onClose(webSocket, statusCode, reason);
+            }
             sockets.remove(webSocket);
             connectionStatus.set("DISCONNECTED");
             websocketStatus.set("CLOSED");
@@ -1418,6 +1599,7 @@ public class DhanLivePriceService {
 
         @Override
         public void onError(WebSocket webSocket, Throwable error) {
+            if (indexClosed(webSocket, "ERROR " + safeError(error.getMessage()))) return;
             sockets.remove(webSocket);
             connectionStatus.set("DISCONNECTED");
             websocketStatus.set("ERROR");

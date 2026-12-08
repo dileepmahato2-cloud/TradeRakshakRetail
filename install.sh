@@ -40,8 +40,13 @@ if [ ! -f "$APP_DIR/.env" ]; then
     RAND=$(cat /dev/urandom | tr -dc 'a-zA-Z0-9' | head -c 24 2>/dev/null || date +%s%N | md5sum | head -c 24)
     cat > "$APP_DIR/.env" << ENVEOF
 SPRING_PROFILE=dev
-DATABASE_URL=jdbc:sqlite:./data/app.db
-DB_DRIVER=org.sqlite.JDBC
+# PostgreSQL - the only driver the jar ships. This used to default to SQLite, which the jar
+# cannot load, so a fresh install stopped at "Cannot load driver class: org.sqlite.JDBC".
+# Set the login for this server (and SPRING_PROFILE=prod for a real deployment):
+DATABASE_URL=jdbc:postgresql://localhost:5432/traderakshak
+DB_DRIVER=org.postgresql.Driver
+# POSTGRES_USER=
+# POSTGRES_PASSWORD=
 JWT_SECRET=TR2026-${RAND}-SecureKey
 FERNET_KEY=
 SMTP_HOST=smtp.gmail.com
@@ -102,12 +107,27 @@ else
     log "Java 21 installed to $JAVA_PORTABLE"
 fi
 
-# ── Check if JAR already built ───────────────────────────────────────────────
-JAR_FILE=$(ls "$APP_DIR/backend/target/traderakshak-backend-*.jar" 2>/dev/null | head -1)
+# ── Check if JAR already built, and still current ────────────────────────────
+# The glob must be OUTSIDE the quotes. It was "…/traderakshak-backend-*.jar", which the shell
+# never expands, so this found nothing, the build below always ran, and the check after it
+# then reported "Build failed" on a build that had succeeded.
+newest_jar() {
+    ls -t "$APP_DIR"/backend/target/traderakshak-backend-*.jar 2>/dev/null | grep -v '\.original$' | head -1
+}
+JAR_FILE=$(newest_jar)
 
+# Rebuild when any source is newer than the jar - otherwise a pulled update is never compiled
+# and the server keeps running the previous version under the new code's name.
+STALE=""
 if [ -n "$JAR_FILE" ]; then
-    log "Application already built: $JAR_FILE"
+    # Same list as start.sh and START.bat; static/ is build output, not source.
+    STALE=$(find "$APP_DIR/backend/src/main/java" "$APP_DIR/backend/src/main/resources/application.yml"                  "$APP_DIR/backend/src/main/resources/db" "$APP_DIR/backend/src/main/resources/logback-spring.xml"                  "$APP_DIR/backend/pom.xml" "$APP_DIR/frontend/src" "$APP_DIR/frontend/package.json"                  "$APP_DIR/frontend/package-lock.json" "$APP_DIR/frontend/angular.json"                  "$APP_DIR/frontend/tailwind.config.js" "$APP_DIR/frontend/tsconfig.json"                  "$APP_DIR/frontend/tsconfig.app.json"                  -newer "$JAR_FILE" -type f -print -quit 2>/dev/null || true)
+fi
+
+if [ -n "$JAR_FILE" ] && [ -z "$STALE" ]; then
+    log "Application already built and current: $JAR_FILE"
 else
+    [ -n "$STALE" ] && info "Source changed since the last build ($STALE) - rebuilding."
     info "Building application (first time: 10-30 min depending on internet speed)..."
     echo ""
     echo "  You will see many 'Downloading...' messages. This is normal."
@@ -117,15 +137,15 @@ else
     cd "$APP_DIR/backend"
     export PATH="$JAVA_HOME/bin:$PATH"
     
-    if [ -x "./mvnw" ]; then
-        chmod +x mvnw
-        ./mvnw clean package -DskipTests --no-transfer-progress
+    if [ -f "./mvnw" ]; then
+        # bash, not ./mvnw: git stores it without the executable bit.
+        bash ./mvnw clean package -DskipTests --no-transfer-progress
     else
         mvn clean package -DskipTests --no-transfer-progress
     fi
     cd "$APP_DIR"
     
-    JAR_FILE=$(ls "$APP_DIR/backend/target/traderakshak-backend-*.jar" 2>/dev/null | head -1)
+    JAR_FILE=$(newest_jar)
     if [ -z "$JAR_FILE" ]; then
         err "Build failed. Check install_log.txt for details."
         exit 1
@@ -137,32 +157,12 @@ fi
 APP_PORT=$(grep "^PORT=" "$APP_DIR/.env" 2>/dev/null | cut -d'=' -f2 || echo "8080")
 APP_PORT=${APP_PORT:-8080}
 
-# ── Create start/stop scripts ────────────────────────────────────────────────
-cat > "$APP_DIR/start.sh" << STARTEOF
-#!/bin/bash
-cd "\$(dirname "\$0")"
-APP_DIR="\$(pwd)"
-JAVA_EXE="\$APP_DIR/jdk21/bin/java"
-[ ! -x "\$JAVA_EXE" ] && JAVA_EXE="java"
-JAR=\$(ls "\$APP_DIR/backend/target/traderakshak-backend-*.jar" 2>/dev/null | head -1)
-[ -z "\$JAR" ] && echo "Run install.sh first" && exit 1
-source "\$APP_DIR/.env" 2>/dev/null || true
-echo ""
-echo "  TradeRakshak™ v11.5 starting..."
-echo "  Open: http://localhost:\${PORT:-8080}"
-echo "  Login: superadmin@traderakshak.local / Admin@123"
-echo "  Press Ctrl+C to stop"
-echo ""
-"\$JAVA_EXE" -Xms256m -Xmx768m -jar "\$JAR"
-STARTEOF
-chmod +x "$APP_DIR/start.sh"
-
-cat > "$APP_DIR/stop.sh" << STOPEOF
-#!/bin/bash
-echo "Stopping TradeRakshak..."
-pkill -f "traderakshak-backend" 2>/dev/null && echo "Stopped." || echo "Not running."
-STOPEOF
-chmod +x "$APP_DIR/stop.sh"
+# ── Start/stop scripts ───────────────────────────────────────────────────────
+# start.sh and stop.sh are committed files, not generated here any more. Generating them
+# meant the copy in the repository (a Docker-era leftover) and the copy on a server drifted
+# apart, and a server that had never re-run this installer kept starting the old way.
+# start.sh also rebuilds when the code changed, which the generated one never did.
+chmod +x "$APP_DIR/start.sh" "$APP_DIR/stop.sh" "$APP_DIR/start-server.sh" "$APP_DIR/backend/mvnw" 2>/dev/null || true
 
 # ── Launch ───────────────────────────────────────────────────────────────────
 echo ""
@@ -187,4 +187,5 @@ echo -e "${RESET}"
 
 # Load env and start
 set -a; source "$APP_DIR/.env" 2>/dev/null || true; set +a
-"$JAVA_EXE" -Xms256m -Xmx768m -jar "$JAR_FILE"
+[ "$JAVA_EXE" != "java" ] && export PATH="$(dirname "$JAVA_EXE"):$PATH"
+JAR="$JAR_FILE" exec bash "$APP_DIR/start-server.sh"

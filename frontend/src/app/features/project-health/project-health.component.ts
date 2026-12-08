@@ -8,15 +8,15 @@ import { ApiService } from '../../core/services/api.service';
   standalone: true,
   imports: [CommonModule, FormsModule],
   template: `
-<div class="p-6 min-h-screen bg-[#0d1829]">
+<div class="p-6 min-h-screen">
 
   <!-- Header -->
-  <div class="flex items-center justify-between mb-6">
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
     <div>
       <h1 class="text-2xl font-bold text-white">Project Health Dashboard</h1>
       <p class="text-slate-400 text-sm mt-1">Automated project analysis & pending work detection</p>
     </div>
-    <div class="flex gap-2">
+    <div class="flex flex-wrap gap-2">
       <button (click)="loadFullReport()" class="btn-primary" [disabled]="loading">
         {{ loading ? 'Scanning...' : 'Run Full Scan' }}
       </button>
@@ -82,7 +82,7 @@ import { ApiService } from '../../core/services/api.service';
       @for (tab of tabs; track tab.key) {
         <button (click)="activeTab = tab.key"
           class="px-4 py-2 rounded-lg text-sm whitespace-nowrap transition-colors"
-          [class]="activeTab === tab.key ? 'bg-blue-600 text-white' : 'bg-[#1e2a3b] text-slate-400 hover:text-white'">
+          [class]="activeTab === tab.key ? 'bg-blue-600 text-white' : 'bg-[color:var(--surface)] text-slate-400 hover:text-white'">
           {{ tab.label }}
           @if (tab.badge && getCount(tab.badge) > 0) {
             <span class="ml-1 px-1.5 py-0.5 rounded-full text-xs bg-red-600 text-white">{{ getCount(tab.badge) }}</span>
@@ -137,7 +137,7 @@ import { ApiService } from '../../core/services/api.service';
             </thead>
             <tbody>
               @for (f of report.git_status?.changed_files || []; track f.file) {
-                <tr class="border-b border-slate-800 hover:bg-[#1a2a3d]">
+                <tr class="border-b border-slate-800 hover:bg-[color:var(--surface-raised)]">
                   <td class="py-2 pr-4 text-slate-300 font-mono text-xs">{{ f.file }}</td>
                   <td class="py-2 pr-4 text-right text-green-400">+{{ f.lines_added }}</td>
                   <td class="py-2 pr-4 text-right text-red-400">-{{ f.lines_deleted }}</td>
@@ -189,7 +189,7 @@ import { ApiService } from '../../core/services/api.service';
             </thead>
             <tbody>
               @for (item of getPendingItems(); track $index) {
-                <tr class="border-b border-slate-800 hover:bg-[#1a2a3d]">
+                <tr class="border-b border-slate-800 hover:bg-[color:var(--surface-raised)]">
                   <td class="py-2 pr-4 text-slate-300 font-mono text-xs max-w-[300px] truncate">{{ item.file }}</td>
                   <td class="py-2 pr-4 text-blue-400">{{ item.line }}</td>
                   <td class="py-2 pr-4">
@@ -260,7 +260,7 @@ import { ApiService } from '../../core/services/api.service';
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
           @for (t of report.code_quality?.missing_tests || []; track t.class) {
-            <div class="flex items-center gap-2 py-1.5 px-3 bg-[#1a2538] rounded">
+            <div class="flex items-center gap-2 py-1.5 px-3 bg-[color:var(--surface-raised)] rounded">
               <span class="px-2 py-0.5 text-xs rounded" [class]="t.type === 'Controller' ? 'bg-blue-900 text-blue-300' : 'bg-green-900 text-green-300'">
                 {{ t.type }}
               </span>
@@ -364,7 +364,7 @@ import { ApiService } from '../../core/services/api.service';
           <h3 class="text-white font-semibold mb-4">All Tables</h3>
           <div class="grid grid-cols-2 gap-1">
             @for (t of report.database_validation?.tables || []; track t) {
-              <div class="text-slate-300 text-xs font-mono py-1 px-2 bg-[#1a2538] rounded">{{ t }}</div>
+              <div class="text-slate-300 text-xs font-mono py-1 px-2 bg-[color:var(--surface-raised)] rounded">{{ t }}</div>
             }
           </div>
         </div>
@@ -406,7 +406,7 @@ import { ApiService } from '../../core/services/api.service';
         </div>
         <div class="overflow-x-auto max-h-[500px] overflow-y-auto">
           <table class="w-full text-sm">
-            <thead class="sticky top-0 bg-[#1e2a3b]">
+            <thead class="sticky top-0 bg-[color:var(--surface)]">
               <tr class="text-slate-400 text-left border-b border-slate-700">
                 <th class="pb-2 pr-4">Method</th>
                 <th class="pb-2 pr-4">Path</th>
@@ -416,7 +416,7 @@ import { ApiService } from '../../core/services/api.service';
             </thead>
             <tbody>
               @for (ep of filteredEndpoints(); track $index) {
-                <tr class="border-b border-slate-800 hover:bg-[#1a2a3d]">
+                <tr class="border-b border-slate-800 hover:bg-[color:var(--surface-raised)]">
                   <td class="py-1.5 pr-4">
                     <span class="px-2 py-0.5 rounded text-xs font-mono" [class]="methodClass(ep.method)">{{ ep.method }}</span>
                   </td>
@@ -466,7 +466,7 @@ import { ApiService } from '../../core/services/api.service';
 
         <div class="space-y-2">
           @for (feat of report.feature_status?.features || []; track feat.feature) {
-            <div class="flex items-center justify-between py-2 px-3 rounded bg-[#1a2538] hover:bg-[#1f3050]">
+            <div class="flex items-center justify-between py-2 px-3 rounded bg-[color:var(--surface-raised)] hover:bg-[color:var(--border)]">
               <div class="flex items-center gap-3">
                 <span class="w-3 h-3 rounded-full" [class]="statusDot(feat.status)"></span>
                 <span class="text-white text-sm">{{ feat.feature }}</span>
@@ -601,12 +601,12 @@ import { ApiService } from '../../core/services/api.service';
 </div>
   `,
   styles: [`
-    .card { @apply bg-[#1e2a3b] rounded-xl p-5 border border-[#2d3f55]; }
-    .stat-box { @apply bg-[#1a2538] rounded-lg p-4 text-center; }
-    .stat-card { @apply bg-[#1e2a3b] rounded-xl p-5 border border-[#2d3f55] text-center cursor-pointer hover:border-blue-500 transition-colors; }
+    .card { padding:1.25rem; }
+    .stat-box { @apply bg-[color:var(--surface-raised)] rounded-lg p-4 text-center; }
+    .stat-card { @apply bg-[color:var(--surface)] rounded-xl p-5 border border-[color:var(--border)] text-center cursor-pointer hover:border-blue-500 transition-colors; }
     .btn-primary { @apply px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium disabled:opacity-50 transition-colors; }
-    .btn-secondary { @apply px-5 py-2.5 bg-[#1e2a3b] hover:bg-[#2a3a50] text-slate-300 rounded-lg text-sm border border-[#2d3f55] disabled:opacity-50 transition-colors; }
-    .inp { @apply bg-[#0d1829] border border-[#2d3f55] rounded-lg px-3 py-2 text-white text-sm focus:border-blue-500 focus:outline-none; }
+    .btn-secondary { @apply px-5 py-2.5 bg-[color:var(--surface)] hover:bg-[color:var(--border)] text-slate-300 rounded-lg text-sm border border-[color:var(--border)] disabled:opacity-50 transition-colors; }
+    .inp { @apply bg-[color:var(--surface-sunken)] border border-[color:var(--border)] rounded-lg px-3 py-2 text-white text-sm focus:border-blue-500 focus:outline-none; }
   `]
 })
 export class ProjectHealthComponent implements OnInit {

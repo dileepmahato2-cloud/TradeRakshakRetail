@@ -35,9 +35,9 @@ type MatchRow = {
   imports: [CommonModule, FormsModule],
   styles: [`
     :host { display:block; }
-    .page { min-height:100vh; padding:18px; background:var(--bg); color:var(--text); }
-    .page.dark { --bg:#081424; --panel:#101d2f; --panel2:#14243a; --line:#253852; --text:#e5edf8; --muted:#8fa3bd; --field:#0b1728; --accent:#2dd4bf; --accent2:#f59e0b; --danger:#ef4444; --good:#22c55e; }
-    .page.light { --bg:#eef3f8; --panel:#ffffff; --panel2:#f5f8fb; --line:#d5e0eb; --text:#102033; --muted:#60738a; --field:#ffffff; --accent:#0f9488; --accent2:#b7791f; --danger:#dc2626; --good:#15803d; }
+    .page { min-height:100vh; padding:18px; color:var(--text); }
+    .page.dark { --bg:var(--surface-sunken); --panel:var(--surface); --panel2:var(--surface); --line:var(--border); --text:#e5edf8; --muted:var(--text-muted); --field:var(--surface-sunken); --accent:#2dd4bf; --accent2:#f59e0b; --danger:#ef4444; --good:#22c55e; }
+    .page.light { --bg:#eef3f8; --panel:#ffffff; --panel2:#f5f8fb; --line:#d5e0eb; --text:var(--surface); --muted:#60738a; --field:#ffffff; --accent:#0f9488; --accent2:#b7791f; --danger:#dc2626; --good:#15803d; }
     .shell { max-width:1680px; margin:0 auto; }
     .topbar { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:flex-start; margin-bottom:14px; }
     .title { font-size:24px; font-weight:900; color:var(--text); margin:0; letter-spacing:0; }
@@ -53,9 +53,9 @@ type MatchRow = {
     .input, .select, .textarea { width:100%; background:var(--field); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:9px 10px; font-size:12px; outline:none; }
     .textarea { min-height:190px; resize:vertical; line-height:1.55; font-family:inherit; }
     .btn { border:0; border-radius:6px; padding:8px 11px; font-size:12px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px; white-space:nowrap; }
-    .btn-primary { background:var(--accent); color:#05201d; }
+    .btn-primary { background:var(--accent); color:var(--tx-05201d, #05201d); }
     .btn-secondary { background:var(--panel2); color:var(--text); border:1px solid var(--line); }
-    .btn-warn { background:var(--accent2); color:#1f1300; }
+    .btn-warn { background:var(--accent2); color:var(--tx-1f1300, #1f1300); }
     .btn-danger { background:var(--danger); color:#fff; }
     .chip { display:inline-flex; align-items:center; gap:5px; padding:4px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); font-size:11px; font-weight:700; }
     .metric { background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:10px; min-height:70px; }
@@ -64,12 +64,12 @@ type MatchRow = {
     /* Progress track */
     .wf-step { position:relative; background:var(--panel2); border:1px solid var(--line); border-radius:8px;
       padding:10px 8px; text-align:center; opacity:.55; transition:opacity .15s, border-color .15s; }
-    .wf-step.wf-done { opacity:1; border-color:#2f855a; }
-    .wf-step.wf-now  { opacity:1; border-color:#1d6adb; box-shadow:0 0 0 1px #1d6adb inset; }
+    .wf-step.wf-done { opacity:1; border-color:var(--bd-2f855a, #2f855a); }
+    .wf-step.wf-now  { opacity:1; border-color:var(--primary); box-shadow:0 0 0 1px var(--primary) inset; }
     .wf-icon { font-size:22px; line-height:1; margin-bottom:6px; }
-    .wf-step.wf-done .wf-icon { color:#34d399; font-weight:900; }
+    .wf-step.wf-done .wf-icon { color:var(--tx-34d399, #34d399); font-weight:900; }
     .wf-label { font-weight:800; color:var(--text); font-size:12px; }
-    .wf-you { font-size:9.5px; color:#60a5fa; margin-top:3px; font-weight:700; letter-spacing:.3px; }
+    .wf-you { font-size:9.5px; color:var(--tx-60a5fa, #60a5fa); margin-top:3px; font-weight:700; letter-spacing:.3px; }
 
     /* Empty states that say what to do next */
     .empty-state { border:1px dashed var(--line); border-radius:8px; padding:14px; }
@@ -84,8 +84,8 @@ type MatchRow = {
     .ab-status { display:flex; gap:6px; flex-wrap:wrap; }
     .ab-chip { font-size:10.5px; font-weight:700; padding:3px 9px; border-radius:999px;
       border:1px solid var(--line); background:var(--panel2); color:var(--muted); white-space:nowrap; }
-    .ab-chip.ab-ok { color:#34d399; border-color:#2f855a; }
-    .ab-chip.ab-warn { color:#fbbf24; border-color:#92400e; }
+    .ab-chip.ab-ok { color:var(--tx-34d399, #34d399); border-color:var(--bd-2f855a, #2f855a); }
+    .ab-chip.ab-warn { color:var(--tx-fbbf24, #fbbf24); border-color:var(--bd-92400e, #92400e); }
     .ab-actions { display:flex; gap:6px; flex-wrap:wrap; }
     .ab-actions .btn { padding:6px 12px; font-size:12px; }
 
@@ -117,8 +117,8 @@ type MatchRow = {
     .bear { color:var(--danger); }
     .watch { color:var(--accent2); }
     .chart { height:160px; display:flex; align-items:flex-end; gap:5px; padding:14px 8px 20px; border-top:1px solid var(--line); }
-    .bar { flex:1; min-width:12px; border-radius:4px 4px 0 0; background:linear-gradient(180deg,var(--accent),#17786f); }
-    .bar.drawdown { background:linear-gradient(180deg,#f97316,#dc2626); }
+    .bar { flex:1; min-width:12px; border-radius:4px 4px 0 0; background:linear-gradient(180deg,var(--accent),var(--bg-17786f, #17786f)); }
+    .bar.drawdown { background:linear-gradient(180deg,var(--bg-f97316, #f97316),var(--bg-dc2626, #dc2626)); }
     .toast { position:fixed; right:18px; bottom:18px; z-index:100; background:var(--panel); border:1px solid var(--line); color:var(--text); border-radius:8px; padding:12px 14px; max-width:360px; }
     .workflow { display:grid; grid-template-columns:repeat(6,minmax(120px,1fr)); gap:8px; }
     @media (max-width:1100px) { .grid-2,.grid-3,.grid-4 { grid-template-columns:1fr 1fr; } .condition-grid { grid-template-columns:1fr 1fr; }
@@ -1334,7 +1334,7 @@ export class StrategyHubComponent implements OnInit {
   }
 
   trendColor(trend: string): string {
-    return trend === 'Bullish' ? '#22c55e' : trend === 'Bearish' ? '#ef4444' : '#f59e0b';
+    return trend === 'Bullish' ? 'var(--bg-22c55e, #22c55e)' : trend === 'Bearish' ? 'var(--bg-ef4444, #ef4444)' : 'var(--bg-f59e0b, #f59e0b)';
   }
 
   trendClass(trend: string): string {

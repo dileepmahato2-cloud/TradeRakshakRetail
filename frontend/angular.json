@@ -30,7 +30,8 @@
               "src/assets"
             ],
             "styles": [
-              "src/assets/styles/global.css"
+              "src/assets/styles/global.css",
+              "src/assets/styles/theme-light-map.css"
             ],
             "scripts": []
           },
@@ -51,8 +52,8 @@
                 },
                 {
                   "type": "anyComponentStyle",
-                  "maximumWarning": "10kb",
-                  "maximumError": "14kb"
+                  "maximumWarning": "16kb",
+                  "maximumError": "24kb"
                 }
               ],
               "fileReplacements": [

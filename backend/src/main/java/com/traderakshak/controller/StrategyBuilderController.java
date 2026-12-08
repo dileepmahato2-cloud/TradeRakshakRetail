@@ -6,6 +6,7 @@ package com.traderakshak.controller;
 // versioning, health monitoring — far beyond Chartink
 // =============================================================================
 
+import com.traderakshak.service.BacktestOptimizerService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.traderakshak.dto.response.ApiResponse;
 import com.traderakshak.entity.Strategy;
@@ -41,6 +42,7 @@ public class StrategyBuilderController {
     private final StrategyBuilderService  builderSvc;
     private final StrategyRepository      stratRepo;
     private final BacktestEngine          backtestEngine;
+    private final BacktestOptimizerService optimizer;
     private final NextDayPredictionService nextDayPredictionService;
     private final ObjectMapper            objectMapper;
     private final FieldCatalogue          fieldCatalogue;
@@ -113,6 +115,41 @@ public class StrategyBuilderController {
      * widths out and states the reason, and they light up on their own if finer candles are ever
      * collected, with nothing to redeploy.
      */
+    /**
+     * Parameter sweep: the same strategy across a grid, ranked side by side.
+     *
+     * <p>Each axis is {@code name:v1,v2,v3}. {@code holdingDays} is applied to the engine; any
+     * other axis is reported but not injected into the rules, and the response says so rather
+     * than letting a flat result be read as insensitivity.
+     */
+    @PostMapping("/backtest/sweep")
+    @Operation(summary = "Run a strategy across a parameter grid and compare the outcomes")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> backtestSweep(
+            @RequestParam Long strategyId,
+            @RequestParam(required = false) String fromDate,
+            @RequestParam(required = false) String toDate,
+            @RequestParam(defaultValue = "100000") double initialCapital,
+            @RequestParam(defaultValue = "10") int maxPositions,
+            @RequestParam(defaultValue = "0") double stopLossPct,
+            @RequestParam(defaultValue = "0") double targetPct,
+            @RequestParam(defaultValue = "0") double brokeragePct,
+            @RequestParam(required = false) String universe,
+            @RequestParam String axes) {
+        List<BacktestOptimizerService.Axis> parsed = new ArrayList<>();
+        for (String part : axes.split(";")) {
+            String[] kv = part.split(":", 2);
+            if (kv.length != 2 || kv[0].isBlank()) continue;
+            List<Double> vals = new ArrayList<>();
+            for (String v : kv[1].split(",")) {
+                try { vals.add(Double.parseDouble(v.trim())); } catch (NumberFormatException ignored) { }
+            }
+            if (!vals.isEmpty()) parsed.add(new BacktestOptimizerService.Axis(kv[0].trim(), vals));
+        }
+        return ResponseEntity.ok(ApiResponse.ok(optimizer.sweep(
+            strategyId, fromDate, toDate, initialCapital, maxPositions,
+            stopLossPct, targetPct, brokeragePct, universe, parsed)));
+    }
+
     @GetMapping("/timeframes")
     @Operation(summary = "Bar widths for rule conditions, each with measured availability")
     public ResponseEntity<ApiResponse<Map<String, Object>>> timeframes() {

@@ -34,7 +34,7 @@ const ALL_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   imports: [CommonModule, FormsModule],
   template: `
 <div class="p-6">
-  <div class="flex items-center justify-between mb-6">
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
     <div>
       <h1 class="section-title">⚙️ Feature Configuration</h1>
       <p class="text-slate-400 text-sm">
@@ -135,7 +135,7 @@ const ALL_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   <!-- Edit Modal -->
   @if (editingFeature) {
     <div class="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-      <div class="bg-[#112138] rounded-2xl border border-slate-700 w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6">
+      <div class="bg-[color:var(--surface)] rounded-2xl border border-slate-700 w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6">
         <div class="flex justify-between items-center mb-5">
           <h2 class="text-lg font-semibold text-white">✏️ Edit Feature: {{ editingFeature[2] }}</h2>
           <button (click)="closeEdit()" class="text-slate-400 hover:text-white text-xl">✕</button>
@@ -163,7 +163,7 @@ const ALL_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
         <!-- Schedule Restriction -->
         <div class="bg-slate-800 rounded-xl p-4 mb-4">
-          <div class="flex items-center justify-between mb-3">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
             <div>
               <div class="font-medium text-white">⏰ Schedule Restriction</div>
               <div class="text-xs text-slate-400">Block feature outside allowed time window (e.g. backtesting 09:00–16:00 blocked)</div>

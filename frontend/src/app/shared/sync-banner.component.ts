@@ -16,24 +16,24 @@ import { environment } from '../../environments/environment';
   imports: [CommonModule],
   template: `
     @if (visible()) {
-      <div style="position:fixed; top:0; left:0; right:0; z-index:9999; display:flex; align-items:center; gap:12px;
-                  padding:8px 16px; font-size:12px; color:#e5eefb;
-                  background:linear-gradient(90deg,#0b2545,#123a63); border-bottom:1px solid #1d6adb;
+      <div style="position:fixed; top:0; left:0; right:0; z-index:9999; display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px;
+                  padding:8px 16px; font-size:12px; color:var(--text);
+                  background:linear-gradient(90deg,var(--surface),var(--primary-soft)); border-bottom:1px solid var(--primary);
                   box-shadow:0 2px 8px rgba(0,0,0,.35);">
         @if (phase() !== 'COMPLETED' && phase() !== 'ERROR') {
-          <span style="width:12px;height:12px;border:2px solid #3b82f6;border-top-color:transparent;border-radius:50%;
+          <span style="width:12px;height:12px;border:2px solid var(--bd-3b82f6, #3b82f6);border-top-color:transparent;border-radius:50%;
                        display:inline-block;animation:sbspin .8s linear infinite;"></span>
         }
         <span style="font-weight:800;">{{ title() }}</span>
         <span style="opacity:.9;">{{ message() }}</span>
         @if (percent() > 0 && percent() < 100) {
-          <span style="flex:0 0 140px; height:6px; background:#0a1a33; border-radius:4px; overflow:hidden; margin-left:auto;">
-            <span [style.width.%]="percent()" style="display:block;height:100%;background:#1d6adb;transition:width .4s;"></span>
+          <span style="flex:0 0 140px; height:6px; background:var(--surface-sunken); border-radius:4px; overflow:hidden; margin-left:auto;">
+            <span [style.width.%]="percent()" style="display:block;height:100%;background:var(--primary);transition:width .4s;"></span>
           </span>
           <span style="min-width:34px; text-align:right;">{{ percent() }}%</span>
         }
         <button (click)="dismiss()" title="Dismiss"
-                style="margin-left:auto;background:none;border:none;color:#9db4d4;cursor:pointer;font-size:15px;line-height:1;">&times;</button>
+                style="margin-left:auto;background:none;border:none;color:var(--tx-9db4d4, #9db4d4);cursor:pointer;font-size:15px;line-height:1;">&times;</button>
       </div>
     }
     <style>@keyframes sbspin{to{transform:rotate(360deg)}}</style>

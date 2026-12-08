@@ -30,7 +30,6 @@ public class StrategyBuilderService {
     private final StrategyRepository          stratRepo;
     private final StrategyConditionEvaluator  evaluator;
     private final BacktestEngine              backtestEngine;
-    private final SectorTrendService          sectorService;
     private final AuditService                auditService;
     private final AppConfigService            appConfig;
     private final ObjectMapper                objectMapper;

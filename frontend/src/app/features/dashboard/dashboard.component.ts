@@ -52,7 +52,7 @@ interface IndexSR {
   </div>
 
   <!-- Header -->
-  <div class="flex items-center justify-between mb-5">
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
     <div>
       <h1 class="text-2xl font-bold text-white">Dashboard</h1>
       <p class="text-slate-400 text-sm">Welcome back, {{ user()?.name }}</p>
@@ -103,7 +103,7 @@ interface IndexSR {
 
     <div class="grid grid-cols-1 xl:grid-cols-3 gap-4 mb-6">
       <div class="bg-card border border-slate-700/50 rounded-xl p-4">
-        <div class="flex items-center justify-between mb-3">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
           <h2 class="text-white font-bold">Today's High Impact Events</h2>
           <a routerLink="/events" class="text-xs text-blue-300 hover:text-blue-200">Open Calendar</a>
         </div>
@@ -122,7 +122,7 @@ interface IndexSR {
       </div>
 
       <div class="bg-card border border-slate-700/50 rounded-xl p-4">
-        <div class="flex items-center justify-between mb-3">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
           <h2 class="text-white font-bold">Upcoming 7 Days Events</h2>
           <span class="text-xs text-slate-400">{{ eventData?.upcoming7Days?.length || 0 }} events</span>
         </div>
@@ -141,7 +141,7 @@ interface IndexSR {
       </div>
 
       <div class="bg-card border border-slate-700/50 rounded-xl p-4">
-        <div class="flex items-center justify-between mb-3">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
           <h2 class="text-white font-bold">Watchlist Stock Events</h2>
           <span class="text-xs text-slate-400">{{ eventData?.watchlistEvents?.length || 0 }} matched</span>
         </div>

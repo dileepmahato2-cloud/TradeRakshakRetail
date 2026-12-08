@@ -5,7 +5,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.annotation.Transactional;
 
 import com.traderakshak.util.DateUtil;
 import java.time.LocalDate;
@@ -55,12 +54,33 @@ public class EligibleStockQualificationService {
     static final double MONTH_RETURN_MIN = 0.0;
     static final double MONTH_RETURN_MAX = 10.0;
 
+    /** Eligibility Return %, Base Price to Live Price: 0% to 5%, inclusive at both ends. */
+    static final double RETURN_MIN = 0.0;
+    static final double RETURN_MAX = 5.0;
+    /** Completed sessions the volume average is taken over (the current session excluded). */
+    static final int VOLUME_SESSIONS = 20;
+    /** Stochastic length 28, %K smoothing 3, %D 3. */
+    static final int STOCH_LEN = StockTrackerService.RSI45_STOCH_K;
+    static final int STOCH_K = StockTrackerService.RSI45_STOCH_SMOOTH;
+    static final int STOCH_D = StockTrackerService.RSI45_STOCH_D;
+    /** RSI(14) is read over at most this many closes, so Wilder smoothing has settled. */
+    static final int RSI_DEPTH = 60;
+    /**
+     * Calendar days of completed history loaded per candidate: about 75 sessions, enough for the
+     * RSI depth, the 35 bars the stochastic cross needs, the 20-session volume window and the
+     * previous month's last session.
+     */
+    static final int HISTORY_CALENDAR_DAYS = 110;
+
     private final EntityManager em;
     private final StockTrackerService tracker;
+    private final TechnicalIndicatorEngine indicator;
 
-    public EligibleStockQualificationService(EntityManager em, StockTrackerService tracker) {
+    public EligibleStockQualificationService(EntityManager em, StockTrackerService tracker,
+                                             TechnicalIndicatorEngine indicator) {
         this.em = em;
         this.tracker = tracker;
+        this.indicator = indicator;
     }
 
     /** Inclusive at both ends: 45.0 and 65.0 qualify. */
@@ -185,95 +205,430 @@ public class EligibleStockQualificationService {
         }
     }
 
+    // ── qualification (rules of 2026-12-07) ──────────────────────────────────
+
+    /** Universe: every active uploaded stock with a base price. Short-lived, it is a 20 ms read. */
+    private record Universe(long at, List<Object[]> rows) {}
+    private static final long UNIVERSE_TTL_MS = 60_000L;
+    private final Map<String, Universe> universeCache = new java.util.concurrent.ConcurrentHashMap<>();
+
     /**
-     * Qualify the existing eligible list against the two new conditions.
+     * Completed sessions' bars and closes. They cannot change once stored, so a refresh fetches
+     * only the live quotes and the symbols it has not seen; a newer stored session (or a
+     * backfill) starts the cache again.
+     */
+    private volatile String cacheGeneration = "";
+    private final Map<String, List<StockTrackerService.DayBar>> historyCache =
+        new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, Map<String, Double>> closeCache =
+        new java.util.concurrent.ConcurrentHashMap<>();
+
+    @org.springframework.context.event.EventListener
+    public void onDailyCandlesChanged(DhanHistoricalBackfillService.DailyCandlesChangedEvent e) {
+        cacheGeneration = "";
+        historyCache.clear();
+        closeCache.clear();
+    }
+
+    private void syncCacheGeneration(String newestStored) {
+        String gen = String.valueOf(newestStored);
+        if (!gen.equals(cacheGeneration)) {
+            historyCache.clear();
+            closeCache.clear();
+            cacheGeneration = gen;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Object[]> universe(Long userId, Long institutionId) {
+        String key = userId + "|" + institutionId;
+        Universe hit = universeCache.get(key);
+        long now = System.currentTimeMillis();
+        if (hit != null && now - hit.at() < UNIVERSE_TTL_MS) return hit.rows();
+        List<Object[]> rows = em.createNativeQuery(
+            "SELECT DISTINCT ON (UPPER(TRIM(symbol))) UPPER(TRIM(symbol)), base_price, "
+          + "COALESCE(sector,''), COALESCE(company_name,'') FROM tracked_stocks "
+          + "WHERE institution_id = ?1 AND is_active = 1 AND COALESCE(is_deleted,0) = 0 "
+          + "AND base_price IS NOT NULL AND base_price > 0"
+          + (userId != null ? " AND user_id = ?2" : "")
+          + " ORDER BY UPPER(TRIM(symbol)), updated_at DESC NULLS LAST, id DESC")
+            .setParameter(1, institutionId)
+            .setParameter(2, userId == null ? 0L : userId)
+            .getResultList();
+        universeCache.put(key, new Universe(now, rows));
+        return rows;
+    }
+
+    private Map<String, Double> closesOnCached(List<String> syms, String date) {
+        Map<String, Double> cached = closeCache.get(date);
+        if (cached != null) return cached;
+        Map<String, Double> fresh = new HashMap<>(tracker.closesOn(syms, date));
+        closeCache.put(date, fresh);
+        return fresh;
+    }
+
+    private Map<String, List<StockTrackerService.DayBar>> history(List<String> syms, String asOf) {
+        List<String> missing = syms.stream().filter(x -> !historyCache.containsKey(asOf + "|" + x)).toList();
+        if (!missing.isEmpty()) {
+            Map<String, List<StockTrackerService.DayBar>> loaded =
+                tracker.dailyBarsUpTo(missing, asOf, HISTORY_CALENDAR_DAYS);
+            for (String x : missing) {
+                List<StockTrackerService.DayBar> b = loaded.get(tracker.normalizeSymbol(x));
+                historyCache.put(asOf + "|" + x, b == null ? List.of() : List.copyOf(b));
+            }
+        }
+        Map<String, List<StockTrackerService.DayBar>> out = new HashMap<>();
+        for (String x : syms) out.put(x, historyCache.getOrDefault(asOf + "|" + x, List.of()));
+        return out;
+    }
+
+    /**
+     * Eligible Stocks (0% to 5%), qualified. All of these must hold, judged in this order:
      *
-     * <p>Every stock from the base list is returned, passing or not, each carrying the three
-     * condition verdicts and the figures behind them. The caller filters. Returning the failures
-     * too is deliberate: "no stock qualified" and "forty were tested and all failed on the
-     * monthly return" look identical once the losers are dropped, and only one of them is a
-     * reason to look at the data.
+     * <ol>
+     *   <li>Previous Close &lt; Base Price</li>
+     *   <li>Current (live) Price &gt;= Base Price</li>
+     *   <li>Eligibility Return % = (Live - Base) / Base x 100, between 0% and 5% inclusive</li>
+     *   <li>Current cumulative volume &gt; the average of the previous 20 COMPLETED sessions,
+     *       the current session excluded. A stock without 20 completed sessions cannot be
+     *       measured and does not qualify - nothing is waved through as "not measurable".</li>
+     *   <li>Daily RSI(14) 45.0 to 65.0 inclusive, AND current-month return above 0% and below
+     *       10%, from the previous month's last trading session close to the live price</li>
+     *   <li>Stochastic (28, 3, 3): %K crossed above %D on the current session</li>
+     * </ol>
+     *
+     * <p>While the market is open every figure is live: the price and cumulative volume are the
+     * feed's, and RSI and the stochastic are computed with today's running bar as the newest one.
+     * Qualifiers are then ordered by RS vs Nifty 500 over 55 sessions, volume ratio breaking
+     * ties. RS never rejects a stock.
+     *
+     * <p>Every stock is counted at the step it failed, so the funnel says where the universe went.
+     * Rows are returned for every stock that reached the volume test (that is, passed the three
+     * price conditions), passing or not; earlier failures are counted only.
+     *
+     * @param qualificationDate null for the current session (live during the market); a past
+     *        session's date to judge that session on its stored closes.
      */
     public Map<String, Object> qualify(Long userId, Long institutionId, String qualificationDate) {
+        long t0 = System.currentTimeMillis();
         Map<String, Object> out = new LinkedHashMap<>();
+        long uid = userId == null ? 1L : userId;
+        long inst = institutionId == null ? 1L : institutionId;
 
-        List<Map<String, Object>> base = tracker.getEligibleStocks(userId, institutionId);
-        String asOf = qualificationDate != null && !qualificationDate.isBlank()
-            ? qualificationDate : latestCompletedSession();
+        String newest = tracker.newestStoredSession();
+        syncCacheGeneration(newest);
+        String today = DateUtil.today();
+        boolean asked = qualificationDate != null && !qualificationDate.isBlank();
+        boolean live = (!asked || today.equals(qualificationDate.trim()))
+            && newest != null && newest.compareTo(today) < 0 && tracker.todaySessionStarted();
+        String session = live ? today
+            : asked ? qualificationDate.trim() : latestCompletedSession();
 
-        out.put("qualification_date", asOf);
+        out.put("qualification_date", session);
+        out.put("live_session", live);
+        out.put("market_open", tracker.isTradingSessionLive());
+        out.put("price_basis", live ? "LIVE" : "DAILY_CLOSE");
+        out.put("return_band", RETURN_MIN + "% to " + RETURN_MAX + "% inclusive");
         out.put("rsi_band", RSI_MIN + " to " + RSI_MAX + " inclusive");
         out.put("month_return_band", "above " + MONTH_RETURN_MIN + "% and below " + MONTH_RETURN_MAX + "%");
+        out.put("stochastic", STOCH_LEN + "," + STOCH_K + "," + STOCH_D + " - %K crossed above %D");
 
-        if (base.isEmpty() || asOf == null) {
+        if (session == null) {
             out.put("tested", 0);
             out.put("qualified", 0);
             out.put("stocks", List.of());
-            out.put("message", base.isEmpty()
-                ? "No stock passed the existing Eligible Stocks test, so there was nothing to "
-                + "qualify further."
-                : "No completed trading session is stored, so no qualification date could be set.");
+            out.put("message", "No trading session is stored, so there is nothing to qualify.");
             return out;
         }
 
-        List<String> syms = base.stream()
-            .map(s -> String.valueOf(s.get("symbol")).trim().toUpperCase(Locale.ROOT))
-            .filter(s -> !s.isEmpty()).distinct().toList();
-
-        LocalDate monthStart;
-        try {
-            monthStart = LocalDate.parse(asOf).withDayOfMonth(1);
-        } catch (Exception e) {
-            monthStart = LocalDate.now().withDayOfMonth(1);
+        // ── 1-3: price conditions, across the whole universe ─────────────────────────────
+        long tU = System.currentTimeMillis();
+        List<Object[]> uni = universe(userId, inst);
+        List<String> allSyms = uni.stream().map(r -> String.valueOf(r[0])).toList();
+        Map<String, Double> prevClose;
+        Map<String, Double> price = new HashMap<>();
+        Map<String, StockTrackerService.DayBar> liveBars = Map.of();
+        if (live) {
+            prevClose = closesOnCached(allSyms, newest);
+            liveBars = tracker.liveSessionBars(allSyms, newest);
+            for (Map.Entry<String, StockTrackerService.DayBar> e : liveBars.entrySet()) {
+                price.put(e.getKey(), e.getValue().close());
+            }
+        } else {
+            String prevSession = previousTradingSession(session);
+            prevClose = prevSession == null ? Map.of() : closesOnCached(allSyms, prevSession);
+            price.putAll(closesOnCached(allSyms, session));
         }
-        Map<String, Double> monthEnd = previousMonthEndCloses(em, syms, monthStart);
-        Map<String, String> names = stockNames(em, syms);
+        long priceMs = System.currentTimeMillis() - tU;
 
-        List<Map<String, Object>> rows = new ArrayList<>(base.size());
-        int passed = 0, failRsi = 0, failMonth = 0, noMonthRef = 0;
-
-        for (Map<String, Object> s : base) {
-            String sym = String.valueOf(s.get("symbol")).trim().toUpperCase(Locale.ROOT);
-            Double rsi = num(s.get("rsi14"));
-            double close = dbl(s.get("current_price"));
-            Double ref = monthEnd.get(sym);
-
-            Double monthRet = (ref != null && ref > 0 && close > 0)
-                ? Math.round(((close - ref) / ref) * 10000.0) / 100.0 : null;
-
-            boolean rsiOk = rsiQualifies(rsi);
-            boolean monthOk = monthReturnQualifies(monthRet);
-            boolean eligible = rsiOk && monthOk;
-
-            if (!rsiOk) failRsi++;
-            if (ref == null) noMonthRef++; else if (!monthOk) failMonth++;
-            if (eligible) passed++;
-
-            Map<String, Object> r = new LinkedHashMap<>(s);
-            r.put("stock_name", names.get(sym));
-            r.put("qualification_date", asOf);
-            r.put("daily_rsi14", rsi);
-            r.put("prev_month_end_close", ref);
-            r.put("prev_month_end_reference", monthStart.minusDays(1).toString()
-                + " or earlier - the last session actually traded before " + monthStart);
-            r.put("current_month_return_pct", monthRet);
-            r.put("existing_conditions_status", "PASS");   // it is in the base list, so it passed
-            r.put("rsi_condition_status", rsiOk ? "PASS" : "FAIL");
-            r.put("month_return_condition_status",
-                ref == null ? "NO_REFERENCE_PRICE" : (monthOk ? "PASS" : "FAIL"));
-            r.put("final_eligibility_status", eligible ? "ELIGIBLE" : "NOT_ELIGIBLE");
-            r.put("qualification_reason", reason(rsi, rsiOk, monthRet, monthOk, ref));
-            rows.add(r);
+        int scanned = uni.size();
+        int noPrev = 0, failPrev = 0, noPrice = 0, failCross = 0, failBand = 0;
+        List<Object[]> survivors = new ArrayList<>();          // {sym, base, sector, name, price, prev, ret}
+        for (Object[] r : uni) {
+            String sym = String.valueOf(r[0]);
+            String key = tracker.normalizeSymbol(sym);
+            double base = r[1] instanceof Number n ? n.doubleValue() : 0;
+            Double pc = prevClose.get(sym);
+            if (pc == null) pc = prevClose.get(key);
+            if (pc == null || pc <= 0) { noPrev++; continue; }
+            if (pc >= base) { failPrev++; continue; }                       // 1
+            Double px = price.get(key);
+            if (px == null) px = price.get(sym);
+            if (px == null || px <= 0) { noPrice++; continue; }
+            if (px < base) { failCross++; continue; }                        // 2
+            double ret = Math.round(((px - base) / base) * 10000.0) / 100.0;
+            if (ret < RETURN_MIN || ret > RETURN_MAX) { failBand++; continue; }  // 3
+            survivors.add(new Object[]{sym, base, r[2], r[3], px, pc, ret});
         }
+
+        // ── 4-6: indicators, for the few that passed the price conditions ────────────────
+        long tH = System.currentTimeMillis();
+        String asOf = live ? newest : session;
+        List<String> survSyms = survivors.stream().map(x -> (String) x[0]).toList();
+        Map<String, List<StockTrackerService.DayBar>> hist = history(survSyms, asOf);
+        long historyMs = System.currentTimeMillis() - tH;
+        LocalDate monthStart = LocalDate.parse(session).withDayOfMonth(1);
+        final Map<String, StockTrackerService.DayBar> liveFinal = liveBars;
+
+        long tI = System.currentTimeMillis();
+        List<Map<String, Object>> rows = survivors.parallelStream().map(x -> {
+            String sym = (String) x[0];
+            List<StockTrackerService.DayBar> completed = hist.getOrDefault(sym, List.of());
+            List<StockTrackerService.DayBar> bars = new ArrayList<>(completed.size() + 1);
+            if (live) {
+                StockTrackerService.DayBar lb = liveFinal.get(tracker.normalizeSymbol(sym));
+                if (lb != null) bars.add(lb);
+                bars.addAll(completed);
+            } else if (!completed.isEmpty() && session.equals(completed.get(0).date())) {
+                bars.addAll(completed);
+            }
+            return evaluate(sym, (double) x[1], (double) x[4], (double) x[5], (double) x[6],
+                            bars, monthStart, indicator, session);
+        }).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        long indicatorMs = System.currentTimeMillis() - tI;
+
+        Map<String, String> names = stockNames(em, survSyms);
+        for (int i = 0; i < rows.size(); i++) {
+            Object[] x = survivors.get(i);
+            Map<String, Object> r = rows.get(i);
+            String nm = names.get(String.valueOf(x[0]));
+            r.put("stock_name", nm != null ? nm : (String.valueOf(x[3]).isBlank() ? null : x[3]));
+            r.put("sector", x[2]);
+        }
+
+        int failVol = 0, failRsi = 0, failMonth = 0, failStoch = 0;
+        List<Map<String, Object>> finals = new ArrayList<>();
+        for (Map<String, Object> r : rows) {
+            switch (String.valueOf(r.get("failed_condition"))) {
+                case "VOLUME" -> failVol++;
+                case "RSI" -> failRsi++;
+                case "MONTH_RETURN" -> failMonth++;
+                case "STOCHASTIC" -> failStoch++;
+                default -> finals.add(r);
+            }
+        }
+
+        // ── RS: ranking only, after every condition has passed ───────────────────────────
+        long tR = System.currentTimeMillis();
+        if (!finals.isEmpty()) {
+            out.putAll(tracker.attachRelativeStrength(finals, session, "current_price"));
+            finals.sort(StockTrackerService.RS_ORDER);
+        }
+        for (int i = 0; i < finals.size(); i++) finals.get(i).put("rank", i + 1);
+        long rsMs = System.currentTimeMillis() - tR;
+
+        List<Map<String, Object>> ordered = new ArrayList<>(finals);
+        rows.stream().filter(r -> !"ELIGIBLE".equals(r.get("final_eligibility_status")))
+            .sorted(Comparator.comparing(r -> String.valueOf(r.get("symbol"))))
+            .forEach(ordered::add);
+
+        // ── diagnostics: each count is what survived that step and every one before it ──
+        int passPrev = scanned - noPrev - failPrev;
+        int passCross = passPrev - noPrice - failCross;
+        int passBand = passCross - failBand;
+        int passVol = passBand - failVol;
+        int passRsi = passVol - failRsi;
+        int passMonth = passRsi - failMonth;
+        int passStoch = passMonth - failStoch;
+        List<Map<String, Object>> funnel = new ArrayList<>();
+        funnel.add(step("Total Stocks Scanned", scanned, scanned, 0, 0,
+            "Active uploaded stocks with a base price"));
+        funnel.add(step("Passed Previous Close < Base Price", scanned, passPrev, failPrev, noPrev,
+            noPrev + " had no stored previous close"));
+        funnel.add(step("Passed Price Crossing (Live Price >= Base Price)", passPrev, passCross,
+            failCross, noPrice, live ? noPrice + " have no live quote today yet"
+                                     : noPrice + " have no close on " + session));
+        funnel.add(step("Passed Eligibility Return 0% to 5%", passCross, passBand, failBand, 0,
+            "(Live - Base) / Base x 100, inclusive"));
+        funnel.add(step("Passed Volume Condition", passBand, passVol, failVol, 0,
+            "Cumulative volume > average of the previous 20 completed sessions"));
+        funnel.add(step("Passed RSI Condition", passVol, passRsi, failRsi, 0,
+            "Daily RSI(14) 45.0 to 65.0 inclusive"));
+        funnel.add(step("Passed Month Return Condition", passRsi, passMonth, failMonth, 0,
+            "Above 0% and below 10% from the previous month's last session close"));
+        funnel.add(step("Passed Stochastic Condition", passMonth, passStoch, failStoch, 0,
+            "%K crossed above %D (28,3,3) on the current session"));
+        funnel.add(step("Final Eligible Stocks", passStoch, finals.size(), 0, 0,
+            "Ordered by RS vs Nifty 500, volume ratio breaking ties"));
+        out.put("diagnostics", funnel);
+
+        Map<String, Object> timing = new LinkedHashMap<>();
+        timing.put("prices_ms", priceMs);
+        timing.put("history_ms", historyMs);
+        timing.put("indicators_ms", indicatorMs);
+        timing.put("rs_ms", rsMs);
+        timing.put("total_ms", System.currentTimeMillis() - t0);
+        out.put("timing", timing);
 
         out.put("tested", rows.size());
-        out.put("qualified", passed);
+        out.put("scanned", scanned);
+        out.put("qualified", finals.size());
+        out.put("failed_volume", failVol);
         out.put("failed_rsi", failRsi);
         out.put("failed_month_return", failMonth);
-        out.put("no_month_reference", noMonthRef);
-        out.put("stocks", rows);
+        out.put("failed_stochastic", failStoch);
+        out.put("stocks", ordered);
+        if (live) out.put("live_quotes", liveBars.size());
+        if (live && liveBars.isEmpty()) {
+            // Not "nothing qualified": nothing could be judged. Saying so points at the feed (a
+            // lapsed broker token, the live service stopped) instead of at the strategy.
+            out.put("message", "The market session has started but no live quote has been received today, "
+                + "so the price crossing cannot be tested for any stock. Check the broker connection "
+                + "and the live price service; the list fills in as soon as quotes arrive.");
+        } else if (finals.isEmpty()) {
+            out.put("message", live
+                ? "No stock satisfies every condition on live prices yet. The diagnostics show where each one stopped."
+                : "No stock satisfied every condition on " + session + ". The diagnostics show where each one stopped.");
+        }
+        log.info("[Eligible] {} {}: scanned {}, price-qualified {}, eligible {} in {} ms",
+            live ? "LIVE" : "session", session, scanned, rows.size(), finals.size(),
+            timing.get("total_ms"));
         return out;
     }
+
+    private static Map<String, Object> step(String label, int tested, int passed, int failed,
+                                            int notMeasurable, String note) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("condition", label);
+        m.put("tested", tested);
+        m.put("passed", passed);
+        m.put("failed", failed);
+        m.put("not_measurable", notMeasurable);
+        m.put("note", note);
+        return m;
+    }
+
+    /**
+     * Conditions 4-6 for one stock that has passed the three price conditions. Pure - no
+     * database - so it runs in parallel and can be tested on its own.
+     *
+     * @param bars newest first, {@code bars[0]} being the session judged (today's live bar while
+     *        the market is open). Empty when that session has no bar for the stock.
+     */
+    static Map<String, Object> evaluate(String sym, double base, double price, double prevClose,
+                                        double eligibilityReturn,
+                                        List<StockTrackerService.DayBar> bars,
+                                        LocalDate monthStart, TechnicalIndicatorEngine indicator,
+                                        String session) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("symbol", sym);
+        r.put("qualification_date", session);
+        r.put("base_price", base);
+        r.put("previous_close", prevClose);
+        r.put("current_price", price);
+        r.put("close_price", price);
+        r.put("return_pct", eligibilityReturn);
+
+        // 4. Volume: cumulative today against the previous 20 completed sessions.
+        StockTrackerService.VolumeProfile vol =
+            StockTrackerService.volumeProfile(bars, VOLUME_SESSIONS);
+        boolean volOk = vol.full() && vol.todayVolume() > 0 && vol.todayVolume() > vol.average();
+        r.put("volume", Math.round(vol.todayVolume()));
+        r.put("avg_20d_volume", Math.round(vol.average()));
+        r.put("volume_ratio", vol.ratio());
+        r.put("volume_sessions", vol.sessionsUsed());
+        r.put("volume_condition_status", volOk ? "PASS"
+            : (!vol.full() || vol.todayVolume() <= 0) ? "NOT_MEASURABLE" : "FAIL");
+
+        // 5a. RSI(14), the session bar included.
+        Double rsi = null;
+        int depth = Math.min(bars.size(), RSI_DEPTH);
+        if (depth >= 15) {
+            List<Double> cs = new ArrayList<>(depth);
+            for (int i = depth - 1; i >= 0; i--) cs.add(bars.get(i).close());
+            rsi = Math.round(indicator.rsi(cs, 14) * 100.0) / 100.0;
+        }
+        boolean rsiOk = rsiQualifies(rsi);
+        r.put("daily_rsi14", rsi);
+        r.put("rsi14", rsi);
+        r.put("rsi_condition_status", rsi == null ? "NOT_MEASURABLE" : rsiOk ? "PASS" : "FAIL");
+
+        // 5b. Month return: previous month's last session close -> live price.
+        Double ref = null;
+        String refDate = null;
+        for (int i = 1; i < bars.size(); i++) {
+            if (bars.get(i).date().compareTo(monthStart.toString()) < 0 && bars.get(i).close() > 0) {
+                ref = bars.get(i).close();
+                refDate = bars.get(i).date();
+                break;
+            }
+        }
+        Double monthRet = ref == null ? null : Math.round(((price - ref) / ref) * 10000.0) / 100.0;
+        boolean monthOk = monthReturnQualifies(monthRet);
+        r.put("prev_month_end_close", ref);
+        r.put("prev_month_end_reference", refDate);
+        r.put("current_month_return_pct", monthRet);
+        r.put("month_return_condition_status",
+            ref == null ? "NO_REFERENCE_PRICE" : monthOk ? "PASS" : "FAIL");
+
+        // 6. Stochastic 28,3,3: %K crossed above %D on this session.
+        boolean stochOk = false;
+        Double k = null, d = null, kPrev = null, dPrev = null;
+        if (bars.size() >= STOCH_LEN + STOCH_K + STOCH_D + 1) {
+            List<Double> h = new ArrayList<>(), l = new ArrayList<>(), c = new ArrayList<>();
+            for (int i = bars.size() - 1; i >= 0; i--) {
+                h.add(bars.get(i).high()); l.add(bars.get(i).low()); c.add(bars.get(i).close());
+            }
+            double[] now = indicator.stochastic(h, l, c, STOCH_LEN, STOCH_K, STOCH_D);
+            double[] before = indicator.stochastic(h.subList(0, h.size() - 1),
+                l.subList(0, l.size() - 1), c.subList(0, c.size() - 1), STOCH_LEN, STOCH_K, STOCH_D);
+            k = round2(now[0]); d = round2(now[1]); kPrev = round2(before[0]); dPrev = round2(before[1]);
+            stochOk = before[0] <= before[1] && now[0] > now[1];
+        }
+        r.put("stoch_k", k);
+        r.put("stoch_d", d);
+        r.put("stoch_k_prev", kPrev);
+        r.put("stoch_d_prev", dPrev);
+        r.put("stoch_condition_status", k == null ? "NOT_MEASURABLE" : stochOk ? "PASS" : "FAIL");
+
+        // Judged in the order of the rules: the first condition missed is the reason.
+        String failed = !volOk ? "VOLUME" : !rsiOk ? "RSI" : !monthOk ? "MONTH_RETURN"
+            : !stochOk ? "STOCHASTIC" : null;
+        r.put("failed_condition", failed);
+        r.put("existing_conditions_status", volOk ? "PASS" : "FAIL");
+        r.put("final_eligibility_status", failed == null ? "ELIGIBLE" : "NOT_ELIGIBLE");
+        r.put("rs_55d", null);
+        r.put("qualification_reason", failed == null
+            ? "All conditions passed."
+            : switch (failed) {
+                case "VOLUME" -> !vol.full()
+                    ? "Volume: only " + vol.sessionsUsed() + " completed session(s) stored; 20 are needed."
+                    : "Volume " + Math.round(vol.todayVolume()) + " is not above the 20-session average "
+                      + Math.round(vol.average()) + ".";
+                case "RSI" -> rsi == null ? "RSI(14) could not be measured (too little history)."
+                    : "RSI(14) " + rsi + " is outside 45-65.";
+                case "MONTH_RETURN" -> ref == null
+                    ? "No close stored for the previous month's last session."
+                    : "Month return " + monthRet + "% is not above 0% and below 10%.";
+                default -> k == null ? "Stochastic could not be measured (too little history)."
+                    : "Stochastic %K " + k + " did not cross above %D " + d + " (previous " + kPrev
+                      + " / " + dPrev + ").";
+            });
+        return r;
+    }
+
+    private static double round2(double v) { return Math.round(v * 100.0) / 100.0; }
+
 
     // ── daily qualification record ───────────────────────────────────────────
 
@@ -439,15 +794,15 @@ public class EligibleStockQualificationService {
      */
     public byte[] exportCsv(Long userId, Long institutionId, String date, boolean includeFailed) {
         String session = (date == null || date.isBlank()) ? null : date.trim();
-        if (session == null) {
-            List<String> recorded = recordedSessions(userId, institutionId, 1);
-            session = recorded.isEmpty() ? latestCompletedSession() : recorded.get(0);
-        }
 
-        List<Map<String, Object>> rows = storedFor(userId, institutionId, session, false);
+        // No date: the current session, exactly as the screen shows it (live while the market
+        // is open). A date: that session's stored record, or a fresh judgement of it.
+        List<Map<String, Object>> rows = session == null ? List.of()
+            : storedFor(userId, institutionId, session, false);
         String source = "stored record";
         if (rows.isEmpty()) {
             Map<String, Object> computed = qualify(userId, institutionId, session);
+            session = String.valueOf(computed.get("qualification_date"));
             Object list = computed.get("stocks");
             rows = list instanceof List<?> l
                 ? l.stream().filter(Map.class::isInstance)
@@ -469,32 +824,46 @@ public class EligibleStockQualificationService {
         csv.append("Qualification Date (trading session): ")
            .append(session == null ? "unknown" : session).append("\n");
         csv.append("Source: ").append(source).append("\n");
-        csv.append("Conditions: existing 0%-5% eligibility, AND daily RSI(14) 45-65 inclusive, "
-                 + "AND current month return above 0% and below 10%\n");
+        csv.append("Conditions: Previous Close < Base Price, AND Live Price >= Base Price, AND "
+                 + "Eligibility Return 0%-5% inclusive, AND cumulative volume > average of the "
+                 + "previous 20 completed sessions, AND daily RSI(14) 45-65 inclusive, AND current "
+                 + "month return above 0% and below 10%, AND stochastic (28,3,3) %K crossed above "
+                 + "%D. Qualified rows are ordered by RS vs Nifty 500 (55 sessions), volume ratio "
+                 + "breaking ties.\n");
         csv.append("Rows: ").append(rows.size())
            .append(includeFailed ? " (qualified and failed)" : " (qualified only)").append("\n");
         csv.append("Generated: ").append(DateUtil.now()).append("\n");
         csv.append("DISCLAIMER: For educational purposes only. Not SEBI investment advice.\n\n");
 
-        csv.append("Qualification Date,Symbol,Stock Name,Sector,Previous Close,Current Close,"
-                 + "Eligibility Return %,Daily RSI(14),Previous Month End Close,"
-                 + "Current Month Return %,Existing Conditions,RSI Condition,"
-                 + "Month Return Condition,Final Status,Qualification Reason\n");
+        csv.append("Rank,Qualification Date,Symbol,Stock Name,Sector,Base Price,Previous Close,"
+                 + "Current Price,Eligibility Return %,Volume,20D Avg Volume,Volume Ratio,"
+                 + "Daily RSI(14),Previous Month End Close,Current Month Return %,Stoch %K,"
+                 + "Stoch %D,RS 55D,Volume Condition,RSI Condition,Month Return Condition,"
+                 + "Stochastic Condition,Final Status,Qualification Reason\n");
 
         for (Map<String, Object> r : rows) {
-            csv.append(csvCell(r.get("qualification_date"))).append(',')
+            csv.append(csvCell(r.get("rank"))).append(',')
+               .append(csvCell(r.get("qualification_date"))).append(',')
                .append(csvCell(r.get("symbol"))).append(',')
                .append(csvCell(r.get("stock_name"))).append(',')
                .append(csvCell(r.get("sector"))).append(',')
+               .append(csvCell(r.get("base_price"))).append(',')
                .append(csvCell(r.get("previous_close"))).append(',')
                .append(csvCell(r.get("current_price"))).append(',')
                .append(csvCell(r.get("return_pct"))).append(',')
+               .append(csvCell(r.get("volume"))).append(',')
+               .append(csvCell(r.get("avg_20d_volume"))).append(',')
+               .append(csvCell(r.get("volume_ratio"))).append(',')
                .append(csvCell(r.get("daily_rsi14"))).append(',')
                .append(csvCell(r.get("prev_month_end_close"))).append(',')
                .append(csvCell(r.get("current_month_return_pct"))).append(',')
-               .append(csvCell(r.get("existing_conditions_status"))).append(',')
+               .append(csvCell(r.get("stoch_k"))).append(',')
+               .append(csvCell(r.get("stoch_d"))).append(',')
+               .append(csvCell(r.get("rs_55d"))).append(',')
+               .append(csvCell(r.get("volume_condition_status"))).append(',')
                .append(csvCell(r.get("rsi_condition_status"))).append(',')
                .append(csvCell(r.get("month_return_condition_status"))).append(',')
+               .append(csvCell(r.get("stoch_condition_status"))).append(',')
                .append(csvCell(r.get("final_eligibility_status"))).append(',')
                .append(csvCell(r.get("qualification_reason"))).append('\n');
         }

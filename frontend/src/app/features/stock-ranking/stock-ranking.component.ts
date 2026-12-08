@@ -98,7 +98,7 @@ interface WeightConfig {
   <!-- ══════════════════════════════════════════════════════════════════════ -->
   @if (showWeightConfig() && isAdmin()) {
     <div class="bg-card rounded-xl border border-blue-700/40 p-5 mb-5">
-      <div class="flex items-center justify-between mb-4">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div>
           <h3 class="font-bold text-white">⚙️ Ranking Weight Configuration</h3>
           <p class="text-xs text-slate-400 mt-0.5">
@@ -533,7 +533,7 @@ interface WeightConfig {
                 <svg class="w-14 h-14 -rotate-90" viewBox="0 0 56 56">
                   <circle cx="28" cy="28" r="24" fill="none" stroke-width="4" class="stroke-slate-700/60"/>
                   <circle cx="28" cy="28" r="24" fill="none" stroke-width="4"
-                    [attr.stroke]="scoreStroke(stock.composite_score)"
+                    [style.stroke]="scoreStroke(stock.composite_score)"
                     [attr.stroke-dasharray]="'150.8'"
                     [attr.stroke-dashoffset]="150.8 - (stock.composite_score / 100 * 150.8)"
                     stroke-linecap="round"/>
@@ -611,7 +611,7 @@ interface WeightConfig {
             <tbody>
               @for (stock of sortedResults().slice(0,30); track stock.symbol) {
                 <tr class="border-b border-slate-700/20 hover:bg-slate-800/20">
-                  <td class="px-3 py-2 sticky left-0 bg-[#0B1E3D] z-10 border-r border-slate-700/30">
+                  <td class="px-3 py-2 sticky left-0 bg-[color:var(--bg)] z-10 border-r border-slate-700/30">
                     <span class="text-slate-500 mr-1">{{ stock.rank }}.</span>
                     <span class="font-semibold text-white">{{ stock.symbol }}</span>
                   </td>
@@ -623,7 +623,7 @@ interface WeightConfig {
                       @let rawScore = getParamScore(stock, key);
                       <span class="inline-block w-8 py-0.5 rounded text-center text-xs font-mono"
                         [style.background-color]="heatmapBg(rawScore)"
-                        [style.color]="rawScore >= 7 ? '#fff' : rawScore >= 4 ? '#cbd5e1' : '#94a3b8'">
+                        [style.color]="rawScore >= 7 ? 'var(--tx-ffffff, #fff)' : rawScore >= 4 ? 'var(--text-2)' : 'var(--text-muted)'">
                         {{ rawScore | number:'1.0-0' }}
                       </span>
                     </td>
@@ -942,10 +942,10 @@ export class StockRankingComponent implements OnInit {
   }
 
   scoreStroke(score: number): string {
-    if (score >= 72) return '#10b981';
-    if (score >= 55) return '#22c55e';
-    if (score >= 40) return '#eab308';
-    return '#64748b';
+    if (score >= 72) return 'var(--tx-10b981, #10b981)';
+    if (score >= 55) return 'var(--tx-22c55e, #22c55e)';
+    if (score >= 40) return 'var(--tx-eab308, #eab308)';
+    return 'var(--tx-64748b, #64748b)';
   }
 
   rrClass(rr: number): string {

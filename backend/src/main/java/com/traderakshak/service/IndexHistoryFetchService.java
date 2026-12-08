@@ -4,17 +4,24 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Loads daily index history from NSE's all-index close file.
@@ -41,6 +48,86 @@ public class IndexHistoryFetchService {
     private final NseExchangeFetchService nseFetch;
     private final PlatformTransactionManager transactionManager;
     @PersistenceContext private EntityManager em;
+
+    private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
+
+    @Value("${indexclose.auto.enabled:true}")
+    private boolean autoEnabled;
+
+    /** How far back the catch-up looks for a session with no index closes. */
+    @Value("${indexclose.auto.lookback.days:10}")
+    private int autoLookbackDays;
+
+    /** NSE publishes the day's all-index file in the evening; asking earlier only earns a 404. */
+    @Value("${indexclose.auto.after:18:00}")
+    private String autoAfter;
+
+    /** Past dates NSE had no file for (holidays), so the hourly check does not ask again. */
+    private final Set<LocalDate> noFileDates = ConcurrentHashMap.newKeySet();
+
+    /**
+     * Stores each session's official index closes - OHLC, volume and turnover for every NSE
+     * index - without anyone pressing Fetch.
+     *
+     * <p>Until now index_data was filled only by hand, so on a normal day nothing about the
+     * indices was stored at all. This runs hourly and asks only for what is MISSING: any weekday
+     * in the last {@code indexclose.auto.lookback.days} with no rows, plus today once the file
+     * is due. Polling for the gap rather than firing at one clock time is deliberate - a cron at
+     * a fixed minute never fires on a machine that was asleep or a server that was restarting
+     * then, and the day is simply lost. A missed evening is picked up on the next run.
+     *
+     * <p>Live intraday index bars (no volume - the feed has none for an index) are stored
+     * separately by the live feed into broker_index_candles.
+     */
+    @Scheduled(initialDelayString = "${indexclose.auto.initial.delay.ms:180000}",
+               fixedDelayString = "${indexclose.auto.interval.ms:3600000}")
+    public void fetchMissingIndexCloses() {
+        if (!autoEnabled) return;
+        try {
+            ZonedDateTime now = ZonedDateTime.now(IST);
+            LocalDate today = now.toLocalDate();
+            boolean todayDue = !now.toLocalTime().isBefore(parseTime(autoAfter));
+            Set<String> stored = storedDates(today.minusDays(Math.max(1, autoLookbackDays)));
+
+            for (LocalDate d = today.minusDays(Math.max(1, autoLookbackDays)); !d.isAfter(today); d = d.plusDays(1)) {
+                if (d.getDayOfWeek().getValue() >= 6) continue;
+                if (d.equals(today) && !todayDue) continue;
+                if (stored.contains(d.toString()) || noFileDates.contains(d)) continue;
+
+                Map<String, Object> r = fetchRange(d.toString(), d.toString());
+                int fetched = ((Number) r.getOrDefault("days_fetched", 0)).intValue();
+                int noFile = ((Number) r.getOrDefault("days_no_file", 0)).intValue();
+                if (fetched > 0) {
+                    log.info("[IndexClose] Stored NSE index closes for {}: {} row(s).", d, r.get("rows_written"));
+                } else if (noFile > 0 && d.isBefore(today)) {
+                    noFileDates.add(d);                    // holiday - stop asking
+                    log.info("[IndexClose] No NSE index file for {} (market holiday).", d);
+                } else if (Boolean.FALSE.equals(r.get("success"))) {
+                    // Stop here: when NSE refuses one day it refuses them all (a blocked host, the
+                    // site down), so asking for every other missing day only repeats the warning.
+                    log.warn("[IndexClose] Index close fetch for {} failed; will retry next run: {}", d, r.get("failures"));
+                    break;
+                }
+            }
+        } catch (Exception e) {
+            log.warn("[IndexClose] Automatic index close fetch failed: {}", e.getMessage());
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private Set<String> storedDates(LocalDate from) {
+        Set<String> out = new java.util.HashSet<>();
+        for (Object o : em.createNativeQuery(
+                "SELECT DISTINCT trade_date FROM index_data WHERE trade_date >= ?")
+                .setParameter(1, from.toString()).getResultList()) {
+            if (o != null) out.add(String.valueOf(o));
+        }
+        return out;
+    }
+
+    private static LocalTime parseTime(String hhmm) {
+        try { return LocalTime.parse(hhmm); } catch (Exception e) { return LocalTime.of(18, 0); }
+    }
 
     /**
      * Fetches every trading day in the range.

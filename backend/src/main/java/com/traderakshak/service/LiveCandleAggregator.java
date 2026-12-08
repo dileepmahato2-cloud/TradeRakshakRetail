@@ -428,6 +428,11 @@ public class LiveCandleAggregator {
      */
     private void recordCoverage(ZonedDateTime ist, Coverage c) {
         if (!c.symbolsMeasurable()) return;   // nothing measured, nothing worth recording
+        // More symbols stored than "subscribed" means the denominator is the fallback watchlist
+        // count (live_price_subscriptions), not the feed's universe - the ratio is meaningless
+        // (1,291 of 12 is 10,758%) and overflowed coverage_pct NUMERIC(6,2) every two minutes
+        // on the server. Nothing measured against the universe, nothing recorded.
+        if (c.symbols > c.expectedSymbols) return;
         try {
             final String day = ist.toLocalDate().toString();
             final String now = ist.toLocalDateTime().format(CANDLE_TS);
@@ -575,18 +580,48 @@ public class LiveCandleAggregator {
         }
         if (ready.isEmpty()) return;
 
-        try {
-            new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
-                for (Bar bar : ready) persist(bar);
-            });
-            long total = barsWritten.addAndGet(ready.size());
+        List<Bar> failed = persistAll(ready, "flush");
+        // Put failures back rather than lose the bars; the next flush retries them.
+        for (Bar bar : failed) openBars.putIfAbsent(bar.key(), bar);
+        int stored = ready.size() - failed.size();
+        if (stored > 0) {
+            long total = barsWritten.addAndGet(stored);
             log.info("[LiveCandles] Stored {} completed {}-minute bar(s) ({} total today, {} ticks folded).",
-                ready.size(), intervalMinutes, total, ticksApplied.get());
-        } catch (Exception e) {
-            // Put them back rather than lose the bars; the next flush retries.
-            for (Bar bar : ready) openBars.putIfAbsent(bar.key(), bar);
-            log.warn("[LiveCandles] Could not store {} bar(s), will retry: {}", ready.size(), e.getMessage());
+                stored, intervalMinutes, total, ticksApplied.get());
         }
+    }
+
+    /**
+     * Writes equity bars and index bars in SEPARATE transactions and returns what failed.
+     *
+     * <p>One transaction for both meant any failure on the index side - a missing table on a
+     * database Flyway had not reached, a bad row - rolled back every stock bar beside it, and
+     * the retry failed the same way each minute: the stock candles would silently stop being
+     * stored because of the indices. Indices can now fail alone.
+     */
+    private List<Bar> persistAll(List<Bar> bars, String when) {
+        List<Bar> equities = new ArrayList<>(), indices = new ArrayList<>();
+        for (Bar b : bars) (isIndexSegment(b.exchangeSegment) ? indices : equities).add(b);
+        List<Bar> failed = new ArrayList<>();
+        for (List<Bar> group : List.of(equities, indices)) {
+            if (group.isEmpty()) continue;
+            try {
+                new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
+                    for (Bar bar : group) persist(bar);
+                });
+            } catch (Exception e) {
+                failed.addAll(group);
+                log.warn("[LiveCandles] {}: could not store {} {} bar(s): {}", when, group.size(),
+                    group == indices ? "index" : "stock", e.getMessage());
+            }
+        }
+        return failed;
+    }
+
+    /** One bar straight to the table - for the integration test of the write itself. */
+    void writeBarForTest(String symbol, String securityId, String exchangeSegment, LocalDateTime bucket,
+                         double price, double volume, double cumulative) {
+        persist(new Bar(symbol, symbol, securityId, exchangeSegment, bucket, price, volume, cumulative));
     }
 
     /** Clears in-memory state after the close so a new session starts clean. */
@@ -596,14 +631,8 @@ public class LiveCandleAggregator {
         List<Bar> remaining = new ArrayList<>(openBars.values());
         openBars.clear();
         if (!remaining.isEmpty()) {
-            try {
-                new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
-                    for (Bar bar : remaining) persist(bar);
-                });
-                log.info("[LiveCandles] Session close: stored {} final bar(s).", remaining.size());
-            } catch (Exception e) {
-                log.warn("[LiveCandles] Session-close store failed: {}", e.getMessage());
-            }
+            List<Bar> failed = persistAll(remaining, "session close");
+            log.info("[LiveCandles] Session close: stored {} final bar(s).", remaining.size() - failed.size());
         }
         lastCumulativeVolume.clear();
     }
@@ -627,16 +656,10 @@ public class LiveCandleAggregator {
         List<Bar> remaining = new ArrayList<>(openBars.values());
         openBars.clear();
         if (remaining.isEmpty()) return;
-        try {
-            new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
-                for (Bar bar : remaining) persist(bar);
-            });
-            log.info("[LiveCandles] Shutdown: wrote {} partial {}-minute bar(s) before exit.",
-                remaining.size(), intervalMinutes);
-        } catch (Exception e) {
-            log.warn("[LiveCandles] Shutdown flush failed, {} bar(s) lost: {}",
-                remaining.size(), e.getMessage());
-        }
+        List<Bar> failed = persistAll(remaining, "shutdown");
+        log.info("[LiveCandles] Shutdown: wrote {} partial {}-minute bar(s) before exit{}.",
+            remaining.size() - failed.size(), intervalMinutes,
+            failed.isEmpty() ? "" : " (" + failed.size() + " lost)");
     }
 
     /**
@@ -646,22 +669,28 @@ public class LiveCandleAggregator {
     private void persist(Bar bar) {
         String candleTime = bar.bucket.format(CANDLE_TS);
         String tradeDate = bar.bucket.toLocalDate().toString();
-        em.createNativeQuery(
-            "INSERT INTO broker_market_candles " +
+        boolean index = isIndexSegment(bar.exchangeSegment);
+        // Index bars go to their own table: see V72__broker_index_candles.sql for why they must
+        // not sit among the equities. Same columns and conflict key, so one statement serves both.
+        String table = index ? INDEX_TABLE : "broker_market_candles";
+        String kind = index ? "INDEX" : "EQUITY";
+        org.hibernate.query.NativeQuery<?> q = em.createNativeQuery(
+            "INSERT INTO " + table + " " +
             "(broker_name,broker_security_id,exchange,exchange_segment,segment,instrument_type," +
             " symbol,trading_symbol,candle_mode,interval_key,interval_minutes," +
             " candle_time,trade_date,open,high,low,close,volume,total_volume,source,data_type) " +
             // Inlined (sanitised) so the positional parameters below keep their numbers.
-            "VALUES ('" + brokerSql(bar.broker) + "',?,'NSE',?,'EQUITY','EQUITY',?,?,'INTRADAY',?,?,?,?,?,?,?,?,?,?,'LIVE',?) " +
+            "VALUES ('" + brokerSql(bar.broker) + "',?,'NSE',?,'" + kind + "','" + kind + "',?,?,'INTRADAY',?,?,?,?,?,?,?,?,?,?,'LIVE',?) " +
             "ON CONFLICT (broker_name,broker_security_id,exchange_segment,candle_mode,interval_key,candle_time) " +
-            "DO UPDATE SET high=GREATEST(broker_market_candles.high,EXCLUDED.high)," +
-            "              low=LEAST(broker_market_candles.low,EXCLUDED.low)," +
+            "DO UPDATE SET high=GREATEST(" + table + ".high,EXCLUDED.high)," +
+            "              low=LEAST(" + table + ".low,EXCLUDED.low)," +
             "              close=EXCLUDED.close," +
             "              volume=EXCLUDED.volume," +
             // GREATEST, not EXCLUDED: a cumulative figure only ever grows, so a late or re-sent
             // write carrying an older reading must not lower what is already stored.
-            "              total_volume=GREATEST(COALESCE(broker_market_candles.total_volume,0)," +
+            "              total_volume=GREATEST(COALESCE(" + table + ".total_volume,0)," +
             "                                    COALESCE(EXCLUDED.total_volume,0))")
+            .unwrap(org.hibernate.query.NativeQuery.class)
             .setParameter(1, bar.securityId)
             .setParameter(2, bar.exchangeSegment)
             .setParameter(3, bar.symbol)
@@ -674,13 +703,16 @@ public class LiveCandleAggregator {
             .setParameter(10, bar.high)
             .setParameter(11, bar.low)
             .setParameter(12, bar.close)
-            .setParameter(13, bar.volume)
+            // An index has no traded volume on the feed. NULL says "not measured"; a 0 would
+            // read as a measured session with nothing traded. Bound with an explicit type,
+            // because an untyped null reaches PostgreSQL without one and the REAL column rejects it.
+            .setParameter(13, index ? null : bar.volume, org.hibernate.type.StandardBasicTypes.DOUBLE)
             // volume = this bar's own slice; total_volume = the day's running total. They were
             // both the slice, which made total_volume a duplicate of a column beside it and left
             // the cumulative reading - the only one that survives a late connect - unstored.
-            .setParameter(14, bar.cumulativeVolume)
-            .setParameter(15, "Live " + intervalMinutes + "-minute candles")
-            .executeUpdate();
+            .setParameter(14, index ? null : bar.cumulativeVolume, org.hibernate.type.StandardBasicTypes.DOUBLE)
+            .setParameter(15, (index ? "Live index " : "Live ") + intervalMinutes + "-minute candles");
+        q.executeUpdate();
     }
 
     /**
@@ -912,6 +944,22 @@ public class LiveCandleAggregator {
         + "ON CONFLICT (broker_name,broker_security_id,exchange_segment,candle_mode,"
         + "interval_key,candle_time) DO NOTHING";
 
+    /** Live NSE index bars - kept out of broker_market_candles (V72). */
+    static final String INDEX_TABLE = "broker_index_candles";
+
+    /** Dhan's live-feed segment for indices; NSE_I is the same thing as the instrument master spells it. */
+    static boolean isIndexSegment(String exchangeSegment) {
+        return "IDX_I".equalsIgnoreCase(exchangeSegment) || "NSE_I".equalsIgnoreCase(exchangeSegment);
+    }
+
+    /**
+     * The same fold over the index table. Index bars have no volume, so the day's volume stays
+     * NULL - the official figure, with turnover, arrives from NSE's all-index file into index_data.
+     */
+    static final String INDEX_DAILY_FOLD_SQL = DAILY_FOLD_SQL
+        .replace("broker_market_candles", INDEX_TABLE)
+        .replace("'NSE', z.exchange_segment, 'EQUITY', 'EQUITY'", "'NSE', z.exchange_segment, 'INDEX', 'INDEX'");
+
     /** Weekly and monthly bars are derived here too; kept distinct from the daily marker. */
     static final String DERIVED_PERIOD_TYPE = "Period Candles (derived from daily)";
 
@@ -1048,6 +1096,7 @@ public class LiveCandleAggregator {
 
     public int writeDailyCandlesFor(String tradeDate) {
         if (tradeDate == null || tradeDate.isBlank()) return 0;
+        writeIndexDailyCandlesFor(tradeDate);
         try {
             return new TransactionTemplate(transactionManager).execute(status ->
                 em.createNativeQuery(
@@ -1057,6 +1106,22 @@ public class LiveCandleAggregator {
                 .executeUpdate());
         } catch (Exception e) {
             log.warn("[EodCandle] Could not write daily candles for {}: {}", tradeDate, e.getMessage());
+            return 0;
+        }
+    }
+
+    /** Index daily bars from the day's live index bars. Separate count: never mixed into the equity one. */
+    int writeIndexDailyCandlesFor(String tradeDate) {
+        try {
+            Integer n = new TransactionTemplate(transactionManager).execute(status ->
+                em.createNativeQuery(INDEX_DAILY_FOLD_SQL)
+                .setParameter("d", tradeDate)
+                .setParameter("pref", intervalMinutes)
+                .executeUpdate());
+            if (n != null && n > 0) log.info("[EodCandle] Index daily candle stored for {} index(es) on {}", n, tradeDate);
+            return n == null ? 0 : n;
+        } catch (Exception e) {
+            log.warn("[EodCandle] Could not write index daily candles for {}: {}", tradeDate, e.getMessage());
             return 0;
         }
     }

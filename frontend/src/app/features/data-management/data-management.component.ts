@@ -55,18 +55,18 @@ export type DwSection =
   styles: [`
     /* Manual-entry form fields: label above input, so a long label never squeezes the
        field it belongs to on a narrow screen. */
-    .mf { display:flex; flex-direction:column; gap:4px; font-size:10px; color:#94a3b8; }
+    .mf { display:flex; flex-direction:column; gap:4px; font-size:10px; color:var(--text-muted); }
     .mf > span { font-weight:600; }
-    .mf input, .mf select { background:#0b1725; color:#e2e8f0; border:1px solid #203650;
+    .mf input, .mf select { background:var(--surface-sunken); color:var(--text); border:1px solid var(--border);
                             border-radius:4px; padding:5px 7px; font-size:11px; width:100%; }
-    .mf input:focus, .mf select:focus { outline:none; border-color:#3b82f6; }
+    .mf input:focus, .mf select:focus { outline:none; border-color:var(--bd-3b82f6, #3b82f6); }
     /* Indeterminate progress: used whenever the backend has not told us the total.
        A sliding sweep says "working, length unknown" without implying a measured
        fraction, which a part-filled bar would. */
     .progress-indeterminate { position:relative; overflow:hidden; }
     .progress-indeterminate::after {
       content:''; position:absolute; top:0; bottom:0; left:0; width:35%;
-      background:linear-gradient(90deg, transparent, #60a5fa, transparent);
+      background:linear-gradient(90deg, transparent, var(--bg-60a5fa, #60a5fa), transparent);
       animation: dwSweep 1.4s ease-in-out infinite;
     }
     @keyframes dwSweep {
@@ -80,115 +80,109 @@ export type DwSection =
        Wraps instead of scrolling horizontally: 14 items do not fit one row on a
        laptop, and a nav you have to scroll to discover hides its own contents. */
     .dw-nav { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px;
-              padding:10px; border:1px solid #203650; border-radius:8px;
-              background:#0d1b2a; }
+              padding:10px; border:1px solid var(--border); border-radius:8px;
+              background:var(--surface-sunken); }
     .dw-nav-btn { display:inline-flex; align-items:center; gap:6px;
-                  background:#132334; color:#cbd5e1; border:1px solid #203650;
+                  background:var(--surface); color:var(--text-2); border:1px solid var(--border);
                   border-radius:6px; padding:6px 10px; font-size:11px;
                   font-weight:600; cursor:pointer; transition:background .12s,
                   border-color .12s, color .12s; }
-    .dw-nav-btn:hover { background:#18293c; color:#fff; border-color:#2b4a6e; }
-    .dw-nav-btn.active { background:#1d4ed8; color:#fff; border-color:#3b82f6; }
+    .dw-nav-btn:hover { background:var(--surface-raised); color:var(--tx-ffffff, #fff); border-color:var(--border-strong); }
+    .dw-nav-btn.active { background:var(--bg-1d4ed8, #1d4ed8); color:#fff; border-color:var(--bd-3b82f6, #3b82f6); }
     .dw-nav-num { display:inline-flex; align-items:center; justify-content:center;
                   min-width:16px; height:16px; border-radius:4px;
-                  background:#0b1725; color:#7f9cc0; font-size:9px; font-weight:800; }
-    .dw-nav-btn.active .dw-nav-num { background:#0b2a6b; color:#dbeafe; }
+                  background:var(--surface-sunken); color:var(--tx-7f9cc0, #7f9cc0); font-size:9px; font-weight:800; }
+    .dw-nav-btn.active .dw-nav-num { background:var(--primary-soft); color:var(--tx-dbeafe, #dbeafe); }
     @media (max-width: 640px) {
       .dw-nav { gap:4px; padding:8px; }
       .dw-nav-btn { font-size:10px; padding:5px 8px; }
     }
 
-    :host { display:block; min-height:100vh; background:#0b1e3d; color:#e2e8f0; }
+    :host { display:block; min-height:100vh; background:var(--bg); color:var(--text); }
     .page { padding:20px; max-width:100%; }
-    .title { font-size:22px; font-weight:800; color:#fff; margin-bottom:4px; }
-    .subtle { color:#94a3b8; font-size:12px; }
-    .panel { background:#10233d; border:1px solid #223a56; border-radius:8px; overflow:hidden; }
+    .title { font-size:22px; font-weight:800; color:var(--tx-ffffff, #fff); margin-bottom:4px; }
+    .subtle { color:var(--text-muted); font-size:12px; }
+    .panel { background:var(--surface); border:1px solid var(--border); border-radius:8px; overflow:hidden; }
     .table-wrap { overflow-x:auto; }
     table { width:100%; border-collapse:collapse; min-width:1240px; }
-    th { background:#173456; color:#fff; font-size:13px; text-align:left; padding:10px; border-bottom:1px solid #2a4668; }
-    td { padding:10px; border-bottom:1px solid #203650; font-size:12px; vertical-align:middle; }
+    th { background:var(--primary-soft); color:#fff; font-size:13px; text-align:left; padding:10px; border-bottom:1px solid var(--border-strong); }
+    td { padding:10px; border-bottom:1px solid var(--border); font-size:12px; vertical-align:middle; }
     .warehouse-row { height:64px; }
     .warehouse-row td { border-bottom:0; vertical-align:middle; }
-    .accepted-detail-row td { padding:0 10px 12px; border-bottom:1px solid #203650; }
-    tr:hover td { background:#132942; }
-    .select, .input { background:#0b1829; border:1px solid #2a4668; border-radius:6px; color:#e2e8f0; padding:7px 8px; font-size:12px; width:100%; }
+    .accepted-detail-row td { padding:0 10px 12px; border-bottom:1px solid var(--border); }
+    tr:hover td { background:var(--surface-raised); }
+    .select, .input { background:var(--surface-sunken); border:1px solid var(--border-strong); border-radius:6px; color:var(--text); padding:7px 8px; font-size:12px; width:100%; }
     .btn { border:0; border-radius:6px; padding:8px 12px; font-size:12px; font-weight:700; cursor:pointer; white-space:nowrap; }
-    .btn-primary { background:#1d6adb; color:#fff; }
-    .btn-primary:hover { background:#1a5fc7; }
-    .btn-secondary { background:#1f334c; color:#cbd5e1; border:1px solid #355274; }
-    .btn-danger { background:#dc2626; color:#fff; }
+    .btn-primary { background:var(--primary); color:#fff; }
+    .btn-primary:hover { background:var(--primary-hover); }
+    .btn-secondary { background:var(--border); color:var(--text-2); border:1px solid var(--border-strong); }
+    .btn-danger { background:var(--bg-dc2626, #dc2626); color:#fff; }
     .btn:disabled { opacity:.45; cursor:not-allowed; }
-    .chip { display:inline-flex; align-items:center; border-radius:999px; border:1px solid #355274; padding:3px 8px; color:#cbd5e1; font-size:11px; margin:0 4px 4px 0; }
-    .note { color:#8fb4d8; font-size:11px; line-height:1.4; max-width:310px; }
+    .chip { display:inline-flex; align-items:center; border-radius:999px; border:1px solid var(--border-strong); padding:3px 8px; color:var(--text-2); font-size:11px; margin:0 4px 4px 0; }
+    .note { color:var(--text-muted); font-size:11px; line-height:1.4; max-width:310px; }
     .data-type-cell { min-height:44px; display:flex; align-items:center; }
-    .data-type-name { font-weight:800; color:#fff; font-size:14px; line-height:1.2; }
-    .accepted-file { color:#8fb4d8; font-size:11px; line-height:1.25; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:720px; }
+    .data-type-name { font-weight:800; color:var(--tx-ffffff, #fff); font-size:14px; line-height:1.2; }
+    .accepted-file { color:var(--text-muted); font-size:11px; line-height:1.25; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:720px; }
     .control-cell { vertical-align:middle; }
-    .row-status { display:inline-flex; align-items:center; min-width:86px; justify-content:center; border-radius:999px; border:1px solid #355274; padding:4px 8px; font-size:11px; font-weight:800; color:#cbd5e1; text-transform:capitalize; }
-    .row-status.running { color:#bfdbfe; border-color:#2563eb; background:rgba(37,99,235,.16); }
-    .row-status.completed { color:#bbf7d0; border-color:#16a34a; background:rgba(22,163,74,.16); }
-    .row-status.failed { color:#fecaca; border-color:#dc2626; background:rgba(220,38,38,.16); }
-    .row-status.stopped { color:#fde68a; border-color:#d97706; background:rgba(217,119,6,.16); }
-    .file { color:#cbd5e1; font-size:11px; max-width:220px; }
+    .row-status { display:inline-flex; align-items:center; min-width:86px; justify-content:center; border-radius:999px; border:1px solid var(--border-strong); padding:4px 8px; font-size:11px; font-weight:800; color:var(--text-2); text-transform:capitalize; }
+    .row-status.running { color:var(--tx-bfdbfe, #bfdbfe); border-color:var(--bd-2563eb, #2563eb); background:rgba(37,99,235,.16); }
+    .row-status.completed { color:var(--tx-bbf7d0, #bbf7d0); border-color:var(--bd-16a34a, #16a34a); background:rgba(22,163,74,.16); }
+    .row-status.failed { color:var(--tx-fecaca, #fecaca); border-color:var(--bd-dc2626, #dc2626); background:rgba(220,38,38,.16); }
+    .row-status.stopped { color:var(--tx-fde68a, #fde68a); border-color:var(--bd-d97706, #d97706); background:rgba(217,119,6,.16); }
+    .file { color:var(--text-2); font-size:11px; max-width:220px; }
     .status-backdrop { position:fixed; inset:0; background:rgba(0,0,0,.58); display:flex; align-items:flex-start; justify-content:center; z-index:10000; padding:24px 16px; overflow:auto; }
-    .status-dialog { width:min(680px, 100%); max-height:calc(100vh - 48px); overflow:auto; background:#10233d; border:1px solid #2a4668; border-radius:8px; padding:20px; box-shadow:0 18px 50px rgba(0,0,0,.4); }
-    .backfill-sticky { position:sticky; top:0; z-index:20; margin-bottom:14px; background:#10233d; border:1px solid #2a4668; border-left:4px solid #60a5fa; border-radius:8px; padding:12px 14px; }
-    .mini-progress { height:8px; background:#203650; border-radius:999px; overflow:hidden; margin-top:8px; }
-    .status-title { color:#fff; font-weight:800; font-size:16px; margin-bottom:8px; }
-    .status-line { display:flex; justify-content:space-between; gap:14px; padding:8px 0; border-bottom:1px solid #203650; font-size:12px; }
-    .spinner { width:18px; height:18px; border:2px solid rgba(255,255,255,.3); border-top-color:#60a5fa; border-radius:50%; animation:spin .8s linear infinite; }
+    .status-dialog { width:min(680px, 100%); max-height:calc(100vh - 48px); overflow:auto; background:var(--surface); border:1px solid var(--border-strong); border-radius:8px; padding:20px; box-shadow:0 18px 50px rgba(0,0,0,.4); }
+    .backfill-sticky { position:sticky; top:0; z-index:20; margin-bottom:14px; background:var(--surface); border:1px solid var(--border-strong); border-left:4px solid var(--bd-60a5fa, #60a5fa); border-radius:8px; padding:12px 14px; }
+    .mini-progress { height:8px; background:var(--border); border-radius:999px; overflow:hidden; margin-top:8px; }
+    .status-title { color:var(--tx-ffffff, #fff); font-weight:800; font-size:16px; margin-bottom:8px; }
+    .status-line { display:flex; justify-content:space-between; gap:14px; padding:8px 0; border-bottom:1px solid var(--border); font-size:12px; }
+    .spinner { width:18px; height:18px; border:2px solid rgba(255,255,255,.3); border-top-color:var(--bd-60a5fa, #60a5fa); border-radius:50%; animation:spin .8s linear infinite; }
     .progress-grid { display:grid; grid-template-columns:112px 1fr; gap:12px; align-items:center; margin:10px 0; }
     /* Filled by a conic-gradient bound to the live percentage. It used to be a plain
        border with one edge coloured, which looked like a ring but could never move. */
     .progress-ring { width:96px; height:96px; border-radius:50%; display:grid; place-items:center; transition:background .4s ease; }
-    .progress-ring-inner { width:78px; height:78px; border-radius:50%; background:#0b1a2d; display:grid; place-items:center; }
-    .progress-bar { height:18px; border-radius:999px; background:#203650; overflow:hidden; }
-    .progress-fill { height:100%; background:#60a5fa; }
+    .progress-ring-inner { width:78px; height:78px; border-radius:50%; background:var(--surface-sunken); display:grid; place-items:center; }
+    .progress-bar { height:18px; border-radius:999px; background:var(--border); overflow:hidden; }
+    .progress-fill { height:100%; background:var(--bg-60a5fa, #60a5fa); }
     .progress-meta { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; }
-    .progress-meta-item,.step-item { background:#0b1a2d; border:1px solid #203650; border-radius:6px; padding:8px; }
+    .progress-meta-item,.step-item { background:var(--surface-sunken); border:1px solid var(--border); border-radius:6px; padding:8px; }
     .step-track { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; margin-top:12px; }
-    .step-item.done { border-color:#22c55e; }
-    .step-item.running { border-color:#60a5fa; }
-    .step-item.failed { border-color:#ef4444; }
-    .step-label { color:#cbd5e1; font-size:10px; font-weight:800; }
-    .pager { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:10px 14px; border-top:1px solid #203650; }
+    .step-item.done { border-color:var(--bd-22c55e, #22c55e); }
+    .step-item.running { border-color:var(--bd-60a5fa, #60a5fa); }
+    .step-item.failed { border-color:var(--bd-ef4444, #ef4444); }
+    .step-label { color:var(--text-2); font-size:10px; font-weight:800; }
+    .pager { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:10px 14px; border-top:1px solid var(--border); }
     .pager-controls { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-    .dash-card { background:#10233d; border:1px solid #223a56; border-radius:8px; padding:12px; text-align:center; }
+    .dash-card { background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:12px; text-align:center; }
     .dash-val { font-size:18px; font-weight:900; line-height:1.2; }
-    .dash-label { color:#94a3b8; font-size:10px; margin-top:4px; }
-    .text-blue { color:#60a5fa; } .text-green { color:#34d399; } .text-red { color:#f87171; }
-    .text-cyan { color:#22d3ee; } .text-amber { color:#fbbf24; } .text-purple { color:#a78bfa; }
-    .text-slate { color:#94a3b8; }
-    .tab-btn { background:#10233d; border:1px solid #223a56; color:#94a3b8; padding:10px 20px; font-size:13px; font-weight:700; cursor:pointer; border-radius:6px 6px 0 0; border-bottom:0; }
-    .tab-btn.active { background:#173456; color:#fff; border-color:#2a4668; }
-    .tab-btn:hover:not(.active) { background:#132942; color:#cbd5e1; }
-    .smart-step { display:flex; align-items:flex-start; gap:8px; padding:6px 0; border-bottom:1px solid #203650; font-size:12px; }
+    .dash-label { color:var(--text-muted); font-size:10px; margin-top:4px; }
+    .text-blue { color:var(--tx-60a5fa, #60a5fa); } .text-green { color:var(--tx-34d399, #34d399); } .text-red { color:var(--tx-f87171, #f87171); }
+    .text-cyan { color:var(--tx-22d3ee, #22d3ee); } .text-amber { color:var(--tx-fbbf24, #fbbf24); } .text-purple { color:var(--tx-a78bfa, #a78bfa); }
+    .text-slate { color:var(--text-muted); }
+    .tab-btn { background:var(--surface); border:1px solid var(--border); color:var(--text-muted); padding:10px 20px; font-size:13px; font-weight:700; cursor:pointer; border-radius:6px 6px 0 0; border-bottom:0; }
+    .tab-btn.active { background:var(--primary-soft); color:#fff; border-color:var(--border-strong); }
+    .tab-btn:hover:not(.active) { background:var(--surface-raised); color:var(--text-2); }
+    .smart-step { display:flex; align-items:flex-start; gap:8px; padding:6px 0; border-bottom:1px solid var(--border); font-size:12px; }
     .smart-step-icon { width:18px; height:18px; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:13px; }
-    .error-code-badge { display:inline-block; background:rgba(245,158,11,.15); border:1px solid #78350f; border-radius:4px; padding:2px 8px; color:#fbbf24; font-family:monospace; font-size:11px; font-weight:700; }
-    .resolution-box { background:#0b1a2d; border:1px solid #203650; border-radius:6px; padding:10px 12px; margin-top:8px; }
-    .resolution-title { color:#60a5fa; font-size:11px; font-weight:700; margin-bottom:4px; }
-    .resolution-text { color:#cbd5e1; font-size:11px; line-height:1.5; }
+    .error-code-badge { display:inline-block; background:rgba(245,158,11,.15); border:1px solid var(--bd-78350f, #78350f); border-radius:4px; padding:2px 8px; color:var(--tx-fbbf24, #fbbf24); font-family:monospace; font-size:11px; font-weight:700; }
+    .resolution-box { background:var(--surface-sunken); border:1px solid var(--border); border-radius:6px; padding:10px 12px; margin-top:8px; }
+    .resolution-title { color:var(--tx-60a5fa, #60a5fa); font-size:11px; font-weight:700; margin-bottom:4px; }
+    .resolution-text { color:var(--text-2); font-size:11px; line-height:1.5; }
     .sm-stats { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; padding:14px; }
-    .sm-stat { background:#0b1a2d; border:1px solid #203650; border-radius:8px; padding:12px; text-align:center; }
+    .sm-stat { background:var(--surface-sunken); border:1px solid var(--border); border-radius:8px; padding:12px; text-align:center; }
     .sm-stat-val { font-size:20px; font-weight:900; line-height:1.2; }
-    .sm-stat-label { color:#94a3b8; font-size:10px; margin-top:4px; text-transform:uppercase; letter-spacing:.5px; }
+    .sm-stat-label { color:var(--text-muted); font-size:10px; margin-top:4px; text-transform:uppercase; letter-spacing:.5px; }
     .sm-actions { display:flex; gap:8px; flex-wrap:wrap; padding:0 14px 14px; }
-    .sm-filters { display:flex; gap:8px; flex-wrap:wrap; align-items:center; padding:10px 14px; border-bottom:1px solid #203650; background:#0d1f38; }
+    .sm-filters { display:flex; gap:8px; flex-wrap:wrap; align-items:center; padding:10px 14px; border-bottom:1px solid var(--border); background:var(--surface); }
     .sm-filters .input, .sm-filters .select { width:auto; min-width:140px; padding:6px 8px; font-size:11px; }
     .badge { display:inline-flex; align-items:center; border-radius:999px; padding:3px 10px; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.3px; }
-    .badge-green { color:#bbf7d0; background:rgba(22,163,74,.18); border:1px solid #16a34a; }
-    .badge-yellow { color:#fde68a; background:rgba(217,119,6,.14); border:1px solid #d97706; }
-    .badge-red { color:#fecaca; background:rgba(220,38,38,.18); border:1px solid #dc2626; }
-    .badge-orange { color:#fed7aa; background:rgba(234,88,12,.14); border:1px solid #ea580c; }
-    .badge-blue { color:#bfdbfe; background:rgba(37,99,235,.16); border:1px solid #2563eb; }
-    .badge-slate { color:#cbd5e1; background:rgba(100,116,139,.14); border:1px solid #64748b; }
     .sm-empty { text-align:center; padding:40px 20px; }
     .sm-empty-icon { font-size:40px; margin-bottom:12px; opacity:.4; }
-    .sm-empty-title { color:#fff; font-size:15px; font-weight:700; margin-bottom:6px; }
-    .sm-empty-text { color:#94a3b8; font-size:12px; line-height:1.5; max-width:420px; margin:0 auto; }
-    .sm-skeleton { height:14px; background:#1a2e48; border-radius:4px; animation:pulse 1.5s ease-in-out infinite; }
-    .sm-log-row { display:grid; grid-template-columns:90px 1fr 80px 70px 70px 70px 70px 70px 1fr; gap:8px; padding:8px 14px; border-bottom:1px solid #203650; font-size:11px; align-items:center; }
-    .sm-log-header { background:#0d1f38; font-weight:700; color:#94a3b8; font-size:10px; text-transform:uppercase; }
+    .sm-empty-title { color:var(--tx-ffffff, #fff); font-size:15px; font-weight:700; margin-bottom:6px; }
+    .sm-empty-text { color:var(--text-muted); font-size:12px; line-height:1.5; max-width:420px; margin:0 auto; }
+    .sm-skeleton { height:14px; background:var(--surface-raised); border-radius:4px; animation:pulse 1.5s ease-in-out infinite; }
+    .sm-log-row { display:grid; grid-template-columns:90px 1fr 80px 70px 70px 70px 70px 70px 1fr; gap:8px; padding:8px 14px; border-bottom:1px solid var(--border); font-size:11px; align-items:center; }
+    .sm-log-header { background:var(--surface); font-weight:700; color:var(--text-muted); font-size:10px; text-transform:uppercase; }
     .sm-upload-preview { max-height:300px; overflow-y:auto; }
     .sm-success-msg { background:rgba(22,163,74,.12); border:1px solid #16a34a40; border-radius:8px; padding:12px 14px; margin:10px 14px; }
     .sm-error-msg { background:rgba(220,38,38,.12); border:1px solid #dc262640; border-radius:8px; padding:12px 14px; margin:10px 14px; }
@@ -203,6 +197,13 @@ export type DwSection =
       <p class="subtle">Centralized Data Collection Engine — Manage all Technical, Fundamental, Market and Historical datasets. Supports automatic fetching from NSE, BSE, Dhan, Broker APIs and Manual Upload.</p>
     </div>
     <div style="display:flex; gap:8px; align-items:center;">
+      <!-- Status on request. A finished fetch stays on screen for an hour (the strip below the
+           section tabs); after that its result is read from here rather than sitting on every
+           screen indefinitely. -->
+      <button class="btn btn-secondary" (click)="toggleStatusPanel()">
+        {{ showStatusPanel ? 'Hide' : 'Fetch' }} Status
+        @if (runningJobs().length) { <span class="dw-nav-num" style="margin-left:6px;">{{ runningJobs().length }}</span> }
+      </button>
       <button class="btn btn-secondary" (click)="showFetchLogs = !showFetchLogs">{{ showFetchLogs ? 'Hide' : 'View' }} Fetch Logs</button>
     </div>
   </div>
@@ -224,13 +225,13 @@ export type DwSection =
 
   <!-- Live Fetch Progress -->
   @if (fetchProgress?.status === 'running') {
-    <div class="panel" style="margin-bottom:16px; border-left:4px solid #60a5fa;">
+    <div class="panel" style="margin-bottom:16px; border-left:4px solid var(--bd-60a5fa, #60a5fa);">
       <div style="padding:14px;">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
           <div>
             <div style="display:flex; align-items:center; gap:8px;">
               <div class="spinner"></div>
-              <span style="font-weight:800; color:#fff; font-size:14px;">Parallel Fetch Engine Running</span>
+              <span style="font-weight:800; color:var(--tx-ffffff, #fff); font-size:14px;">Parallel Fetch Engine Running</span>
             </div>
             <div class="subtle" style="margin-top:4px;">{{ fetchProgress.message }}</div>
           </div>
@@ -273,8 +274,8 @@ export type DwSection =
   <!-- Fetch Logs Panel -->
   @if (showFetchLogs) {
     <div class="panel" style="margin-bottom:16px;">
-      <div style="padding:12px 14px; border-bottom:1px solid #203650; display:flex; justify-content:space-between; align-items:center;">
-        <div style="font-weight:800; color:#fff; font-size:14px;">Fetch History</div>
+      <div style="padding:12px 14px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center;">
+        <div style="font-weight:800; color:var(--tx-ffffff, #fff); font-size:14px;">Fetch History</div>
         <button class="btn btn-secondary" (click)="loadFetchLogs()" style="padding:4px 10px;">Refresh</button>
       </div>
       <div class="table-wrap">
@@ -296,12 +297,12 @@ export type DwSection =
                 <td style="text-align:right;">{{ lg.rowsImported }}</td>
                 <td style="text-align:right;">{{ lg.skippedCount }}</td>
                 <td>{{ lg.durationMs > 1000 ? (lg.durationMs / 1000 | number:'1.1-1') + 's' : lg.durationMs + 'ms' }}</td>
-                <td><span style="color:#f59e0b; font-family:monospace;">{{ lg.errorCode || '-' }}</span></td>
+                <td><span style="color:var(--tx-f59e0b, #f59e0b); font-family:monospace;">{{ lg.errorCode || '-' }}</span></td>
                 <td style="max-width:250px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ lg.message }}</td>
               </tr>
             }
             @if (fetchLogs.length === 0) {
-              <tr><td colspan="10" style="text-align:center; padding:20px; color:#64748b;">No fetch logs yet</td></tr>
+              <tr><td colspan="10" style="text-align:center; padding:20px; color:var(--text-faint);">No fetch logs yet</td></tr>
             }
           </tbody>
         </table>
@@ -323,6 +324,119 @@ export type DwSection =
       </button>
     }
   </div>
+
+  <!-- ══ Fetch status strip ═══════════════════════════════════════════════════
+       Rendered in EVERY section. Progress used to live where each fetch was started - the
+       backfill's only in Fetching Monitor, index fetches only in Exchange & Market - so moving
+       to another section lost sight of it. Running work always shows here. A finished job shows
+       its result for one hour and then leaves; Fetch Status (top right) still has it. -->
+  @for (j of stripJobs(); track j.key) {
+    <div class="panel" style="margin-bottom:10px; padding:10px 14px;"
+         [style.border-left]="'4px solid ' + jobColor(j.status)">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+        <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+          @if (j.running) { <div class="spinner"></div> }
+          <strong style="color:var(--tx-ffffff, #fff); font-size:13px;">{{ j.name }}</strong>
+          <span style="font-size:11px; font-weight:700; text-transform:capitalize;" [style.color]="jobColor(j.status)">{{ j.status }}</span>
+          @if (!j.running && j.finishedAtMs) {
+            <span class="subtle" style="font-size:11px;">· finished {{ timeAgo(j.finishedAtMs) }}</span>
+          }
+        </div>
+        <div style="display:flex; gap:6px; align-items:center;">
+          @if (j.progressLabel) { <strong style="color:var(--tx-ffffff, #fff); font-size:13px;">{{ j.progressLabel }}</strong> }
+          @if (j.canOpenDetails) {
+            <button class="btn btn-secondary" style="font-size:10px; padding:3px 8px;" (click)="openJobDetails(j)">Details</button>
+          }
+          @if (j.section && j.section !== dwSection) {
+            <button class="btn btn-secondary" style="font-size:10px; padding:3px 8px;" (click)="setSection(j.section)">Go to section</button>
+          }
+          @if (!j.running) {
+            <button class="btn btn-secondary" style="font-size:10px; padding:3px 8px;" (click)="dismissJob(j)"
+                    title="Hide this result. It stays available under Fetch Status.">Dismiss</button>
+          }
+        </div>
+      </div>
+      @if (j.running) {
+        <div class="progress-bar" style="height:6px; margin-top:8px;">
+          @if (j.pct !== null) {
+            <div class="progress-fill" [style.width.%]="j.pct" style="transition:width .5s;"></div>
+          } @else {
+            <div class="progress-fill progress-indeterminate" style="width:100%; background:var(--surface-raised);"></div>
+          }
+        </div>
+      }
+      @if (j.counts) { <div class="subtle" style="font-size:11px; margin-top:6px;">{{ j.counts }}</div> }
+      @if (j.message) {
+        <div class="subtle" style="font-size:11px; margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"
+             [title]="j.message">{{ j.message }}</div>
+      }
+    </div>
+  }
+
+  @if (showStatusPanel) {
+    <div class="panel" style="margin-bottom:14px;">
+      <div style="padding:12px 14px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+        <div>
+          <div style="font-weight:800; color:var(--tx-ffffff, #fff); font-size:14px;">Fetch Status</div>
+          <div class="subtle" style="font-size:11px;">Running work, the latest result of each fetch, and the last few fetch log entries. Read from the server when you press Refresh.</div>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button class="btn btn-secondary" style="font-size:11px;" (click)="refreshStatusPanel()">Refresh</button>
+          <button class="btn btn-secondary" style="font-size:11px;" (click)="showStatusPanel = false">Close</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table style="min-width:820px;">
+          <thead><tr><th>Fetch</th><th>Status</th><th>Progress / Result</th><th>Started</th><th>Finished</th><th>Message</th><th></th></tr></thead>
+          <tbody>
+            @for (j of trackedJobs(); track j.key) {
+              <tr>
+                <td style="font-weight:700; color:var(--tx-ffffff, #fff);">{{ j.name }}</td>
+                <td><span style="font-weight:700; text-transform:capitalize;" [style.color]="jobColor(j.status)">{{ j.status }}</span></td>
+                <td style="font-size:11px;">{{ j.progressLabel || '' }} {{ j.counts || '' }}</td>
+                <td style="font-size:11px; white-space:nowrap;">{{ j.startedAt || '-' }}</td>
+                <td style="font-size:11px; white-space:nowrap;">{{ j.running ? '-' : (j.finishedAtMs ? timeAgo(j.finishedAtMs) : (j.finishedAt || '-')) }}</td>
+                <td style="font-size:11px; max-width:320px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" [title]="j.message || ''">{{ j.message || '' }}</td>
+                <td style="white-space:nowrap;">
+                  @if (j.canOpenDetails) {
+                    <button class="btn-outline" style="font-size:9px; padding:3px 8px;" (click)="openJobDetails(j)">Details</button>
+                  }
+                  @if (j.section) {
+                    <button class="btn-outline" style="font-size:9px; padding:3px 8px; margin-left:4px;" (click)="openJobSection(j)">Open</button>
+                  }
+                </td>
+              </tr>
+            }
+            @if (!trackedJobs().length) {
+              <tr><td colspan="7" style="text-align:center; padding:16px; color:var(--text-faint);">No fetch has run since this screen was opened, and no backfill is on record.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <div style="padding:10px 14px 4px; font-weight:700; color:var(--text-2); font-size:12px;">Latest fetch log entries</div>
+      <div class="table-wrap">
+        <table style="min-width:820px;">
+          <thead><tr><th>Date/Time</th><th>Data Type</th><th>Source</th><th>Range</th><th>Status</th><th style="text-align:right;">Rows</th><th>Message</th></tr></thead>
+          <tbody>
+            @for (lg of recentFetchLogs; track lg.id) {
+              <tr>
+                <td style="font-size:11px; white-space:nowrap;">{{ lg.createdAt }}</td>
+                <td style="font-size:11px;">{{ lg.dataType }}</td>
+                <td style="font-size:11px;">{{ lg.source }}</td>
+                <td style="font-size:11px; white-space:nowrap;">{{ lg.fromDate }} → {{ lg.toDate }}</td>
+                <td><span class="row-status" [class]="lg.status">{{ lg.status }}</span></td>
+                <td style="text-align:right; font-size:11px;">{{ lg.rowsImported }}</td>
+                <td style="font-size:11px; max-width:300px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" [title]="lg.message || ''">{{ lg.message }}</td>
+              </tr>
+            }
+            @if (!recentFetchLogs.length) {
+              <tr><td colspan="7" style="text-align:center; padding:12px; color:var(--text-faint);">No fetch log entries.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
 
   <!-- Still needed by the fetch panels below, so it is rendered only where it means
        something rather than on every section. -->
@@ -446,7 +560,7 @@ export type DwSection =
   <div class="panel" style="margin-top:14px; padding:14px;">
     <div style="display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:flex-start;">
       <div>
-        <div style="font-weight:800; color:#fff; margin-bottom:4px;">Index Membership</div>
+        <div style="font-weight:800; color:var(--tx-ffffff, #fff); margin-bottom:4px;">Index Membership</div>
         <p class="subtle" style="line-height:1.6; max-width:940px;">
           Which stocks come under which index, taken from NSE&rsquo;s own published constituent lists.
           A stock can sit in several at once &mdash; NIFTY 500, NIFTY MIDCAP 150 and NIFTY PHARMA together &mdash;
@@ -472,30 +586,30 @@ export type DwSection =
       <div class="status-line"><span>As On</span><strong>{{ indexMembershipAsOn() }}</strong></div>
     </div>
 
-    @if (indexMembershipMessage) {
+    @if (indexMembershipMessage && isRecent(indexMembershipFinishedAtMs)) {
       <div style="margin-top:10px; font-size:11px;"
-           [style.color]="indexMembershipFailed ? '#f87171' : '#34d399'">{{ indexMembershipMessage }}</div>
+           [style.color]="indexMembershipFailed ? 'var(--tx-f87171, #f87171)' : 'var(--tx-34d399, #34d399)'">{{ indexMembershipMessage }}</div>
     }
 
     @if (indexMembershipLoaded.length > 0) {
       <div style="margin-top:14px;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-          <div style="font-weight:700; color:#fff; font-size:13px;">Index Lists
+          <div style="font-weight:700; color:var(--tx-ffffff, #fff); font-size:13px;">Index Lists
             <span class="subtle" style="margin-left:8px;">{{ indexMembershipLoaded.length }} of {{ indexMembershipAvailable.length || 24 }} loaded</span>
           </div>
           <button class="btn btn-secondary" style="font-size:10px; padding:3px 8px;" (click)="loadIndexMembership()">Refresh</button>
         </div>
         <div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:10px;">
           @for (ix of indexMembershipLoaded; track ix.index_key) {
-            <div style="background:#0b1a2d; border:1px solid #203650; border-radius:8px; padding:12px; border-left:3px solid {{ indexBorderColor(ix) }};">
+            <div style="background:var(--surface-sunken); border:1px solid var(--border); border-radius:8px; padding:12px; border-left:3px solid {{ indexBorderColor(ix) }};">
               <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">
-                <strong style="color:#fff; font-size:13px;">{{ ix.index_name }}</strong>
+                <strong style="color:var(--tx-ffffff, #fff); font-size:13px;">{{ ix.index_name }}</strong>
                 <span [class]="'badge ' + indexBadgeClass(ix)">{{ ix.stocks > 0 ? 'loaded' : 'empty' }}</span>
               </div>
-              <div style="font-size:11px; color:#94a3b8; margin-bottom:4px;">as on {{ ix.as_on || '-' }}</div>
-              <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px; font-size:10px; color:#94a3b8; margin-top:4px;">
-                <div title="Stocks currently in this index.">Stocks: <span style="color:#60a5fa;">{{ ix.stocks }}</span></div>
-                <div title="Stocks that were in this index at an earlier refresh and have since dropped out. Kept, not deleted, so a past ranking stays explainable.">Dropped: <span style="color:#fbbf24;">{{ ix.dropped || 0 }}</span></div>
+              <div style="font-size:11px; color:var(--text-muted); margin-bottom:4px;">as on {{ ix.as_on || '-' }}</div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px; font-size:10px; color:var(--text-muted); margin-top:4px;">
+                <div title="Stocks currently in this index.">Stocks: <span style="color:var(--tx-60a5fa, #60a5fa);">{{ ix.stocks }}</span></div>
+                <div title="Stocks that were in this index at an earlier refresh and have since dropped out. Kept, not deleted, so a past ranking stays explainable.">Dropped: <span style="color:var(--tx-fbbf24, #fbbf24);">{{ ix.dropped || 0 }}</span></div>
               </div>
             </div>
           }
@@ -508,12 +622,87 @@ export type DwSection =
       </div>
     }
 
-    <!-- Index price history. Separate concern from membership: one is who is in the index,
-         the other is what the index did. -->
-    <div style="margin-top:14px; padding-top:12px; border-top:1px solid #203650;">
+    <!-- Nifty 500 daily history: what Market Health and the Opportunity Scanner need, which
+         constituents do not have it, and one button to fetch exactly those. -->
+    <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">
       <div style="display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:flex-end;">
         <div>
-          <div style="font-weight:700; color:#fff; font-size:12px; margin-bottom:3px;">Index Price History</div>
+          <div style="font-weight:700; color:var(--tx-ffffff, #fff); font-size:12px; margin-bottom:3px;">Nifty 500 Daily History &middot; Market Health</div>
+          <p class="subtle" style="line-height:1.6; max-width:820px; margin:0;">
+            The Market Health Score is measured on every Nifty 500 constituent and needs
+            {{ n500Coverage?.required_sessions || 200 }} daily sessions per stock; it is published once at least
+            {{ n500Coverage?.min_coverage_pct || 90 }}% of them have it. Fetch runs the Dhan daily backfill over the
+            Nifty 500 only, from {{ n500Coverage?.suggested_from_date || '400 days back' }} to today &mdash;
+            months already stored are skipped, so it fills gaps rather than re-downloading.
+          </p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn btn-primary" (click)="fetchNifty500History()"
+                  [disabled]="!n500Coverage?.membership_loaded || isDhanBackfillActive()"
+                  [title]="!n500Coverage?.membership_loaded ? 'Fetch Index Membership first - there is no Nifty 500 list yet.' : 'Daily candles for the Nifty 500 constituents, through your verified Dhan connection.'">
+            Fetch Nifty 500 Daily History
+          </button>
+          <button class="btn btn-secondary" (click)="loadNifty500Coverage()" [disabled]="n500CoverageLoading">
+            {{ n500CoverageLoading ? 'Checking...' : 'Check Coverage' }}
+          </button>
+        </div>
+      </div>
+
+      @if (n500Coverage; as c) {
+        @if (!c.membership_loaded) {
+          <div style="margin-top:8px; font-size:11px; color:var(--tx-fbbf24, #fbbf24);">
+            Nifty 500 membership is not loaded. Press <strong>Fetch Index Membership</strong> above first.
+          </div>
+        } @else {
+          <div style="margin-top:10px; display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px;">
+            <div class="status-line"><span>Members</span><strong>{{ c.members }}</strong></div>
+            <div class="status-line"><span>{{ c.required_sessions }}+ Sessions</span><strong style="color:var(--tx-34d399, #34d399);">{{ c.full_history }} ({{ c.coverage_pct }}%)</strong></div>
+            <div class="status-line"><span>Short History</span><strong style="color:var(--tx-fbbf24, #fbbf24);">{{ c.short_history_count }}</strong></div>
+            <div class="status-line"><span>No Daily Data</span><strong style="color:var(--tx-f87171, #f87171);">{{ c.no_data_count }}</strong></div>
+            <div class="status-line"><span>Behind {{ c.newest_session || '-' }}</span><strong>{{ c.stale_count }}</strong></div>
+            <div class="status-line"><span>Market Health</span>
+              <strong [style.color]="c.coverage_pct >= c.min_coverage_pct ? 'var(--tx-34d399, #34d399)' : 'var(--tx-f87171, #f87171)'">
+                {{ c.coverage_pct >= c.min_coverage_pct ? 'Can be calculated' : 'Not enough data' }}</strong></div>
+          </div>
+          @if (c.short_history_count || c.no_data_count || c.stale_count) {
+            <button class="btn btn-secondary" style="font-size:10px; padding:3px 8px; margin-top:8px;"
+                    (click)="n500CoverageOpen = !n500CoverageOpen">
+              {{ n500CoverageOpen ? 'Hide' : 'Show' }} stocks with missing data
+            </button>
+          }
+          @if (n500CoverageOpen) {
+            <div style="margin-top:8px; max-height:240px; overflow-y:auto; background:var(--surface-sunken); border:1px solid var(--border);
+                        border-radius:8px; padding:10px; font-family:monospace; font-size:10.5px; line-height:1.7;">
+              @if (c.no_data?.length) {
+                <div style="color:var(--tx-f87171, #f87171);">No daily data ({{ c.no_data.length }}) &mdash; never fetched, or the symbol differs in the candle table:</div>
+                <div style="color:var(--text-2); margin-bottom:8px;">{{ c.no_data.join(', ') }}</div>
+              }
+              @if (c.short_history?.length) {
+                <div style="color:var(--tx-fbbf24, #fbbf24);">Fewer than {{ c.required_sessions }} sessions ({{ c.short_history.length }}) &mdash; symbol (sessions stored):</div>
+                <div style="color:var(--text-2); margin-bottom:8px;">
+                  @for (x of c.short_history; track x.symbol) { <span>{{ x.symbol }} ({{ x.sessions }})&nbsp; </span> }
+                </div>
+              }
+              @if (c.stale?.length) {
+                <div style="color:var(--tx-fca5a5, #fca5a5);">Newest candle older than {{ c.newest_session }} ({{ c.stale.length }}) &mdash; symbol (last session):</div>
+                <div style="color:var(--text-2);">
+                  @for (x of c.stale; track x.symbol) { <span>{{ x.symbol }} ({{ x.last_session }})&nbsp; </span> }
+                </div>
+              }
+            </div>
+          }
+        }
+      } @else if (!n500CoverageLoading) {
+        <div class="subtle" style="font-size:11px; margin-top:8px;">Coverage not checked yet.</div>
+      }
+    </div>
+
+    <!-- Index price history. Separate concern from membership: one is who is in the index,
+         the other is what the index did. -->
+    <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">
+      <div style="display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:flex-end;">
+        <div>
+          <div style="font-weight:700; color:var(--tx-ffffff, #fff); font-size:12px; margin-bottom:3px;">Index Price History</div>
           <p class="subtle" style="line-height:1.6; max-width:820px; margin:0;">
             Daily open/high/low/close for every NSE index, plus P/E, P/B and dividend yield, from
             NSE&rsquo;s all-index close file &mdash; one request per trading day covers every index
@@ -536,18 +725,18 @@ export type DwSection =
       </div>
 
       @if (indexHistoryCoverage?.rows) {
-        <div style="font-size:11px; color:#94a3b8; margin-top:8px;">
-          Stored: <strong style="color:#60a5fa;">{{ indexHistoryCoverage.rows }}</strong> rows &middot;
-          <strong style="color:#e2e8f0;">{{ indexHistoryCoverage.indices }}</strong> indices &middot;
-          <strong style="color:#e2e8f0;">{{ indexHistoryCoverage.trading_days }}</strong> trading days
+        <div style="font-size:11px; color:var(--text-muted); margin-top:8px;">
+          Stored: <strong style="color:var(--tx-60a5fa, #60a5fa);">{{ indexHistoryCoverage.rows }}</strong> rows &middot;
+          <strong style="color:var(--text);">{{ indexHistoryCoverage.indices }}</strong> indices &middot;
+          <strong style="color:var(--text);">{{ indexHistoryCoverage.trading_days }}</strong> trading days
           ({{ indexHistoryCoverage.first_date }} to {{ indexHistoryCoverage.last_date }})
         </div>
       } @else if (!indexHistoryLoading) {
         <div class="subtle" style="font-size:11px; margin-top:8px;">No index history stored yet.</div>
       }
-      @if (indexHistoryMessage) {
+      @if (indexHistoryMessage && isRecent(indexHistoryFinishedAtMs)) {
         <div style="margin-top:8px; font-size:11px;"
-             [style.color]="indexHistoryFailed ? '#f87171' : '#34d399'">{{ indexHistoryMessage }}</div>
+             [style.color]="indexHistoryFailed ? 'var(--tx-f87171, #f87171)' : 'var(--tx-34d399, #34d399)'">{{ indexHistoryMessage }}</div>
       }
     </div>
 
@@ -559,12 +748,12 @@ export type DwSection =
               [disabled]="!indexLookupSymbol">Which indices?</button>
       @if (indexLookupDone) {
         @if (indexLookupResult.length > 0) {
-          <span style="font-size:11px; color:#94a3b8;">
+          <span style="font-size:11px; color:var(--text-muted);">
             {{ indexLookupSymbol.toUpperCase() }} is in:
-            <strong style="color:#e2e8f0;">{{ indexLookupNames }}</strong>
+            <strong style="color:var(--text);">{{ indexLookupNames }}</strong>
           </span>
         } @else {
-          <span style="font-size:11px; color:#fbbf24;">
+          <span style="font-size:11px; color:var(--tx-fbbf24, #fbbf24);">
             {{ indexLookupSymbol.toUpperCase() }} is not in any loaded index.
           </span>
         }
@@ -580,10 +769,10 @@ export type DwSection =
          of vanishing. The Dhan backfill panel below is unchanged and still shows its own
          live detail; this is the cross-cutting history over every data type. -->
     <div class="panel" style="margin-top:14px;">
-      <div style="padding:14px; border-bottom:1px solid #203650; display:flex;
+      <div style="padding:14px; border-bottom:1px solid var(--border); display:flex;
                   justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:center;">
         <div>
-          <div style="font-weight:800; color:#fff; margin-bottom:4px;">Operation Monitor</div>
+          <div style="font-weight:800; color:var(--tx-ffffff, #fff); margin-bottom:4px;">Operation Monitor</div>
           <div class="subtle" style="font-size:11px;">
             Every fetch, import and recovery attempt, with what is still outstanding on each.
           </div>
@@ -612,7 +801,7 @@ export type DwSection =
         <!-- An explicit empty state. Nothing is recorded here until the fetchers report
              through the durable model, and saying so beats a blank table, which reads as
              a screen that failed to load. -->
-        <div class="note" style="margin:0 14px 14px; font-size:11px; color:#94a3b8;">
+        <div class="note" style="margin:0 14px 14px; font-size:11px; color:var(--text-muted);">
           No operations recorded in this group yet. Operations appear here once a fetch
           reports through the durable operation record; runs started before that is wired
           remain visible in the backfill panel below.
@@ -648,11 +837,11 @@ export type DwSection =
                   <td style="font-size:10px;">{{ opDuration(r) }}</td>
                   <td style="text-align:right;">{{ (r.records_saved || 0) | number }}</td>
                   <td style="text-align:right;"
-                      [style.color]="opRemaining(r) > 0 ? '#fbbf24' : '#94a3b8'">
+                      [style.color]="opRemaining(r) > 0 ? 'var(--tx-fbbf24, #fbbf24)' : 'var(--text-muted)'">
                     {{ opRemaining(r) | number }}
                   </td>
                   <td style="text-align:right;"
-                      [style.color]="(r.records_failed || 0) > 0 ? '#fca5a5' : '#94a3b8'">
+                      [style.color]="(r.records_failed || 0) > 0 ? 'var(--tx-fca5a5, #fca5a5)' : 'var(--text-muted)'">
                     {{ (r.records_failed || 0) | number }}
                   </td>
                   <td><span [class]="opStatusClass(r.status)">{{ r.status }}</span></td>
@@ -693,7 +882,7 @@ export type DwSection =
           <button class="btn-outline" style="font-size:10px;"
                   [disabled]="opsPage <= 1 || opsLoading"
                   (click)="opsPrevPage()">Previous</button>
-          <span style="font-size:11px; color:#94a3b8; margin:0 10px;">
+          <span style="font-size:11px; color:var(--text-muted); margin:0 10px;">
             Page {{ opsPage }} of {{ opsPageCount() }} &middot; {{ opsTotal | number }} operation(s)
           </span>
           <button class="btn-outline" style="font-size:10px;"
@@ -705,9 +894,9 @@ export type DwSection =
 
     @if (opDetail) {
       <div class="panel" style="margin-top:14px;">
-        <div style="padding:14px; border-bottom:1px solid #203650; display:flex;
+        <div style="padding:14px; border-bottom:1px solid var(--border); display:flex;
                     justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:center;">
-          <div style="font-weight:800; color:#fff;">
+          <div style="font-weight:800; color:var(--tx-ffffff, #fff);">
             {{ opDetail.operation_code }}
             <span class="subtle" style="font-weight:400; font-size:11px; margin-left:8px;">
               {{ opDetail.data_category }} / {{ opDetail.data_type }} &middot; {{ opDetail.exchange }}
@@ -744,7 +933,7 @@ export type DwSection =
 
         @if (opLineage.length > 1) {
           <div style="padding:0 14px 14px;">
-            <div style="font-weight:700; color:#cbd5e1; font-size:11px; margin-bottom:6px;">
+            <div style="font-weight:700; color:var(--text-2); font-size:11px; margin-bottom:6px;">
               Recovery history &mdash; each attempt keeps its own outcome
             </div>
             <div class="table-wrap">
@@ -768,7 +957,7 @@ export type DwSection =
 
         @if (opUnits.length) {
           <div style="padding:0 14px 14px;">
-            <div style="font-weight:700; color:#cbd5e1; font-size:11px; margin-bottom:6px;">
+            <div style="font-weight:700; color:var(--text-2); font-size:11px; margin-bottom:6px;">
               Outstanding units ({{ opUnits.length | number }} shown) &mdash; anything not DONE,
               including units left RUNNING by a process that stopped
             </div>
@@ -787,7 +976,7 @@ export type DwSection =
                       <td>{{ u.chunk_label || (u.from_date ? u.from_date + ' to ' + u.to_date : '-') }}</td>
                       <td><span [class]="opStatusClass(u.status)">{{ u.status }}</span></td>
                       <td style="text-align:right;">{{ u.attempt_count }}</td>
-                      <td style="color:#fca5a5;">{{ u.last_error_code || '' }}</td>
+                      <td style="color:var(--tx-fca5a5, #fca5a5);">{{ u.last_error_code || '' }}</td>
                     </tr>
                   }
                 </tbody>
@@ -801,7 +990,7 @@ export type DwSection =
   <div class="panel" style="margin-top:14px; padding:14px;">
     <div style="display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:flex-start;">
       <div>
-        <div style="font-weight:800; color:#fff; margin-bottom:4px;">Dhan Historical OHLCV Backfill</div>
+        <div style="font-weight:800; color:var(--tx-ffffff, #fff); margin-bottom:4px;">Dhan Historical OHLCV Backfill</div>
         <p class="subtle" style="line-height:1.6; max-width:940px;">
           This backfill uses the saved public Dhan Stock List to look up Dhan security IDs before fetching candles.
           Select Dhan exchange, segment, and instrument category, then fetch historical candles for all matching symbols.
@@ -811,14 +1000,14 @@ export type DwSection =
     </div>
     <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px; margin-top:12px;">
       <div>
-        <div style="font-size:11px; color:#94a3b8; margin-bottom:3px;">Type of Data</div>
+        <div style="font-size:11px; color:var(--text-muted); margin-bottom:3px;">Type of Data</div>
         <select class="select" [(ngModel)]="dhanBackfillDataType" (ngModelChange)="onDhanDataTypeChange()">
           @for (dt of enabledDhanDataTypes(); track dt.value) {
             <option [value]="dt.value">{{ dt.value }}</option>
           }
         </select>
         @if (dhanDataTypeMessage) {
-          <div style="margin-top:4px; color:#fbbf24; font-size:10px;">{{ dhanDataTypeMessage }}</div>
+          <div style="margin-top:4px; color:var(--tx-fbbf24, #fbbf24); font-size:10px;">{{ dhanDataTypeMessage }}</div>
         }
       </div>
       <div>
@@ -828,7 +1017,7 @@ export type DwSection =
           <option value="INTRADAY">Intraday Candles</option>
         </select>
         @if (isModePinned()) {
-          <div style="margin-top:4px; color:#94a3b8; font-size:10px;">Set by Type of Data.</div>
+          <div style="margin-top:4px; color:var(--text-muted); font-size:10px;">Set by Type of Data.</div>
         }
       </div>
       <div>
@@ -890,15 +1079,16 @@ export type DwSection =
       <div class="subtle">
         Fetch Stock List first, then run backfill. Default selects Dhan instruments where exchange is NSE, segment is NSE_EQ, and instrument is ES.
         @if (dhanSelectionWarning()) {
-          <div style="color:#fbbf24; margin-top:6px;">{{ dhanSelectionWarning() }}</div>
+          <div style="color:var(--tx-fbbf24, #fbbf24); margin-top:6px;">{{ dhanSelectionWarning() }}</div>
         }
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <button class="btn btn-primary" (click)="startDhanBackfill()" [disabled]="isActivityRunning()">Start Backfill</button>
         @if (canResumeBackfill()) {
-          <button class="btn btn-primary" (click)="resumeDhanBackfill()" [disabled]="isActivityRunning()" style="background:#d97706;">Resume</button>
+          <button class="btn btn-primary" (click)="resumeDhanBackfill()" [disabled]="isActivityRunning()" style="background:var(--bg-d97706, #d97706);">Resume</button>
         }
-        <button class="btn btn-secondary" (click)="loadDhanBackfillJob()">Refresh Status</button>
+        <button class="btn btn-secondary" (click)="checkBackfillStatus()"
+                title="Read the latest backfill job from the server and show its status and monthly batches.">Check Status</button>
         <button class="btn btn-secondary" (click)="loadSkippedStocks()" [disabled]="isDhanBackfillRunning()">View Skipped</button>
         <button class="btn btn-secondary" (click)="downloadDhanBackfillErrorLog()" [disabled]="isDhanBackfillRunning()">Download Error Log</button>
         <button class="btn btn-secondary" (click)="retryFailedDhanBackfill()" [disabled]="isActivityRunning()">Retry Failed & Skipped</button>
@@ -907,7 +1097,20 @@ export type DwSection =
                 title="Use when Start Backfill is refused with 'Finish or stop the current activity'. Releases the stuck request. Deletes no history - job records, error logs and skipped symbols are all kept.">Remove Existing Request</button>
       </div>
     </div>
-    @if (dhanBackfillJob?.status && dhanBackfillJob.status !== 'idle') {
+    @if (dhanBackfillJob?.status && dhanBackfillJob.status !== 'idle' && !backfillStatusVisible()) {
+      <!-- Finished more than an hour ago: the status is not kept on screen. One line says what
+           there is, and Check Status brings the full detail back. -->
+      <div class="subtle" style="margin-top:12px; font-size:11px;">
+        Last backfill {{ dhanBackfillJob.status }}{{ dhanBackfillJob.completedAt ? ' on ' + dhanBackfillJob.completedAt : '' }}.
+        Press <strong style="color:var(--text-2);">Check Status</strong> to view its progress and monthly batches.
+      </div>
+    }
+    @if (dhanBackfillJob?.status && dhanBackfillJob.status !== 'idle' && backfillStatusVisible()) {
+      @if (backfillStatusRequested && !isDhanBackfillActive()) {
+        <div style="margin-top:12px; text-align:right;">
+          <button class="btn btn-secondary" style="font-size:10px; padding:3px 8px;" (click)="backfillStatusRequested = false">Hide Status</button>
+        </div>
+      }
       <div style="margin-top:12px; display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:8px;">
         <div class="status-line"><span>Status</span><strong>{{ dhanBackfillJob.status }}</strong></div>
         <div class="status-line"><span>Progress</span><strong>{{ dhanBackfillProgressPct() }}%</strong></div>
@@ -922,38 +1125,38 @@ export type DwSection =
       </div>
       <p class="subtle" style="margin-top:10px; line-height:1.5;">{{ dhanBackfillJob.message }}</p>
       @if (canResumeBackfill()) {
-        <div style="margin-top:10px; padding:8px 12px; background:#3a260830; border:1px solid #78350f60; border-radius:6px; font-size:12px; color:#fde68a;">
+        <div style="margin-top:10px; padding:8px 12px; background:#3a260830; border:1px solid #78350f60; border-radius:6px; font-size:12px; color:var(--tx-fde68a, #fde68a);">
           This backfill was {{ dhanBackfillJob.status }}. Click <strong>Resume</strong> to continue from where it left off, or <strong>Retry Failed</strong> to re-process only the failed/skipped instruments.
         </div>
       }
     }
-    @if (dhanBatches.length > 0) {
+    @if (dhanBatches.length > 0 && backfillStatusVisible()) {
       <div style="margin-top:14px;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-          <div style="font-weight:700; color:#fff; font-size:13px;">Monthly Batches
+          <div style="font-weight:700; color:var(--tx-ffffff, #fff); font-size:13px;">Monthly Batches
             <span class="subtle" style="margin-left:8px;">{{ dhanBatchCompletedCount() }} of {{ dhanBatches.length }} completed</span>
           </div>
           <button class="btn btn-secondary" style="font-size:10px; padding:3px 8px;" (click)="loadDhanBatches()">Refresh</button>
         </div>
         <div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:10px;">
           @for (batch of dhanBatches; track batch.id) {
-            <div style="background:#0b1a2d; border:1px solid #203650; border-radius:8px; padding:12px; border-left:3px solid {{ batchBorderColor(batch.status) }};">
+            <div style="background:var(--surface-sunken); border:1px solid var(--border); border-radius:8px; padding:12px; border-left:3px solid {{ batchBorderColor(batch.status) }};">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                <strong style="color:#fff; font-size:13px;">{{ batch.monthLabel }}</strong>
+                <strong style="color:var(--tx-ffffff, #fff); font-size:13px;">{{ batch.monthLabel }}</strong>
                 <span [class]="'badge ' + batchBadgeClass(batch.status)">{{ batch.status }}</span>
               </div>
-              <div style="font-size:11px; color:#94a3b8; margin-bottom:4px;">{{ batch.fromDate }} to {{ batch.toDate }}</div>
+              <div style="font-size:11px; color:var(--text-muted); margin-bottom:4px;">{{ batch.fromDate }} to {{ batch.toDate }}</div>
               @if (batch.status === 'running') {
                 <div class="progress-bar" style="height:6px; margin:6px 0;">
                   <div class="progress-fill" [style.width.%]="batchProgressPct(batch)"></div>
                 </div>
               }
-              <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px; font-size:10px; color:#94a3b8; margin-top:4px;">
-                <div>Processed: <span style="color:#fff;">{{ batch.processedInstruments || 0 }}/{{ batch.totalInstruments || 0 }}</span></div>
-                <div>Candles: <span style="color:#60a5fa;">{{ batch.importedCandles || 0 }}</span></div>
-                <div title="Stocks that returned candles and were saved.">Saved: <span style="color:#34d399;">{{ batch.successfulInstruments || 0 }}</span></div>
-                <div title="Stocks the source has no history for in this range. Not an error.">No data: <span style="color:#fbbf24;">{{ batch.skippedInstruments || 0 }}</span></div>
-                <div title="Stocks that hit a real error. Use Retry This Batch.">Failed: <span style="color:#f87171;">{{ batch.failedInstruments || 0 }}</span></div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px; font-size:10px; color:var(--text-muted); margin-top:4px;">
+                <div>Processed: <span style="color:var(--tx-ffffff, #fff);">{{ batch.processedInstruments || 0 }}/{{ batch.totalInstruments || 0 }}</span></div>
+                <div>Candles: <span style="color:var(--tx-60a5fa, #60a5fa);">{{ batch.importedCandles || 0 }}</span></div>
+                <div title="Stocks that returned candles and were saved.">Saved: <span style="color:var(--tx-34d399, #34d399);">{{ batch.successfulInstruments || 0 }}</span></div>
+                <div title="Stocks the source has no history for in this range. Not an error.">No data: <span style="color:var(--tx-fbbf24, #fbbf24);">{{ batch.skippedInstruments || 0 }}</span></div>
+                <div title="Stocks that hit a real error. Use Retry This Batch.">Failed: <span style="color:var(--tx-f87171, #f87171);">{{ batch.failedInstruments || 0 }}</span></div>
               </div>
               @if (batch.status === 'failed' || batch.status === 'partially_completed' || batch.status === 'pending' || batch.status === 'stopped') {
                 <button class="btn btn-primary" style="margin-top:8px; padding:4px 10px; font-size:10px; width:100%;" (click)="retryDhanBatch(batch.id)" [disabled]="isDhanBackfillActive()">{{ batch.status === 'pending' ? 'Run This Month' : 'Retry This Batch' }}</button>
@@ -965,9 +1168,9 @@ export type DwSection =
     }
     <!-- always rendered: the buttons that load this list live in its own header -->
     @if (true) {
-      <div style="margin-top:12px; border:1px solid #223a56; border-radius:6px; overflow:hidden;">
-        <div style="padding:10px 14px; background:#10233d; border-bottom:1px solid #223a56; display:flex; justify-content:space-between; align-items:center;">
-          <div style="font-weight:700; color:#fff; font-size:13px;">
+      <div style="margin-top:12px; border:1px solid var(--border); border-radius:6px; overflow:hidden;">
+        <div style="padding:10px 14px; background:var(--surface); border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center;">
+          <div style="font-weight:700; color:var(--tx-ffffff, #fff); font-size:13px;">
             Skipped & Failed Stocks
             @if (skippedStocks.length || failedStocks.length) {
               <span class="subtle" style="margin-left:8px;">{{ skippedStocks.length }} skipped, {{ failedStocks.length }} failed</span>
@@ -1012,18 +1215,18 @@ export type DwSection =
 
         <!-- How this works, plus the quick single-stock path. A stock is usually skipped because
              the broker lists it under a different name; supplying the right one is all it needs. -->
-        <div style="padding:8px 14px; background:#0d1b2e; border-bottom:1px solid #223a56; font-size:11px; color:#94a3b8; line-height:1.6;">
+        <div style="padding:8px 14px; background:var(--surface-sunken); border-bottom:1px solid var(--border); font-size:11px; color:var(--text-muted); line-height:1.6;">
           These stocks returned no history from the broker — usually because the broker lists them
           under a different name. Type the correct name, ISIN, or Dhan security ID against a stock
-          below and press <strong style="color:#cbd5e1;">Save</strong>, or use
-          <strong style="color:#cbd5e1;">Download List</strong> to fix many at once in a spreadsheet
-          and upload it back. Then press <strong style="color:#cbd5e1;">Retry Failed &amp; Skipped</strong>
+          below and press <strong style="color:var(--text-2);">Save</strong>, or use
+          <strong style="color:var(--text-2);">Download List</strong> to fix many at once in a spreadsheet
+          and upload it back. Then press <strong style="color:var(--text-2);">Retry Failed &amp; Skipped</strong>
           to fetch them from the broker again.
         </div>
         @if (overrideMessage) {
-          <div style="padding:8px 14px; font-size:11px; border-bottom:1px solid #223a56;"
-               [style.background]="overrideOk ? '#06281a' : '#3a2608'"
-               [style.color]="overrideOk ? '#86efac' : '#fde68a'">
+          <div style="padding:8px 14px; font-size:11px; border-bottom:1px solid var(--border);"
+               [style.background]="overrideOk ? 'var(--bg-06281a, #06281a)' : 'var(--bg-3a2608, #3a2608)'"
+               [style.color]="overrideOk ? 'var(--tx-86efac, #86efac)' : 'var(--tx-fde68a, #fde68a)'">
             {{ overrideMessage }}
           </div>
         }
@@ -1031,38 +1234,38 @@ export type DwSection =
           <table style="width:100%; min-width:500px;">
             <thead>
               <tr>
-                <th style="padding:6px 10px; text-align:left; font-size:11px; color:#94a3b8; border-bottom:1px solid #223a56;" title="Ticker the fetch asked the broker for.">Symbol</th>
-                <th style="padding:6px 10px; text-align:left; font-size:11px; color:#94a3b8; border-bottom:1px solid #223a56;" title="Company this ticker belongs to, as the broker lists it.">Stock Name</th>
-                <th style="padding:6px 10px; text-align:left; font-size:11px; color:#94a3b8; border-bottom:1px solid #223a56;">Exchange</th>
-                <th style="padding:6px 10px; text-align:left; font-size:11px; color:#94a3b8; border-bottom:1px solid #223a56;">Status</th>
-                <th style="padding:6px 10px; text-align:left; font-size:11px; color:#94a3b8; border-bottom:1px solid #223a56; min-width:280px;" title="What happened and what will fix it.">Reason &amp; Remarks</th>
-                <th style="padding:6px 10px; text-align:left; font-size:11px; color:#94a3b8; border-bottom:1px solid #223a56; min-width:210px;"
+                <th style="padding:6px 10px; text-align:left; font-size:11px; color:var(--text-muted); border-bottom:1px solid var(--border);" title="Ticker the fetch asked the broker for.">Symbol</th>
+                <th style="padding:6px 10px; text-align:left; font-size:11px; color:var(--text-muted); border-bottom:1px solid var(--border);" title="Company this ticker belongs to, as the broker lists it.">Stock Name</th>
+                <th style="padding:6px 10px; text-align:left; font-size:11px; color:var(--text-muted); border-bottom:1px solid var(--border);">Exchange</th>
+                <th style="padding:6px 10px; text-align:left; font-size:11px; color:var(--text-muted); border-bottom:1px solid var(--border);">Status</th>
+                <th style="padding:6px 10px; text-align:left; font-size:11px; color:var(--text-muted); border-bottom:1px solid var(--border); min-width:280px;" title="What happened and what will fix it.">Reason &amp; Remarks</th>
+                <th style="padding:6px 10px; text-align:left; font-size:11px; color:var(--text-muted); border-bottom:1px solid var(--border); min-width:210px;"
                     title="The name the broker knows this stock by. An ISIN or Dhan security ID works too.">Correct name / ISIN / ID</th>
               </tr>
             </thead>
             <tbody>
               @for (s of skippedStocks; track s.symbol) {
-                <tr style="border-bottom:1px solid #1a2e48;">
-                  <td style="padding:5px 10px; font-size:12px; font-weight:700; color:#fff; white-space:nowrap;">
+                <tr style="border-bottom:1px solid var(--surface-raised);">
+                  <td style="padding:5px 10px; font-size:12px; font-weight:700; color:var(--tx-ffffff, #fff); white-space:nowrap;">
                     {{ s.symbol }}
                     @if (s.securityId) {
-                      <div style="font-size:9px; color:#64748b; font-weight:400;">ID {{ s.securityId }}</div>
+                      <div style="font-size:9px; color:var(--text-faint); font-weight:400;">ID {{ s.securityId }}</div>
                     }
                   </td>
-                  <td style="padding:5px 10px; font-size:11px; color:#cbd5e1;">
+                  <td style="padding:5px 10px; font-size:11px; color:var(--text-2);">
                     {{ s.stockName }}
                     @if (s.isin) {
-                      <div style="font-size:9px; color:#64748b;">ISIN {{ s.isin }}</div>
+                      <div style="font-size:9px; color:var(--text-faint);">ISIN {{ s.isin }}</div>
                     }
                   </td>
-                  <td style="padding:5px 10px; font-size:11px; color:#94a3b8; white-space:nowrap;">{{ s.exchange }}</td>
-                  <td style="padding:5px 10px; font-size:11px; color:#f59e0b; white-space:nowrap;">Skipped</td>
-                  <td style="padding:5px 10px; font-size:11px; color:#cbd5e1; line-height:1.55;">
+                  <td style="padding:5px 10px; font-size:11px; color:var(--text-muted); white-space:nowrap;">{{ s.exchange }}</td>
+                  <td style="padding:5px 10px; font-size:11px; color:var(--tx-f59e0b, #f59e0b); white-space:nowrap;">Skipped</td>
+                  <td style="padding:5px 10px; font-size:11px; color:var(--text-2); line-height:1.55;">
                     <div style="font-weight:600;">{{ s.reason }}</div>
                     @if (s.remark) {
-                      <div style="color:#94a3b8; margin-top:2px;">{{ s.remark }}</div>
+                      <div style="color:var(--text-muted); margin-top:2px;">{{ s.remark }}</div>
                     }
-                    <div style="font-size:9px; color:#64748b; margin-top:2px;">
+                    <div style="font-size:9px; color:var(--text-faint); margin-top:2px;">
                       @if (s.dateRange) { <span>Period {{ s.dateRange }}</span> }
                       @if (s.errorCode) { <span> · Code {{ s.errorCode }}</span> }
                     </div>
@@ -1077,7 +1280,7 @@ export type DwSection =
                               [disabled]="overrideSaving || !(correctionInput[s.symbol] || '').trim()">Save</button>
                     </div>
                     @if (overrideFor(s.symbol); as ov) {
-                      <div style="font-size:9.5px; margin-top:3px;" [style.color]="ov.resolved ? '#34d399' : '#f87171'">
+                      <div style="font-size:9.5px; margin-top:3px;" [style.color]="ov.resolved ? 'var(--tx-34d399, #34d399)' : 'var(--tx-f87171, #f87171)'">
                         {{ ov.resolved ? 'Matched: ' + (ov.matchedName || ov.correctedSymbol) : ov.note }}
                       </div>
                     }
@@ -1085,27 +1288,27 @@ export type DwSection =
                 </tr>
               }
               @for (s of failedStocks; track s.symbol) {
-                <tr style="border-bottom:1px solid #1a2e48;">
-                  <td style="padding:5px 10px; font-size:12px; font-weight:700; color:#fff; white-space:nowrap;">
+                <tr style="border-bottom:1px solid var(--surface-raised);">
+                  <td style="padding:5px 10px; font-size:12px; font-weight:700; color:var(--tx-ffffff, #fff); white-space:nowrap;">
                     {{ s.symbol }}
                     @if (s.securityId) {
-                      <div style="font-size:9px; color:#64748b; font-weight:400;">ID {{ s.securityId }}</div>
+                      <div style="font-size:9px; color:var(--text-faint); font-weight:400;">ID {{ s.securityId }}</div>
                     }
                   </td>
-                  <td style="padding:5px 10px; font-size:11px; color:#cbd5e1;">
+                  <td style="padding:5px 10px; font-size:11px; color:var(--text-2);">
                     {{ s.stockName }}
                     @if (s.isin) {
-                      <div style="font-size:9px; color:#64748b;">ISIN {{ s.isin }}</div>
+                      <div style="font-size:9px; color:var(--text-faint);">ISIN {{ s.isin }}</div>
                     }
                   </td>
-                  <td style="padding:5px 10px; font-size:11px; color:#94a3b8; white-space:nowrap;">{{ s.exchange }}</td>
-                  <td style="padding:5px 10px; font-size:11px; color:#ef4444; white-space:nowrap;">Failed</td>
-                  <td style="padding:5px 10px; font-size:11px; color:#cbd5e1; line-height:1.55;">
+                  <td style="padding:5px 10px; font-size:11px; color:var(--text-muted); white-space:nowrap;">{{ s.exchange }}</td>
+                  <td style="padding:5px 10px; font-size:11px; color:var(--tx-ef4444, #ef4444); white-space:nowrap;">Failed</td>
+                  <td style="padding:5px 10px; font-size:11px; color:var(--text-2); line-height:1.55;">
                     <div style="font-weight:600;">{{ s.reason }}</div>
                     @if (s.remark) {
-                      <div style="color:#94a3b8; margin-top:2px;">{{ s.remark }}</div>
+                      <div style="color:var(--text-muted); margin-top:2px;">{{ s.remark }}</div>
                     }
-                    <div style="font-size:9px; color:#64748b; margin-top:2px;">
+                    <div style="font-size:9px; color:var(--text-faint); margin-top:2px;">
                       @if (s.dateRange) { <span>Period {{ s.dateRange }}</span> }
                       @if (s.errorCode) { <span> · Code {{ s.errorCode }}</span> }
                     </div>
@@ -1120,7 +1323,7 @@ export type DwSection =
                               [disabled]="overrideSaving || !(correctionInput[s.symbol] || '').trim()">Save</button>
                     </div>
                     @if (overrideFor(s.symbol); as ov) {
-                      <div style="font-size:9.5px; margin-top:3px;" [style.color]="ov.resolved ? '#34d399' : '#f87171'">
+                      <div style="font-size:9.5px; margin-top:3px;" [style.color]="ov.resolved ? 'var(--tx-34d399, #34d399)' : 'var(--tx-f87171, #f87171)'">
                         {{ ov.resolved ? 'Matched: ' + (ov.matchedName || ov.correctedSymbol) : ov.note }}
                       </div>
                     }
@@ -1138,9 +1341,9 @@ export type DwSection =
   @if (dwSection === 'technical') {
   @if (warehouseTab === 'technical') {
   <div class="panel" style="margin-top:14px;">
-    <div style="padding:14px; border-bottom:1px solid #203650; display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+    <div style="padding:14px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap;">
       <div>
-        <div style="font-weight:800; color:#fff; margin-bottom:4px;">Backend Data Tables</div>
+        <div style="font-weight:800; color:var(--tx-ffffff, #fff); margin-bottom:4px;">Backend Data Tables</div>
         <p class="subtle">Download and upload full backend data table files. This section has no upload or download limit.</p>
       </div>
       <div class="subtle">Table-wise action</div>
@@ -1161,7 +1364,7 @@ export type DwSection =
           @for (table of pagedBackendTables(); track table.key) {
             <tr>
               <td>
-                <div style="font-weight:800; color:#fff;">{{ table.label }}</div>
+                <div style="font-weight:800; color:var(--tx-ffffff, #fff);">{{ table.label }}</div>
               </td>
               <td><span class="chip">{{ table.tableName }}</span></td>
               <td><div class="note" style="max-width:none;">{{ table.description }}</div></td>
@@ -1195,7 +1398,7 @@ export type DwSection =
   </div>
   @if (dwSection === 'fundamental') {
     <div class="panel" style="margin-top:14px; padding:16px;">
-      <div style="font-weight:800; color:#fff; margin-bottom:6px;">Fundamental Data Management</div>
+      <div style="font-weight:800; color:var(--tx-ffffff, #fff); margin-bottom:6px;">Fundamental Data Management</div>
       <div class="subtle" style="font-size:12px; line-height:1.7;">Company profile, P&amp;L, balance sheet, cash flow, ratios, quarterly and annual results, shareholding, corporate actions and dividend history. The three existing fundamentals tables are empty and lack a publication date, a consolidated/standalone flag and restatement history, so point-in-time screening is not yet possible &mdash; see DATA-WAREHOUSE-AUDIT.md.</div>
       <div class="note note-warn" style="margin-top:12px; font-size:11px;">
         Not built yet &mdash; scheduled for Phase 6. This section is listed so the navigation is
@@ -1212,10 +1415,10 @@ export type DwSection =
   <!-- Stock Master Preview - Redesigned -->
   @if (dwSection === 'instruments') {
   <div class="panel" style="margin-top:14px;">
-    <div style="padding:14px; border-bottom:1px solid #203650;">
+    <div style="padding:14px; border-bottom:1px solid var(--border);">
       <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap;">
         <div>
-          <div style="font-weight:800; color:#fff; font-size:16px; margin-bottom:4px;">Stock Master Preview</div>
+          <div style="font-weight:800; color:var(--tx-ffffff, #fff); font-size:16px; margin-bottom:4px;">Stock Master Preview</div>
           <p class="subtle">Latest uploaded and downloaded stock master records. Auto-refreshes after every fetch or upload.</p>
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
@@ -1270,8 +1473,8 @@ export type DwSection =
       <div class="sm-success-msg">
         <div style="display:flex; justify-content:space-between; align-items:flex-start;">
           <div>
-            <div style="color:#34d399; font-weight:700; font-size:13px; margin-bottom:4px;">Stock Master updated successfully.</div>
-            <div style="color:#bbf7d0; font-size:12px; line-height:1.6;">{{ smSuccessMsg }}</div>
+            <div style="color:var(--tx-34d399, #34d399); font-weight:700; font-size:13px; margin-bottom:4px;">Stock Master updated successfully.</div>
+            <div style="color:var(--tx-bbf7d0, #bbf7d0); font-size:12px; line-height:1.6;">{{ smSuccessMsg }}</div>
           </div>
           <button class="btn btn-secondary" style="padding:3px 8px; font-size:10px;" (click)="smSuccessMsg=''">Close</button>
         </div>
@@ -1281,8 +1484,8 @@ export type DwSection =
       <div class="sm-error-msg">
         <div style="display:flex; justify-content:space-between; align-items:flex-start;">
           <div>
-            <div style="color:#f87171; font-weight:700; font-size:13px; margin-bottom:4px;">Stock Master Fetch Failed</div>
-            <div style="color:#fecaca; font-size:12px; line-height:1.6; white-space:pre-line;">{{ smErrorMsg }}</div>
+            <div style="color:var(--tx-f87171, #f87171); font-weight:700; font-size:13px; margin-bottom:4px;">Stock Master Fetch Failed</div>
+            <div style="color:var(--tx-fecaca, #fecaca); font-size:12px; line-height:1.6; white-space:pre-line;">{{ smErrorMsg }}</div>
           </div>
           <div style="display:flex; gap:6px;">
             <button class="btn btn-primary" style="padding:4px 10px; font-size:11px;" (click)="fetchStockMasterAction()">Retry</button>
@@ -1294,19 +1497,19 @@ export type DwSection =
 
     <!-- Fetch Progress -->
     @if (stockPreviewProgressVisible()) {
-      <div style="margin:10px 14px; border:1px solid #203650; border-radius:8px; background:#0b1a2d; padding:12px;">
+      <div style="margin:10px 14px; border:1px solid var(--border); border-radius:8px; background:var(--surface-sunken); padding:12px;">
         <div style="display:flex; justify-content:space-between; gap:12px; align-items:center; margin-bottom:8px;">
           <div>
-            <div style="font-weight:800; color:#fff;">Stock Master Fetch Progress</div>
+            <div style="font-weight:800; color:var(--tx-ffffff, #fff);">Stock Master Fetch Progress</div>
             <div class="subtle">{{ activeActivity.source || 'Selected Source' }} · {{ currentProgressStep() }}</div>
           </div>
-          <strong style="color:#fff;">{{ progressLabel() }}</strong>
+          <strong style="color:var(--tx-ffffff, #fff);">{{ progressLabel() }}</strong>
         </div>
         <div class="progress-bar">
           @if (progressDeterminate()) {
             <div class="progress-fill" [style.width.%]="progressBarWidth()"></div>
           } @else {
-            <div class="progress-fill progress-indeterminate" style="width:100%; background:#152a42;"></div>
+            <div class="progress-fill progress-indeterminate" style="width:100%; background:var(--surface-raised);"></div>
           }
         </div>
         <div class="progress-meta">
@@ -1320,13 +1523,13 @@ export type DwSection =
 
     <!-- Logs Panel -->
     @if (showSmLogs) {
-      <div style="margin:10px 14px; border:1px solid #203650; border-radius:8px; overflow:hidden;">
-        <div style="padding:10px 14px; background:#0d1f38; border-bottom:1px solid #203650; display:flex; justify-content:space-between; align-items:center;">
-          <div style="font-weight:700; color:#fff; font-size:13px;">Stock Master Logs</div>
+      <div style="margin:10px 14px; border:1px solid var(--border); border-radius:8px; overflow:hidden;">
+        <div style="padding:10px 14px; background:var(--surface); border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center;">
+          <div style="font-weight:700; color:var(--tx-ffffff, #fff); font-size:13px;">Stock Master Logs</div>
           <button class="btn btn-secondary" style="padding:3px 8px; font-size:10px;" (click)="loadSmLogs()">Refresh</button>
         </div>
         @if (smLogs.length === 0) {
-          <div style="padding:20px; text-align:center; color:#64748b; font-size:12px;">No stock master fetch or upload logs found.</div>
+          <div style="padding:20px; text-align:center; color:var(--text-faint); font-size:12px;">No stock master fetch or upload logs found.</div>
         } @else {
           <div style="max-height:300px; overflow-y:auto;">
             <table style="min-width:900px;">
@@ -1402,9 +1605,9 @@ export type DwSection =
     <!-- Loading State -->
     @if (smLoading) {
       <div style="padding:20px 14px;">
-        <div style="color:#94a3b8; font-size:12px; margin-bottom:12px;">Loading latest stock master records...</div>
+        <div style="color:var(--text-muted); font-size:12px; margin-bottom:12px;">Loading latest stock master records...</div>
         @for (i of [1,2,3,4,5]; track i) {
-          <div style="display:flex; gap:12px; padding:8px 0; border-bottom:1px solid #203650;">
+          <div style="display:flex; gap:12px; padding:8px 0; border-bottom:1px solid var(--border);">
             <div class="sm-skeleton" style="width:60px; height:12px;"></div>
             <div class="sm-skeleton" style="width:90px; height:12px;"></div>
             <div class="sm-skeleton" style="width:180px; height:12px;"></div>
@@ -1465,8 +1668,8 @@ export type DwSection =
           <tbody>
             @for (row of stockPreview; track row.id) {
               <tr>
-                <td style="white-space:nowrap; color:#94a3b8;">{{ row.dateTime || '-' }}</td>
-                <td style="font-weight:800; color:#fff;">{{ row.symbol || '-' }}</td>
+                <td style="white-space:nowrap; color:var(--text-muted);">{{ row.dateTime || '-' }}</td>
+                <td style="font-weight:800; color:var(--tx-ffffff, #fff);">{{ row.symbol || '-' }}</td>
                 <td>{{ row.companyName || '-' }}</td>
                 <td><span class="badge badge-slate">{{ row.exchange || '-' }}</span></td>
                 <td style="font-family:monospace; font-size:11px;">{{ row.isin || '-' }}</td>
@@ -1482,8 +1685,8 @@ export type DwSection =
           </tbody>
         </table>
       </div>
-      <div style="display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-top:1px solid #203650; flex-wrap:wrap; gap:8px;">
-        <span style="color:#94a3b8; font-size:11px;">Showing {{ stockPreviewPage * stockPreviewLimit + 1 }} - {{ stockPreviewPageEnd() }} of {{ stockPreviewTotal | number }} records</span>
+      <div style="display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-top:1px solid var(--border); flex-wrap:wrap; gap:8px;">
+        <span style="color:var(--text-muted); font-size:11px;">Showing {{ stockPreviewPage * stockPreviewLimit + 1 }} - {{ stockPreviewPageEnd() }} of {{ stockPreviewTotal | number }} records</span>
         <div style="display:flex; align-items:center; gap:8px;">
           <select class="select" style="width:auto; min-width:80px; padding:4px 6px; font-size:11px;" [(ngModel)]="stockPreviewLimit" (ngModelChange)="stockPreviewPage=0; loadStockPreview()">
             <option [ngValue]="10">10 / page</option>
@@ -1492,7 +1695,7 @@ export type DwSection =
             <option [ngValue]="100">100 / page</option>
           </select>
           <button class="btn btn-secondary" (click)="setStockPreviewPage(stockPreviewPage - 1)" [disabled]="stockPreviewPage <= 0" style="padding:5px 10px; font-size:11px;">Previous</button>
-          <span style="color:#cbd5e1; font-size:11px;">Page {{ stockPreviewPage + 1 }} of {{ stockPreviewTotalPages() }}</span>
+          <span style="color:var(--text-2); font-size:11px;">Page {{ stockPreviewPage + 1 }} of {{ stockPreviewTotalPages() }}</span>
           <button class="btn btn-secondary" (click)="setStockPreviewPage(stockPreviewPage + 1)" [disabled]="stockPreviewPage + 1 >= stockPreviewTotalPages()" style="padding:5px 10px; font-size:11px;">Next</button>
         </div>
       </div>
@@ -1504,10 +1707,10 @@ export type DwSection =
          first, carrying its evidence and its before-image, so that editing the database by
          hand stops being the only option. -->
     <div class="panel" style="margin-top:14px;">
-      <div style="padding:14px; border-bottom:1px solid #203650; display:flex;
+      <div style="padding:14px; border-bottom:1px solid var(--border); display:flex;
                   justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:center;">
         <div>
-          <div style="font-weight:800; color:#fff; margin-bottom:4px;">Manual Data Management</div>
+          <div style="font-weight:800; color:var(--tx-ffffff, #fff); margin-bottom:4px;">Manual Data Management</div>
           <div class="subtle" style="font-size:11px;">
             Single entry and bulk upload, with validation, evidence and maker-checker approval.
             Nothing reaches the data until it is approved and applied.
@@ -1543,8 +1746,8 @@ export type DwSection =
 
       @if (manualShowForm) {
         <div style="padding:0 14px 14px;">
-          <div class="panel" style="padding:12px; background:#0d1b2a;">
-            <div style="font-weight:700; color:#cbd5e1; font-size:12px; margin-bottom:10px;">
+          <div class="panel" style="padding:12px; background:var(--surface-sunken);">
+            <div style="font-weight:700; color:var(--text-2); font-size:12px; margin-bottom:10px;">
               Manual technical entry &mdash; correct an existing session, or add one that is missing
             </div>
             <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px;">
@@ -1587,7 +1790,7 @@ export type DwSection =
               </label>
             </div>
             <div style="display:flex; gap:8px; align-items:center; margin-top:12px; flex-wrap:wrap;">
-              <label style="font-size:11px; color:#cbd5e1; display:inline-flex; align-items:center; gap:6px;">
+              <label style="font-size:11px; color:var(--text-2); display:inline-flex; align-items:center; gap:6px;">
                 <input type="checkbox" [(ngModel)]="manualForm.requiresMakerChecker">
                 Require a second approver
               </label>
@@ -1613,8 +1816,8 @@ export type DwSection =
 
       <!-- Bulk upload -->
       <div style="padding:0 14px 14px;">
-        <div class="panel" style="padding:12px; background:#0d1b2a;">
-          <div style="font-weight:700; color:#cbd5e1; font-size:12px; margin-bottom:8px;">
+        <div class="panel" style="padding:12px; background:var(--surface-sunken);">
+          <div style="font-weight:700; color:var(--text-2); font-size:12px; margin-bottom:8px;">
             Bulk CSV upload
           </div>
           <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
@@ -1625,7 +1828,7 @@ export type DwSection =
             <button class="btn btn-secondary" style="font-size:11px;"
                     (click)="downloadManualTemplate()">Download Template</button>
             <input type="file" accept=".csv,text/csv" (change)="onManualFile($event)"
-                   style="font-size:11px; color:#cbd5e1;">
+                   style="font-size:11px; color:var(--text-2);">
             <span class="subtle" style="font-size:10px;">
               Every row is validated and kept as a draft with its line number. Nothing is imported.
             </span>
@@ -1646,7 +1849,7 @@ export type DwSection =
                 </div>
               }
               @if (manualUploadPreview.unknown_columns?.length) {
-                <div class="note" style="margin-top:8px; font-size:11px; color:#94a3b8;">
+                <div class="note" style="margin-top:8px; font-size:11px; color:var(--text-muted);">
                   Ignored columns that are not in the template:
                   {{ manualUploadPreview.unknown_columns.join(', ') }}
                 </div>
@@ -1666,7 +1869,7 @@ export type DwSection =
                             {{ r.valid ? 'VALID' : 'INVALID' }}
                           </span>
                         </td>
-                        <td style="color:#fca5a5;">{{ r.errors || '' }}</td>
+                        <td style="color:var(--tx-fca5a5, #fca5a5);">{{ r.errors || '' }}</td>
                       </tr>
                     }
                   </tbody>
@@ -1696,7 +1899,7 @@ export type DwSection =
         @if (manualError) {
           <div class="note note-warn" style="font-size:11px;">{{ manualError }}</div>
         } @else if (!manualLoading && !manualRows.length) {
-          <div class="note" style="font-size:11px; color:#94a3b8;">
+          <div class="note" style="font-size:11px; color:var(--text-muted);">
             No manual entries recorded. Entries appear here as soon as one is saved as a draft.
           </div>
         } @else {
@@ -1761,7 +1964,7 @@ export type DwSection =
             </table>
           </div>
           <div class="pager" style="padding:10px 0;">
-            <span style="font-size:11px; color:#94a3b8;">
+            <span style="font-size:11px; color:var(--text-muted);">
               {{ manualTotal | number }} entry(ies)
             </span>
           </div>
@@ -1777,10 +1980,10 @@ export type DwSection =
          had not listed. Both need a person, so fixing routes to Manual Data Management where
          it gets validation, approval and an audit trail. -->
     <div class="panel" style="margin-top:14px;">
-      <div style="padding:14px; border-bottom:1px solid #203650; display:flex;
+      <div style="padding:14px; border-bottom:1px solid var(--border); display:flex;
                   justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:center;">
         <div>
-          <div style="font-weight:800; color:#fff; margin-bottom:4px;">Data Quality &amp; Validation</div>
+          <div style="font-weight:800; color:var(--tx-ffffff, #fff); margin-bottom:4px;">Data Quality &amp; Validation</div>
           <div class="subtle" style="font-size:11px;">
             Detection only &mdash; a scan reads the data and files issues. It changes nothing.
           </div>
@@ -1805,7 +2008,7 @@ export type DwSection =
           not because nothing is wrong. Run a scan to find out which.
         </div>
       } @else if (qualitySummary?.last_scan) {
-        <div class="note" style="margin:14px; font-size:11px; color:#94a3b8;">
+        <div class="note" style="margin:14px; font-size:11px; color:var(--text-muted);">
           Last scan {{ qualitySummary.last_scan.scan_code }} &middot;
           {{ qualitySummary.last_scan.status }} &middot;
           {{ qualitySummary.last_scan.issues_found }} issue(s) &middot;
@@ -1847,7 +2050,7 @@ export type DwSection =
       @if (qualityError) {
         <div class="note note-warn" style="margin:0 14px 14px; font-size:11px;">{{ qualityError }}</div>
       } @else if (!qualityLoading && !qualityRows.length) {
-        <div class="note" style="margin:0 14px 14px; font-size:11px; color:#94a3b8;">
+        <div class="note" style="margin:0 14px 14px; font-size:11px; color:var(--text-muted);">
           No issues in this view.
         </div>
       } @else {
@@ -1894,7 +2097,7 @@ export type DwSection =
           </table>
         </div>
         <div class="pager" style="padding:10px 14px;">
-          <span style="font-size:11px; color:#94a3b8;">{{ qualityTotal | number }} issue(s)</span>
+          <span style="font-size:11px; color:var(--text-muted);">{{ qualityTotal | number }} issue(s)</span>
         </div>
       }
     </div>
@@ -1905,7 +2108,7 @@ export type DwSection =
 
   @if (dwSection === 'cleaning') {
   <div class="panel" style="margin-top:14px; padding:14px;">
-    <div style="font-weight:800; color:#fff; margin-bottom:4px;">Data Cleanup</div>
+    <div style="font-weight:800; color:var(--tx-ffffff, #fff); margin-bottom:4px;">Data Cleanup</div>
     <p class="subtle" style="line-height:1.6;">Review data quality and clean duplicate Stock Master records. Cleanup activity is limited to this user screen and shows a clear result after completion.</p>
     <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; margin-top:12px;">
       <div class="status-line"><span>Stock Master</span><strong>{{ cleanupSummary.stockMasterRows || 0 }}</strong></div>
@@ -1932,10 +2135,10 @@ export type DwSection =
        proved it restores. -->
   @if (dwSection === 'backup' || dwSection === 'restore') {
     <div class="panel" style="margin-top:14px;">
-      <div style="padding:14px; border-bottom:1px solid #203650; display:flex;
+      <div style="padding:14px; border-bottom:1px solid var(--border); display:flex;
                   justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:center;">
         <div>
-          <div style="font-weight:800; color:#fff; margin-bottom:4px;">Backup Position</div>
+          <div style="font-weight:800; color:var(--tx-ffffff, #fff); margin-bottom:4px;">Backup Position</div>
           <div class="subtle" style="font-size:11px;">
             Restorable <code>pg_dump</code> archives, held outside the application folder.
           </div>
@@ -1971,10 +2174,10 @@ export type DwSection =
         <!-- The two kinds are listed apart on purpose: only the .dump archives are proven
              to restore this database, and reaching for a CSV export in a recovery is not
              what it is for. -->
-        <div style="padding:0 14px 8px; font-size:10px; color:#64748b;">
+        <div style="padding:0 14px 8px; font-size:10px; color:var(--text-faint);">
           Archives in <code>{{ backupCat.dump_dir }}</code>
           @if (!backupCat.dump_dir_exists) {
-            <span style="color:#fca5a5;"> &mdash; this directory does not exist on this machine</span>
+            <span style="color:var(--tx-fca5a5, #fca5a5);"> &mdash; this directory does not exist on this machine</span>
           }
         </div>
 
@@ -2014,7 +2217,7 @@ export type DwSection =
           </div>
         }
 
-        <div style="padding:12px 14px; border-top:1px solid #203650; font-size:11px; color:#94a3b8;">
+        <div style="padding:12px 14px; border-top:1px solid var(--border); font-size:11px; color:var(--text-muted);">
           Take a backup: <code>{{ backupCat.backup_command }}</code> &middot;
           Prove one restores: <code>{{ backupCat.verify_command }}</code> &middot;
           Full procedure: <code>{{ backupCat.recovery_doc }}</code>
@@ -2028,11 +2231,11 @@ export type DwSection =
 
     <!-- Restore: instructions, never a button. -->
     @if (dwSection === 'restore' && restorePlan) {
-      <div class="panel" style="margin-top:14px; border-color:#7f1d1d;">
-        <div style="padding:14px; border-bottom:1px solid #203650; display:flex;
+      <div class="panel" style="margin-top:14px; border-color:var(--bd-7f1d1d, #7f1d1d);">
+        <div style="padding:14px; border-bottom:1px solid var(--border); display:flex;
                     justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:center;">
           <div>
-            <div style="font-weight:800; color:#fff;">Restore Procedure</div>
+            <div style="font-weight:800; color:var(--tx-ffffff, #fff);">Restore Procedure</div>
             <div class="subtle" style="font-size:11px;">{{ restorePlan.archive }}</div>
           </div>
           <button class="btn btn-secondary" style="font-size:11px;" (click)="restorePlan = null">Close</button>
@@ -2048,13 +2251,13 @@ export type DwSection =
 
         @for (st of restorePlan.steps; track st.step) {
           <div style="padding:0 14px 14px;">
-            <div style="font-weight:700; color:#e2e8f0; font-size:12px; margin-bottom:4px;">
+            <div style="font-weight:700; color:var(--text); font-size:12px; margin-bottom:4px;">
               {{ st.step }}. {{ st.title }}
             </div>
-            <pre style="background:#0b1725; border:1px solid #203650; border-radius:4px;
-                        padding:8px 10px; font-size:10px; color:#bfdbfe; overflow-x:auto;
+            <pre style="background:var(--surface-sunken); border:1px solid var(--border); border-radius:4px;
+                        padding:8px 10px; font-size:10px; color:var(--tx-bfdbfe, #bfdbfe); overflow-x:auto;
                         white-space:pre-wrap; margin:0 0 4px;">{{ st.command }}</pre>
-            <div style="font-size:10px; color:#94a3b8;">{{ st.why }}</div>
+            <div style="font-size:10px; color:var(--text-muted);">{{ st.why }}</div>
           </div>
         }
       </div>
@@ -2069,8 +2272,8 @@ export type DwSection =
   }
 
   @if (dwSection === 'backup' || dwSection === 'restore') {
-  <div class="panel" style="margin-top:14px; padding:14px; border-color:#7f1d1d;">
-    <div style="font-weight:800; color:#fff; margin-bottom:4px;">Database Backup, Upload and Removal</div>
+  <div class="panel" style="margin-top:14px; padding:14px; border-color:var(--bd-7f1d1d, #7f1d1d);">
+    <div style="font-weight:800; color:var(--tx-ffffff, #fff); margin-bottom:4px;">Database Backup, Upload and Removal</div>
     <p class="subtle" style="line-height:1.6;">
       Use Backup before risky work. Remove Database Data creates a backup first, then clears application data while keeping login users and backup records so the app can still open.
     </p>
@@ -2089,21 +2292,21 @@ export type DwSection =
       <div>
         @if (removalStatus && removalStatus.status !== 'idle') {
           <div style="grid-column:1/-1; margin-bottom:12px; padding:12px 14px; border-radius:6px;
-                      border:1px solid #2d3f55; background:#0f172a;">
+                      border:1px solid var(--border); background:var(--surface-sunken);">
             <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:8px;">
-              <span style="font-weight:700; color:#fff; font-size:13px;">
+              <span style="font-weight:700; color:var(--tx-ffffff, #fff); font-size:13px;">
                 Removing database data — {{ removalStatus.phase }}
               </span>
-              <span style="font-size:12px; color:#94a3b8;">{{ removalStatus.percent || 0 }}%</span>
+              <span style="font-size:12px; color:var(--text-muted);">{{ removalStatus.percent || 0 }}%</span>
             </div>
-            <div style="height:8px; border-radius:4px; background:#1e293b; overflow:hidden;">
+            <div style="height:8px; border-radius:4px; background:var(--surface); overflow:hidden;">
               <div [style.width.%]="removalStatus.percent || 0"
-                   [style.background]="removalStatus.status === 'failed' ? '#ef4444' : (removalStatus.status === 'completed' ? '#22c55e' : '#3b82f6')"
+                   [style.background]="removalStatus.status === 'failed' ? 'var(--bg-ef4444, #ef4444)' : (removalStatus.status === 'completed' ? 'var(--bg-22c55e, #22c55e)' : 'var(--bg-3b82f6, #3b82f6)')"
                    style="height:100%; transition:width .3s ease;"></div>
             </div>
-            <div style="margin-top:8px; font-size:12px; color:#cbd5e1;">{{ removalStatus.message }}</div>
+            <div style="margin-top:8px; font-size:12px; color:var(--text-2);">{{ removalStatus.message }}</div>
             @if (removalStatus.tablesTotal) {
-              <div style="margin-top:4px; font-size:11px; color:#64748b;">
+              <div style="margin-top:4px; font-size:11px; color:var(--text-faint);">
                 {{ removalStatus.tablesDone || 0 }} of {{ removalStatus.tablesTotal }} tables cleared
                 @if (removalStatus.currentTable) { · currently {{ removalStatus.currentTable }} }
               </div>
@@ -2119,7 +2322,7 @@ export type DwSection =
     </div>
   @if (dwSection === 'history') {
     <div class="panel" style="margin-top:14px; padding:16px;">
-      <div style="font-weight:800; color:#fff; margin-bottom:6px;">Operation History &amp; Logs</div>
+      <div style="font-weight:800; color:var(--tx-ffffff, #fff); margin-bottom:6px;">Operation History &amp; Logs</div>
       <div class="subtle" style="font-size:12px; line-height:1.7;">Full audit trail of every operation and its linked recovery attempts. The existing fetch log is already available from the View Fetch Logs button in the page header, and per-job history is in the Data Fetching Monitor.</div>
       <div class="note note-warn" style="margin-top:12px; font-size:11px;">
         Not built yet &mdash; scheduled for Phase 4. This section is listed so the navigation is
@@ -2132,7 +2335,7 @@ export type DwSection =
 
   @if (dwSection === 'api') {
     <div class="panel" style="margin-top:14px; padding:16px;">
-      <div style="font-weight:800; color:#fff; margin-bottom:6px;">API &amp; Data Source Management</div>
+      <div style="font-weight:800; color:var(--tx-ffffff, #fff); margin-bottom:6px;">API &amp; Data Source Management</div>
       <div class="subtle" style="font-size:12px; line-height:1.7;">Provider registry, credential health, rate-limit policy and per-source fetch history. Today the only configured market-data provider is Dhan, and its connection state is shown on the Overview and in the backfill panel.</div>
       <div class="note note-warn" style="margin-top:12px; font-size:11px;">
         Not built yet &mdash; scheduled for Phase 3. This section is listed so the navigation is
@@ -2156,10 +2359,10 @@ export type DwSection =
         <div class="progress-grid">
           <div class="progress-ring"
                [style.background]="progressDeterminate()
-                   ? 'conic-gradient(#60a5fa ' + progressBarWidth() + '%, #203650 ' + progressBarWidth() + '%)'
-                   : 'conic-gradient(#203650 0%, #203650 100%)'">
+                   ? 'conic-gradient(var(--bg-60a5fa, #60a5fa) ' + progressBarWidth() + '%, var(--border) ' + progressBarWidth() + '%)'
+                   : 'conic-gradient(var(--border) 0%, var(--border) 100%)'">
             <div class="progress-ring-inner">
-              <span style="color:#fff; font-weight:900;"
+              <span style="color:var(--tx-ffffff, #fff); font-weight:900;"
                     [style.font-size]="progressDeterminate() ? '20px' : '11px'">{{ progressLabel() }}</span>
             </div>
           </div>
@@ -2168,10 +2371,10 @@ export type DwSection =
               @if (progressDeterminate()) {
                 <div class="progress-fill" [style.width.%]="progressBarWidth()"></div>
               } @else {
-                <div class="progress-fill progress-indeterminate" style="width:100%; background:#152a42;"></div>
+                <div class="progress-fill progress-indeterminate" style="width:100%; background:var(--surface-raised);"></div>
               }
             </div>
-            <div style="color:#cbd5e1; font-size:13px; font-weight:800; margin-top:8px;">
+            <div style="color:var(--text-2); font-size:13px; font-weight:800; margin-top:8px;">
               {{ progressProcessed() | number }} / {{ progressTotal() | number }} {{ progressUnit() }} Processed
             </div>
             <!-- Processed counts every stock attempted, so it is always saved + no-data + failed.
@@ -2187,37 +2390,37 @@ export type DwSection =
             @if (dhanBackfillJob?.processedInstruments
                  && activeActivity?.activityName === DHAN_BACKFILL_ACTIVITY) {
               <div style="display:flex; gap:14px; flex-wrap:wrap; justify-content:center; margin-top:6px; font-size:11px;">
-                <span style="color:#34d399;" title="Stocks that returned candles and were saved to the database.">
+                <span style="color:var(--tx-34d399, #34d399);" title="Stocks that returned candles and were saved to the database.">
                   Saved <strong>{{ (dhanBackfillJob.successfulInstruments || 0) | number }}</strong>
                 </span>
-                <span style="color:#fbbf24;" title="Stocks the source has no history for in this date range - delisted, suspended, or listed later. Nothing went wrong and nothing was lost.">
+                <span style="color:var(--tx-fbbf24, #fbbf24);" title="Stocks the source has no history for in this date range - delisted, suspended, or listed later. Nothing went wrong and nothing was lost.">
                   No data <strong>{{ (dhanBackfillJob.skippedInstruments || 0) | number }}</strong>
                 </span>
-                <span [style.color]="(dhanBackfillJob.failedInstruments || 0) > 0 ? '#f87171' : '#64748b'"
+                <span [style.color]="(dhanBackfillJob.failedInstruments || 0) > 0 ? 'var(--tx-f87171, #f87171)' : 'var(--text-faint)'"
                       title="Stocks that hit a real error and can be retried.">
                   Failed <strong>{{ (dhanBackfillJob.failedInstruments || 0) | number }}</strong>
                 </span>
               </div>
-              <div style="color:#64748b; font-size:10px; margin-top:4px;">
+              <div style="color:var(--text-faint); font-size:10px; margin-top:4px;">
                 Saved + No data + Failed = Processed. Stocks with no history at the source are skipped, not lost.
               </div>
             }
             <div class="progress-meta">
               <div class="progress-meta-item">
-                <span style="display:block; color:#94a3b8; font-size:10px; margin-bottom:4px;">Current Step</span>
-                <strong style="display:block; color:#fff; font-size:12px; line-height:1.35; word-break:break-word;">{{ currentProgressStep() }}</strong>
+                <span style="display:block; color:var(--text-muted); font-size:10px; margin-bottom:4px;">Current Step</span>
+                <strong style="display:block; color:var(--tx-ffffff, #fff); font-size:12px; line-height:1.35; word-break:break-word;">{{ currentProgressStep() }}</strong>
               </div>
               <div class="progress-meta-item">
-                <span style="display:block; color:#94a3b8; font-size:10px; margin-bottom:4px;">Estimated Time Remaining</span>
-                <strong style="display:block; color:#fff; font-size:12px; line-height:1.35; word-break:break-word;">{{ estimatedRemaining() }}</strong>
+                <span style="display:block; color:var(--text-muted); font-size:10px; margin-bottom:4px;">Estimated Time Remaining</span>
+                <strong style="display:block; color:var(--tx-ffffff, #fff); font-size:12px; line-height:1.35; word-break:break-word;">{{ estimatedRemaining() }}</strong>
               </div>
               <div class="progress-meta-item">
-                <span style="display:block; color:#94a3b8; font-size:10px; margin-bottom:4px;">Start Time</span>
-                <strong style="display:block; color:#fff; font-size:12px; line-height:1.35; word-break:break-word;">{{ activeActivity.startedAt || '-' }}</strong>
+                <span style="display:block; color:var(--text-muted); font-size:10px; margin-bottom:4px;">Start Time</span>
+                <strong style="display:block; color:var(--tx-ffffff, #fff); font-size:12px; line-height:1.35; word-break:break-word;">{{ activeActivity.startedAt || '-' }}</strong>
               </div>
               <div class="progress-meta-item">
-                <span style="display:block; color:#94a3b8; font-size:10px; margin-bottom:4px;">Status</span>
-                <strong style="display:block; color:#fff; font-size:12px; line-height:1.35; word-break:break-word; text-transform:capitalize;">{{ activeActivity.status }}</strong>
+                <span style="display:block; color:var(--text-muted); font-size:10px; margin-bottom:4px;">Status</span>
+                <strong style="display:block; color:var(--tx-ffffff, #fff); font-size:12px; line-height:1.35; word-break:break-word; text-transform:capitalize;">{{ activeActivity.status }}</strong>
               </div>
             </div>
           </div>
@@ -2232,20 +2435,20 @@ export type DwSection =
 
         <!-- Smart Fetch Steps -->
         @if (getSmartSteps().length > 0) {
-          <div style="margin-top:12px; background:#0b1a2d; border:1px solid #203650; border-radius:6px; padding:10px;">
-            <div style="color:#fff; font-size:12px; font-weight:700; margin-bottom:6px;">Execution Steps</div>
+          <div style="margin-top:12px; background:var(--surface-sunken); border:1px solid var(--border); border-radius:6px; padding:10px;">
+            <div style="color:var(--tx-ffffff, #fff); font-size:12px; font-weight:700; margin-bottom:6px;">Execution Steps</div>
             @for (st of getSmartSteps(); track st.step) {
               <div class="smart-step">
                 <div class="smart-step-icon">
-                  @if (st.status === 'done' || st.status === 'success') { <span style="color:#34d399;">&#10003;</span> }
-                  @else if (st.status === 'failed' || st.status === 'error') { <span style="color:#f87171;">&#10007;</span> }
-                  @else if (st.status === 'skipped') { <span style="color:#fbbf24;">&#8722;</span> }
-                  @else if (st.status === 'running') { <span style="color:#60a5fa;">&#9679;</span> }
-                  @else { <span style="color:#64748b;">&#9675;</span> }
+                  @if (st.status === 'done' || st.status === 'success') { <span style="color:var(--tx-34d399, #34d399);">&#10003;</span> }
+                  @else if (st.status === 'failed' || st.status === 'error') { <span style="color:var(--tx-f87171, #f87171);">&#10007;</span> }
+                  @else if (st.status === 'skipped') { <span style="color:var(--tx-fbbf24, #fbbf24);">&#8722;</span> }
+                  @else if (st.status === 'running') { <span style="color:var(--tx-60a5fa, #60a5fa);">&#9679;</span> }
+                  @else { <span style="color:var(--text-faint);">&#9675;</span> }
                 </div>
                 <div style="flex:1;">
-                  <span style="color:#cbd5e1; font-weight:600;">{{ st.step || st.label }}</span>
-                  @if (st.message) { <span style="color:#94a3b8; margin-left:6px;">{{ st.message }}</span> }
+                  <span style="color:var(--text-2); font-weight:600;">{{ st.step || st.label }}</span>
+                  @if (st.message) { <span style="color:var(--text-muted); margin-left:6px;">{{ st.message }}</span> }
                 </div>
               </div>
             }
@@ -2268,7 +2471,7 @@ export type DwSection =
              || activeActivity.status === 'completed_with_issues') {
           <div class="status-line">
             <span>Rows Saved</span>
-            <strong [style.color]="(rowsSaved() > 0) ? '#34d399' : '#f87171'">
+            <strong [style.color]="(rowsSaved() > 0) ? 'var(--tx-34d399, #34d399)' : 'var(--tx-f87171, #f87171)'">
               {{ rowsSaved() | number }}
             </strong>
           </div>
@@ -2281,7 +2484,7 @@ export type DwSection =
         @if (getErrorCode()) {
           <div style="margin-top:12px; display:flex; align-items:center; gap:10px;">
             <span class="error-code-badge">{{ getErrorCode() }}</span>
-            <span style="color:#cbd5e1; font-size:12px;">{{ getErrorMessage() }}</span>
+            <span style="color:var(--text-2); font-size:12px;">{{ getErrorMessage() }}</span>
           </div>
           @if (getResolution()) {
             <div class="resolution-box">
@@ -2294,29 +2497,33 @@ export type DwSection =
         <p class="subtle" style="margin-top:12px; line-height:1.5;">{{ activeActivity.message }}</p>
 
         @if (getSkippedDates().length > 0) {
-          <div style="margin-top:12px; background:#1a1a2e; border:1px solid #3a2a10; border-radius:6px; padding:10px;">
-            <div style="color:#fbbf24; font-size:11px; font-weight:700; margin-bottom:6px;">Skipped Dates ({{ getSkippedDates().length }})</div>
+          <div style="margin-top:12px; background:var(--bg-1a1a2e, #1a1a2e); border:1px solid var(--bd-3a2a10, #3a2a10); border-radius:6px; padding:10px;">
+            <div style="color:var(--tx-fbbf24, #fbbf24); font-size:11px; font-weight:700; margin-bottom:6px;">Skipped Dates ({{ getSkippedDates().length }})</div>
             @for (sk of getSkippedDates(); track sk.date) {
-              <div style="display:flex; justify-content:space-between; font-size:11px; padding:3px 0; border-bottom:1px solid #203650;">
-                <span style="color:#94a3b8;">{{ sk.date }}</span>
-                <span style="color:#f59e0b; max-width:280px; text-align:right; word-break:break-word;">{{ sk.reason }}</span>
+              <div style="display:flex; justify-content:space-between; font-size:11px; padding:3px 0; border-bottom:1px solid var(--border);">
+                <span style="color:var(--text-muted);">{{ sk.date }}</span>
+                <span style="color:var(--tx-f59e0b, #f59e0b); max-width:280px; text-align:right; word-break:break-word;">{{ sk.reason }}</span>
               </div>
             }
           </div>
         }
         @if (getFetchedDates().length > 0) {
-          <div style="margin-top:8px; background:#0b1a2d; border:1px solid #203650; border-radius:6px; padding:10px;">
-            <div style="color:#34d399; font-size:11px; font-weight:700; margin-bottom:6px;">Successfully Fetched ({{ getFetchedDates().length }})</div>
+          <div style="margin-top:8px; background:var(--surface-sunken); border:1px solid var(--border); border-radius:6px; padding:10px;">
+            <div style="color:var(--tx-34d399, #34d399); font-size:11px; font-weight:700; margin-bottom:6px;">Successfully Fetched ({{ getFetchedDates().length }})</div>
             @for (fd of getFetchedDates(); track fd.date) {
-              <div style="display:flex; justify-content:space-between; font-size:11px; padding:3px 0; border-bottom:1px solid #203650;">
-                <span style="color:#94a3b8;">{{ fd.date }}</span>
-                <span style="color:#34d399;">{{ fd.rowsImported }} rows → {{ fd.targetTable }}</span>
+              <div style="display:flex; justify-content:space-between; font-size:11px; padding:3px 0; border-bottom:1px solid var(--border);">
+                <span style="color:var(--text-muted);">{{ fd.date }}</span>
+                <span style="color:var(--tx-34d399, #34d399);">{{ fd.rowsImported }} rows → {{ fd.targetTable }}</span>
               </div>
             }
           </div>
         }
         <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:16px;">
           @if (activeActivity.status === 'running') {
+            <!-- The dialog covers the screen, so without this a long fetch held every section
+                 hostage. Minimise keeps it running and polling; the strip under the section tabs
+                 carries its progress, and Details there reopens this dialog. -->
+            <button class="btn btn-secondary" (click)="minimizeActivity()">Minimise</button>
             <button class="btn btn-danger" (click)="stopActivity()">Stop</button>
           } @else {
             <button class="btn btn-secondary" (click)="clearActivity()">Close</button>
@@ -2340,7 +2547,25 @@ export class DataManagementComponent implements OnInit, OnDestroy {
   /** The one spelling of the Dhan backfill's activity name; the progress strip keys off it. */
   readonly DHAN_BACKFILL_ACTIVITY = 'Dhan historical OHLCV backfill';
 
-  activeActivity: any = { status: 'idle' };
+  /**
+   * The activity the progress dialog and the status strip describe.
+   *
+   * <p>An accessor so that every one of the many assignments below gets the same stamp: the
+   * moment the activity stopped running. That is what "show a finished fetch for one hour" is
+   * measured from, and it could not be added at each assignment without missing some.
+   */
+  private _activeActivity: any = { status: 'idle' };
+  get activeActivity(): any { return this._activeActivity; }
+  set activeActivity(v: any) {
+    let a = v || { status: 'idle' };
+    const st = String(a.status || '').toLowerCase();
+    if (!st || st === 'idle' || st === 'running' || st === 'queued') {
+      if (a.finishedAtMs !== undefined) { a = { ...a }; delete a.finishedAtMs; }
+    } else if (a.finishedAtMs === undefined || a.finishedAtMs === null) {
+      a = { ...a, finishedAtMs: this.parseIstMs(a.completedAt) ?? Date.now() };
+    }
+    this._activeActivity = a;
+  }
   dependentSections: DependentSection[] = [];
   stockPreview: StockMasterPreviewRow[] = [];
   stockPreviewTotal = 0;
@@ -3116,6 +3341,9 @@ export class DataManagementComponent implements OnInit, OnDestroy {
   constructor(private api: ApiService, private http: HttpClient) {}
 
   ngOnInit() {
+    // Re-evaluates the one-hour window while the screen sits idle; a timer inside the zone is
+    // what makes Angular re-check the strip, so a finished job leaves on time.
+    this.clockTimer = setInterval(() => this.nowMs = Date.now(), 60000);
     // Before the first request, so a refresh or a bookmarked #section lands where the
     // user left off instead of snapping back to Overview while data loads.
     this.restoreSectionFromUrl();
@@ -3136,6 +3364,7 @@ export class DataManagementComponent implements OnInit, OnDestroy {
         this.loadRecentFetchLogs();
         this.loadIndexMembership();
         this.loadIndexHistoryCoverage();
+        this.loadNifty500Coverage();
         this.loading.set(false);
       },
       error: () => {
@@ -3156,6 +3385,7 @@ export class DataManagementComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    if (this.clockTimer) { clearInterval(this.clockTimer); this.clockTimer = null; }
     this.stopDhanBackfillPolling();
     this.stopDhanInstrumentPolling();
     this.stopFetchProgressPolling();
@@ -3706,10 +3936,30 @@ export class DataManagementComponent implements OnInit, OnDestroy {
     });
   }
 
+  /**
+   * Close the dialog. The result is kept (strip for an hour, Fetch Status after that) rather than
+   * wiped to idle, which used to throw away the only record of what the fetch had done.
+   */
   clearActivity() {
-    this.stopDhanBackfillPolling();
-    this.stopDhanInstrumentPolling();
+    if (!this.isActivityRunning()) {
+      this.stopDhanBackfillPolling();
+      this.stopDhanInstrumentPolling();
+    }
+    // Kept aside, not on activeActivity: the screen's one-line notices ("nothing to resume",
+    // "no skipped stocks") are shown by spreading activeActivity, and a closed dialog's
+    // showModal:false carried into them would have hidden every one.
+    if (String(this.activeActivity?.status || 'idle') !== 'idle') {
+      this.lastActivity = { ...this.activeActivity, showModal: false };
+    }
     this.activeActivity = { status: 'idle' };
+  }
+
+  /** The last activity whose dialog was closed - still listed in the strip and Fetch Status. */
+  lastActivity: any = null;
+
+  /** Hide the dialog while the work carries on; polling is untouched. */
+  minimizeActivity() {
+    this.activeActivity = { ...this.activeActivity, showModal: false };
   }
 
   /**
@@ -3802,7 +4052,7 @@ export class DataManagementComponent implements OnInit, OnDestroy {
     });
   }
 
-  startDhanBackfill(continueOnMissingData = false) {
+  startDhanBackfill(continueOnMissingData = false, override: any = null) {
     if (!this.dhanBackfill.brokerCredentialId) {
       // showModal was false here, so pressing Fetch with no usable broker did nothing at all:
       // no request, no message, no spinner - the screen simply sat there. The cause is almost
@@ -3835,7 +4085,10 @@ export class DataManagementComponent implements OnInit, OnDestroy {
     this.api.post<any>('/data/dhan/historical-backfill', {
       ...this.dhanBackfill,
       dataType: this.dhanBackfillDataType,
-      continueOnMissingData: true
+      continueOnMissingData: true,
+      // A caller fetching a fixed selection (the Nifty 500 history) overrides the form here
+      // rather than writing into it, so the backfill form keeps what the user set.
+      ...(override || {})
     }).subscribe({
       next: r => {
         this.activeActivity = {
@@ -3867,7 +4120,12 @@ export class DataManagementComponent implements OnInit, OnDestroy {
   loadDhanBackfillJob() {
     this.api.get<any>('/data/dhan/historical-backfill/latest').subscribe({
       next: r => {
+        const wasRunning = this.isDhanBackfillRunning();
         this.dhanBackfillJob = r.data || { status: 'idle' };
+        // The coverage panel was loaded once, on opening the screen, so a Nifty 500 fetch that
+        // finished while you watched still read "0 of 500" until the page was reloaded. Read it
+        // again the moment a run ends.
+        if (wasRunning && !this.isDhanBackfillRunning()) this.loadNifty500Coverage();
         // Refreshes the batch rows and re-decides polling once they arrive.
         this.loadDhanBatches();
         this.syncDhanBackfillPolling();
@@ -3896,6 +4154,10 @@ export class DataManagementComponent implements OnInit, OnDestroy {
               source: 'DHAN',
               startedAt: this.dhanBackfillJob.createdAt || this.activeActivity?.startedAt,
               completedAt: this.dhanBackfillJob.completedAt || this.activeActivity?.completedAt || new Date().toLocaleString('en-IN'),
+              // From the job record, so reopening this screen days later does not count the old
+              // job as "just finished". 0 = unknown, treated as long ago.
+              finishedAtMs: this.parseIstMs(this.dhanBackfillJob.completedAt)
+                         ?? this.parseIstMs(this.dhanBackfillJob.updatedAt) ?? 0,
               rowsImported: this.dhanBackfillJob.importedCandles || 0,
               targetTable: 'broker_market_candles / market_data',
               message: this.dhanBackfillJob.message || 'Dhan historical backfill finished.',
@@ -4258,6 +4520,7 @@ export class DataManagementComponent implements OnInit, OnDestroy {
   fetchIndexHistory(): void {
     if (!this.indexHistoryFrom || !this.indexHistoryTo) return;
     this.indexHistoryLoading = true;
+    this.indexHistoryStartedAtMs = Date.now();
     this.indexHistoryMessage = '';
     this.indexHistoryFailed = false;
     // post() takes only a body, so the range travels on the query string.
@@ -4266,12 +4529,14 @@ export class DataManagementComponent implements OnInit, OnDestroy {
     this.api.post<any>('/data/index-history/fetch?' + qs, {}).subscribe({
       next: r => {
         this.indexHistoryLoading = false;
+        this.indexHistoryFinishedAtMs = Date.now();
         this.indexHistoryFailed = !!(r?.data?.days_failed);
         this.indexHistoryMessage = r?.data?.message || r?.message || 'Index history updated.';
         this.loadIndexHistoryCoverage();
       },
       error: e => {
         this.indexHistoryLoading = false;
+        this.indexHistoryFinishedAtMs = Date.now();
         this.indexHistoryFailed = true;
         this.indexHistoryMessage = this.errorMessage(e, 'Could not fetch index history from NSE.');
       }
@@ -4300,7 +4565,7 @@ export class DataManagementComponent implements OnInit, OnDestroy {
   }
 
   indexBorderColor(ix: any): string {
-    return (Number(ix?.stocks) || 0) > 0 ? '#22c55e' : '#64748b';
+    return (Number(ix?.stocks) || 0) > 0 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-64748b, #64748b)';
   }
 
   indexBadgeClass(ix: any): string {
@@ -4323,22 +4588,56 @@ export class DataManagementComponent implements OnInit, OnDestroy {
    */
   refreshIndexMembership(): void {
     this.indexMembershipLoading = true;
+    this.indexMembershipStartedAtMs = Date.now();
     this.indexMembershipMessage = '';
     this.indexMembershipFailed = false;
     this.api.post<any>('/data/index-membership/refresh', {}).subscribe({
       next: r => {
         this.indexMembershipLoading = false;
+        this.indexMembershipFinishedAtMs = Date.now();
         // Partial success is normal: NSE renames a file now and then, and one missing list
         // should read as "23 of 24 loaded", not as a failure of the whole refresh.
         this.indexMembershipFailed = !!(r?.data?.indices_failed);
         this.indexMembershipMessage = r?.data?.message || r?.message || 'Index membership updated.';
         this.loadIndexMembership();
+        this.loadNifty500Coverage();
       },
       error: e => {
         this.indexMembershipLoading = false;
+        this.indexMembershipFinishedAtMs = Date.now();
         this.indexMembershipFailed = true;
         this.indexMembershipMessage = this.errorMessage(e, 'Could not fetch index membership from NSE.');
       }
+    });
+  }
+
+  // ── Nifty 500 daily history behind Market Health ────────────────────────────
+  n500Coverage: any = null;
+  n500CoverageLoading = false;
+  n500CoverageOpen = false;
+
+  loadNifty500Coverage(): void {
+    this.n500CoverageLoading = true;
+    this.api.get<any>('/tracker/market-health/coverage').subscribe({
+      next: r => { this.n500Coverage = r?.data || null; this.n500CoverageLoading = false; },
+      error: () => { this.n500Coverage = null; this.n500CoverageLoading = false; }
+    });
+  }
+
+  /** The Dhan daily backfill, over the Nifty 500 constituents and the window the score needs. */
+  fetchNifty500History(): void {
+    const c = this.n500Coverage || {};
+    const today = new Date().toISOString().slice(0, 10);
+    this.startDhanBackfill(true, {
+      scope: 'NIFTY500',
+      mode: 'DAILY',
+      dataType: 'Historical OHLCV',
+      fromDate: c.suggested_from_date
+        || new Date(Date.now() - 400 * 86400000).toISOString().slice(0, 10),
+      toDate: c.suggested_to_date || today,
+      exchanges: 'NSE',
+      segments: 'NSE_EQ',
+      instrumentFilter: 'ES'
     });
   }
 
@@ -4468,11 +4767,11 @@ export class DataManagementComponent implements OnInit, OnDestroy {
 
   batchBorderColor(status: string): string {
     switch (status) {
-      case 'completed': return '#22c55e';
-      case 'running': return '#60a5fa';
-      case 'failed': return '#ef4444';
-      case 'partially_completed': return '#f59e0b';
-      default: return '#64748b';
+      case 'completed': return 'var(--tx-22c55e, #22c55e)';
+      case 'running': return 'var(--tx-60a5fa, #60a5fa)';
+      case 'failed': return 'var(--tx-ef4444, #ef4444)';
+      case 'partially_completed': return 'var(--tx-f59e0b, #f59e0b)';
+      default: return 'var(--tx-64748b, #64748b)';
     }
   }
 
@@ -4890,6 +5189,187 @@ export class DataManagementComponent implements OnInit, OnDestroy {
       next: r => this.fetchLogs = r.data?.items || [],
       error: () => this.fetchLogs = []
     });
+  }
+
+  // ── Fetch status: strip (every section) + Fetch Status panel (on request) ──────────────────
+
+  /** A finished fetch stays on screen this long, then only Fetch Status shows it. */
+  static readonly RECENT_MS = 60 * 60 * 1000;
+  nowMs = Date.now();
+  private clockTimer: any = null;
+  showStatusPanel = false;
+  /** Check Status pressed in Fetching Monitor: show the backfill detail whatever its age. */
+  backfillStatusRequested = false;
+  private dismissedJobs = new Set<string>();
+  indexHistoryStartedAtMs = 0;
+  indexHistoryFinishedAtMs = 0;
+  indexMembershipStartedAtMs = 0;
+  indexMembershipFinishedAtMs = 0;
+
+  /** Server timestamps are IST "yyyy-MM-dd HH:mm:ss"; read them as IST whatever the browser zone. */
+  parseIstMs(v: any): number | null {
+    const t = String(v || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(t)) return null;
+    const base = t.slice(0, 19).replace(' ', 'T');
+    const ms = Date.parse((base.length === 16 ? base + ':00' : base) + '+05:30');
+    return isNaN(ms) ? null : ms;
+  }
+
+  isRecent(ms: number | null | undefined): boolean {
+    return !!ms && (Math.max(this.nowMs, Date.now()) - ms) < DataManagementComponent.RECENT_MS;
+  }
+
+  timeAgo(ms: number): string {
+    const mins = Math.max(0, Math.round((Date.now() - ms) / 60000));
+    if (mins < 1) return 'just now';
+    if (mins < 60) return mins + ' min ago';
+    const h = Math.floor(mins / 60);
+    if (h < 24) return h + ' h ' + (mins % 60) + ' min ago';
+    return new Date(ms).toLocaleString('en-IN');
+  }
+
+  jobColor(status: string): string {
+    const s = String(status || '').toLowerCase();
+    if (s === 'running' || s === 'queued') return 'var(--tx-60a5fa, #60a5fa)';
+    if (s.startsWith('completed') && s !== 'completed_with_issues' && s !== 'completed_partial') return 'var(--tx-34d399, #34d399)';
+    if (s === 'failed') return 'var(--tx-f87171, #f87171)';
+    return 'var(--tx-fbbf24, #fbbf24)';   // stopped, partial, with issues
+  }
+
+  /**
+   * Every fetch this screen knows about, newest state first.
+   *
+   * <p>Built from the state each fetch already keeps, rather than a second record of it, so the
+   * strip can never disagree with the dialog or the section that started the work.
+   */
+  trackedJobs(): any[] {
+    const jobs: any[] = [];
+    const idleNow = String(this.activeActivity?.status || 'idle') === 'idle';
+    const a = idleNow && this.lastActivity ? this.lastActivity : this.activeActivity;
+    const st = String(a?.status || '').toLowerCase();
+    if (st && st !== 'idle') {
+      const running = st === 'running' || st === 'queued' || (this.isDhanBackfillActive()
+        && a?.activityName?.startsWith?.('Dhan historical OHLCV backfill'));
+      const isBackfill = String(a?.activityName || '').startsWith('Dhan historical OHLCV backfill');
+      const det = this.progressDeterminate();
+      let counts = '';
+      if (isBackfill && this.dhanBackfillJob?.totalInstruments) {
+        const j = this.dhanBackfillJob;
+        counts = `${(j.processedInstruments || 0).toLocaleString('en-IN')} / ${(j.totalInstruments || 0).toLocaleString('en-IN')} stocks`
+               + ` · saved ${(j.successfulInstruments || 0).toLocaleString('en-IN')}`
+               + ` · no data ${(j.skippedInstruments || 0).toLocaleString('en-IN')}`
+               + ` · failed ${(j.failedInstruments || 0).toLocaleString('en-IN')}`
+               + ` · ${(j.importedCandles || 0).toLocaleString('en-IN')} candles`;
+      } else if (running && det) {
+        counts = `${this.progressProcessed().toLocaleString('en-IN')} / ${this.progressTotal().toLocaleString('en-IN')} ${this.progressUnit()}`;
+      } else if (!running) {
+        // From the record being listed (it may be the closed one), not from activeActivity.
+        const saved = Number(a?.rowsImported ?? a?.details?.totalRows ?? a?.details?.rowsImported ?? a?.details?.imported ?? 0) || 0;
+        if (saved > 0) counts = `${saved.toLocaleString('en-IN')} rows saved`;
+      }
+      const pct = running ? (isBackfill && this.dhanBackfillJob?.totalChunks
+                              ? this.dhanBackfillProgressPct()
+                              : (det ? this.progressBarWidth() : null))
+                          : null;
+      jobs.push({
+        key: 'activity:' + (a.activityName || 'fetch'),
+        name: a.activityName || 'Data fetch',
+        status: running ? 'running' : st,
+        running,
+        pct,
+        progressLabel: running ? (pct !== null ? pct + '%' : 'In progress') : '',
+        counts,
+        message: a.message || '',
+        startedAt: a.startedAt || '',
+        finishedAt: a.completedAt || '',
+        finishedAtMs: running ? null : (a.finishedAtMs || null),
+        canOpenDetails: true,
+        section: isBackfill ? 'monitor' : null
+      });
+    }
+    if (this.indexHistoryLoading || this.indexHistoryFinishedAtMs) {
+      const running = this.indexHistoryLoading;
+      jobs.push({
+        key: 'index-history', name: 'NSE index history (' + this.indexHistoryFrom + ' to ' + this.indexHistoryTo + ')',
+        status: running ? 'running' : (this.indexHistoryFailed ? 'completed_with_issues' : 'completed'),
+        running, pct: null, progressLabel: running ? 'In progress' : '', counts: '',
+        message: running ? 'Downloading one NSE all-index file per trading day.' : this.indexHistoryMessage,
+        startedAt: this.indexHistoryStartedAtMs ? new Date(this.indexHistoryStartedAtMs).toLocaleString('en-IN') : '',
+        finishedAtMs: running ? null : this.indexHistoryFinishedAtMs,
+        canOpenDetails: false, section: 'exchange'
+      });
+    }
+    if (this.indexMembershipLoading || this.indexMembershipFinishedAtMs) {
+      const running = this.indexMembershipLoading;
+      jobs.push({
+        key: 'index-membership', name: 'NSE index membership',
+        status: running ? 'running' : (this.indexMembershipFailed ? 'completed_with_issues' : 'completed'),
+        running, pct: null, progressLabel: running ? 'In progress' : '', counts: '',
+        message: running ? 'Fetching every index constituent list from NSE.' : this.indexMembershipMessage,
+        startedAt: this.indexMembershipStartedAtMs ? new Date(this.indexMembershipStartedAtMs).toLocaleString('en-IN') : '',
+        finishedAtMs: running ? null : this.indexMembershipFinishedAtMs,
+        canOpenDetails: false, section: 'exchange'
+      });
+    }
+    return jobs.sort((x, y) => Number(y.running) - Number(x.running));
+  }
+
+  runningJobs(): any[] {
+    return this.trackedJobs().filter(j => j.running);
+  }
+
+  /**
+   * What the strip shows: running work always, a finished job for one hour unless dismissed.
+   * The generic fetch engine already has its own detailed running panel above the tabs, so its
+   * running state is not drawn twice.
+   */
+  stripJobs(): any[] {
+    const engineRunning = this.fetchProgress?.status === 'running';
+    return this.trackedJobs().filter(j => {
+      if (j.running) return !(engineRunning && j.key.startsWith('activity:Fetch '));
+      return this.isRecent(j.finishedAtMs) && !this.dismissedJobs.has(j.key + '@' + j.finishedAtMs);
+    });
+  }
+
+  dismissJob(j: any): void {
+    this.dismissedJobs.add(j.key + '@' + j.finishedAtMs);
+  }
+
+  openJobDetails(j: any): void {
+    if (!j.key.startsWith('activity:')) return;
+    const idleNow = String(this.activeActivity?.status || 'idle') === 'idle';
+    const src = idleNow && this.lastActivity ? this.lastActivity : this.activeActivity;
+    this.activeActivity = { ...src, showModal: true };
+  }
+
+  openJobSection(j: any): void {
+    if (j.section === 'monitor') this.backfillStatusRequested = true;
+    if (j.section) this.setSection(j.section);
+  }
+
+  toggleStatusPanel(): void {
+    this.showStatusPanel = !this.showStatusPanel;
+    if (this.showStatusPanel) this.refreshStatusPanel();
+  }
+
+  refreshStatusPanel(): void {
+    this.loadDhanBackfillJob();
+    this.loadRecentFetchLogs();
+  }
+
+  /** When the latest backfill job stopped, from the job record itself. */
+  backfillFinishedMs(): number | null {
+    return this.parseIstMs(this.dhanBackfillJob?.completedAt) ?? this.parseIstMs(this.dhanBackfillJob?.updatedAt);
+  }
+
+  /** Backfill detail in Fetching Monitor: while it runs, for an hour after, or when asked for. */
+  backfillStatusVisible(): boolean {
+    return this.isDhanBackfillActive() || this.backfillStatusRequested || this.isRecent(this.backfillFinishedMs());
+  }
+
+  checkBackfillStatus(): void {
+    this.backfillStatusRequested = true;
+    this.loadDhanBackfillJob();
   }
 
   loadRecentFetchLogs() {

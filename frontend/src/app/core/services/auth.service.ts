@@ -5,6 +5,7 @@ import { map, tap } from 'rxjs/operators';
 import { Observable, shareReplay, throwError } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { environment } from '../../../environments/environment';
+import { ScreenCacheService } from './screen-cache.service';
 
 export interface AuthUser {
   token: string; refreshToken: string;
@@ -27,17 +28,18 @@ export class AuthService {
 
   currentUser = signal<AuthUser | null>(this.loadUser());
 
-  constructor(private http: HttpClient, private router: Router) {}
+  constructor(private http: HttpClient, private router: Router,
+              private screenCache: ScreenCacheService) {}
 
   login(email: string, password: string, consent: boolean) {
     return this.http.post<ApiResponse<AuthUser>>(`${this.API}/auth/login`,
       { email, password, consent }).pipe(
-      tap(res => { if (res.success && res.data) this.storeUser(res.data); }));
+      tap(res => { if (res.success && res.data) { this.screenCache.clear(); this.storeUser(res.data); } }));
   }
 
   register(payload: any) {
     return this.http.post<ApiResponse<AuthUser>>(`${this.API}/auth/register`, payload).pipe(
-      tap(res => { if (res.success && res.data) this.storeUser(res.data); }));
+      tap(res => { if (res.success && res.data) { this.screenCache.clear(); this.storeUser(res.data); } }));
   }
 
   logout() {
@@ -46,6 +48,8 @@ export class AuthService {
     localStorage.removeItem(this.REFRESH_KEY);
     localStorage.removeItem(this.USER_KEY);
     this.refresh$ = null;
+    // Screens painted from memory must not survive into the next user's session.
+    this.screenCache.clear();
     this.currentUser.set(null);
     this.router.navigate(['/login']);
   }

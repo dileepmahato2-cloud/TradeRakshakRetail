@@ -25,25 +25,25 @@ import { HttpClient } from '@angular/common/http';
   <!-- Status Overview -->
   @if (activeTab === 'status') {
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-      <div class="bg-[#10233d] border border-[#203650] rounded-lg p-4">
+      <div class="bg-[color:var(--surface)] border border-[color:var(--border)] rounded-lg p-4">
         <div class="text-xs text-slate-500 uppercase">Cached Indicators</div>
         <div class="text-2xl font-bold text-emerald-400 mt-1">{{ stats.total_cached || 0 }}</div>
       </div>
-      <div class="bg-[#10233d] border border-[#203650] rounded-lg p-4">
+      <div class="bg-[color:var(--surface)] border border-[color:var(--border)] rounded-lg p-4">
         <div class="text-xs text-slate-500 uppercase">Expired Cache</div>
         <div class="text-2xl font-bold text-orange-400 mt-1">{{ stats.expired || 0 }}</div>
       </div>
-      <div class="bg-[#10233d] border border-[#203650] rounded-lg p-4">
+      <div class="bg-[color:var(--surface)] border border-[color:var(--border)] rounded-lg p-4">
         <div class="text-xs text-slate-500 uppercase">Total Calculations</div>
         <div class="text-2xl font-bold text-blue-400 mt-1">{{ stats.total_calculations || 0 }}</div>
       </div>
-      <div class="bg-[#10233d] border border-[#203650] rounded-lg p-4">
+      <div class="bg-[color:var(--surface)] border border-[color:var(--border)] rounded-lg p-4">
         <div class="text-xs text-slate-500 uppercase">Avg Duration</div>
         <div class="text-2xl font-bold text-purple-400 mt-1">{{ (stats.avg_duration_ms || 0) | number:'1.0-0' }}ms</div>
       </div>
     </div>
 
-    <div class="bg-[#10233d] border border-[#203650] rounded-lg p-4 mb-6">
+    <div class="bg-[color:var(--surface)] border border-[color:var(--border)] rounded-lg p-4 mb-6">
       <h3 class="text-sm font-semibold text-slate-300 mb-3">Cache Management</h3>
       <div class="flex gap-3 flex-wrap">
         <button (click)="clearExpiredCache()" class="px-4 py-2 bg-orange-600/20 text-orange-400 rounded border border-orange-600/40 text-sm hover:bg-orange-600/30">Clear Expired Cache</button>
@@ -55,7 +55,7 @@ import { HttpClient } from '@angular/common/http';
       }
     </div>
 
-    <div class="bg-[#10233d] border border-[#203650] rounded-lg p-4">
+    <div class="bg-[color:var(--surface)] border border-[color:var(--border)] rounded-lg p-4">
       <h3 class="text-sm font-semibold text-slate-300 mb-3">Active Signals ({{ signals.length }})</h3>
       @if (signals.length === 0) {
         <p class="text-sm text-slate-500">No active signals detected</p>
@@ -99,9 +99,9 @@ import { HttpClient } from '@angular/common/http';
       @if (filteredIndicators(cat).length > 0) {
         <div class="mb-4">
           <h3 class="text-sm font-semibold text-amber-400/80 uppercase tracking-wider mb-2 px-1">{{ cat | titlecase }}</h3>
-          <div class="bg-[#10233d] border border-[#203650] rounded-lg overflow-hidden">
+          <div class="bg-[color:var(--surface)] border border-[color:var(--border)] rounded-lg overflow-hidden">
             <table class="w-full text-xs">
-              <thead><tr class="text-slate-500 border-b border-slate-700 bg-[#173456]/30">
+              <thead><tr class="text-slate-500 border-b border-slate-700 bg-[color:var(--primary-soft)]/30">
                 <th class="text-left py-2 px-3 w-40">Name</th>
                 <th class="text-left py-2 px-3">Description</th>
                 <th class="text-left py-2 px-3 w-56">Default Parameters</th>
@@ -124,7 +124,7 @@ import { HttpClient } from '@angular/common/http';
 
   <!-- Compute / Test -->
   @if (activeTab === 'compute') {
-    <div class="bg-[#10233d] border border-[#203650] rounded-lg p-4 mb-6">
+    <div class="bg-[color:var(--surface)] border border-[color:var(--border)] rounded-lg p-4 mb-6">
       <h3 class="text-sm font-semibold text-slate-300 mb-3">Compute Indicators for Symbol</h3>
       <div class="flex gap-3 items-end flex-wrap">
         <div>
@@ -157,8 +157,8 @@ import { HttpClient } from '@angular/common/http';
     }
 
     @if (computeResult && computeResultKeys.length > 0) {
-      <div class="bg-[#10233d] border border-[#203650] rounded-lg p-4">
-        <div class="flex items-center justify-between mb-3">
+      <div class="bg-[color:var(--surface)] border border-[color:var(--border)] rounded-lg p-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
           <h3 class="text-sm font-semibold text-slate-300">Results for {{ testSymbol.toUpperCase() }} ({{ computeResultKeys.length }} values)</h3>
           <span class="text-xs px-2 py-1 rounded" [class]="computeResult.signal === 'STRONG_BUY' || computeResult.signal === 'BUY' ? 'bg-emerald-900/30 text-emerald-400 border border-emerald-700/40' : computeResult.signal === 'STRONG_SELL' || computeResult.signal === 'SELL' ? 'bg-red-900/30 text-red-400 border border-red-700/40' : 'bg-slate-800 text-slate-400 border border-slate-700'">
             Signal: {{ computeResult.signal }} ({{ computeResult.signal_score }}%)
@@ -166,7 +166,7 @@ import { HttpClient } from '@angular/common/http';
         </div>
         <div class="overflow-x-auto max-h-[500px] overflow-y-auto">
           <table class="w-full text-xs">
-            <thead class="sticky top-0 bg-[#173456]"><tr class="text-slate-500 border-b border-slate-700">
+            <thead class="sticky top-0 bg-[color:var(--primary-soft)]"><tr class="text-slate-500 border-b border-slate-700">
               <th class="text-left py-2 px-3 w-52">Indicator</th>
               <th class="text-left py-2 px-3">Value</th>
             </tr></thead>
@@ -186,7 +186,7 @@ import { HttpClient } from '@angular/common/http';
 
   <!-- Settings -->
   @if (activeTab === 'settings') {
-    <div class="bg-[#10233d] border border-[#203650] rounded-lg p-4 mb-6">
+    <div class="bg-[color:var(--surface)] border border-[color:var(--border)] rounded-lg p-4 mb-6">
       <h3 class="text-sm font-semibold text-slate-300 mb-3">Default Indicator Periods</h3>
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         @for (s of defaultSettings; track s.key) {
@@ -205,7 +205,7 @@ import { HttpClient } from '@angular/common/http';
       }
     </div>
 
-    <div class="bg-[#10233d] border border-[#203650] rounded-lg p-4 mb-6">
+    <div class="bg-[color:var(--surface)] border border-[color:var(--border)] rounded-lg p-4 mb-6">
       <h3 class="text-sm font-semibold text-slate-300 mb-3">Cache Configuration</h3>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div class="flex items-center gap-3">
@@ -219,7 +219,7 @@ import { HttpClient } from '@angular/common/http';
       </div>
     </div>
 
-    <div class="bg-[#10233d] border border-[#203650] rounded-lg p-4">
+    <div class="bg-[color:var(--surface)] border border-[color:var(--border)] rounded-lg p-4">
       <h3 class="text-sm font-semibold text-slate-300 mb-3">Timeframe Support</h3>
       <div class="flex flex-wrap gap-2">
         @for (tf of timeframes; track tf) {
@@ -233,7 +233,7 @@ import { HttpClient } from '@angular/common/http';
   @if (activeTab === 'integration') {
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
       @for (mod of integrationModules; track mod.name) {
-        <div class="bg-[#10233d] border border-[#203650] rounded-lg p-4">
+        <div class="bg-[color:var(--surface)] border border-[color:var(--border)] rounded-lg p-4">
           <h3 class="text-sm font-semibold text-amber-400 mb-2">{{ mod.name }}</h3>
           <p class="text-xs text-slate-400 mb-3">{{ mod.description }}</p>
           <div class="flex flex-wrap gap-1">

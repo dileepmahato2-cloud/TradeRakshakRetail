@@ -5,6 +5,7 @@ import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { LivePriceService } from '../../core/services/live-price.service';
 import { MarketRefreshService } from '../../core/services/market-refresh.service';
+import { ScreenCacheService } from '../../core/services/screen-cache.service';
 import { DataStatus, dataStatusOf } from './data-status';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
@@ -35,28 +36,25 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
   imports: [CommonModule, FormsModule],
   styles: [`
     :host { display:block; font-family:'Inter',sans-serif; }
-    .card { background:#1e2a3b; border:1px solid #2d3f55; border-radius:8px; }
-    .sb-hdr { background:#16202e; color:#94a3b8; font-size:9.5px; font-weight:700; padding:5px 9px;
-      text-align:left; border-bottom:1px solid #1e2a3b; white-space:nowrap; }
-    .sb-cell { font-size:11px; padding:6px 9px; border-bottom:1px solid #131c28; white-space:nowrap; }
-    .score-btn { background:transparent; border:1px solid transparent; border-radius:4px; color:#60a5fa;
+    .sb-hdr { background:var(--table-head); color:var(--text-muted); font-size:9.5px; font-weight:700; padding:5px 9px;
+      text-align:left; border-bottom:1px solid var(--border); white-space:nowrap; }
+    .sb-cell { font-size:11px; padding:6px 9px; border-bottom:1px solid var(--surface-sunken); white-space:nowrap; }
+    /* Yesterday Qualified Stocks (Volume): prices right-aligned in tabular figures. */
+    .yq-table .num { text-align:right; font-variant-numeric:tabular-nums; }
+    .yq-pending { color:var(--tx-fbbf24, #fbbf24); font-weight:700; font-size:10px; }
+    .yq-approx { color:var(--tx-fbbf24, #fbbf24); font-weight:800; margin-right:2px; }
+    .yq-act { display:flex; gap:5px; justify-content:center; }
+    .score-btn { background:transparent; border:1px solid transparent; border-radius:4px; color:var(--tx-60a5fa, #60a5fa);
       font-size:11px; font-weight:700; padding:2px 5px; cursor:pointer; font-family:inherit;
       display:inline-flex; align-items:center; gap:4px; }
-    .score-btn:hover { background:#16202e; border-color:#2d3f55; }
-    .score-btn-open { background:#16202e; border-color:#3b82f6; }
-    .score-caret { font-size:7px; color:#64748b; }
-    .fx-hdr { background:#16202e; color:#94a3b8; font-size:9.5px; font-weight:700; padding:5px 8px;
-      text-align:left; border-bottom:1px solid #1e2a3b; white-space:nowrap; }
-    .fx-cell { font-size:10.5px; padding:5px 8px; border-bottom:1px solid #131c28; }
-    .tbl-hdr { background:#1a3a5c; color:#fff; font-size:11px; font-weight:600; padding:8px 10px; text-align:left; border-bottom:1px solid #2d3f55; }
-    .tbl-hdr-sort { background:#1a3a5c; color:#fff; font-size:11px; font-weight:600; padding:8px 10px; text-align:left; border-bottom:1px solid #2d3f55; cursor:pointer; user-select:none; white-space:nowrap; }
-    .tbl-hdr-sort:hover { background:#1e4d7a; }
-    .tbl-row { border-bottom:1px solid #1e2a3b; transition:background 0.1s; }
-    .tbl-row:hover { background:#1a2535; }
+    .score-btn:hover { background:var(--surface-hover); border-color:var(--border); }
+    .score-btn-open { background:var(--surface-hover); border-color:var(--bd-3b82f6, #3b82f6); }
+    .score-caret { font-size:7px; color:var(--text-faint); }
+    .fx-hdr { background:var(--table-head); color:var(--text-muted); font-size:9.5px; font-weight:700; padding:5px 8px;
+      text-align:left; border-bottom:1px solid var(--border); white-space:nowrap; }
+    .fx-cell { font-size:10.5px; padding:5px 8px; border-bottom:1px solid var(--surface-sunken); }
     .row-flash { animation:rowFlash 1.5s ease-out; }
-    @keyframes rowFlash { 0% { background:#1e40af; } 40% { background:#1e3a8a; } 100% { background:transparent; } }
-    .tbl-cell { font-size:11px; padding:7px 10px; color:#cbd5e1; }
-    .tbl-cell-num { font-size:11px; padding:7px 10px; color:#cbd5e1; text-align:right; font-family:monospace; }
+    @keyframes rowFlash { 0% { background:var(--bg-1e40af, #1e40af); } 40% { background:var(--primary-soft-border); } 100% { background:transparent; } }
 
     /* ── Responsive ───────────────────────────────────────────────────────
        Data tables are NOT reflowed into cards: fourteen numbers per stock
@@ -85,13 +83,13 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
     }
     .bar-strip > div { flex: 0 0 auto; scroll-snap-align: start; }
     .bar-axis {
-      position:absolute; left:0; right:0; height:1px; background:#1e2a3b;
+      position:absolute; left:0; right:0; height:1px; background:var(--surface);
       bottom: var(--bar-gutter);
     }
     /* Thin, unobtrusive scrollbar - the strip is scrolled far more often than anything
        else on this page, and the default desktop bar eats into the chart height. */
     .bar-strip::-webkit-scrollbar { height:6px; }
-    .bar-strip::-webkit-scrollbar-thumb { background:#233852; border-radius:3px; }
+    .bar-strip::-webkit-scrollbar-thumb { background:var(--border); border-radius:3px; }
     .bar-strip::-webkit-scrollbar-track { background:transparent; }
 
     .rwd-scroll { width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; }
@@ -104,6 +102,9 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
       .bar-strip { --bar-gutter:22px; height: clamp(190px, 38vh, 260px); }
 
       .sec-head { flex-direction:column !important; align-items:stretch !important; gap:9px !important; }
+      /* The title block carries flex:1 1 420px for the desktop ROW. In this column layout
+         that basis is a HEIGHT, which put a 420px blank band under each section title. */
+      .sec-head > * { flex-basis:auto !important; }
       .sec-head .kpi-row { width:100%; }
       .sec-head .kpi-row > div { flex:1 1 140px; min-width:0 !important; }
       /* 3px padding and a 9px font is a mouse target, not a thumb. */
@@ -114,9 +115,27 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
          browser squeezes them and figures wrap mid-number. */
       .rwd-scroll > table { min-width:max-content; white-space:nowrap; }
       .rwd-scroll > table th:first-child, .rwd-scroll > table td:first-child {
-        position:sticky; left:0; z-index:2; box-shadow:1px 0 0 #22344d; }
-      .rwd-scroll > table th:first-child { background:#1a3a5c; }
-      .rwd-scroll > table td:first-child { background:#0d1829; }
+        position:sticky; left:0; z-index:2; box-shadow:1px 0 0 var(--border); }
+      .rwd-scroll > table th:first-child { background:var(--table-head); }
+      .rwd-scroll > table td:first-child { background:var(--surface-sunken); }
+    }
+    /* Phones. Nothing here applies above 640px, so the desktop layout is untouched. */
+    @media (max-width:640px) {
+      .st-page { padding:12px !important; }
+      /* A bar strip with no bars collapses to its message instead of reserving the chart's
+         full height with the message pinned to the bottom of it. */
+      .bar-strip.is-empty { height:auto; padding-bottom:0; overflow:visible; }
+      .bar-strip.is-empty .bar-axis { display:none; }
+      .bar-empty { padding:8px 2px !important; }
+      .bar-loading { padding:10px !important; }
+      /* Section controls: two equal columns of thumb-sized buttons. Status chips take a full
+         row, and a lone button (Refresh beside the chips) spans both columns. */
+      .sec-btns { display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr));
+                  gap:8px !important; width:100%; }
+      .sec-btns > button { width:100%; justify-content:center; text-align:center;
+                           white-space:normal; min-height:36px; }
+      .sec-btns > button:only-of-type { grid-column:1 / -1; }
+      .sec-btns > span { grid-column:1 / -1; }
     }
     @media (max-width:560px) {
       .card { padding:10px !important; }
@@ -130,68 +149,51 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
     @media (prefers-reduced-motion: reduce) {
       * { animation-duration:.01ms !important; transition-duration:.01ms !important; }
     }
-    .pos { color:#22c55e; font-weight:600; }
-    .neg { color:#ef4444; font-weight:600; }
-    .neu { color:#94a3b8; }
-    .badge-blue { background:#1e3a5f; color:#60a5fa; border:1px solid #2563eb; border-radius:4px; padding:2px 7px; font-size:10px; font-weight:600; }
-    .badge-green { background:#14532d; color:#4ade80; border:1px solid #16a34a; border-radius:4px; padding:2px 7px; font-size:10px; font-weight:600; }
-    .badge-red { background:#450a0a; color:#fca5a5; border:1px solid #dc2626; border-radius:4px; padding:2px 7px; font-size:10px; font-weight:600; }
-    .badge-amber { background:#3a2608; color:#fde68a; border:1px solid #d97706; border-radius:4px; padding:2px 7px; font-size:10px; font-weight:600; display:inline-block; max-width:190px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:middle; }
-    .btn-blue { background:#1d6adb; color:#fff; border:none; border-radius:6px; padding:8px 16px; font-size:12px; font-weight:600; cursor:pointer; display:flex; align-items:center; gap:6px; white-space:nowrap; }
-    .btn-blue:hover { background:#1a5fc7; }
-    .btn-green { background:#16a34a; color:#fff; border:none; border-radius:6px; padding:8px 16px; font-size:12px; font-weight:600; cursor:pointer; display:flex; align-items:center; gap:6px; white-space:nowrap; }
-    .btn-green:hover { background:#15803d; }
-    .btn-outline { background:transparent; color:#60a5fa; border:1px solid #2563eb; border-radius:6px; padding:5px 12px; font-size:11px; cursor:pointer; }
-    .btn-outline:hover { background:#1e3a5f; }
+    .btn-blue, .btn-green { display:flex; }
 
     /* One settings field: label, control, and the sentence that says what it does. The hint is
        part of the field, not a tooltip, because a number whose meaning is only discoverable by
        hovering gets set wrong. */
-    .auto-f { display:flex; flex-direction:column; gap:4px; background:#0f172a;
-              border:1px solid #233852; border-radius:8px; padding:9px 11px; }
-    .auto-l { font-size:9px; color:#94a3b8; text-transform:uppercase; letter-spacing:.5px;
+    .auto-f { display:flex; flex-direction:column; gap:4px; background:var(--surface-sunken);
+              border:1px solid var(--border); border-radius:8px; padding:9px 11px; }
+    .auto-l { font-size:9px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.5px;
               font-weight:700; }
-    .auto-h { font-size:9px; color:#64748b; line-height:1.5; }
+    .auto-h { font-size:9px; color:var(--text-faint); line-height:1.5; }
     .auto-f .select-sm { width:100%; }
 
     /* Buy and Sell are the only two controls on this screen that commit money, so they are the
        only two that carry colour. Green and red alone would fail for a red-green reader, so the
        label carries the meaning and the colour only reinforces it. */
-    .btn-buy  { color:#5ff5cd; border-color:#16d6a4; background:#0b3b37; font-weight:800; }
-    .btn-buy:hover  { background:#11564f; }
-    .btn-sell { color:#fecaca; border-color:#ef4444; background:#3b1116; font-weight:800; }
-    .btn-sell:hover { background:#58181f; }
+    .btn-buy  { color:var(--tx-5ff5cd, #5ff5cd); border-color:var(--bd-16d6a4, #16d6a4); background:var(--bg-0b3b37, #0b3b37); font-weight:800; }
+    .btn-buy:hover  { background:var(--bg-11564f, #11564f); }
+    .btn-sell { color:var(--tx-fecaca, #fecaca); border-color:var(--bd-ef4444, #ef4444); background:var(--bg-3b1116, #3b1116); font-weight:800; }
+    .btn-sell:hover { background:var(--bg-58181f, #58181f); }
     .btn-buy[disabled], .btn-sell[disabled] { opacity:.55; cursor:not-allowed; }
 
     /* Row-level Buy / Sell. Small enough to sit in a data row without stretching it, but still
        32px tall on a touch screen via the media query above. */
     .btn-row { font-size:9px; padding:3px 9px; border-radius:5px; cursor:pointer; font-weight:800;
                border:1px solid; background:transparent; }
-    .btn-row.buy  { color:#5ff5cd; border-color:#16d6a4; }
-    .btn-row.sell { color:#fca5a5; border-color:#b91c1c; }
-    .btn-row.buy:hover  { background:#0b3b37; }
-    .btn-row.sell:hover { background:#3b1116; }
+    .btn-row.buy  { color:var(--tx-5ff5cd, #5ff5cd); border-color:var(--bd-16d6a4, #16d6a4); }
+    .btn-row.sell { color:var(--tx-fca5a5, #fca5a5); border-color:var(--bd-b91c1c, #b91c1c); }
+    .btn-row.buy:hover  { background:var(--bg-0b3b37, #0b3b37); }
+    .btn-row.sell:hover { background:var(--bg-3b1116, #3b1116); }
     .btn-row[disabled] { opacity:.5; cursor:not-allowed; }
-    .section-title { color:#fff; font-size:13px; font-weight:700; }
-    .metric-box { background:#0f172a; border-radius:6px; padding:10px 16px; text-align:center; }
+    .section-title { color:var(--tx-ffffff, #fff); font-size:13px; font-weight:700; }
+    .metric-box { background:var(--surface-sunken); border-radius:6px; padding:10px 16px; text-align:center; }
     .metric-val { font-size:22px; font-weight:800; line-height:1.1; }
-    .metric-lbl { font-size:10px; color:#94a3b8; margin-top:2px; }
+    .metric-lbl { font-size:10px; color:var(--text-muted); margin-top:2px; }
     .bar-chart-bar { border-radius:3px 3px 0 0; min-height:2px; width:28px; }
     .donut-wrapper { position:relative; width:120px; height:120px; }
-    .select-sm { background:#1e2a3b; border:1px solid #2d3f55; border-radius:5px; color:#94a3b8; font-size:11px; padding:3px 8px; cursor:pointer; }
-    .spin { width:14px; height:14px; border:2px solid rgba(255,255,255,.3); border-top-color:#fff; border-radius:50%; animation:spin .7s linear infinite; display:inline-block; }
-    @keyframes spin { to { transform:rotate(360deg); } }
-    .upload-zone { border:2px dashed #2d4a6a; border-radius:8px; padding:32px; text-align:center; cursor:pointer; transition:border-color .2s; }
-    .upload-zone:hover { border-color:#3b82f6; }
-    .tab { padding:6px 16px; border-radius:6px; font-size:12px; font-weight:600; cursor:pointer; border:1px solid transparent; transition:all .15s; color:#64748b; }
-    .tab.active { background:#1d6adb; color:#fff; border-color:#1d6adb; }
-    .tab:not(.active):hover { color:#94a3b8; border-color:#2d3f55; }
+    .upload-zone { border:2px dashed var(--border-strong); border-radius:8px; padding:32px; text-align:center; cursor:pointer; transition:border-color .2s; }
+    .upload-zone:hover { border-color:var(--bd-3b82f6, #3b82f6); }
+    .tab { padding:6px 16px; border-radius:6px; font-size:12px; font-weight:600; cursor:pointer; border:1px solid transparent; transition:all .15s; color:var(--text-faint); }
+    .tab.active { background:var(--primary); color:#fff; border-color:var(--primary); }
+    .tab:not(.active):hover { color:var(--text-muted); border-color:var(--border); }
     .trade-mini { border:0; border-radius:5px; padding:5px 9px; font-size:10px; font-weight:800; cursor:pointer; margin-left:4px; }
-    .trade-mini.buy { background:#16a34a; color:#fff; }
-    .trade-mini.sell { background:#dc2626; color:#fff; }
+    .trade-mini.buy { background:var(--bg-16a34a, #16a34a); color:#fff; }
+    .trade-mini.sell { background:var(--bg-dc2626, #dc2626); color:#fff; }
     .trade-mini:disabled { opacity:.38; cursor:not-allowed; }
-    .pager { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:10px 14px; border-top:1px solid #2d3f55; }
-    .pager-info { color:#94a3b8; font-size:11px; }
     .tracker-section { width:100%; box-sizing:border-box; margin-left:0; margin-right:0; }
     .summary-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; align-items:stretch; margin:0 0 14px 0; width:100%; box-sizing:border-box; }
     .summary-grid > .card { min-width:0; min-height:86px; box-sizing:border-box; }
@@ -199,10 +201,10 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
        then two rather than shrinking the numbers past legibility. */
     .summary-strip { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:10px; align-items:stretch; margin:0 0 14px 0; width:100%; box-sizing:border-box; }
     .summary-strip > .card { min-width:0; min-height:82px; box-sizing:border-box; padding:10px 12px; display:flex; flex-direction:column; gap:2px; justify-content:center; }
-    .stat-label { font-size:10px; color:#94a3b8; line-height:1.25; }
+    .stat-label { font-size:10px; color:var(--text-muted); line-height:1.25; }
     .stat-value { font-size:22px; font-weight:800; line-height:1.15; font-variant-numeric:tabular-nums; }
-    .stat-value-sm { font-size:14px; font-weight:700; line-height:1.2; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-    .stat-sub { font-size:9.5px; color:#64748b; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .stat-value-sm { font-size:14px; font-weight:700; line-height:1.2; color:var(--tx-ffffff, #fff); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .stat-sub { font-size:9.5px; color:var(--text-faint); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     @media (max-width:1400px) { .summary-strip { grid-template-columns:repeat(4,minmax(0,1fr)); } }
     @media (max-width:820px)  { .summary-strip { grid-template-columns:repeat(2,minmax(0,1fr)); } }
     /* Trend panel controls: label above field, fields aligned across the row. auto-fit means
@@ -210,20 +212,20 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
     .trend-controls { display:grid; gap:8px 12px; align-items:end; width:100%; margin:4px 0 8px;
       grid-template-columns:repeat(auto-fit,minmax(104px,max-content)); }
     .tc-field { display:flex; flex-direction:column; gap:3px; min-width:0; }
-    .tc-label { font-size:9px; color:#64748b; text-transform:uppercase; letter-spacing:.04em;
+    .tc-label { font-size:9px; color:var(--text-faint); text-transform:uppercase; letter-spacing:.04em;
       white-space:nowrap; }
     .tc-field .select-sm, .tc-field input { width:100%; font-size:10px; box-sizing:border-box; }
-    .tc-divider { border-left:1px solid #2d3f55; padding-left:12px; }
+    .tc-divider { border-left:1px solid var(--border); padding-left:12px; }
     .tc-action { justify-content:flex-end; }
     .tc-btn { width:100%; font-size:9px; padding:4px 10px; white-space:nowrap; }
-    .trend-caption { font-size:9px; color:#60a5fa; width:100%; margin:-2px 0 6px; }
+    .trend-caption { font-size:9px; color:var(--tx-60a5fa, #60a5fa); width:100%; margin:-2px 0 6px; }
     @media (max-width:720px) {
       .trend-controls { grid-template-columns:repeat(2,minmax(0,1fr)); }
       .tc-divider { border-left:0; padding-left:0; }
     }
 
     .uploaded-details-card { width:100%; box-sizing:border-box; margin:0 0 14px 0; }
-    .uploaded-toolbar { background:#1e2a3b; padding:10px 14px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; border-bottom:1px solid #2d3f55; box-sizing:border-box; }
+    .uploaded-toolbar { background:var(--surface); padding:10px 14px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; border-bottom:1px solid var(--border); box-sizing:border-box; }
     .uploaded-toolbar-left, .uploaded-toolbar-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; min-width:0; }
     .uploaded-toolbar-actions { gap:6px; justify-content:flex-end; }
     /* See the comment on .uploaded-table-wrap in the template. */
@@ -234,22 +236,30 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
     }
   `],
   template: `
-<div style="background:#0d1829; min-height:100vh; padding:16px 20px;">
+<div class="st-page" style="min-height:100vh; padding:16px 20px;">
 
   <!-- Top header bar -->
   <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; flex-wrap:wrap; gap:10px;">
     <div style="display:flex; align-items:center; gap:10px;">
-      <span style="color:#fff; font-size:18px; font-weight:700;">Stock Upload &amp; Performance Tracker</span>
-      <!-- Which broker is doing which job, so a price or a fill can be traced to its source. -->
-      @if (brokerRoles) {
-        <span style="font-size:9.5px; color:#94a3b8; background:#0f172a; border:1px solid #233852;
-                     border-radius:999px; padding:2px 10px;" title="Set on the Broker screen">
-          Trading <strong style="color:#e2e8f0;">{{ brokerRoles.tradingBroker }}</strong>
-          &middot; Market data <strong style="color:#e2e8f0;">{{ brokerRoles.marketDataBroker }}</strong>
-          &middot; Backfill <strong style="color:#e2e8f0;">{{ brokerRoles.backfillBroker }}</strong>
+      <span style="color:var(--tx-ffffff, #fff); font-size:18px; font-weight:700;">Stock Upload &amp; Performance Tracker</span>
+      <!-- Background re-read after returning to this screen: the previous figures stay on
+           screen, and this chip is the only sign that newer ones are being fetched. -->
+      @if (screenUpdating) {
+        <span style="font-size:9.5px; color:var(--text-muted); display:inline-flex; align-items:center; gap:5px;"
+              title="Showing the figures from your last visit while newer ones are read.">
+          <span class="spin" style="width:9px; height:9px; border-width:1.5px;"></span> updating
         </span>
       }
-      <span style="color:#60a5fa; font-size:14px; cursor:help; border:1px solid #2563eb; border-radius:50%; width:18px; height:18px; display:inline-flex; align-items:center; justify-content:center; font-size:10px;">i</span>
+      <!-- Which broker is doing which job, so a price or a fill can be traced to its source. -->
+      @if (brokerRoles) {
+        <span style="font-size:9.5px; color:var(--text-muted); background:var(--surface-sunken); border:1px solid var(--border);
+                     border-radius:999px; padding:2px 10px;" title="Set on the Broker screen">
+          Trading <strong style="color:var(--text);">{{ brokerRoles.tradingBroker }}</strong>
+          &middot; Market data <strong style="color:var(--text);">{{ brokerRoles.marketDataBroker }}</strong>
+          &middot; Backfill <strong style="color:var(--text);">{{ brokerRoles.backfillBroker }}</strong>
+        </span>
+      }
+      <span style="color:var(--tx-60a5fa, #60a5fa); font-size:14px; cursor:help; border:1px solid var(--bd-2563eb, #2563eb); border-radius:50%; width:18px; height:18px; display:inline-flex; align-items:center; justify-content:center; font-size:10px;">i</span>
     </div>
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
       <button class="btn-blue" (click)="showUploadModal.set(true)">
@@ -261,15 +271,15 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
         @else { Refresh - Live Price }
       </button>
       @if (refreshState==='completed') {
-        <span style="font-size:11px; color:#4ade80; display:inline-flex; align-items:center; gap:6px;">
+        <span style="font-size:11px; color:var(--tx-4ade80, #4ade80); display:inline-flex; align-items:center; gap:6px;">
           Completed
           @if (refreshLastUpdatedLabel) {
-            <span style="color:#94a3b8;">Last Updated: {{ refreshLastUpdatedLabel }}</span>
+            <span style="color:var(--text-muted);">Last Updated: {{ refreshLastUpdatedLabel }}</span>
           }
         </span>
       }
       @if (refreshState==='failed') {
-        <span style="font-size:11px; color:#fca5a5; display:inline-flex; align-items:center; gap:8px;">
+        <span style="font-size:11px; color:var(--tx-fca5a5, #fca5a5); display:inline-flex; align-items:center; gap:8px;">
           Failed
           <button class="btn-outline" style="font-size:10px; padding:3px 8px;" (click)="retryRefresh()">Retry</button>
         </span>
@@ -279,8 +289,8 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
       </button>
       <button class="btn-outline" (click)="toggleEligibleQualified()"
               [disabled]="eligibleLoading"
-              title="Show today's qualified stocks on screen: the existing 0-5% test, plus daily RSI(14) 45-65 and a current-month return between 0% and 10%.">
-        @if (eligibleLoading) { <span class="spin"></span> Loading... }
+              title="Show the qualified stocks on screen, live during the market: previous close below base, live price at or above base, 0-5% above base, volume above the 20-session average, daily RSI(14) 45-65, month return 0-10%, and a Stochastic 28,3,3 %K over %D cross today. Ranked by RS vs Nifty 500, then volume ratio.">
+        @if (eligibleLoading && !eligibleData) { <span class="spin"></span> Loading... }
         @else { {{ eligibleOpen ? 'Hide' : 'View' }} Qualified Stocks }
       </button>
       <button class="btn-blue" (click)="downloadStochasticCrossover()"
@@ -299,20 +309,20 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
         <span [class]="refreshResult.dhan_connected ? 'badge-green' : 'badge-blue'">
           {{ refreshResult.dhan_connected ? 'Dhan Connected' : 'Dhan Required' }}
         </span>
-        <span style="color:#cbd5e1; font-size:12px;">Updated: {{ refreshResult.updated || 0 }} / {{ refreshResult.total || 0 }}</span>
-        <span style="color:#94a3b8; font-size:12px;">Dhan: {{ refreshResult.dhan_updated || 0 }}</span>
-        <span style="color:#94a3b8; font-size:12px;">Fallback: {{ refreshResult.fallback_updated || 0 }}</span>
+        <span style="color:var(--text-2); font-size:12px;">Updated: {{ refreshResult.updated || 0 }} / {{ refreshResult.total || 0 }}</span>
+        <span style="color:var(--text-muted); font-size:12px;">Dhan: {{ refreshResult.dhan_updated || 0 }}</span>
+        <span style="color:var(--text-muted); font-size:12px;">Fallback: {{ refreshResult.fallback_updated || 0 }}</span>
         @if ((refreshResult.dhan_missing_instruments || 0) > 0) {
-          <span style="color:#fbbf24; font-size:12px;">Missing Dhan mapping: {{ refreshResult.dhan_missing_instruments }}</span>
+          <span style="color:var(--tx-fbbf24, #fbbf24); font-size:12px;">Missing Dhan mapping: {{ refreshResult.dhan_missing_instruments }}</span>
         }
         @if ((refreshResult.base_price_retry_started || 0) > 0) {
-          <span style="color:#60a5fa; font-size:12px;">Base Price retry: {{ refreshResult.base_price_retry_started }}</span>
+          <span style="color:var(--tx-60a5fa, #60a5fa); font-size:12px;">Base Price retry: {{ refreshResult.base_price_retry_started }}</span>
         }
         @if (!refreshResult.dhan_connected) {
-          <span style="color:#fca5a5; font-size:11px;">Broker connection unavailable. Using latest stored market data.</span>
+          <span style="color:var(--tx-fca5a5, #fca5a5); font-size:11px;">Broker connection unavailable. Using latest stored market data.</span>
         }
       </div>
-      <div style="color:#94a3b8; font-size:11px;">{{ refreshResult.message }}</div>
+      <div style="color:var(--text-muted); font-size:11px;">{{ refreshResult.message }}</div>
     </div>
   }
 
@@ -329,24 +339,35 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
           <span class="section-title">
             Eligible Stocks &mdash; Qualified
             @if (eligibleData?.qualification_date) {
-              <span style="font-size:10px; color:#94a3b8; font-weight:400;">
+              <span style="font-size:10px; color:var(--text-muted); font-weight:400;">
                 &middot; session {{ eligibleData.qualification_date }}
               </span>
             }
           </span>
           <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
             @if (eligibleData) {
-              <span style="font-size:10px; color:#94a3b8;">
-                <strong style="color:#22c55e;">{{ eligibleQualifiedCount }}</strong> qualified
-                @if (eligibleData.tested) { of {{ eligibleData.tested }} tested }
+              @if (eligibleData.live_session) {
+                <span class="badge-green" style="font-size:9px;"
+                      title="Judged on live prices and cumulative volume; refreshes every minute while the panel is open.">LIVE</span>
+              } @else {
+                <span class="badge-blue" style="font-size:9px;"
+                      title="Judged on this session's closing prices.">CLOSE</span>
+              }
+              <span style="font-size:10px; color:var(--text-muted);">
+                <strong style="color:var(--tx-22c55e, #22c55e);">{{ eligibleQualifiedCount }}</strong> qualified
+                @if (eligibleData.scanned) { of {{ eligibleData.scanned }} scanned }
+                @if (eligibleData.timing?.total_ms != null) {
+                  &middot; {{ eligibleData.timing.total_ms }} ms
+                }
+                @if (eligibleLastLoaded) { &middot; updated {{ eligibleLastLoaded }} }
                 @if (eligibleData.source) {
-                  &middot; <span [style.color]="eligibleData.source === 'stored_record' ? '#86efac' : '#94a3b8'">
+                  &middot; <span [style.color]="eligibleData.source === 'stored_record' ? 'var(--tx-86efac, #86efac)' : 'var(--text-muted)'">
                     {{ eligibleData.source === 'stored_record' ? 'from the stored record' : 'computed now' }}
                   </span>
                 }
               </span>
             }
-            <label style="font-size:10px; color:#cbd5e1; display:inline-flex; align-items:center; gap:5px; cursor:pointer;">
+            <label style="font-size:10px; color:var(--text-2); display:inline-flex; align-items:center; gap:5px; cursor:pointer;">
               <input type="checkbox" [(ngModel)]="eligibleIncludeFailed"
                      (ngModelChange)="loadEligibleQualified()" style="cursor:pointer;">
               Show stocks that failed
@@ -360,64 +381,95 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
           </div>
         </div>
 
+        <div style="font-size:10px; color:var(--text-faint); margin-bottom:8px; line-height:1.6;">
+          Every condition must pass: previous close <strong>below</strong> base price; live price
+          <strong>at or above</strong> base; Eligibility Return % ((live &minus; base) / base &times; 100)
+          from 0% to 5%; current cumulative volume <strong>above</strong> the average of the previous
+          20 completed sessions; daily RSI(14) 45.0&ndash;65.0 inclusive; current-month return above
+          0% and below 10% (from the previous month's last session close); Stochastic 28,3,3 %K
+          crossed above %D on the current session. Live values are used while the market is open.
+          RS vs Nifty 500 over 55 sessions never rejects a stock: it orders the qualified list
+          (highest RS, then highest volume ratio).
+        </div>
+
+        @if (eligibleData?.rs_note) {
+          <div class="note" style="font-size:10px; color:var(--tx-f59e0b, #f59e0b); margin-bottom:8px;">{{ eligibleData.rs_note }}</div>
+        }
+
         @if (eligibleError) {
           <div class="note note-warn" style="font-size:11px;">{{ eligibleError }}</div>
         } @else if (eligibleData?.stocks?.length) {
-          <div style="font-size:10px; color:#64748b; margin-bottom:8px; line-height:1.6;">
-            Existing 0&ndash;5% eligibility, <strong>and</strong> daily RSI(14) between 45 and 65
-            inclusive, <strong>and</strong> a current-month return above 0% and below 10% measured
-            from the last traded session of the previous month.
-          </div>
           <div class="rwd-scroll">
-            <table style="width:100%; border-collapse:collapse; min-width:1080px;">
+            <table style="width:100%; border-collapse:collapse; min-width:1500px;">
               <thead><tr>
-                <th class="tbl-hdr">Qualification Date</th>
+                <th class="tbl-hdr" style="text-align:right;">#</th>
                 <th class="tbl-hdr">Symbol</th>
                 <th class="tbl-hdr">Stock Name</th>
                 <th class="tbl-hdr">Sector</th>
+                <th class="tbl-hdr" style="text-align:right;">Base</th>
                 <th class="tbl-hdr" style="text-align:right;">Prev Close</th>
-                <th class="tbl-hdr" style="text-align:right;">Current Close</th>
-                <th class="tbl-hdr" style="text-align:right;">Return %</th>
+                <th class="tbl-hdr" style="text-align:right;">{{ eligibleData.live_session ? 'Live Price' : 'Close' }}</th>
+                <th class="tbl-hdr" style="text-align:right;">Elig. Return %</th>
+                <th class="tbl-hdr" style="text-align:right;">Volume</th>
+                <th class="tbl-hdr" style="text-align:right;">20D Avg Vol</th>
+                <th class="tbl-hdr" style="text-align:right;">Vol Ratio</th>
                 <th class="tbl-hdr" style="text-align:right;">RSI(14)</th>
-                <th class="tbl-hdr" style="text-align:right;">Prev Month End</th>
                 <th class="tbl-hdr" style="text-align:right;">Month Return %</th>
+                <th class="tbl-hdr" style="text-align:right;">Stoch %K / %D</th>
+                <th class="tbl-hdr" style="text-align:right;">RS 55D</th>
+                <th class="tbl-hdr">Vol</th>
                 <th class="tbl-hdr">RSI</th>
                 <th class="tbl-hdr">Month</th>
+                <th class="tbl-hdr">Stoch</th>
                 <th class="tbl-hdr">Status</th>
                 <th class="tbl-hdr">Reason</th>
               </tr></thead>
               <tbody>
                 @for (r of eligibleData.stocks; track r.symbol) {
                   <tr>
-                    <td class="tbl-cell" style="color:#cbd5e1; white-space:nowrap;">{{ r.qualification_date || '-' }}</td>
-                    <td class="tbl-cell" style="color:#fff; font-weight:700;">{{ r.symbol }}</td>
-                    <td class="tbl-cell" style="color:#9eb8dd; max-width:170px; overflow:hidden;
+                    <td class="tbl-cell" style="text-align:right; color:var(--text-muted);">{{ r.rank ?? '' }}</td>
+                    <td class="tbl-cell" style="color:var(--tx-ffffff, #fff); font-weight:700;">{{ r.symbol }}</td>
+                    <td class="tbl-cell" style="color:var(--text-muted); max-width:170px; overflow:hidden;
                         text-overflow:ellipsis; white-space:nowrap;">{{ r.stock_name || '-' }}</td>
-                    <td class="tbl-cell" style="color:#cbd5e1;">{{ r.sector || '-' }}</td>
-                    <td class="tbl-cell" style="text-align:right; color:#94a3b8;">{{ r.previous_close | number:'1.2-2' }}</td>
-                    <td class="tbl-cell" style="text-align:right; color:#fff;">{{ r.current_price | number:'1.2-2' }}</td>
+                    <td class="tbl-cell" style="color:var(--text-2);">{{ r.sector || '-' }}</td>
+                    <td class="tbl-cell" style="text-align:right; color:var(--text-muted);">{{ r.base_price | number:'1.2-2' }}</td>
+                    <td class="tbl-cell" style="text-align:right; color:var(--text-muted);">{{ r.previous_close | number:'1.2-2' }}</td>
+                    <td class="tbl-cell" style="text-align:right; color:var(--tx-ffffff, #fff);">{{ r.current_price | number:'1.2-2' }}</td>
                     <td class="tbl-cell" style="text-align:right;"
                         [class]="(r.return_pct || 0) >= 0 ? 'pos' : 'neg'">{{ r.return_pct | number:'1.2-2' }}%</td>
-                    <td class="tbl-cell" style="text-align:right; color:#cbd5e1;">
+                    <td class="tbl-cell" style="text-align:right; color:var(--text-2);">
+                      {{ r.volume == null ? '-' : (r.volume | number:'1.0-0') }}</td>
+                    <td class="tbl-cell" style="text-align:right; color:var(--text-muted);">
+                      {{ r.avg_20d_volume == null ? '-' : (r.avg_20d_volume | number:'1.0-0') }}</td>
+                    <td class="tbl-cell" style="text-align:right; color:var(--text-2);">
+                      {{ r.volume_ratio == null ? '-' : (r.volume_ratio | number:'1.2-2') + 'x' }}</td>
+                    <td class="tbl-cell" style="text-align:right; color:var(--text-2);">
                       {{ r.daily_rsi14 == null ? '-' : (r.daily_rsi14 | number:'1.1-1') }}</td>
-                    <td class="tbl-cell" style="text-align:right; color:#94a3b8;">
-                      {{ r.prev_month_end_close == null ? '-' : (r.prev_month_end_close | number:'1.2-2') }}</td>
                     <td class="tbl-cell" style="text-align:right;"
+                        [title]="r.prev_month_end_close == null ? '' : 'Previous month end close ' + r.prev_month_end_close"
                         [class]="r.current_month_return_pct == null ? '' : (r.current_month_return_pct >= 0 ? 'pos' : 'neg')">
                       {{ r.current_month_return_pct == null ? '-' : (r.current_month_return_pct | number:'1.2-2') + '%' }}</td>
-                    <td class="tbl-cell"><span [style.color]="statusColour(r.rsi_condition_status)">{{ r.rsi_condition_status }}</span></td>
-                    <td class="tbl-cell"><span [style.color]="statusColour(r.month_return_condition_status)">{{ r.month_return_condition_status }}</span></td>
+                    <td class="tbl-cell" style="text-align:right; color:var(--text-2); white-space:nowrap;"
+                        [title]="r.stoch_k_prev == null ? '' : 'Previous session %K ' + r.stoch_k_prev + ' / %D ' + r.stoch_d_prev">
+                      {{ r.stoch_k == null ? '-' : (r.stoch_k | number:'1.1-1') + ' / ' + (r.stoch_d | number:'1.1-1') }}</td>
+                    <td class="tbl-cell" style="text-align:right;"
+                        [class]="r.rs_55d == null ? '' : (r.rs_55d >= 0 ? 'pos' : 'neg')">
+                      {{ r.rs_55d == null ? '-' : (r.rs_55d | number:'1.2-2') }}</td>
+                    <td class="tbl-cell"><span [style.color]="statusColour(r.volume_condition_status)">{{ r.volume_condition_status || '-' }}</span></td>
+                    <td class="tbl-cell"><span [style.color]="statusColour(r.rsi_condition_status)">{{ r.rsi_condition_status || '-' }}</span></td>
+                    <td class="tbl-cell"><span [style.color]="statusColour(r.month_return_condition_status)">{{ r.month_return_condition_status || '-' }}</span></td>
+                    <td class="tbl-cell"><span [style.color]="statusColour(r.stoch_condition_status)">{{ r.stoch_condition_status || '-' }}</span></td>
                     <td class="tbl-cell"><span style="font-weight:800;"
-                        [style.color]="r.final_eligibility_status === 'ELIGIBLE' ? '#22c55e' : '#94a3b8'">
+                        [style.color]="r.final_eligibility_status === 'ELIGIBLE' ? 'var(--tx-22c55e, #22c55e)' : 'var(--text-muted)'">
                       {{ r.final_eligibility_status }}</span></td>
-                    <td class="tbl-cell" style="color:#64748b; font-size:9.5px; max-width:340px;">{{ r.qualification_reason }}</td>
+                    <td class="tbl-cell" style="color:var(--text-faint); font-size:9.5px; max-width:340px;">{{ r.qualification_reason }}</td>
                   </tr>
                 }
               </tbody>
             </table>
           </div>
         } @else if (!eligibleLoading) {
-          <div class="note" style="font-size:11px; color:#94a3b8; line-height:1.7;">
+          <div class="note" style="font-size:11px; color:var(--text-muted); line-height:1.7;">
             {{ eligibleData?.message
                || 'No stock qualified on this session. Tick "Show stocks that failed" to see which condition each one missed.' }}
           </div>
@@ -430,17 +482,17 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
         <div style="display:flex; align-items:center; gap:8px;">
           <span class="section-title" style="font-size:13px;">Processing Pipeline</span>
           @if (pipelineActive) { <span class="spin"></span> }
-          <span style="font-size:11px; color:#94a3b8;">{{ pipelineProgress | number:'1.0-0' }}% complete</span>
+          <span style="font-size:11px; color:var(--text-muted);">{{ pipelineProgress | number:'1.0-0' }}% complete</span>
         </div>
         @if (!pipelineActive) {
           <button class="btn-outline" style="font-size:10px; padding:3px 8px;" (click)="pipelineStages = []">Dismiss</button>
         }
       </div>
       <!-- Overall progress bar -->
-      <div style="background:#0f172a; border-radius:999px; height:6px; overflow:hidden; margin-bottom:12px;">
+      <div style="background:var(--surface-sunken); border-radius:999px; height:6px; overflow:hidden; margin-bottom:12px;">
         <div style="height:100%; border-radius:999px; transition:width 0.4s ease;"
           [style.width]="pipelineProgress + '%'"
-          [style.background]="pipelineActive ? '#1d6adb' : '#22c55e'"></div>
+          [style.background]="pipelineActive ? 'var(--primary)' : 'var(--bg-22c55e, #22c55e)'"></div>
       </div>
       <!-- Stage indicators -->
       <div style="display:flex; gap:0; align-items:center;">
@@ -448,20 +500,20 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
           <div style="flex:1; display:flex; flex-direction:column; align-items:center; gap:4px; min-width:0;">
             <div style="width:28px; height:28px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:800; border:2px solid; transition:all 0.3s;"
               [style.border-color]="pipelineStageColor(stage.status)"
-              [style.background]="stage.status === 'COMPLETED' ? '#14532d' : stage.status === 'RUNNING' ? '#1e3a5f' : '#0f172a'"
+              [style.background]="stage.status === 'COMPLETED' ? 'var(--bg-14532d, #14532d)' : stage.status === 'RUNNING' ? 'var(--primary-soft)' : 'var(--surface-sunken)'"
               [style.color]="pipelineStageColor(stage.status)"
               [title]="stage.error || stage.label">
               @if (stage.status === 'RUNNING') { <span class="spin" style="width:12px; height:12px; border-width:2px;"></span> }
               @else { {{ pipelineStageIcon(stage.status) }} }
             </div>
             <div style="font-size:9px; font-weight:600; text-align:center; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; padding:0 2px;"
-              [style.color]="stage.status === 'COMPLETED' ? '#4ade80' : stage.status === 'RUNNING' ? '#60a5fa' : '#64748b'">
+              [style.color]="stage.status === 'COMPLETED' ? 'var(--tx-4ade80, #4ade80)' : stage.status === 'RUNNING' ? 'var(--tx-60a5fa, #60a5fa)' : 'var(--text-faint)'">
               {{ stage.label }}
             </div>
           </div>
           @if (!last) {
             <div style="width:40px; height:2px; flex:0 0 40px; margin-top:-16px;"
-              [style.background]="stage.status === 'COMPLETED' ? '#22c55e' : '#1e2a3b'"></div>
+              [style.background]="stage.status === 'COMPLETED' ? 'var(--bg-22c55e, #22c55e)' : 'var(--surface)'"></div>
           }
         }
       </div>
@@ -477,7 +529,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
        single column, so the status line and both alerts run the full width instead of being
        squeezed into a narrow left-hand third - and they stack rather than overflow on a phone. -->
   <div class="card" style="padding:14px; margin-bottom:14px;">
-    <div style="background:#132237; border:1px solid #28415f; border-radius:8px; padding:14px;
+    <div style="background:var(--surface); border:1px solid var(--border-strong); border-radius:8px; padding:14px;
                 display:flex; flex-direction:column; gap:12px; min-width:0;">
       <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
         <div style="display:flex; align-items:center; gap:10px; min-width:0; flex:1 1 240px;">
@@ -485,8 +537,8 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
             [style.background]="toneColor(liveFeedTone())"
             [style.box-shadow]="toneShadow(liveFeedTone())"></span>
           <div style="min-width:0;">
-            <div style="color:#fff; font-size:13px; font-weight:800;">Live Price Feed</div>
-            <div style="color:#94a3b8; font-size:11px; line-height:1.45; margin-top:4px;">{{ liveFeedHelpText() }}</div>
+            <div style="color:var(--tx-ffffff, #fff); font-size:13px; font-weight:800;">Live Price Feed</div>
+            <div style="color:var(--text-muted); font-size:11px; line-height:1.45; margin-top:4px;">{{ liveFeedHelpText() }}</div>
           </div>
         </div>
         <span style="border-radius:999px; padding:4px 9px; font-size:10px; font-weight:800; white-space:nowrap;"
@@ -498,30 +550,30 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
       <!-- auto-fit, not a fixed three columns: on a phone these become one per row
            instead of three unreadable slivers. -->
       <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px;">
-        <div style="background:#0f1b2d; border:1px solid #233852; border-radius:7px; padding:9px; min-width:0;">
-          <div style="color:#8fb0d4; font-size:10px; margin-bottom:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Connection</div>
+        <div style="background:var(--surface-sunken); border:1px solid var(--border); border-radius:7px; padding:9px; min-width:0;">
+          <div style="color:var(--text-muted); font-size:10px; margin-bottom:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Connection</div>
           <div style="font-size:13px; font-weight:800; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"
             [style.color]="toneText(connectionTone())">{{ friendlyConnection() }}</div>
         </div>
-        <div style="background:#0f1b2d; border:1px solid #233852; border-radius:7px; padding:9px; min-width:0;">
-          <div style="color:#8fb0d4; font-size:10px; margin-bottom:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Dhan API</div>
+        <div style="background:var(--surface-sunken); border:1px solid var(--border); border-radius:7px; padding:9px; min-width:0;">
+          <div style="color:var(--text-muted); font-size:10px; margin-bottom:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Dhan API</div>
           <div style="font-size:13px; font-weight:800; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"
             [style.color]="toneText(apiTone())">{{ friendlyApiStatus() }}</div>
         </div>
-        <div style="background:#0f1b2d; border:1px solid #233852; border-radius:7px; padding:9px; min-width:0;">
-          <div style="color:#8fb0d4; font-size:10px; margin-bottom:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">WebSocket</div>
+        <div style="background:var(--surface-sunken); border:1px solid var(--border); border-radius:7px; padding:9px; min-width:0;">
+          <div style="color:var(--text-muted); font-size:10px; margin-bottom:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">WebSocket</div>
           <div style="font-size:13px; font-weight:800; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"
             [style.color]="toneText(websocketTone())">{{ friendlyWebSocketStatus() }}</div>
         </div>
       </div>
 
       @if (liveStatus.lastApiError) {
-        <div style="color:#fca5a5; background:#3b1116; border:1px solid #7f1d1d; border-radius:7px; padding:9px 10px; font-size:11px; line-height:1.5; overflow-wrap:anywhere;">
+        <div style="color:var(--tx-fca5a5, #fca5a5); background:var(--bg-3b1116, #3b1116); border:1px solid var(--bd-7f1d1d, #7f1d1d); border-radius:7px; padding:9px 10px; font-size:11px; line-height:1.5; overflow-wrap:anywhere;">
           <strong>Needs attention:</strong> {{ friendlyLiveError() }}
         </div>
       }
       @if ((liveStatus.missingMappingCount || 0) > 0) {
-        <div style="color:#fde68a; background:#3a2608; border:1px solid #d97706; border-radius:7px; padding:9px 10px; font-size:11px; line-height:1.5; overflow-wrap:anywhere;">
+        <div style="color:var(--tx-fde68a, #fde68a); background:var(--bg-3a2608, #3a2608); border:1px solid var(--bd-d97706, #d97706); border-radius:7px; padding:9px 10px; font-size:11px; line-height:1.5; overflow-wrap:anywhere;">
           <strong>Mapping needed:</strong>
           {{ liveStatus.missingMappingCount }} symbol{{ liveStatus.missingMappingCount === 1 ? '' : 's' }} cannot receive Dhan live price:
           {{ missingMappingText() }}.
@@ -537,40 +589,40 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
       (click)="showUploadModal.set(false)">
       <div class="card" style="width:min(520px,100%); padding:24px; position:relative;" (click)="$event.stopPropagation()">
         <button (click)="showUploadModal.set(false)"
-          style="position:absolute; top:12px; right:12px; background:none; border:none; color:#94a3b8; font-size:18px; cursor:pointer;">x</button>
+          style="position:absolute; top:12px; right:12px; background:none; border:none; color:var(--text-muted); font-size:18px; cursor:pointer;">x</button>
         <div class="section-title" style="margin-bottom:4px;">Upload Stocks</div>
-        <p style="color:#64748b; font-size:11px; margin-bottom:12px;">
+        <p style="color:var(--text-faint); font-size:11px; margin-bottom:12px;">
           Upload Excel (.xlsx) or CSV - Required columns:
-          <code style="background:#0f172a; padding:2px 6px; border-radius:4px; color:#60a5fa;">Date | Symbol | MarketCapName | Sector</code>
+          <code style="background:var(--surface-sunken); padding:2px 6px; border-radius:4px; color:var(--tx-60a5fa, #60a5fa);">Date | Symbol | MarketCapName | Sector</code>
         </p>
         <!-- Format example -->
-        <div style="background:#0f172a; border-radius:6px; padding:10px; margin-bottom:12px; overflow-x:auto;">
+        <div style="background:var(--surface-sunken); border-radius:6px; padding:10px; margin-bottom:12px; overflow-x:auto;">
           <table style="width:100%; border-collapse:collapse; font-size:11px; font-family:monospace;">
             <thead><tr>
-              <th style="color:#64748b; text-align:left; padding:2px 10px 4px 0;">Date</th>
-              <th style="color:#64748b; text-align:left; padding:2px 10px 4px 0;">Symbol</th>
-              <th style="color:#64748b; text-align:left; padding:2px 10px 4px 0;">MarketCapName</th>
-              <th style="color:#64748b; text-align:left; padding:2px 0 4px 0;">Sector</th>
+              <th style="color:var(--text-faint); text-align:left; padding:2px 10px 4px 0;">Date</th>
+              <th style="color:var(--text-faint); text-align:left; padding:2px 10px 4px 0;">Symbol</th>
+              <th style="color:var(--text-faint); text-align:left; padding:2px 10px 4px 0;">MarketCapName</th>
+              <th style="color:var(--text-faint); text-align:left; padding:2px 0 4px 0;">Sector</th>
             </tr></thead>
             <tbody>
-              <tr><td style="color:#cbd5e1; padding:2px 10px 2px 0;">01-01-2026</td><td style="color:#60a5fa; padding:2px 10px 2px 0;">RELIANCE</td><td style="color:#cbd5e1; padding:2px 10px 2px 0;">Large Cap</td><td style="color:#cbd5e1;">Energy</td></tr>
-              <tr><td style="color:#cbd5e1; padding:2px 10px 2px 0;">01-01-2026</td><td style="color:#60a5fa; padding:2px 10px 2px 0;">TCS</td><td style="color:#cbd5e1; padding:2px 10px 2px 0;">Large Cap</td><td style="color:#cbd5e1;">IT</td></tr>
+              <tr><td style="color:var(--text-2); padding:2px 10px 2px 0;">01-01-2026</td><td style="color:var(--tx-60a5fa, #60a5fa); padding:2px 10px 2px 0;">RELIANCE</td><td style="color:var(--text-2); padding:2px 10px 2px 0;">Large Cap</td><td style="color:var(--text-2);">Energy</td></tr>
+              <tr><td style="color:var(--text-2); padding:2px 10px 2px 0;">01-01-2026</td><td style="color:var(--tx-60a5fa, #60a5fa); padding:2px 10px 2px 0;">TCS</td><td style="color:var(--text-2); padding:2px 10px 2px 0;">Large Cap</td><td style="color:var(--text-2);">IT</td></tr>
             </tbody>
           </table>
         </div>
-        <div style="background:#1e3a1e; border:1px solid #16a34a; border-radius:6px; padding:8px 12px; font-size:11px; color:#4ade80; margin-bottom:14px;">
+        <div style="background:var(--bg-1e3a1e, #1e3a1e); border:1px solid var(--bd-16a34a, #16a34a); border-radius:6px; padding:8px 12px; font-size:11px; color:var(--tx-4ade80, #4ade80); margin-bottom:14px;">
           <strong>Duplicate Rule:</strong> If same symbol uploaded multiple times, only the <strong>latest date</strong> record is kept active.
         </div>
         <div class="upload-zone" (click)="fileInput.click()"
           (dragover)="$event.preventDefault()" (drop)="onDrop($event)">
           <div style="font-size:32px; margin-bottom:8px;">File</div>
-          <div style="color:#fff; font-weight:600; margin-bottom:4px;">Drop file here or click to browse</div>
-          <div style="color:#64748b; font-size:11px;">Supports .xlsx, .csv - Up to 50,000 stocks</div>
+          <div style="color:var(--tx-ffffff, #fff); font-weight:600; margin-bottom:4px;">Drop file here or click to browse</div>
+          <div style="color:var(--text-faint); font-size:11px;">Supports .xlsx, .csv - Up to 50,000 stocks</div>
           <input #fileInput type="file" accept=".xlsx,.xls,.csv" style="display:none;" (change)="onFileSelected($event)">
         </div>
         @if (selectedFile) {
-          <div style="display:flex; align-items:center; justify-content:space-between; background:#0f172a; border-radius:6px; padding:10px 14px; margin-top:10px;">
-            <span style="color:#fff; font-size:12px;">{{ selectedFile.name }}</span>
+          <div style="display:flex; align-items:center; justify-content:space-between; background:var(--surface-sunken); border-radius:6px; padding:10px 14px; margin-top:10px;">
+            <span style="color:var(--tx-ffffff, #fff); font-size:12px;">{{ selectedFile.name }}</span>
             <button class="btn-blue" (click)="uploadFile()" [disabled]="uploading()" style="padding:6px 14px; font-size:11px;">
               @if (uploading()) { <span class="spin"></span> Uploading... } @else { Upload }
             </button>
@@ -578,12 +630,12 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
         }
         @if (uploadResult) {
           <div style="margin-top:10px; padding:10px 14px; border-radius:6px; font-size:12px;"
-            [style.background]="uploadResult.success ? '#14532d' : '#450a0a'"
-            [style.border]="uploadResult.success ? '1px solid #16a34a' : '1px solid #dc2626'"
-            [style.color]="uploadResult.success ? '#4ade80' : '#f87171'">
+            [style.background]="uploadResult.success ? 'var(--bg-14532d, #14532d)' : 'var(--bg-450a0a, #450a0a)'"
+            [style.border]="uploadResult.success ? '1px solid var(--bd-16a34a, #16a34a)' : '1px solid var(--bd-dc2626, #dc2626)'"
+            [style.color]="uploadResult.success ? 'var(--tx-4ade80, #4ade80)' : 'var(--tx-f87171, #f87171)'">
             @if (uploadResult.success) {
               Stock file uploaded successfully. Base prices are being fetched in background.
-              <div style="font-size:10px; color:#94a3b8; margin-top:4px;">
+              <div style="font-size:10px; color:var(--text-muted); margin-top:4px;">
                 Total: {{ uploadResult.total_rows }} | New: {{ uploadResult.new_records }} | Duplicates removed: {{ uploadResult.duplicates }}
               </div>
             } @else {
@@ -601,7 +653,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
       (click)="showProgressDashboard.set(false); stopJobPolling()">
       <div class="card" style="width:min(720px,100%); max-height:90vh; overflow-y:auto; padding:20px; position:relative;" (click)="$event.stopPropagation()">
         <button (click)="showProgressDashboard.set(false); stopJobPolling()"
-          style="position:absolute; top:10px; right:10px; background:none; border:none; color:#94a3b8; font-size:18px; cursor:pointer;">x</button>
+          style="position:absolute; top:10px; right:10px; background:none; border:none; color:var(--text-muted); font-size:18px; cursor:pointer;">x</button>
         <div class="section-title" style="font-size:15px; margin-bottom:12px;">Processing Progress Dashboard</div>
 
         @if (activeJob) {
@@ -611,58 +663,58 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
               [style.background]="jobStatusBg(activeJob.status)"
               [style.color]="jobStatusColor(activeJob.status)"
               [style.border]="'1px solid ' + jobStatusColor(activeJob.status)">{{ activeJob.status }}</span>
-            <span style="color:#94a3b8; font-size:11px;">{{ activeJob.file_name }}</span>
-            <span style="color:#64748b; font-size:10px;">Job: {{ activeJob.job_id }}</span>
+            <span style="color:var(--text-muted); font-size:11px;">{{ activeJob.file_name }}</span>
+            <span style="color:var(--text-faint); font-size:10px;">Job: {{ activeJob.job_id }}</span>
           </div>
 
           <!-- Progress bar -->
-          <div style="background:#0f172a; border-radius:999px; height:18px; overflow:hidden; margin-bottom:12px; position:relative;">
+          <div style="background:var(--surface-sunken); border-radius:999px; height:18px; overflow:hidden; margin-bottom:12px; position:relative;">
             <div style="height:100%; border-radius:999px; transition:width 0.3s;"
               [style.width]="activeJob.progress_percentage + '%'"
-              [style.background]="activeJob.status === 'FAILED' ? '#dc2626' : activeJob.status === 'PAUSED' ? '#d97706' : '#1d6adb'"></div>
-            <span style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#fff; font-size:10px; font-weight:700;">
+              [style.background]="activeJob.status === 'FAILED' ? 'var(--bg-dc2626, #dc2626)' : activeJob.status === 'PAUSED' ? 'var(--bg-d97706, #d97706)' : 'var(--primary)'"></div>
+            <span style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--tx-ffffff, #fff); font-size:10px; font-weight:700;">
               {{ activeJob.progress_percentage | number:'1.1-1' }}%
             </span>
           </div>
 
           <!-- Stats grid -->
           <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:12px;">
-            <div style="background:#0f172a; border-radius:6px; padding:8px; text-align:center;">
-              <div style="font-size:9px; color:#94a3b8;">Total</div>
-              <div style="font-size:16px; font-weight:800; color:#fff;">{{ activeJob.total_records }}</div>
+            <div style="background:var(--surface-sunken); border-radius:6px; padding:8px; text-align:center;">
+              <div style="font-size:9px; color:var(--text-muted);">Total</div>
+              <div style="font-size:16px; font-weight:800; color:var(--tx-ffffff, #fff);">{{ activeJob.total_records }}</div>
             </div>
-            <div style="background:#0f172a; border-radius:6px; padding:8px; text-align:center;">
-              <div style="font-size:9px; color:#94a3b8;">Processed</div>
-              <div style="font-size:16px; font-weight:800; color:#60a5fa;">{{ activeJob.processed_records }}</div>
+            <div style="background:var(--surface-sunken); border-radius:6px; padding:8px; text-align:center;">
+              <div style="font-size:9px; color:var(--text-muted);">Processed</div>
+              <div style="font-size:16px; font-weight:800; color:var(--tx-60a5fa, #60a5fa);">{{ activeJob.processed_records }}</div>
             </div>
-            <div style="background:#0f172a; border-radius:6px; padding:8px; text-align:center;">
-              <div style="font-size:9px; color:#94a3b8;">Pending</div>
-              <div style="font-size:16px; font-weight:800; color:#f59e0b;">{{ activeJob.pending_records }}</div>
+            <div style="background:var(--surface-sunken); border-radius:6px; padding:8px; text-align:center;">
+              <div style="font-size:9px; color:var(--text-muted);">Pending</div>
+              <div style="font-size:16px; font-weight:800; color:var(--tx-f59e0b, #f59e0b);">{{ activeJob.pending_records }}</div>
             </div>
-            <div style="background:#0f172a; border-radius:6px; padding:8px; text-align:center;">
-              <div style="font-size:9px; color:#94a3b8;">Success</div>
-              <div style="font-size:16px; font-weight:800; color:#22c55e;">{{ activeJob.success_records }}</div>
+            <div style="background:var(--surface-sunken); border-radius:6px; padding:8px; text-align:center;">
+              <div style="font-size:9px; color:var(--text-muted);">Success</div>
+              <div style="font-size:16px; font-weight:800; color:var(--tx-22c55e, #22c55e);">{{ activeJob.success_records }}</div>
             </div>
-            <div style="background:#0f172a; border-radius:6px; padding:8px; text-align:center;">
-              <div style="font-size:9px; color:#94a3b8;">Failed</div>
-              <div style="font-size:16px; font-weight:800; color:#ef4444;">{{ activeJob.failed_records }}</div>
+            <div style="background:var(--surface-sunken); border-radius:6px; padding:8px; text-align:center;">
+              <div style="font-size:9px; color:var(--text-muted);">Failed</div>
+              <div style="font-size:16px; font-weight:800; color:var(--tx-ef4444, #ef4444);">{{ activeJob.failed_records }}</div>
             </div>
-            <div style="background:#0f172a; border-radius:6px; padding:8px; text-align:center;">
-              <div style="font-size:9px; color:#94a3b8;">Skipped</div>
-              <div style="font-size:16px; font-weight:800; color:#f97316;">{{ activeJob.skipped_records }}</div>
+            <div style="background:var(--surface-sunken); border-radius:6px; padding:8px; text-align:center;">
+              <div style="font-size:9px; color:var(--text-muted);">Skipped</div>
+              <div style="font-size:16px; font-weight:800; color:var(--tx-f97316, #f97316);">{{ activeJob.skipped_records }}</div>
             </div>
-            <div style="background:#0f172a; border-radius:6px; padding:8px; text-align:center;">
-              <div style="font-size:9px; color:#94a3b8;">Current Stock</div>
-              <div style="font-size:12px; font-weight:700; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ activeJob.current_symbol || '-' }}</div>
+            <div style="background:var(--surface-sunken); border-radius:6px; padding:8px; text-align:center;">
+              <div style="font-size:9px; color:var(--text-muted);">Current Stock</div>
+              <div style="font-size:12px; font-weight:700; color:var(--tx-ffffff, #fff); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ activeJob.current_symbol || '-' }}</div>
             </div>
-            <div style="background:#0f172a; border-radius:6px; padding:8px; text-align:center;">
-              <div style="font-size:9px; color:#94a3b8;">Last Updated</div>
-              <div style="font-size:10px; font-weight:600; color:#94a3b8;">{{ activeJob.last_updated_at | slice:11:19 }}</div>
+            <div style="background:var(--surface-sunken); border-radius:6px; padding:8px; text-align:center;">
+              <div style="font-size:9px; color:var(--text-muted);">Last Updated</div>
+              <div style="font-size:10px; font-weight:600; color:var(--text-muted);">{{ activeJob.last_updated_at | slice:11:19 }}</div>
             </div>
           </div>
 
           @if (activeJob.error_message) {
-            <div style="background:#450a0a; border:1px solid #dc2626; border-radius:6px; padding:8px; color:#fca5a5; font-size:11px; margin-bottom:12px;">
+            <div style="background:var(--bg-450a0a, #450a0a); border:1px solid var(--bd-dc2626, #dc2626); border-radius:6px; padding:8px; color:var(--tx-fca5a5, #fca5a5); font-size:11px; margin-bottom:12px;">
               {{ activeJob.error_message }}
             </div>
           }
@@ -671,16 +723,16 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
           <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
             <button class="btn-blue" style="font-size:11px; padding:6px 12px;" (click)="pollJobStatus()">Refresh Status</button>
             @if (jobMessage) {
-              <span style="font-size:11px; color:#93c5fd; align-self:center;">{{ jobMessage }}</span>
+              <span style="font-size:11px; color:var(--tx-93c5fd, #93c5fd); align-self:center;">{{ jobMessage }}</span>
             }
             @if (activeJob.status === 'RUNNING') {
-              <button class="btn-outline" style="font-size:11px; padding:6px 12px; color:#f59e0b; border-color:#d97706;" (click)="pauseJob()">Pause</button>
+              <button class="btn-outline" style="font-size:11px; padding:6px 12px; color:var(--tx-f59e0b, #f59e0b); border-color:var(--bd-d97706, #d97706);" (click)="pauseJob()">Pause</button>
             }
             @if (activeJob.status === 'PAUSED' || activeJob.status === 'FAILED') {
-              <button class="btn-outline" style="font-size:11px; padding:6px 12px; color:#22c55e; border-color:#16a34a;" (click)="resumeJob()">Resume</button>
+              <button class="btn-outline" style="font-size:11px; padding:6px 12px; color:var(--tx-22c55e, #22c55e); border-color:var(--bd-16a34a, #16a34a);" (click)="resumeJob()">Resume</button>
             }
             @if (activeJob.status === 'RUNNING' || activeJob.status === 'PAUSED') {
-              <button class="btn-outline" style="font-size:11px; padding:6px 12px; color:#ef4444; border-color:#dc2626;" (click)="cancelJob()">Cancel</button>
+              <button class="btn-outline" style="font-size:11px; padding:6px 12px; color:var(--tx-ef4444, #ef4444); border-color:var(--bd-dc2626, #dc2626);" (click)="cancelJob()">Cancel</button>
             }
             @if (activeJob.failed_records > 0) {
               <button class="btn-outline" style="font-size:11px; padding:6px 12px;" (click)="downloadJobRecords('FAILED')">Download Failed</button>
@@ -692,26 +744,26 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
 
           <!-- Messages -->
           @if (activeJob.status === 'RUNNING') {
-            <div style="background:#1e3a1e; border:1px solid #16a34a; border-radius:6px; padding:8px; color:#4ade80; font-size:11px;">
+            <div style="background:var(--bg-1e3a1e, #1e3a1e); border:1px solid var(--bd-16a34a, #16a34a); border-radius:6px; padding:8px; color:var(--tx-4ade80, #4ade80); font-size:11px;">
               Processing is running. You can continue using the application.
             </div>
           }
           @if (activeJob.status === 'COMPLETED') {
-            <div style="background:#1e3a1e; border:1px solid #16a34a; border-radius:6px; padding:8px; color:#4ade80; font-size:11px;">
+            <div style="background:var(--bg-1e3a1e, #1e3a1e); border:1px solid var(--bd-16a34a, #16a34a); border-radius:6px; padding:8px; color:var(--tx-4ade80, #4ade80); font-size:11px;">
               Processing completed successfully.
               @if (activeJob.skipped_records > 0) {
-                <span style="color:#fde68a;"> Some stocks were skipped. Please download skipped records for details.</span>
+                <span style="color:var(--tx-fde68a, #fde68a);"> Some stocks were skipped. Please download skipped records for details.</span>
               }
             </div>
           }
         } @else {
-          <div style="color:#64748b; font-size:12px; text-align:center; padding:20px;">No active processing job selected.</div>
+          <div style="color:var(--text-faint); font-size:12px; text-align:center; padding:20px;">No active processing job selected.</div>
         }
 
         <!-- Job History -->
         @if (jobHistory.length) {
           <div style="margin-top:14px;">
-            <div style="font-size:12px; font-weight:700; color:#fff; margin-bottom:8px;">Recent Jobs</div>
+            <div style="font-size:12px; font-weight:700; color:var(--tx-ffffff, #fff); margin-bottom:8px;">Recent Jobs</div>
             <div class="rwd-scroll">
               <table style="width:100%; border-collapse:collapse;">
                 <thead><tr>
@@ -756,15 +808,15 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
       (click)="closeTradeModal()">
       <div class="card" style="width:min(440px,100%); padding:20px; position:relative;" (click)="$event.stopPropagation()">
         <button (click)="closeTradeModal()"
-          style="position:absolute; top:10px; right:10px; background:none; border:none; color:#94a3b8; font-size:18px; cursor:pointer;">x</button>
+          style="position:absolute; top:10px; right:10px; background:none; border:none; color:var(--text-muted); font-size:18px; cursor:pointer;">x</button>
         <div class="section-title" style="font-size:15px; margin-bottom:4px;">
           {{ tradeDraft.tradeType }} {{ tradeDraft.symbol }}
         </div>
-        <p style="font-size:11px; color:#94a3b8; line-height:1.5; margin-bottom:14px;">
+        <p style="font-size:11px; color:var(--text-muted); line-height:1.5; margin-bottom:14px;">
           This places a paper portfolio trade. Sell is available only when an open position exists for the symbol.
         </p>
 
-        <label style="display:block; font-size:11px; color:#94a3b8; margin-bottom:4px;">Portfolio</label>
+        <label style="display:block; font-size:11px; color:var(--text-muted); margin-bottom:4px;">Portfolio</label>
         <select class="select-sm" style="width:100%; padding:8px; margin-bottom:10px;" [(ngModel)]="tradeDraft.portfolioId">
           @for (p of portfolios; track p[0]) {
             <option [ngValue]="p[0]">{{ p[3] || ('Portfolio #' + p[0]) }}</option>
@@ -773,17 +825,17 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
 
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
           <div>
-            <label style="display:block; font-size:11px; color:#94a3b8; margin-bottom:4px;">Quantity</label>
+            <label style="display:block; font-size:11px; color:var(--text-muted); margin-bottom:4px;">Quantity</label>
             <input class="select-sm" style="width:100%; padding:8px;" type="number" min="1" [(ngModel)]="tradeDraft.qty">
           </div>
           <div>
-            <label style="display:block; font-size:11px; color:#94a3b8; margin-bottom:4px;">Price</label>
+            <label style="display:block; font-size:11px; color:var(--text-muted); margin-bottom:4px;">Price</label>
             <input class="select-sm" style="width:100%; padding:8px;" type="number" min="0.01" step="0.01" [(ngModel)]="tradeDraft.price">
           </div>
         </div>
 
         @if (tradeError()) {
-          <div style="margin-top:12px; padding:9px 10px; border-radius:6px; background:#450a0a; border:1px solid #dc2626; color:#fca5a5; font-size:12px;">
+          <div style="margin-top:12px; padding:9px 10px; border-radius:6px; background:var(--bg-450a0a, #450a0a); border:1px solid var(--bd-dc2626, #dc2626); color:var(--tx-fca5a5, #fca5a5); font-size:12px;">
             {{ tradeError() }}
           </div>
         }
@@ -807,31 +859,31 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
 
     <div class="card" title="Every stock currently in your uploaded list.">
       <div class="stat-label">Total Uploaded Stocks</div>
-      <div class="stat-value" style="color:#fff;">{{ dash.total | number }}</div>
+      <div class="stat-value" style="color:var(--tx-ffffff, #fff);">{{ dash.total | number }}</div>
       <div class="stat-sub">in your watchlist</div>
     </div>
 
     <div class="card" [title]="'Trading above their base price: ' + (dash.positive || 0) + ' of ' + (dash.total || 0) + ' stocks.'">
       <div class="stat-label">Stocks in Profit</div>
-      <div class="stat-value" style="color:#22c55e;">{{ dash.positive | number }}</div>
-      <div class="stat-sub" style="color:#22c55e;">{{ profitPct | number:'1.1-1' }}% of uploaded</div>
+      <div class="stat-value" style="color:var(--tx-22c55e, #22c55e);">{{ dash.positive | number }}</div>
+      <div class="stat-sub" style="color:var(--tx-22c55e, #22c55e);">{{ profitPct | number:'1.1-1' }}% of uploaded</div>
     </div>
 
     <div class="card" [title]="'Trading below their base price: ' + (dash.negative || 0) + ' of ' + (dash.total || 0) + ' stocks.'">
       <div class="stat-label">Stocks in Loss</div>
-      <div class="stat-value" style="color:#ef4444;">{{ dash.negative | number }}</div>
-      <div class="stat-sub" style="color:#ef4444;">{{ lossPct | number:'1.1-1' }}% of uploaded</div>
+      <div class="stat-value" style="color:var(--tx-ef4444, #ef4444);">{{ dash.negative | number }}</div>
+      <div class="stat-sub" style="color:var(--tx-ef4444, #ef4444);">{{ lossPct | number:'1.1-1' }}% of uploaded</div>
     </div>
 
     <div class="card" title="Stocks trading between 0% and 5% above their base price — the buy window.">
       <div class="stat-label">Eligible Stocks</div>
-      <div class="stat-value" style="color:#60a5fa;">{{ dash.eligible | number }}</div>
-      <div class="stat-sub" style="color:#60a5fa;">{{ eligiblePct | number:'1.1-1' }}% · 0% to 5% band</div>
+      <div class="stat-value" style="color:var(--tx-60a5fa, #60a5fa);">{{ dash.eligible | number }}</div>
+      <div class="stat-sub" style="color:var(--tx-60a5fa, #60a5fa);">{{ eligiblePct | number:'1.1-1' }}% · 0% to 5% band</div>
     </div>
 
     <div class="card" title="How many separate upload runs make up your stock list.">
       <div class="stat-label">Upload Batches</div>
-      <div class="stat-value" style="color:#a78bfa;">{{ uploadStats.total_batches | number }}</div>
+      <div class="stat-value" style="color:var(--tx-a78bfa, #a78bfa);">{{ uploadStats.total_batches | number }}</div>
       <div class="stat-sub">upload runs</div>
     </div>
 
@@ -853,7 +905,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
   <!-- Upload History Section -->
   @if (showUploadHistory) {
   <div class="card" style="overflow:hidden; margin-bottom:14px;">
-    <div style="background:#173456; padding:10px 14px; display:flex; align-items:center; justify-content:space-between; gap:8px; border-bottom:1px solid #2d3f55;">
+    <div style="background:var(--primary-soft); padding:10px 14px; display:flex; align-items:center; justify-content:space-between; gap:8px; border-bottom:1px solid var(--border);">
       <span class="section-title">Upload History</span>
       <div style="display:flex; gap:6px;">
         <button class="btn-outline" (click)="loadUploadHistory()" style="font-size:10px;">Refresh</button>
@@ -901,7 +953,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
             </tr>
           }
           @if (!uploadHistory.length) {
-            <tr><td colspan="10" style="text-align:center; padding:18px; color:#64748b; font-size:12px;">No upload history found.</td></tr>
+            <tr><td colspan="10" style="text-align:center; padding:18px; color:var(--text-faint); font-size:12px;">No upload history found.</td></tr>
           }
         </tbody>
       </table>
@@ -914,18 +966,26 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
     <div class="uploaded-toolbar">
       <div class="uploaded-toolbar-left">
         <span class="section-title">Uploaded Stock Details</span>
-        <span style="font-size:10px; color:#64748b;">{{ uploadedPageSize }} per page</span>
-        <span style="color:#64748b; font-size:10px;" [title]="'Last successful market data synchronization'">
+        <span style="font-size:10px; color:var(--text-faint);">{{ uploadedPageSize }} per page</span>
+        <span style="color:var(--text-faint); font-size:10px;" [title]="'Last successful market data synchronization'">
           Last Updated: {{ formatTimestamp(dash.last_refreshed) }}
         </span>
+        <!-- When this table was last read from the server. It refreshes itself every minute in
+             session (every five outside it) without blanking; Reload Table forces it now. -->
+        @if (uploadedLastLoadedAt) {
+          <span style="color:var(--text-faint); font-size:10px;"
+                title="When this table was last read. Refreshes every minute while the market is open, every five minutes otherwise, and pauses while this browser tab is hidden.">
+            &middot; Last refreshed: {{ uploadedLastLoadedAt }}
+          </span>
+        }
       </div>
       <div class="uploaded-toolbar-actions">
         <input type="text" [(ngModel)]="uploadSearch" (ngModelChange)="onUploadSearchChange()" placeholder="Search symbol..."
-          style="background:#0f172a; border:1px solid #2d3f55; border-radius:5px; color:#cbd5e1; font-size:11px; padding:5px 10px; width:140px;">
+          style="background:var(--surface-sunken); border:1px solid var(--border); border-radius:5px; color:var(--text-2); font-size:11px; padding:5px 10px; width:140px;">
         @if (uploadedDetailsLoading) {
-          <span style="color:#fbbf24; font-size:11px;">Updating...</span>
+          <span style="color:var(--tx-fbbf24, #fbbf24); font-size:11px;">Updating...</span>
         }
-        <span style="font-size:10px; color:#64748b;">Click column headers to sort</span>
+        <span style="font-size:10px; color:var(--text-faint);">Click column headers to sort</span>
         <button class="btn-outline" (click)="loadUploadedStocks(true, true)" [disabled]="uploadedLoading" style="font-size:10px;" title="Re-reads this table from the database and recalculates Signal and Trend. Does not fetch new prices - use Refresh - Live Price at the top for that.">Reload Table</button>
         <button class="btn-outline" (click)="downloadUploadedStocks()" [disabled]="!uploadedStocks.length" style="font-size:10px;">Export</button>
         <button class="btn-outline" (click)="loadStaleDiagnostic()" [disabled]="staleLoading" style="font-size:10px;" title="Find stocks whose Previous Close cannot update (stale/missing daily history)">
@@ -933,28 +993,28 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
         </button>
         <button class="btn-outline" (click)="showUploadHistory=true; loadUploadHistory()" style="font-size:10px;">Upload History</button>
         @if (selectedSymbols.size > 0) {
-          <button style="background:#dc2626; color:#fff; border:none; border-radius:5px; padding:5px 10px; font-size:10px; font-weight:600; cursor:pointer;"
+          <button style="background:var(--bg-dc2626, #dc2626); color:#fff; border:none; border-radius:5px; padding:5px 10px; font-size:10px; font-weight:600; cursor:pointer;"
             (click)="deleteSelectedStocks()">Delete Selected ({{ selectedSymbols.size }})</button>
         }
-        <button style="background:#7f1d1d; color:#fca5a5; border:1px solid #dc2626; border-radius:5px; padding:5px 10px; font-size:10px; font-weight:600; cursor:pointer;"
+        <button style="background:var(--bg-7f1d1d, #7f1d1d); color:var(--tx-fca5a5, #fca5a5); border:1px solid var(--bd-dc2626, #dc2626); border-radius:5px; padding:5px 10px; font-size:10px; font-weight:600; cursor:pointer;"
           (click)="deleteAllUploadedStocks()" title="Delete All Uploaded Stocks">Delete All</button>
       </div>
     </div>
 
     <!-- Stale Previous Close diagnostic result (BAJFINANCE-type stocks) -->
     @if (staleResult) {
-      <div class="card" style="margin:0 0 12px 0; padding:12px 14px; border:1px solid #d97706;">
+      <div class="card" style="margin:0 0 12px 0; padding:12px 14px; border:1px solid var(--bd-d97706, #d97706);">
         <div class="sec-head" style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:8px;">
           <div>
-            <span style="font-size:12px; font-weight:800; color:#fbbf24;">Stale Previous Close — {{ staleResult.count }} stock(s)</span>
-            <div style="font-size:10px; color:#94a3b8; margin-top:2px;">
+            <span style="font-size:12px; font-weight:800; color:var(--tx-fbbf24, #fbbf24);">Stale Previous Close — {{ staleResult.count }} stock(s)</span>
+            <div style="font-size:10px; color:var(--text-muted); margin-top:2px;">
               Latest daily candle older than {{ staleResult.threshold_date }} (or missing). Previous Close can't roll forward for these. Fix: re-fetch Stock List, then run the daily backfill.
             </div>
           </div>
           <button class="btn-outline" (click)="staleResult = null" style="font-size:10px;">Close</button>
         </div>
         @if (staleResult.count === 0) {
-          <div style="font-size:11px; color:#4ade80; padding:6px 0;">No stale stocks found — all active stocks have fresh daily history.</div>
+          <div style="font-size:11px; color:var(--tx-4ade80, #4ade80); padding:6px 0;">No stale stocks found — all active stocks have fresh daily history.</div>
         } @else {
           <div style="overflow-x:auto; max-height:320px; overflow-y:auto;">
             <table style="width:100%; border-collapse:collapse; min-width:640px;">
@@ -971,9 +1031,9 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
               <tbody>
                 @for (s of staleResult.stocks; track s.symbol) {
                   <tr class="tbl-row">
-                    <td style="font-size:12px; padding:6px 10px; font-weight:700; color:#fff;">{{ s.symbol }}</td>
-                    <td class="tbl-cell" [style.color]="s.latest_daily_candle === 'None' ? '#f87171' : '#cbd5e1'">{{ s.latest_daily_candle }}</td>
-                    <td class="tbl-cell-num" style="color:#fbbf24;">{{ s.days_stale != null ? s.days_stale : '-' }}</td>
+                    <td style="font-size:12px; padding:6px 10px; font-weight:700; color:var(--tx-ffffff, #fff);">{{ s.symbol }}</td>
+                    <td class="tbl-cell" [style.color]="s.latest_daily_candle === 'None' ? 'var(--tx-f87171, #f87171)' : 'var(--text-2)'">{{ s.latest_daily_candle }}</td>
+                    <td class="tbl-cell-num" style="color:var(--tx-fbbf24, #fbbf24);">{{ s.days_stale != null ? s.days_stale : '-' }}</td>
                     <td class="tbl-cell-num">{{ s.base_price != null ? (s.base_price | number:'1.2-2') : '-' }}</td>
                     <td class="tbl-cell-num">{{ s.current_price != null ? (s.current_price | number:'1.2-2') : '-' }}</td>
                     <!-- The session the price belongs to, not the moment it was fetched.
@@ -1027,7 +1087,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
               <td style="padding:7px 6px; text-align:center;">
                 <input type="checkbox" [checked]="selectedSymbols.has(s.symbol)" (change)="toggleSelect(s.symbol)" style="cursor:pointer;">
               </td>
-              <td style="font-size:12px; padding:7px 10px; font-weight:700; color:#fff;">{{ s.symbol }}</td>
+              <td style="font-size:12px; padding:7px 10px; font-weight:700; color:var(--tx-ffffff, #fff);">{{ s.symbol }}</td>
               <td class="tbl-cell">{{ s.sector || '-' }}</td>
               <td class="tbl-cell">{{ s.market_cap || '-' }}</td>
               <td class="tbl-cell">{{ formatDateDMY(s.upload_date) }}</td>
@@ -1035,9 +1095,9 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                 @if (s.base_price != null && s.base_price > 0) {
                   {{ s.base_price | number:'1.2-2' }}
                 } @else if (s.base_price_error) {
-                  <span style="color:#fbbf24; font-size:9px;">{{ readableDhanError(s.base_price_error) }}</span>
+                  <span style="color:var(--tx-fbbf24, #fbbf24); font-size:9px;">{{ readableDhanError(s.base_price_error) }}</span>
                 } @else {
-                  <span style="color:#f59e0b; font-size:9px;">Waiting for broker price</span>
+                  <span style="color:var(--tx-f59e0b, #f59e0b); font-size:9px;">Waiting for broker price</span>
                 }
               </td>
               <td class="tbl-cell-num" style="font-weight:600; position:relative;"
@@ -1048,9 +1108,9 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                   @if (s._prev_price && s._prev_price !== s.current_price) {
                     <span style="font-size:8px; position:absolute; right:3px; top:2px;">{{ s.current_price > s._prev_price ? '▲' : '▼' }}</span>
                   }
-                  <div style="font-size:8px; color:#64748b; font-weight:400; text-align:right;">{{ s.price_type || '' }}</div>
+                  <div style="font-size:8px; color:var(--text-faint); font-weight:400; text-align:right;">{{ s.price_type || '' }}</div>
                 } @else {
-                  <span style="color:#f59e0b; font-size:9px;">Retry after sync</span>
+                  <span style="color:var(--tx-f59e0b, #f59e0b); font-size:9px;">Retry after sync</span>
                 }
                 @if (s.price_status && s.price_status !== 'OK') {
                   <div style="margin-top:2px; text-align:right;">
@@ -1060,10 +1120,10 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
               </td>
               <td style="padding:5px 6px; text-align:center;">
                 <span style="font-size:9px; font-weight:700; border-radius:3px; padding:2px 6px; white-space:nowrap;"
-                  [style.background]="s.market_status === 'Live' ? '#14532d' : '#1e293b'"
-                  [style.color]="s.market_status === 'Live' ? '#4ade80' : '#94a3b8'"
-                  [style.border]="s.market_status === 'Live' ? '1px solid #16a34a' : '1px solid #334155'">{{ s.market_status || 'Closed' }}</span>
-                <div style="font-size:7px; color:#475569; margin-top:1px;" [title]="s.current_price_source || ''">{{ priceSourceLabel(s.current_price_source) }}</div>
+                  [style.background]="s.market_status === 'Live' ? 'var(--bg-14532d, #14532d)' : 'var(--surface)'"
+                  [style.color]="s.market_status === 'Live' ? 'var(--tx-4ade80, #4ade80)' : 'var(--text-muted)'"
+                  [style.border]="s.market_status === 'Live' ? '1px solid var(--bd-16a34a, #16a34a)' : '1px solid var(--border-strong)'">{{ s.market_status || 'Closed' }}</span>
+                <div style="font-size:7px; color:var(--text-faint); margin-top:1px;" [title]="s.current_price_source || ''">{{ priceSourceLabel(s.current_price_source) }}</div>
               </td>
               <td style="font-size:11px; padding:7px 10px; text-align:right; font-weight:700;" [class]="(s.return_pct || 0) >= 0 ? 'pos' : 'neg'">
                 {{ s.return_pct | number:'1.2-2' }}%
@@ -1080,20 +1140,20 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
               <td class="tbl-cell" style="font-size:10px; white-space:nowrap; text-align:right;"
                   [title]="'When the price last moved. Live tick during market hours, otherwise the close of the last session (' + (s.close_date || s.market_price_date || 'n/a') + '). Last fetched ' + (s.last_refreshed || '-')">
                 @if (s.last_update) {
-                  <div style="color:#e2e8f0;">{{ formatFetchDateTime(s.last_update) }}</div>
+                  <div style="color:var(--text);">{{ formatIstShort(s.last_update) }}</div>
                 } @else {
-                  <span style="color:#64748b;">-</span>
+                  <span style="color:var(--text-faint);">-</span>
                 }
               </td>
             </tr>
           }
           @if (!uploadedStocks.length && !uploadedLoading) {
-            <tr><td colspan="13" style="text-align:center; padding:18px; color:#64748b; font-size:12px;">
+            <tr><td colspan="13" style="text-align:center; padding:18px; color:var(--text-faint); font-size:12px;">
               No uploaded stocks found yet.
             </td></tr>
           }
           @if (uploadedLoading) {
-            <tr><td colspan="15" style="text-align:center; padding:18px; color:#94a3b8; font-size:12px;">
+            <tr><td colspan="15" style="text-align:center; padding:18px; color:var(--text-muted); font-size:12px;">
               Loading uploaded stocks...
             </td></tr>
           }
@@ -1106,7 +1166,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
       </div>
       <div style="display:flex; align-items:center; gap:8px;">
         <button class="btn-outline" (click)="setUploadedPage(uploadedPage - 1)" [disabled]="uploadedPage <= 0 || uploadedLoading">Previous</button>
-        <span style="color:#cbd5e1; font-size:11px;">Page {{ uploadedPage + 1 }} of {{ uploadedTotalPages() }}</span>
+        <span style="color:var(--text-2); font-size:11px;">Page {{ uploadedPage + 1 }} of {{ uploadedTotalPages() }}</span>
         <button class="btn-outline" (click)="setUploadedPage(uploadedPage + 1)" [disabled]="uploadedPage + 1 >= uploadedTotalPages() || uploadedLoading">Next</button>
       </div>
     </div>
@@ -1135,30 +1195,30 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
            what is missing, what it stops the screens showing, and what fixes it. -->
       @if (dataHealth && !dataHealth.ok && dataHealth.issues?.length) {
         <div class="card" style="padding:12px 14px; grid-column:1 / -1; margin-bottom:2px;
-                    border-left:4px solid #d97706;">
+                    border-left:4px solid var(--bd-d97706, #d97706);">
           <div style="display:flex; align-items:center; gap:9px; flex-wrap:wrap; margin-bottom:8px;">
-            <span style="font-size:13px; font-weight:800; color:#fbbf24;">
+            <span style="font-size:13px; font-weight:800; color:var(--tx-fbbf24, #fbbf24);">
               &#9888; Some data these sections need is missing
             </span>
-            <span style="font-size:10.5px; color:#94a3b8;">{{ dataHealth.summary }}</span>
+            <span style="font-size:10.5px; color:var(--text-muted);">{{ dataHealth.summary }}</span>
             <button class="btn-outline" style="font-size:9px; padding:3px 10px; margin-left:auto;"
                     (click)="loadDataHealth()" [disabled]="dataHealthLoading">
               @if (dataHealthLoading) { <span class="spin"></span> Checking... } @else { Re-check }
             </button>
           </div>
           @for (i of dataHealth.issues; track i.code) {
-            <div style="background:#0f172a; border:1px solid #233852; border-radius:7px;
+            <div style="background:var(--surface-sunken); border:1px solid var(--border); border-radius:7px;
                         padding:8px 10px; margin-bottom:6px; font-size:10.5px; line-height:1.6;">
-              <div style="color:#fde68a; font-weight:700;">{{ i.what }}</div>
-              <div style="color:#cbd5e1; margin-top:2px;">
-                <strong style="color:#94a3b8;">Effect:</strong> {{ i.blocks }}
+              <div style="color:var(--tx-fde68a, #fde68a); font-weight:700;">{{ i.what }}</div>
+              <div style="color:var(--text-2); margin-top:2px;">
+                <strong style="color:var(--text-muted);">Effect:</strong> {{ i.blocks }}
               </div>
-              <div style="color:#8fa3bd; margin-top:2px;">
-                <strong style="color:#94a3b8;">Fix:</strong> {{ i.fix }}
+              <div style="color:var(--text-muted); margin-top:2px;">
+                <strong style="color:var(--text-muted);">Fix:</strong> {{ i.fix }}
               </div>
             </div>
           }
-          <div style="font-size:9.5px; color:#64748b; line-height:1.6;">
+          <div style="font-size:9.5px; color:var(--text-faint); line-height:1.6;">
             The entry logic below is unchanged and will populate on its own once the data is
             there &mdash; nothing needs re-configuring.
           </div>
@@ -1168,23 +1228,9 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
       <div class="card" style="padding:12px; grid-column:1 / -1;">
         <div class="sec-head" style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:8px;">
           <div style="flex:1 1 420px;">
-            <span class="sec-title" style="font-size:13px; font-weight:800; color:#60a5fa;">
+            <span class="sec-title" style="font-size:13px; font-weight:800; color:var(--tx-60a5fa, #60a5fa);">
               RSI 45 Previous Close Less the Base Price with Volume &amp; Stochastic
             </span>
-            <div class="sec-desc" style="font-size:10px; color:#94a3b8; margin-top:3px; line-height:1.6;">
-              Entry test, all of which must hold, judged <strong>at 15:15</strong>: Previous
-              Close &lt; Base Price <strong>and</strong> the <strong>15:15 price</strong> &ge; Base
-              Price (the crossing), <strong>and</strong> the day's <strong>volume up to 15:15</strong>
-              (cumulative) &gt; the average volume of the previous <strong>20 completed trading
-              sessions</strong> (the current session excluded),
-              <strong>and</strong> daily <strong>RSI(14) at or above 45</strong>@if (lowRequireStoch) {,
-              <strong>and</strong> stochastic <strong>%K crossed above %D</strong> on this session}.
-              <strong>No ranking</strong> &mdash; the <strong>{{ LOW_SECTION_STOCKS }} highest volume
-              ratios</strong> are shortlisted. The volume ratio orders the list; it never excludes
-              a stock. The bars below average these same {{ LOW_SECTION_STOCKS }}, bought at
-              <strong>that day's 15:15 price</strong> and sold at the next trading day's
-              close &mdash; when that day is not a working day, the next working day's close.
-            </div>
           </div>
 
         </div>
@@ -1211,37 +1257,31 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
         <div id="rsi45HeadControls"
              style="display:flex; align-items:center; justify-content:space-between; gap:12px;
                     flex-wrap:wrap; margin:10px 0 4px;">
-          <span style="font-size:11px; font-weight:800; color:#facc15;">
+          <span style="font-size:11px; font-weight:800; color:var(--tx-facc15, #facc15);">
             Yesterday Qualified Stocks
           </span>
-          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <div class="sec-btns" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
             @if (lowTop?.top10?.length) {
-              <!-- Today Avg Return: the arithmetic mean of the VALID rows' Return % for the
-                   selected holding period - entry price to that session's close. A stock whose
-                   exit session has not closed is excluded, never counted as 0%, and the counts
-                   are shown so a thin average is not read as a full one. -->
-              <!-- Reads this section's own bar, exactly as the Volume section does.
-                   It used to read holding_avg_return_pct, which is null whenever no settled
-                   exit exists - so the header said "Average Return Unavailable" while the
-                   Volume section beside it showed a figure for the same day off its bar. Two
-                   halves of one strategy answering the same question differently. -->
+              <!-- The average of the Return % column below, and nothing else: entry to the
+                   holding-period close where that close exists, entry to the current price
+                   until it does. The bar for this session in the chart is this same figure,
+                   taken from here rather than calculated a second time. -->
               <span style="display:inline-flex; align-items:baseline; gap:6px;
-                           background:#0f172a; border-radius:5px; padding:3px 9px;"
-                    [title]="'Average Day ' + lowHoldingDay + ' return of the trades recorded for '
-                             + (lowTop.as_of || 'this session')
-                             + '. The same number the bars below show for that day.'">
-                <span style="font-size:8.5px; color:#94a3b8; text-transform:uppercase;
+                           background:var(--surface-sunken); border-radius:5px; padding:3px 9px;"
+                    [title]="'Average Return % of the stocks below, finalized on ' + (lowTop.trade_date || lowTop.as_of) + '. The bar for that session shows the same number.'">
+                <span style="font-size:8.5px; color:var(--text-muted); text-transform:uppercase;
                              letter-spacing:.5px;">Today Avg Return</span>
-                @if (lowBarReturnFor(lowTop.as_of) == null) {
-                  <span style="font-size:13px; font-weight:800; color:#94a3b8;">&mdash;</span>
-                  <span style="font-size:8.5px; color:#64748b;">no Day {{ lowHoldingDay }} exit yet</span>
+                @if (lowTop.avg_return_pct == null) {
+                  <span style="font-size:13px; font-weight:800; color:var(--text-muted);">&mdash;</span>
+                  <span style="font-size:8.5px; color:var(--text-faint);">no price after entry yet</span>
                 } @else {
                   <span style="font-size:13px; font-weight:800;"
-                        [class]="(lowBarReturnFor(lowTop.as_of) || 0) >= 0 ? 'pos' : 'neg'">
-                    {{ (lowBarReturnFor(lowTop.as_of) || 0) > 0 ? '+' : '' }}{{ lowBarReturnFor(lowTop.as_of) | number:'1.2-2' }}%
+                        [class]="lowTop.avg_return_pct >= 0 ? 'pos' : 'neg'">
+                    {{ lowTop.avg_return_pct > 0 ? '+' : '' }}{{ lowTop.avg_return_pct | number:'1.2-2' }}%
                   </span>
-                  <span style="font-size:8.5px; color:#64748b;">
-                    Day {{ lowHoldingDay }} &middot; {{ lowBarTradesFor(lowTop.as_of) }} trade(s)
+                  <span style="font-size:8.5px; color:var(--text-faint);">
+                    Day {{ lowTop.holding_days || lowHoldingDay }} &middot; {{ lowTop.avg_count || 0 }} of {{ lowTop.top10.length }}
+                    &middot; {{ lowTop.avg_state === 'SETTLED' ? 'settled' : 'open' }}
                   </span>
                 }
               </span>
@@ -1249,174 +1289,60 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
               <!-- N.25. Derived from the payload, never a flag of its own, so it cannot
                    disagree with the table below it. -->
               <span style="display:inline-flex; align-items:center; gap:5px;
-                           background:#0f172a; border-radius:5px; padding:3px 9px;"
+                           background:var(--surface-sunken); border-radius:5px; padding:3px 9px;"
                     [title]="dataStatus(lowTop).detail">
                 <span style="width:7px; height:7px; border-radius:50%;"
                       [style.background]="dataStatus(lowTop).color"></span>
                 <span style="font-size:8.5px; font-weight:800; letter-spacing:.5px;"
                       [style.color]="dataStatus(lowTop).color">{{ dataStatus(lowTop).label }}</span>
                 @if (lowTop?.as_of) {
-                  <span style="font-size:8.5px; color:#64748b;">{{ lowTop.as_of }}</span>
+                  <span style="font-size:8.5px; color:var(--text-faint);">{{ lowTop.as_of }}</span>
                 }
               </span>
-              <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
-                      (click)="strategyDetailsOpen = true"
-                      title="The complete entry test, shortlist rule and bar-chart basis for this section.">
-                Strategy details
-              </button>
               <button class="btn-outline" style="font-size:9px; padding:3px 12px;"
                       (click)="refreshLowSection()" [disabled]="lowTopLoading || lowRefreshing"
-                      title="Re-run the entry test at the latest available prices and re-read every figure in this section, including the bars.">
+                      title="Re-read the finalized list, its prices and returns, and every bar in this section.">
                 @if (lowTopLoading || lowRefreshing) { <span class="spin"></span> Refreshing... } @else { Refresh }
-              </button>
-              <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
-                      (click)="toggleLowShowAll()" [disabled]="lowTopLoading"
-                      title="The screen shows the top 5 by volume ratio. This lists every stock that passed the entry test.">
-                {{ lowShowAll ? 'Show top ' + LOW_SECTION_STOCKS : 'View all qualifying' }}
-              </button>
-              <!-- Enabled only once the full list has been loaded: screened_stocks rides on the
-                   limit=0 request, so before "View all qualifying" there is nothing to show. -->
-              <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
-                      (click)="openScreened(lowTop, 'RSI 45 with Volume & Stochastic')"
-                      [disabled]="!lowTop?.screened_stocks?.length"
-                      title="Every stock that was screened, with the condition that removed it and the figures behind that verdict. Press View all qualifying first to load it.">
-                Screening detail
-              </button>
-              <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
-                      (click)="downloadRsi45CurrentDaySection()"
-                      title="Every stock that passed the entry test, not just the five on screen.">
-                Download all qualifying
               </button>
           </div>
         </div>
 
-        @if (lowTop?.as_of) {
+        <!-- What this table is: a RECORD, not a screen. The five the Heading into tomorrow
+             panel finalized at the 15:15 cut-off of the previous session, moved here once the
+             next session began. Nothing is identified in this table - identification happens
+             only in the Provisional panel below. -->
+        @if (lowTop?.trade_date) {
           <div style="font-size:10px; line-height:1.6; border-radius:6px; padding:7px 10px;
-                      margin-bottom:9px;"
-               [style.color]="(lowTop.days_behind_today || 0) > 1 ? '#fde68a' : '#9eb8dd'"
-               [style.background]="(lowTop.days_behind_today || 0) > 1 ? '#3a2608' : '#0f172a'"
-               [style.border]="'1px solid ' + ((lowTop.days_behind_today || 0) > 1 ? '#d97706' : '#233852')">
-            <!-- The session sentence changes; everything after it does not. Keeping the
-                 count outside the branch matters most in the live case, where "how many
-                 qualified" is exactly what someone is watching. -->
-            @if (lowTop.live_session) {
-              Entry test run on <strong>{{ lowTop.evaluating_session }}</strong>
-              <strong style="color:#5ff5cd;">&middot; LIVE</strong>
+                      margin-bottom:9px; color:var(--text-muted); background:var(--surface-sunken); border:1px solid var(--border);">
+            The stock(s) finalized at the 15:15 cut-off of the
+            <strong>{{ lowTop.trade_date }}</strong> session &mdash; that day&rsquo;s Heading into
+            tomorrow list, now held. Nothing is screened here.
+            @if (lowTop.exit_trading_date) {
+              Day {{ lowTop.holding_days }} exit: the <strong>{{ lowTop.exit_trading_date }}</strong> close.
             } @else {
-              Entry test run on the <strong>{{ lowTop.as_of }}</strong> session
+              The Day {{ lowTop.holding_days }} exit session has not traded yet, so Return % is
+              marked to the current price.
             }
-            <!-- "0 qualified" is a result; over a missing candle it is not one. -->
-            @if (lowTop.data_incomplete && !(lowTop.qualifying_count || lowTop.count)) {
-              &middot; <strong style="color:#fca5a5;">Data Incomplete - Missing Daily Candle</strong>
-            } @else {
-              &middot; {{ lowTop.qualifying_count || lowTop.count || 0 }} qualified
-            }
-            <!-- Which moment the stocks were judged at. A past day with no intraday bars falls
-                 back to the daily close, and how many did is said rather than left implied. -->
-            @if (lowTop.session_basis === 'CUTOFF' && ((lowTop.judged_at_cutoff || 0) + (lowTop.judged_at_daily_close || 0)) > 0) {
-              &middot; judged at {{ lowTop.cutoff_time }}
-              @if ((lowTop.judged_at_daily_close || 0) > 0) {
-                <span style="color:#fde68a;">({{ lowTop.judged_at_daily_close }} on the daily close &mdash; no intraday bars that day)</span>
-              }
-            }
-            @if (!lowShowAll && (lowTop.qualifying_count || 0) > LOW_SECTION_STOCKS) {
-              <span>, showing the top {{ LOW_SECTION_STOCKS }} by volume ratio &mdash;
-              press <strong>View all qualifying</strong> for the rest</span>
-            }
-            @if (lowTop.live_session) {
-              <span style="color:#9eb8dd;">. Today is measured from the running feed, so volume
-              is a running total &mdash; a stock can qualify later in the day that did not
-              earlier.</span>
-            }
-            <!-- Measured in TRADING sessions, not calendar days. Friday's session read on a
-                 Sunday is two calendar days old and nothing is missing; saying "2 days behind"
-                 there sent people to backfill sessions that never existed. -->
-            <!-- Which source this section is reading, stated always and not only when
-                 something is wrong. A live-screened list and a frozen record answer different
-                 questions, and a reader who believes they are looking at one while shown the
-                 other is the fault this transition exists to prevent. -->
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;
-                        font-size:9px; margin:2px 0 6px;">
-              <span style="font-weight:800; border-radius:999px; padding:2px 9px;
-                           background:#0f172a;"
-                    [style.color]="sourceLabel('STOCH').color">
-                {{ sourceLabel('STOCH').mode }}
-              </span>
-              <span style="color:#94a3b8;">{{ sourceLabel('STOCH').detail }}</span>
-              @if (freezeFor('STOCH'); as f) {
-                @if (f.last_frozen_at) {
-                  <span style="color:#64748b;">&middot; last freeze {{ f.last_frozen_session }}
-                    at {{ f.last_frozen_at }}</span>
-                }
-                <span style="color:#64748b;">&middot; {{ f.total_records }} stored record(s)</span>
+                        font-size:9px; margin-top:4px;">
+              <span style="font-weight:800; border-radius:999px; padding:2px 9px; background:var(--surface);"
+                    [style.color]="lowTop.source === 'DATABASE' ? 'var(--tx-5ff5cd, #5ff5cd)' : 'var(--tx-fbbf24, #fbbf24)'">{{ lowTop.source }}</span>
+              @if (lowTop.source === 'DATABASE') {
+                <span style="color:var(--text-muted);">Read from the stored 15:15 freeze
+                  @if (lowTop.finalized_at) { made at {{ lowTop.finalized_at }} }.</span>
+              } @else {
+                <span style="color:var(--text-muted);">No freeze was stored for this session, so the list
+                  was rebuilt from stored prices with the freeze&rsquo;s own rules: the 15:15
+                  entry and the top {{ LOW_SECTION_STOCKS }} by volume ratio.</span>
               }
-            </div>
-            @if ((lowTop.sessions_behind_today || 0) > 0) {
-              <span>. <strong>{{ lowTop.sessions_behind_today }} completed trading
-              session(s) behind.</strong>
-              Later daily closes are not stored, so a stock crossing since then cannot appear
-              here whatever the entry test says.</span>
-            } @else if (lowTop.data_is_current) {
-              <span style="color:#86efac;">. Up to date &mdash; no trading session has closed
-              since.</span>
-            }
-          </div>
-        }
-
-
-        <!-- Data completeness. The screen used to report "no stock met the entry test" whether
-             every stock had been judged and failed, or some had never been testable at all.
-             Those are opposite statements - one is a result, the other is an outage - and on
-             the 2026-11-27 session the second was being shown as the first: 23 stocks had
-             genuinely crossed their base price and were dropped at the volume test because the
-             candles arrived without volume. -->
-        @if (lowTop?.pending_count > 0) {
-          <div class="note note-warn" style="font-size:11px; margin-bottom:10px;">
-            <div style="font-weight:700; margin-bottom:4px;">
-              Screening incomplete &mdash; {{ lowTop.pending_count }} stock(s) could not be judged
-            </div>
-            <div style="line-height:1.7;">
-              {{ lowTop.evaluated_count }} evaluated &middot;
-              <strong style="color:#86efac;">{{ lowTop.top10?.length || 0 }} qualified</strong> &middot;
-              <strong style="color:#cbd5e1;">{{ lowTop.rejected_count }} rejected on a condition</strong> &middot;
-              <strong style="color:#fbbf24;">{{ lowTop.pending_count }} pending on missing data</strong>
-              @if (lowTop.pending_breakdown?.missing_volume > 0) {
-                <div>&mdash; {{ lowTop.pending_breakdown.missing_volume }} have no volume recorded
-                for this session, so they were dropped before the volume, RSI and stochastic
-                tests ran. They have not failed the entry test; they were never judged on it.</div>
-                <!-- The names, not just the count. A count sends somebody to re-run a backfill
-                     blind; if the re-run changes nothing there is nowhere to go next. With the
-                     symbols you can ask whether the provider actually holds that session for
-                     them, or whether the fetch dropped the volume column. -->
-                @if (lowTop.pending_symbols?.missing_volume?.length) {
-                  <div style="margin-top:3px; font-family:monospace; font-size:10px; color:#fbbf24;">
-                    {{ lowTop.pending_symbols.missing_volume.join(', ') }}
-                  </div>
-                }
-              }
-              @if (lowTop.pending_breakdown?.missing_daily_candle > 0) {
-                <div>&mdash; {{ lowTop.pending_breakdown.missing_daily_candle }} have no daily candle.</div>
-              }
-              @if (lowTop.pending_breakdown?.missing_previous_close > 0) {
-                <div>&mdash; {{ lowTop.pending_breakdown.missing_previous_close }} have no previous close.</div>
-              }
-              @if (lowTop.pending_breakdown?.insufficient_history > 0) {
-                <div>&mdash; {{ lowTop.pending_breakdown.insufficient_history }} have too little
-                history for a 20-session average.</div>
-              }
-              @if (lowTop.pending_breakdown?.missing_rsi > 0) {
-                <div>&mdash; {{ lowTop.pending_breakdown.missing_rsi }} have no RSI.</div>
-              }
-              <div style="margin-top:4px;">Backfill that session in Data Warehouse, then screen
-              again.</div>
-              @if (lowTop.reconciles === false) {
-                <div style="margin-top:4px; color:#fca5a5;">Reconciliation failed: qualified +
-                rejected + pending does not equal the number evaluated, so at least one stock
-                has no recorded outcome.</div>
+              @if (lowTop.session_basis === 'CUTOFF' && (lowTop.judged_at_daily_close || 0) > 0) {
+                <span style="color:var(--tx-fde68a, #fde68a);">&middot; {{ lowTop.judged_at_daily_close }} judged on
+                  the daily close &mdash; no intraday bars that day</span>
               }
             </div>
           </div>
         }
+
         <!-- Identify -> Rank -> Buy/Sell, in that order. The list below is the Top 10 that
              survived identification, scored by the existing engine, with the existing signal. -->
         @if (lowTop?.top10?.length) {
@@ -1434,7 +1360,8 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                   <th class="sb-hdr" style="text-align:right;" title="Move since the entry price, not since the base price">Return %</th>
                   <th class="sb-hdr" style="text-align:right;" title="Traded volume, which had to beat the 20-day average to qualify">Volume</th>
                   <th class="sb-hdr" style="text-align:right;">20D Avg Vol</th>
-                  <th class="sb-hdr" style="text-align:right;" title="Current day volume divided by the 20-session average. The shortlist is ordered by this.">Ratio</th>
+                  <th class="sb-hdr" style="text-align:right;" title="Current day volume divided by the 20-session average. Must be above 1 to qualify; breaks ties in RS.">Ratio</th>
+                  <th class="sb-hdr" style="text-align:right;" title="Relative Strength: the stock's 55-session return minus Nifty 500's over the same 55 sessions, in percentage points. Ranks the qualifiers; never rejects one.">RS 55D</th>
                   <th class="sb-hdr" style="text-align:right;">RSI</th>
                   <th class="sb-hdr" style="text-align:right;" title="Stochastic %K, with an arrow when %K crossed above %D on this session.">Stoch</th>
                   <th class="sb-hdr" style="text-align:center;" title="From the existing Buy/Sell logic, applied after ranking">Signal</th>
@@ -1449,24 +1376,24 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                 @for (r of lowTop.top10; track r.symbol) {
                   <tr>
                     <td class="sb-cell" style="text-align:center; font-weight:700;"
-                        [style.color]="r.rank === 1 ? '#facc15' : r.rank <= 3 ? '#94a3b8' : '#64748b'">{{ r.rank }}</td>
-                    <td class="sb-cell" style="color:#fff; font-weight:700;">{{ r.symbol }}</td>
-                    <td class="sb-cell" style="color:#9eb8dd; max-width:170px; overflow:hidden;
+                        [style.color]="r.rank === 1 ? 'var(--tx-facc15, #facc15)' : r.rank <= 3 ? 'var(--text-muted)' : 'var(--text-faint)'">{{ r.rank }}</td>
+                    <td class="sb-cell" style="color:var(--tx-ffffff, #fff); font-weight:700;">{{ r.symbol }}</td>
+                    <td class="sb-cell" style="color:var(--text-muted); max-width:170px; overflow:hidden;
                         text-overflow:ellipsis; white-space:nowrap;"
                         [title]="r.company_name || r.symbol">{{ r.company_name || '-' }}</td>
-                    <td class="sb-cell" style="color:#cbd5e1;">{{ r.sector || '-' }}</td>
+                    <td class="sb-cell" style="color:var(--text-2);">{{ r.sector || '-' }}</td>
                     <!-- The session this close belongs to, under the figure. Without it a
                          four-session-old close reads exactly like yesterday's. -->
-                    <td class="sb-cell" style="text-align:right; color:#94a3b8;">
+                    <td class="sb-cell" style="text-align:right; color:var(--text-muted);">
                       {{ r.previous_close | number:'1.2-2' }}
                       @if (r.previous_close_date) {
-                        <div style="font-size:8.5px; color:#64748b;">{{ r.previous_close_date }}</div>
+                        <div style="font-size:8.5px; color:var(--text-faint);">{{ r.previous_close_date }}</div>
                       }
                     </td>
-                    <td class="sb-cell" style="text-align:right; color:#cbd5e1;">{{ r.base_price | number:'1.2-2' }}</td>
-                    <td class="sb-cell" style="text-align:right; color:#cbd5e1;">{{ r.entry_price | number:'1.2-2' }}</td>
+                    <td class="sb-cell" style="text-align:right; color:var(--text-2);">{{ r.base_price | number:'1.2-2' }}</td>
+                    <td class="sb-cell" style="text-align:right; color:var(--text-2);">{{ r.entry_price | number:'1.2-2' }}</td>
                     <td class="sb-cell" style="text-align:right; font-weight:600;"
-                        [style.color]="r.is_live ? '#22c55e' : '#fff'"
+                        [style.color]="r.is_live ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ffffff, #fff)'"
                         [title]="r.is_live ? ('Live price. Close on ' + lowTop.as_of + ' was ' + (r.close_price | number:'1.2-2')) : 'Closing price'">
                       {{ r.current_price | number:'1.2-2' }}
                     </td>
@@ -1474,13 +1401,13 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                           [class]="r.return_pct == null ? '' : (r.return_pct >= 0 ? 'pos' : 'neg')"
                           [title]="r.return_note || ''">
                         @if (r.return_pct == null) {
-                          <span style="color:#94a3b8;">&mdash;</span>
+                          <span style="color:var(--text-muted);">&mdash;</span>
                         } @else {
                           {{ r.return_pct | number:'1.2-2' }}%
                         }
                       </td>
-                    <td class="sb-cell" style="text-align:right; color:#94a3b8;">{{ r.volume | number:'1.0-0' }}</td>
-                    <td class="sb-cell" style="text-align:right; color:#64748b;">{{ r.avg_20d_volume | number:'1.0-0' }}</td>
+                    <td class="sb-cell" style="text-align:right; color:var(--text-muted);">{{ r.volume | number:'1.0-0' }}</td>
+                    <td class="sb-cell" style="text-align:right; color:var(--text-faint);">{{ r.avg_20d_volume | number:'1.0-0' }}</td>
                     <!-- The selection key, beside the two figures it is built from. -->
                     <td class="sb-cell" style="text-align:right; font-weight:800;"
                         [style.color]="ratioColor(r.volume_ratio)"
@@ -1494,25 +1421,29 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                            stock. Comparability is the reader's call to make, and they can only
                            make it if the number of sessions is on the row. -->
                       @if (r.volume_window_full === false) {
-                        <div style="font-size:8px; font-weight:700; color:#fbbf24;">{{ r.volume_sessions }}d</div>
+                        <div style="font-size:8px; font-weight:700; color:var(--tx-fbbf24, #fbbf24);">{{ r.volume_sessions }}d</div>
                       }</td>
-                    <td class="sb-cell" style="text-align:right; color:#cbd5e1;">
+                    <td class="sb-cell" style="text-align:right; font-weight:800;"
+                        [style.color]="r.rs_55d == null ? 'var(--text-faint)' : (r.rs_55d >= 0 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)')"
+                        [title]="rsTitle(r)">
+                      {{ r.rs_55d != null ? ((r.rs_55d > 0 ? '+' : '') + (r.rs_55d | number:'1.2-2')) : '-' }}</td>
+                    <td class="sb-cell" style="text-align:right; color:var(--text-2);">
                       {{ r.rsi14 ? (r.rsi14 | number:'1.1-1') : '-' }}</td>
                     <!-- The arrow marks a crossover TODAY, which is the signal. %K merely being
                          above %D is a state, and a stock that has held it for a week is not
                          signalling anything now. -->
                     <td class="sb-cell" style="text-align:right;"
-                        [style.color]="r.stoch_cross_up ? '#22c55e' : '#94a3b8'"
+                        [style.color]="r.stoch_cross_up ? 'var(--tx-22c55e, #22c55e)' : 'var(--text-muted)'"
                         [title]="r.stoch_k == null ? '' : ('%K ' + (r.stoch_k | number:'1.1-1') + ' / %D ' + (r.stoch_d | number:'1.1-1') + (r.stoch_cross_up ? ' - crossed above today' : ' - no crossover today'))">
                       @if (r.stoch_cross_up) { &#9650; } {{ r.stoch_k ? (r.stoch_k | number:'1.0-0') : '-' }}</td>
                     <td class="sb-cell" style="text-align:center;">
                       <span style="font-weight:800; padding:2px 8px; border-radius:4px;"
-                            [style.color]="r.signal === 'BUY' ? '#22c55e' : r.signal === 'SELL' ? '#ef4444' : '#94a3b8'"
-                            [style.background]="r.signal === 'BUY' ? '#0d2818' : r.signal === 'SELL' ? '#2a0f0f' : '#16202e'"
+                            [style.color]="r.signal === 'BUY' ? 'var(--tx-22c55e, #22c55e)' : r.signal === 'SELL' ? 'var(--tx-ef4444, #ef4444)' : 'var(--text-muted)'"
+                            [style.background]="r.signal === 'BUY' ? 'var(--bg-0d2818, #0d2818)' : r.signal === 'SELL' ? 'var(--bg-2a0f0f, #2a0f0f)' : 'var(--surface)'"
                             [title]="r.signal_message || ''">{{ r.signal }}</span>
                     </td>
                     <td class="sb-cell"
-                        [style.color]="r.trend === 'Bullish' ? '#22c55e' : r.trend === 'Bearish' ? '#ef4444' : '#94a3b8'">{{ r.trend || '-' }}</td>
+                        [style.color]="r.trend === 'Bullish' ? 'var(--tx-22c55e, #22c55e)' : r.trend === 'Bearish' ? 'var(--tx-ef4444, #ef4444)' : 'var(--text-muted)'">{{ r.trend || '-' }}</td>
                     <td class="sb-cell" style="text-align:center; white-space:nowrap;">
                       <button class="btn-row buy" [disabled]="volBreakPlacing"
                               (click)="buyVolBreakoutSymbols([r.symbol], r.symbol + ' only, from Current Day Stocks.')"
@@ -1526,6 +1457,14 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
               </tbody>
             </table>
           </div>
+        } @else if (lowTopLoading) {
+          <div style="font-size:11px; color:var(--text-muted); padding:10px 0;">Reading the finalized list&hellip;</div>
+        } @else if (lowTop && !lowTop.top10?.length) {
+          <div style="font-size:11px; color:var(--text-muted); padding:10px 0;">
+            {{ lowTop.message || 'Nothing was finalized for that session.' }}
+          </div>
+        }
+
           <!-- Heading into tomorrow - Provisional.
 
                TODAY's list, in whichever of its two states today is in:
@@ -1540,25 +1479,36 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                entirely and belongs to "Yesterday Qualified Stocks". That is why this panel ran a
                full trading day behind its own heading - on the server it showed the 26 Nov list
                while the session on screen was the 30th. -->
-          <div style="border:1px dashed #3a4a5f; border-radius:6px; padding:9px 12px; margin-bottom:10px;">
+          <div style="border:1px dashed var(--border-strong); border-radius:6px; padding:9px 12px; margin-bottom:10px;">
             <div id="prevDayHeadControls"
                  style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:6px;">
-              <span style="font-size:11px; font-weight:800; color:#facc15;">
+              <span style="font-size:11px; font-weight:800; color:var(--tx-facc15, #facc15);">
                 Heading into tomorrow &mdash; Provisional
               </span>
               <!-- This section's own controls, on the heading line.
                    Finalize lives here rather than on the section above: this IS the frozen
                    shortlist, so freezing a day is an action on this list, not on the table of
                    what already qualified. -->
-              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <div class="sec-btns" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                 <button class="btn-outline" style="font-size:9px; padding:3px 12px;"
                         (click)="loadVolumeBreakoutPrevious()" [disabled]="volPrevLoading"
                         title="Re-read the frozen shortlist and refresh its market data. The five identities cannot change - only their prices.">
                   @if (volPrevLoading) { <span class="spin"></span> Refreshing... } @else { Refresh }
                 </button>
                 <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
-                        (click)="openPrevDayAllQualified()" [disabled]="prevDayAllLoading"
-                        title="Every stock that passed the entry test on that session, not just the five that were shortlisted.">
+                        (click)="strategyDetailsOpen = true"
+                        title="The complete entry test, the shortlist rule and what the bars below are built from.">
+                  Strategy details
+                </button>
+                <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
+                        (click)="openScreened(prevDayAll, 'RSI 45 with Volume & Stochastic')"
+                        [disabled]="prevDayAllKey !== 'STOCH' || !prevDayAll?.screened_stocks?.length"
+                        title="Every stock that was screened, with the condition that removed it. Press View all qualifying first to load it.">
+                  Screening detail
+                </button>
+                <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
+                        (click)="openPrevDayAllQualified('STOCH')" [disabled]="prevDayAllLoading"
+                        title="Every stock that passes the entry test on this session, not just the five shortlisted.">
                   @if (prevDayAllLoading) { <span class="spin"></span> } @else { View all qualifying }
                 </button>
                 <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
@@ -1575,20 +1525,30 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
             <!-- When this list was frozen, and when its prices were last read. Its own line,
                  between the heading and the figure below, so the heading row carries the
                  controls alone and the two timestamps are not read as part of the average. -->
-            <div id="provisionalMeta" style="font-size:9.5px; color:#94a3b8; margin-bottom:6px;">
-                @if (volPrev?.trade_date) {
-                Frozen for tomorrow &mdash; {{ volPrev.trade_date }}
-                @if (volPrev.finalized_at) { at {{ volPrev.finalized_at }} }
+            <div id="provisionalMeta" style="font-size:9.5px; color:var(--text-muted); margin-bottom:6px;">
+                @if (!volPrev) {
+                Reading the session&hellip;
+              } @else if (volPrev.awaiting_open) {
+                <span style="font-size:8px; font-weight:800; color:var(--text-muted); letter-spacing:.3px;">NOT OPEN YET</span>
+                <span style="margin-left:6px;">{{ volPrev.provisional_session }} &mdash; opens at 09:15; stocks appear here as soon as they qualify on live prices</span>
+              } @else if (volPrev?.trade_date) {
+                <span style="font-size:8px; font-weight:800; color:var(--tx-5ff5cd, #5ff5cd); letter-spacing:.3px;">FINALIZED</span>
+                <span style="margin-left:6px;">Top 5 of the {{ volPrev.trade_date }} session, locked at 15:15
+                @if (volPrev.finalized_at) { ({{ volPrev.finalized_at }}) }
+                &middot; moves to Yesterday Qualified Stocks at 09:00 on the next trading day</span>
+                @if (volPrev.source === 'RECONSTRUCTED') {
+                  <span style="color:var(--tx-fbbf24, #fbbf24);" title="No 15:15 freeze was stored for this session, so it was rebuilt from stored prices with the freeze's own rules.">&middot; rebuilt</span>
+                }
                 @if (volPrev.data_complete === false) {
-                  <span style="color:#facc15;" title="Fewer than the full shortlist had a complete 20-session window that day. Recorded short rather than padded.">
+                  <span style="color:var(--tx-facc15, #facc15);" title="Fewer than the full shortlist had a complete 20-session window that day. Recorded short rather than padded.">
                     &middot; stored short</span>
                 }
               } @else if (volPrev?.is_provisional) {
-                <span style="font-size:8px; font-weight:800; color:#f59e0b; letter-spacing:.3px;">PROVISIONAL</span>
-                <span style="margin-left:6px;">qualifying now &mdash; not frozen yet. The selection
-                moves with the market and is fixed at the cut-off.</span>
+                <span style="font-size:8px; font-weight:800; color:var(--tx-f59e0b, #f59e0b); letter-spacing:.3px;">LIVE</span>
+                <span style="margin-left:6px;">qualifying now on live prices &mdash; not finalized
+                yet. The selection moves with the market and the top 5 are locked at 15:15.</span>
                 @if (volPrev.avg_priced != null) {
-                  <span style="color:#64748b;">&middot; {{ volPrev.avg_priced }} of {{ volPrev.top10.length }} priced</span>
+                  <span style="color:var(--text-faint);">&middot; {{ volPrev.avg_priced }} of {{ volPrev.top10.length }} priced</span>
                 }
               } @else {
                 <!-- Neither frozen nor live-with-stocks. Before the cut-off this means nothing
@@ -1598,7 +1558,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                 Nothing meets the entry test right now. This can still change before the cut-off.
               }
               @if (volPrevReadAt) {
-                <span style="margin-left:6px; color:#64748b;">&middot; prices read {{ volPrevReadAt }}</span>
+                <span style="margin-left:6px; color:var(--text-faint);">&middot; prices read {{ volPrevReadAt }}</span>
               }
             </div>
 
@@ -1615,7 +1575,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                  two calendar days old with nothing missing. -->
             @if ((volPrev?.sessions_behind_today || 0) > 0) {
               <div style="font-size:9.5px; margin-bottom:6px; padding:5px 8px; border-radius:5px;
-                          background:#3a1d1d; border:1px solid #7f1d1d; color:#fca5a5;">
+                          background:var(--bg-3a1d1d, #3a1d1d); border:1px solid var(--bd-7f1d1d, #7f1d1d); color:var(--tx-fca5a5, #fca5a5);">
                 <strong>{{ volPrev.sessions_behind_today }} completed trading session(s)
                 behind.</strong>
                 This list was screened on the {{ volPrev.newest_stored_session }} session, not on
@@ -1624,24 +1584,77 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
               </div>
             }
 
+        <!-- Data completeness. The screen used to report "no stock met the entry test" whether
+             every stock had been judged and failed, or some had never been testable at all.
+             Those are opposite statements - one is a result, the other is an outage - and on
+             the 2026-11-27 session the second was being shown as the first: 23 stocks had
+             genuinely crossed their base price and were dropped at the volume test because the
+             candles arrived without volume. -->
+        @if (volPrev?.pending_count > 0) {
+          <div class="note note-warn" style="font-size:11px; margin-bottom:10px;">
+            <div style="font-weight:700; margin-bottom:4px;">
+              Screening incomplete &mdash; {{ volPrev.pending_count }} stock(s) could not be judged
+            </div>
+            <div style="line-height:1.7;">
+              {{ volPrev.evaluated_count }} evaluated &middot;
+              <strong style="color:var(--tx-86efac, #86efac);">{{ volPrev.top10?.length || 0 }} qualified</strong> &middot;
+              <strong style="color:var(--text-2);">{{ volPrev.rejected_count }} rejected on a condition</strong> &middot;
+              <strong style="color:var(--tx-fbbf24, #fbbf24);">{{ volPrev.pending_count }} pending on missing data</strong>
+              @if (volPrev.pending_breakdown?.missing_volume > 0) {
+                <div>&mdash; {{ volPrev.pending_breakdown.missing_volume }} have no volume recorded
+                for this session, so they were dropped before the volume, RSI and stochastic
+                tests ran. They have not failed the entry test; they were never judged on it.</div>
+                <!-- The names, not just the count. A count sends somebody to re-run a backfill
+                     blind; if the re-run changes nothing there is nowhere to go next. With the
+                     symbols you can ask whether the provider actually holds that session for
+                     them, or whether the fetch dropped the volume column. -->
+                @if (volPrev.pending_symbols?.missing_volume?.length) {
+                  <div style="margin-top:3px; font-family:monospace; font-size:10px; color:var(--tx-fbbf24, #fbbf24);">
+                    {{ volPrev.pending_symbols.missing_volume.join(', ') }}
+                  </div>
+                }
+              }
+              @if (volPrev.pending_breakdown?.missing_daily_candle > 0) {
+                <div>&mdash; {{ volPrev.pending_breakdown.missing_daily_candle }} have no daily candle.</div>
+              }
+              @if (volPrev.pending_breakdown?.missing_previous_close > 0) {
+                <div>&mdash; {{ volPrev.pending_breakdown.missing_previous_close }} have no previous close.</div>
+              }
+              @if (volPrev.pending_breakdown?.insufficient_history > 0) {
+                <div>&mdash; {{ volPrev.pending_breakdown.insufficient_history }} have too little
+                history for a 20-session average.</div>
+              }
+              @if (volPrev.pending_breakdown?.missing_rsi > 0) {
+                <div>&mdash; {{ volPrev.pending_breakdown.missing_rsi }} have no RSI.</div>
+              }
+              <div style="margin-top:4px;">Backfill that session in Data Warehouse, then screen
+              again.</div>
+              @if (volPrev.reconciles === false) {
+                <div style="margin-top:4px; color:var(--tx-fca5a5, #fca5a5);">Reconciliation failed: qualified +
+                rejected + pending does not equal the number evaluated, so at least one stock
+                has no recorded outcome.</div>
+              }
+            </div>
+          </div>
+        }
             <!-- Today Avg Return, once. There were two on screen: this one and a full KPI tile
                  directly beneath it, both reporting the same number. -->
             @if (volPrev?.top10?.length) {
               <div style="margin-bottom:8px;">
                 <span style="display:inline-flex; align-items:baseline; gap:6px;
-                             background:#0f172a; border-radius:5px; padding:3px 9px;"
+                             background:var(--surface-sunken); border-radius:5px; padding:3px 9px;"
                       title="Arithmetic mean of the Return % of the stocks listed below. A stock already sold contributes its settled return, measured to the price it was actually sold at rather than to the price now.">
-                  <span style="font-size:8.5px; color:#94a3b8; text-transform:uppercase;
+                  <span style="font-size:8.5px; color:var(--text-muted); text-transform:uppercase;
                                letter-spacing:.5px;">Today Avg Return</span>
                   @if (volPrev?.avg_return_pct == null) {
-                    <span style="font-size:14px; font-weight:800; color:#94a3b8;">&mdash;</span>
-                    <span style="font-size:8.5px; color:#64748b;">no entry price stored yet</span>
+                    <span style="font-size:14px; font-weight:800; color:var(--text-muted);">&mdash;</span>
+                    <span style="font-size:8.5px; color:var(--text-faint);">no entry price stored yet</span>
                   } @else {
                     <span style="font-size:14px; font-weight:800;"
                           [class]="volPrev.avg_return_pct >= 0 ? 'pos' : 'neg'">
                       {{ volPrev.avg_return_pct > 0 ? '+' : '' }}{{ volPrev.avg_return_pct | number:'1.2-2' }}%
                     </span>
-                    <span style="font-size:8.5px; color:#64748b;">
+                    <span style="font-size:8.5px; color:var(--text-faint);">
                       {{ volPrev.priced || 0 }} of {{ volPrev.count || 0 }} priced
                     </span>
                   }
@@ -1652,6 +1665,17 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
 
 
             @if (volPrev?.top10?.length) {
+              <div style="font-size:9.5px; color:var(--text-muted); margin-bottom:6px;">
+                Top {{ volPrev.top10.length }} by <strong style="color:var(--text-2);">RS 55D</strong>
+                &mdash; Relative Strength vs Nifty 500 over 55 sessions; ranking only, never a reason to reject
+                @if (volPrev.rs_base_session) { (from the {{ volPrev.rs_base_session }} close) }
+                @if (volPrev.benchmark_return_55d != null) {
+                  &middot; Nifty 500 {{ volPrev.benchmark_return_55d > 0 ? '+' : '' }}{{ volPrev.benchmark_return_55d | number:'1.2-2' }}%
+                }
+                @if (volPrev.rs_note) {
+                  <div style="color:var(--tx-fde68a, #fde68a); margin-top:2px;">{{ volPrev.rs_note }}</div>
+                }
+              </div>
               <div class="rwd-scroll">
                 <table style="width:100%; border-collapse:collapse; min-width:860px;">
                   <thead>
@@ -1685,6 +1709,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                       <th class="sb-hdr" style="text-align:right;">Volume</th>
                       <th class="sb-hdr" style="text-align:right;">20D Avg</th>
                       <th class="sb-hdr" style="text-align:right;">Ratio</th>
+                      <th class="sb-hdr" style="text-align:right;" title="Relative Strength: the stock's 55-session return minus Nifty 500's over the same 55 sessions, in percentage points. The top 5 are the highest RS; it never rejects a stock.">RS 55D</th>
                       <th class="sb-hdr">Status</th>
                       <th class="sb-hdr" style="text-align:center;" title="Buy or sell this one stock, on its own">Action</th>
                     </tr>
@@ -1692,59 +1717,63 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                   <tbody>
                     @for (p of volPrev.top10; track p.symbol) {
                       <tr>
-                        <td class="sb-cell" style="text-align:center; font-weight:700; color:#facc15;">{{ p.rank }}</td>
-                        <td class="sb-cell" style="color:#fff; font-weight:700;">{{ p.symbol }}</td>
-                        <td class="sb-cell" style="color:#cbd5e1;">{{ p.sector || '-' }}</td>
-                        <td class="sb-cell" style="text-align:right; color:#94a3b8;">
+                        <td class="sb-cell" style="text-align:center; font-weight:700; color:var(--tx-facc15, #facc15);">{{ p.rank }}</td>
+                        <td class="sb-cell" style="color:var(--tx-ffffff, #fff); font-weight:700;">{{ p.symbol }}</td>
+                        <td class="sb-cell" style="color:var(--text-2);">{{ p.sector || '-' }}</td>
+                        <td class="sb-cell" style="text-align:right; color:var(--text-muted);">
                           {{ p.previous_close ? (p.previous_close | number:'1.2-2') : '-' }}</td>
-                        <td class="sb-cell" style="text-align:right; color:#cbd5e1;">
+                        <td class="sb-cell" style="text-align:right; color:var(--text-2);">
                           {{ p.base_price ? (p.base_price | number:'1.2-2') : '-' }}</td>
                         <!-- Dash, not zero: "the official close has not landed yet" and "the entry
                              price was zero" are different facts. The reference is in the header
                              rather than repeated on every row. -->
-                        <td class="sb-cell" style="text-align:right; color:#cbd5e1;">
+                        <td class="sb-cell" style="text-align:right; color:var(--text-2);">
                           {{ p.entry_price ? (p.entry_price | number:'1.2-2') : '-' }}</td>
-                        <td class="sb-cell" style="text-align:right; color:#fff; font-weight:600;">
+                        <td class="sb-cell" style="text-align:right; color:var(--tx-ffffff, #fff); font-weight:600;">
                           {{ p.current_price | number:'1.2-2' }}</td>
                         <td class="sb-cell" style="text-align:right;">
                           @if (p.exit_price != null) {
-                            <span style="color:#cbd5e1;">{{ p.exit_price | number:'1.2-2' }}</span>
+                            <span style="color:var(--text-2);">{{ p.exit_price | number:'1.2-2' }}</span>
                             @if (p.exit_date) {
-                              <div style="font-size:8.5px; color:#64748b;">{{ p.exit_date }}</div>
+                              <div style="font-size:8.5px; color:var(--text-faint);">{{ p.exit_date }}</div>
                             }
                           } @else {
                             <!-- "Pending" means wait; "Unavailable" means look into it. One blank
                                  cell for both is what let the 27 November gap sit unnoticed. -->
                             <span style="font-size:9px; font-weight:700;"
-                                  [style.color]="p.holding_status === 'EXIT_PENDING' ? '#fbbf24' : '#f87171'">
+                                  [style.color]="p.holding_status === 'EXIT_PENDING' ? 'var(--tx-fbbf24, #fbbf24)' : 'var(--tx-f87171, #f87171)'">
                               {{ p.holding_status_label || '-' }}</span>
                           }
                         </td>
                         <td class="sb-cell" style="text-align:right;"
                             [class]="(p.return_pct || 0) >= 0 ? 'pos' : 'neg'">
                           {{ p.return_pct == null ? '-' : ((p.return_pct > 0 ? '+' : '') + (p.return_pct | number:'1.2-2') + '%') }}</td>
-                        <td class="sb-cell" style="text-align:right; color:#cbd5e1;">
+                        <td class="sb-cell" style="text-align:right; color:var(--text-2);">
                           {{ p.rsi14 ? (p.rsi14 | number:'1.1-1') : '-' }}</td>
                         <!-- Dash, not 0, when nothing was recorded: %K of 0 is a genuine reading
                              at the bottom of the range, so the two must not render alike. Rows
                              finalized before the pair was stored have neither reading. -->
                         <td class="sb-cell" style="text-align:right;"
-                            [style.color]="p.stoch_cross_up === true ? '#22c55e' : '#cbd5e1'"
+                            [style.color]="p.stoch_cross_up === true ? 'var(--tx-22c55e, #22c55e)' : 'var(--text-2)'"
                             [title]="p.stoch_k_prev != null
                                        ? ('Previous %K ' + (p.stoch_k_prev | number:'1.1-1') +
                                           ' vs previous %D ' + (p.stoch_d_prev | number:'1.1-1'))
                                        : 'No stored reading for this row'">
                           {{ p.stoch_k != null ? (p.stoch_k | number:'1.1-1') : '-' }}</td>
-                        <td class="sb-cell" style="text-align:right; color:#cbd5e1;">
+                        <td class="sb-cell" style="text-align:right; color:var(--text-2);">
                           {{ p.stoch_d != null ? (p.stoch_d | number:'1.1-1') : '-' }}</td>
-                        <td class="sb-cell" style="text-align:right; color:#94a3b8;">{{ volFmt(p.volume) }}</td>
-                        <td class="sb-cell" style="text-align:right; color:#64748b;">{{ volFmt(p.avg_20d_volume) }}</td>
+                        <td class="sb-cell" style="text-align:right; color:var(--text-muted);">{{ volFmt(p.volume) }}</td>
+                        <td class="sb-cell" style="text-align:right; color:var(--text-faint);">{{ volFmt(p.avg_20d_volume) }}</td>
                         <td class="sb-cell" style="text-align:right; font-weight:800;"
                             [style.color]="ratioColor(p.volume_ratio)">{{ p.volume_ratio | number:'1.2-2' }}x</td>
+                        <td class="sb-cell" style="text-align:right; font-weight:800;"
+                            [style.color]="p.rs_55d == null ? 'var(--text-faint)' : (p.rs_55d >= 0 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)')"
+                            [title]="rsTitle(p)">
+                          {{ p.rs_55d != null ? ((p.rs_55d > 0 ? '+' : '') + (p.rs_55d | number:'1.2-2')) : '-' }}</td>
                         <td class="sb-cell">
                           <span style="font-size:9px; font-weight:800; border-radius:999px; padding:2px 8px;"
-                                [style.background]="p.status === 'CLOSED' ? '#0b3b37' : p.status === 'OPEN' ? '#132237' : '#3a2608'"
-                                [style.color]="p.status === 'CLOSED' ? '#5ff5cd' : p.status === 'OPEN' ? '#8fb0d4' : '#fde68a'">
+                                [style.background]="p.status === 'CLOSED' ? 'var(--bg-0b3b37, #0b3b37)' : p.status === 'OPEN' ? 'var(--surface)' : 'var(--bg-3a2608, #3a2608)'"
+                                [style.color]="p.status === 'CLOSED' ? 'var(--tx-5ff5cd, #5ff5cd)' : p.status === 'OPEN' ? 'var(--text-muted)' : 'var(--tx-fde68a, #fde68a)'">
                             {{ p.status === 'AWAITING_CLOSE' ? 'AWAITING CLOSE' : p.status }}</span>
                         </td>
                         <!-- Buy stays available on a CLOSED row: the list is frozen, and a stock
@@ -1764,32 +1793,29 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                   </tbody>
                 </table>
               </div>
+            } @else if (!volPrev) {
+              <div style="font-size:10.5px; color:var(--text-muted);"><span class="spin"></span> Screening the session&hellip;</div>
             } @else {
-              <div style="font-size:10.5px; color:#94a3b8; line-height:1.6;">
+              <div style="font-size:10.5px; color:var(--text-muted); line-height:1.6;">
                 {{ volPrev?.message || 'No finalized shortlist yet. The first one is stored at the
                 cut-off on the next trading day, and these five then stay fixed for the whole of
                 the following session.' }}
               </div>
             }
           </div>
-          <div style="font-size:9.5px; color:#64748b; margin-bottom:10px;">
-            {{ lowTop.pipeline }}
-            @if (lowTop.price_basis) { <span style="margin-left:8px;">&middot; {{ lowTop.price_basis }}</span> }
-          </div>
-        } @else if (lowTopLoading) {
-          <div style="font-size:11px; color:#94a3b8; padding:10px 0;">Identifying and ranking&hellip;</div>
-        } @else if (lowTop && !lowTop.top10?.length) {
-          <div style="font-size:11px; color:#94a3b8; padding:10px 0;">
-            {{ lowTop.message || 'No stock met the entry rules.' }}
-          </div>
-        }
+          @if (volPrev?.pipeline) {
+            <div style="font-size:9.5px; color:var(--text-faint); margin-bottom:10px;">
+              {{ volPrev.pipeline }}
+              @if (volPrev.price_basis) { <span style="margin-left:8px;">&middot; {{ volPrev.price_basis }}</span> }
+            </div>
+          }
 
         <!-- Intraday candles only exist for sessions collected live, so most historical days
              have no 15:15 bar to enter at. Those entries are priced at that day's close
              instead, and saying how many keeps a measured entry distinguishable from a
              stood-in one rather than quietly averaging the two. -->
         @if (lowEntryFallbackDays() > 0) {
-          <div style="font-size:10px; color:#fde68a; background:#3a2608; border:1px solid #d97706;
+          <div style="font-size:10px; color:var(--tx-fde68a, #fde68a); background:var(--bg-3a2608, #3a2608); border:1px solid var(--bd-d97706, #d97706);
                       border-radius:6px; padding:6px 9px; margin-bottom:8px; line-height:1.5;">
             <strong>{{ lowEntryFallbackDays() }} of {{ lowTrend.length }} days</strong> had no
             15:15 intraday price, so those entries were priced at that day&rsquo;s close.
@@ -1805,33 +1831,33 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
           <div id="chartHeadRowLow"
                style="display:flex; align-items:center; justify-content:space-between; gap:12px;
                       flex-wrap:wrap; padding:6px 10px; margin-bottom:8px;
-                      background:#0f172a; border-radius:6px; font-size:11px;">
-            <span style="font-size:11.5px; font-weight:800; color:#e2e8f0; white-space:nowrap;">
+                      background:var(--surface-sunken); border-radius:6px; font-size:11px;">
+            <span style="font-size:11.5px; font-weight:800; color:var(--text); white-space:nowrap;">
               RSI 45 with Volume &amp; Stochastic
             </span>
             <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
               @if (lowResult) {
-                <span style="color:#94a3b8;">{{ lowResult.from_date }} &rarr; {{ lowResult.to_date }}</span>
-                <span style="color:#94a3b8;">Avg
-                  <strong [style.color]="lowResult.avg_return >= 0 ? '#22c55e' : '#ef4444'">{{ lowResult.avg_return | number:'1.2-2' }}%</strong>
+                <span style="color:var(--text-muted);">{{ lowResult.from_date }} &rarr; {{ lowResult.to_date }}</span>
+                <span style="color:var(--text-muted);">Avg
+                  <strong [style.color]="lowResult.avg_return >= 0 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)'">{{ lowResult.avg_return | number:'1.2-2' }}%</strong>
                 </span>
-                <span style="color:#94a3b8;">Days <strong style="color:#e2e8f0;">{{ lowResult.days_with_data }}</strong></span>
-                <span style="color:#22c55e;">Up {{ lowResult.winning_days }}</span>
-                <span style="color:#ef4444;">Down {{ lowResult.losing_days }}</span>
+                <span style="color:var(--text-muted);">Days <strong style="color:var(--text);">{{ lowResult.days_with_data }}</strong></span>
+                <span style="color:var(--tx-22c55e, #22c55e);">Up {{ lowResult.winning_days }}</span>
+                <span style="color:var(--tx-ef4444, #ef4444);">Down {{ lowResult.losing_days }}</span>
                 @if (lowResult.days_skipped) {
-                  <span style="color:#f59e0b;" title="Trading days that could not be settled - no next-day close stored yet, or no stock under the price met the entry rules.">Unsettled {{ lowResult.days_skipped }}</span>
+                  <span style="color:var(--tx-f59e0b, #f59e0b);" title="Trading days that could not be settled - no next-day close stored yet, or no stock under the price met the entry rules.">Unsettled {{ lowResult.days_skipped }}</span>
                 }
               }
-              <span style="width:1px; height:16px; background:#334155;"></span>
+              <span style="width:1px; height:16px; background:var(--border-strong);"></span>
               <span style="display:inline-flex; align-items:center; gap:5px;">
-                <label style="font-size:10px; color:#94a3b8; text-transform:uppercase; letter-spacing:.4px;">Holding period</label>
+                <label style="font-size:10px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.4px;">Holding period</label>
                 <select class="select-sm" [ngModel]="lowHoldingDay" (ngModelChange)="setHoldingDay($event)"
                         title="Return this many trading days after entry, measured from the entry price.">
                   @for (dnum of holdingDayChoices; track dnum) { <option [ngValue]="dnum">Day {{ dnum }}</option> }
                 </select>
               </span>
               <span style="display:inline-flex; align-items:center; gap:5px;">
-                <label style="font-size:10px; color:#94a3b8; text-transform:uppercase; letter-spacing:.4px;">Bars on screen</label>
+                <label style="font-size:10px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.4px;">Bars on screen</label>
                 <select class="select-sm" [ngModel]="barsOnScreen" (ngModelChange)="setBarsOnScreen($event)"
                         title="How many of the most recent bars to draw. The figures below follow the same window.">
                   @for (n of barsOnScreenChoices; track n) { <option [ngValue]="n">{{ barsLabel(n) }}</option> }
@@ -1840,27 +1866,27 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
             </div>
           </div>
           <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:center; padding:6px 10px;
-                      margin-bottom:8px; background:#0f172a; border-radius:6px; font-size:11px;">
-            <span style="color:#94a3b8;">Holding <strong style="color:#e2e8f0;">Day {{ lowHoldingDay }}</strong></span>
-            <span style="color:#94a3b8;">Trades <strong style="color:#e2e8f0;">{{ lowHoldingStats.trades }}</strong></span>
-            <span style="color:#22c55e;">Win {{ lowHoldingStats.wins }}</span>
-            <span style="color:#ef4444;">Loss {{ lowHoldingStats.losses }}</span>
+                      margin-bottom:8px; background:var(--surface-sunken); border-radius:6px; font-size:11px;">
+            <span style="color:var(--text-muted);">Holding <strong style="color:var(--text);">Day {{ lowHoldingDay }}</strong></span>
+            <span style="color:var(--text-muted);">Trades <strong style="color:var(--text);">{{ lowHoldingStats.trades }}</strong></span>
+            <span style="color:var(--tx-22c55e, #22c55e);">Win {{ lowHoldingStats.wins }}</span>
+            <span style="color:var(--tx-ef4444, #ef4444);">Loss {{ lowHoldingStats.losses }}</span>
             <!-- Shown only when there is one. A trade that opened and closed at the
                  same price is neither a win nor a loss, and it was counted as a loss. -->
             @if (lowHoldingStats.breakeven > 0) {
-              <span style="color:#94a3b8;">Breakeven {{ lowHoldingStats.breakeven }}</span>
+              <span style="color:var(--text-muted);">Breakeven {{ lowHoldingStats.breakeven }}</span>
             }
-            <span style="color:#94a3b8;">Win Rate
-              <strong [style.color]="lowHoldingStats.winRate >= 60 ? '#22c55e' : '#e2e8f0'">{{ lowHoldingStats.winRate | number:'1.1-1' }}%</strong>
+            <span style="color:var(--text-muted);">Win Rate
+              <strong [style.color]="lowHoldingStats.winRate >= 60 ? 'var(--tx-22c55e, #22c55e)' : 'var(--text)'">{{ lowHoldingStats.winRate | number:'1.1-1' }}%</strong>
             </span>
-            <span style="color:#94a3b8;">Avg
-              <strong [style.color]="lowHoldingStats.avg >= 0 ? '#22c55e' : '#ef4444'">{{ lowHoldingStats.avg | number:'1.2-2' }}%</strong>
+            <span style="color:var(--text-muted);">Avg
+              <strong [style.color]="lowHoldingStats.avg >= 0 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)'">{{ lowHoldingStats.avg | number:'1.2-2' }}%</strong>
             </span>
-            <span style="color:#94a3b8;">Median
-              <strong [style.color]="lowHoldingStats.median >= 0 ? '#22c55e' : '#ef4444'">{{ lowHoldingStats.median | number:'1.2-2' }}%</strong>
+            <span style="color:var(--text-muted);">Median
+              <strong [style.color]="lowHoldingStats.median >= 0 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)'">{{ lowHoldingStats.median | number:'1.2-2' }}%</strong>
             </span>
-            <span style="color:#94a3b8;" title="Gross profit divided by gross loss across every trade at this holding day">Profit Factor
-              <strong style="color:#e2e8f0;">{{ lowHoldingStats.profitFactor == null ? 'no losses' : (lowHoldingStats.profitFactor | number:'1.2-2') }}</strong>
+            <span style="color:var(--text-muted);" title="Gross profit divided by gross loss across every trade at this holding day">Profit Factor
+              <strong style="color:var(--text);">{{ lowHoldingStats.profitFactor == null ? 'no losses' : (lowHoldingStats.profitFactor | number:'1.2-2') }}</strong>
             </span>
           </div>
         }
@@ -1869,7 +1895,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
              fixed 200px with fixed padding, which on a phone left a band of dead
              space above the bars and clipped the labels below them. The bar
              calculation is untouched - O.28 is explicit that only the layout changes. -->
-        <div class="bar-strip">
+        <div class="bar-strip" [class.is-empty]="!lowTrend.length">
           <div class="bar-axis"></div>
           @for (d of lowHoldingBars; track d.batch_id) {
             <div style="display:flex; flex-direction:column; align-items:center; gap:2px; min-width:38px; cursor:pointer; border-radius:3px;"
@@ -1884,64 +1910,64 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                 <div style="font-size:7px; font-weight:700; writing-mode:vertical-rl;
                             text-orientation:mixed; height:64px; display:flex; align-items:flex-end;
                             justify-content:center; letter-spacing:.3px;"
-                     [style.color]="d.no_price ? '#ef4444' : '#f59e0b'">{{ d.no_price ? 'No Price' : 'No Match' }}</div>
+                     [style.color]="d.no_price ? 'var(--tx-ef4444, #ef4444)' : 'var(--tx-f59e0b, #f59e0b)'">{{ d.no_price ? 'No Price' : 'No Match' }}</div>
                 <div style="width:16px; height:2px; border-radius:1px;"
-                     [style.background]="d.no_price ? '#7f1d1d' : '#3a4a5f'"></div>
+                     [style.background]="d.no_price ? 'var(--bg-7f1d1d, #7f1d1d)' : 'var(--border-strong)'"></div>
               } @else if (d.is_provisional) {
                 <!-- Dotted and amber, labelled in words. A solid bar would claim a result from a
                      selection that is still changing and that nobody has entered. -->
                 <div style="font-size:8px; font-weight:700;"
-                     [style.color]="(d.day_return || 0) >= 0 ? '#22c55e' : '#ef4444'">
+                     [style.color]="(d.day_return || 0) >= 0 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)'">
                   {{ d.day_return != null ? (d.day_return | number:'1.1-1') : '' }}
                 </div>
                 <div [style.height]="barH(d.day_return || 0, lowTrendMax)+'px'"
                      style="width:22px; border-radius:2px; background:transparent;
-                            border:1.5px dotted #f59e0b;"></div>
-                <div style="font-size:6.5px; font-weight:700; color:#f59e0b; letter-spacing:.2px;">PROV</div>
+                            border:1.5px dotted var(--bd-f59e0b, #f59e0b);"></div>
+                <div style="font-size:6.5px; font-weight:700; color:var(--tx-f59e0b, #f59e0b); letter-spacing:.2px;">PROV</div>
               } @else if (d.is_open) {
                 <div style="font-size:8px; font-weight:700;"
-                     [style.color]="(d.open_return || 0) >= 0 ? '#22c55e' : '#ef4444'">
+                     [style.color]="(d.open_return || 0) >= 0 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)'">
                   {{ d.open_return != null ? (d.open_return | number:'1.1-1') : '' }}
                 </div>
 
                 <!-- Hollow, because it is not a result yet: the position is still running and this
                      number will keep moving until it settles. -->
                 <div [style.height]="barH(d.open_return || 0, lowTrendMax)+'px'"
-                     [style.border]="'1.5px dashed ' + ((d.open_return || 0) >= 0 ? '#22c55e' : '#ef4444')"
+                     [style.border]="'1.5px dashed ' + ((d.open_return || 0) >= 0 ? 'var(--bd-22c55e, #22c55e)' : 'var(--bd-ef4444, #ef4444)')"
                      style="width:22px; border-radius:2px; background:transparent;"></div>
-                <div style="font-size:6.5px; font-weight:700; color:#facc15; letter-spacing:.2px;">OPEN</div>
+                <div style="font-size:6.5px; font-weight:700; color:var(--tx-facc15, #facc15); letter-spacing:.2px;">OPEN</div>
               } @else if (d.day_return == null) {
                 <!-- The trades exist but this holding day has not traded yet. Shown as absent
                      rather than as 0%, which would read as a flat day that never happened. -->
-                <div style="font-size:7px; font-weight:700; color:#64748b; writing-mode:vertical-rl;
+                <div style="font-size:7px; font-weight:700; color:var(--text-faint); writing-mode:vertical-rl;
                             text-orientation:mixed; height:56px; display:flex; align-items:flex-end;
                             justify-content:center;">Day {{ lowHoldingDay }} pending</div>
-                <div style="width:16px; height:2px; background:#3a4a5f; border-radius:1px;"></div>
+                <div style="width:16px; height:2px; background:var(--border-strong); border-radius:1px;"></div>
               } @else {
                 <div style="font-size:8px; font-weight:700;"
-                     [style.color]="d.day_return >= 0 ? '#22c55e' : '#ef4444'">
+                     [style.color]="d.day_return >= 0 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)'">
                   {{ d.day_return | number:'1.1-1' }}
                 </div>
                 <div class="bar-chart-bar"
                      [style.height]="barH(d.day_return, lowHoldingMax)+'px'"
-                     [style.background]="d.day_return >= 0 ? '#1d6adb' : '#dc2626'"
-                     [title]="d.trade_date + ' - Day ' + lowHoldingDay + ': average of ' + d.day_trades + ' trade(s)'"></div>
+                     [style.background]="d.day_return >= 0 ? 'var(--primary)' : 'var(--bg-dc2626, #dc2626)'"
+                     [title]="'Return earned ' + (d.label_date || d.trade_date) + ' by the stocks picked ' + d.trade_date + ' - Day ' + lowHoldingDay + ': average of ' + d.day_trades + ' trade(s)'"></div>
               }
-              <div style="font-size:8.5px; color:#94a3b8; white-space:nowrap; margin-top:7px; width:100%; text-align:center; letter-spacing:-.1px;">
-                {{ formatChartDate(d.trade_date) }}
+              <div style="font-size:8.5px; color:var(--text-muted); white-space:nowrap; margin-top:7px; width:100%; text-align:center; letter-spacing:-.1px;">
+                {{ formatChartDate(d.label_date || d.trade_date) }}
               </div>
             </div>
           }
           @if (!lowTrend.length && !lowRefreshing) {
-            <div style="color:#94a3b8; font-size:11px; padding:18px 20px; width:100%; line-height:1.65;">
-              <div style="font-weight:700; color:#e2e8f0; margin-bottom:6px;">Nothing to show for this basket yet.</div>
-              <div>Pick a date range and press <strong style="color:#cbd5e1;">Run</strong>. Each day is
+            <div class="bar-empty" style="color:var(--text-muted); font-size:11px; padding:18px 20px; width:100%; line-height:1.65;">
+              <div style="font-weight:700; color:var(--text); margin-bottom:6px;">Nothing to show for this basket yet.</div>
+              <div>Pick a date range and press <strong style="color:var(--text-2);">Run</strong>. Each day is
               rebuilt from stored prices, keeping the stocks that met the entry rules that day,
               then measured at the next trading day&rsquo;s sell time.</div>
             </div>
           }
           @if (lowRefreshing) {
-            <div style="color:#94a3b8; font-size:11px; padding:20px; width:100%; text-align:center;">
+            <div class="bar-loading" style="color:var(--text-muted); font-size:11px; padding:20px; width:100%; text-align:center;">
               Rebuilding each trading day&hellip;
             </div>
           }
@@ -1966,28 +1992,9 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
       <div class="card" style="padding:12px; grid-column:1 / -1;">
         <div class="sec-head" style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:8px;">
           <div style="flex:1 1 420px;">
-            <span class="sec-title" style="font-size:13px; font-weight:800; color:#60a5fa;">
+            <span class="sec-title" style="font-size:13px; font-weight:800; color:var(--tx-60a5fa, #60a5fa);">
               RSI 45 Previous Close Less the Base Price with Volume
             </span>
-            <div style="font-size:10px; color:#94a3b8; margin-top:3px;">
-              Entry test, all of which must hold, judged <strong>at 15:15</strong>: Previous Close
-              &lt; Base Price <strong>and</strong> the <strong>15:15 price</strong> &ge; Base Price
-              (the crossing), <strong>and</strong> the day's <strong>volume up to 15:15</strong>
-              (cumulative) &gt; the average volume of the previous 20 completed trading sessions
-              (the current session excluded), <strong>and</strong> daily
-              <strong>RSI(14) at or above 45</strong>. <strong>No ranking</strong> &mdash;
-              <!-- The claim follows the view. It read "every stock that qualifies is listed"
-                   unconditionally, and a cap of ten once silently contradicted exactly that
-                   sentence while the bars below went on averaging the larger population - two
-                   answers under one heading. With the view now switchable the heading has to
-                   switch with it. -->
-              @if (volShowAll) { every stock that qualifies is listed, }
-              @else {
-                the {{ LOW_SECTION_STOCKS }} highest volume ratios are shown@if (volTop?.qualifying_count) { of {{ volTop.qualifying_count }} that qualified },
-              }
-              strongest move first. Bought at the 15:15 price and sold at the next trading day's
-              close; when that day is not a working day, the next working day's close.
-            </div>
           </div>
 
           <!-- The two headline figures sit on the title line, where they are read first, rather
@@ -2007,35 +2014,36 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
         <div id="volHeadControls"
              style="display:flex; align-items:center; justify-content:space-between; gap:12px;
                     flex-wrap:wrap; margin:10px 0 4px;">
-          <span style="font-size:11px; font-weight:800; color:#facc15;">
+          <span style="font-size:11px; font-weight:800; color:var(--tx-facc15, #facc15);">
             Yesterday Qualified Stocks
           </span>
-          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <div class="sec-btns" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
             @if (volTop?.top10?.length) {
-              <!-- Reads the SAME figure as this section's bar for the same session.
-                   It used to show avg_return_from_first_run - the average move since the first
-                   run of the day - under the label "Today Avg Return", while the bar beneath
-                   showed the holding-period return. Two different measurements under one name:
-                   +5.45% in the header beside -0.3 on the 27-Nov bar, and +5.25% beside -2.9 on
-                   the 30th. Neither was wrong arithmetic; they were answers to different
-                   questions, and only one of them is what Part D asks for. -->
+              <!-- The average of the Return % column below, and nothing else: entry to the
+                   holding-period close where that close exists, entry to the current price
+                   until it does. The bar for this session in the chart is this same figure,
+                   taken from here rather than calculated a second time. -->
               <span style="display:inline-flex; align-items:baseline; gap:6px;
-                           background:#0f172a; border-radius:5px; padding:3px 9px;"
-                    [title]="'Average Day ' + volHoldingDay + ' return of the trades recorded for '
-                             + (volTop.as_of || 'this session')
-                             + '. The same number the bar below shows for that day.'">
-                <span style="font-size:8.5px; color:#94a3b8; text-transform:uppercase;
+                           background:var(--surface-sunken); border-radius:5px; padding:3px 9px;"
+                    [title]="'Average Return % of the stocks below, finalized on ' + (volTop.trade_date || volTop.as_of) + '. The bar for that session shows the same number.'">
+                <span style="font-size:8.5px; color:var(--text-muted); text-transform:uppercase;
                              letter-spacing:.5px;">Today Avg Return</span>
-                @if (volBarReturnFor(volTop.as_of) == null) {
-                  <span style="font-size:13px; font-weight:800; color:#94a3b8;">&mdash;</span>
-                  <span style="font-size:8.5px; color:#64748b;">no Day {{ volHoldingDay }} exit yet</span>
+                @if (volTop.avg_return_pct == null) {
+                  <span style="font-size:13px; font-weight:800; color:var(--text-muted);">&mdash;</span>
+                  <span style="font-size:8.5px; color:var(--text-faint);">
+                    @if (volTop.entry_pending_count) {
+                      entry pending &middot; {{ volTop.entry_time || '09:30' }} on {{ volTop.entry_trading_date }}
+                    } @else { no price after entry yet }
+                  </span>
                 } @else {
                   <span style="font-size:13px; font-weight:800;"
-                        [class]="(volBarReturnFor(volTop.as_of) || 0) >= 0 ? 'pos' : 'neg'">
-                    {{ (volBarReturnFor(volTop.as_of) || 0) > 0 ? '+' : '' }}{{ volBarReturnFor(volTop.as_of) | number:'1.2-2' }}%
+                        [class]="volTop.avg_return_pct >= 0 ? 'pos' : 'neg'">
+                    {{ volTop.avg_return_pct > 0 ? '+' : '' }}{{ volTop.avg_return_pct | number:'1.2-2' }}%
                   </span>
-                  <span style="font-size:8.5px; color:#64748b;">
-                    Day {{ volHoldingDay }} &middot; {{ volBarTradesFor(volTop.as_of) }} trade(s)
+                  <span style="font-size:8.5px; color:var(--text-faint);">
+                    Day {{ volTop.holding_days || volHoldingDay }} &middot; {{ volTop.avg_count || 0 }} of {{ volTop.top10.length }}
+                    &middot; {{ volTop.avg_state === 'SETTLED' ? 'settled' : 'open' }}
+                    @if (volTop.entry_pending_count) { &middot; {{ volTop.entry_pending_count }} pending }
                   </span>
                 }
               </span>
@@ -2043,262 +2051,192 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
               <!-- N.25. Derived from the payload, never a flag of its own, so it cannot
                    disagree with the table below it. -->
               <span style="display:inline-flex; align-items:center; gap:5px;
-                           background:#0f172a; border-radius:5px; padding:3px 9px;"
+                           background:var(--surface-sunken); border-radius:5px; padding:3px 9px;"
                     [title]="dataStatus(volTop).detail">
                 <span style="width:7px; height:7px; border-radius:50%;"
                       [style.background]="dataStatus(volTop).color"></span>
                 <span style="font-size:8.5px; font-weight:800; letter-spacing:.5px;"
                       [style.color]="dataStatus(volTop).color">{{ dataStatus(volTop).label }}</span>
                 @if (volTop?.as_of) {
-                  <span style="font-size:8.5px; color:#64748b;">{{ volTop.as_of }}</span>
+                  <span style="font-size:8.5px; color:var(--text-faint);">{{ volTop.as_of }}</span>
                 }
               </span>
-              <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
-                      (click)="volStrategyDetailsOpen = true"
-                      title="The complete entry test for this section.">
-                Strategy details
-              </button>
               <button class="btn-outline" style="font-size:9px; padding:3px 12px;"
                       (click)="refreshVolSection()" [disabled]="volTopLoading || volRefreshing"
-                      title="Re-run this section's entry test at the latest available prices and re-read every figure in it, including the bars.">
+                      title="Re-read the finalized list, its prices and returns, and every bar in this section.">
                 @if (volTopLoading || volRefreshing) { <span class="spin"></span> Refreshing... } @else { Refresh }
-              </button>
-              <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
-                      (click)="toggleVolShowAll()" [disabled]="volTopLoading"
-                      title="This section lists every stock that passed the entry test. Switch to the five highest volume ratios for a shorter read, and back again.">
-                {{ volShowAll ? 'Show top ' + LOW_SECTION_STOCKS : 'View all qualifying' }}
-              </button>
-              <!-- Enabled only once the full list has been loaded: screened_stocks rides on the
-                   limit=0 request, so before "View all qualifying" there is nothing to show. -->
-              <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
-                      (click)="openScreened(volTop, 'RSI 45 with Volume')"
-                      [disabled]="!volTop?.screened_stocks?.length"
-                      title="Every stock that was screened, with the condition that removed it and the figures behind that verdict. Press View all qualifying first to load it.">
-                Screening detail
-              </button>
-              <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
-                      (click)="downloadRsi45VolumeSection()"
-                      title="Every stock that passed the entry test, not only the ones on screen.">
-                Download all qualifying
               </button>
           </div>
         </div>
 
-        <!-- Which session this screen is answering for. A screen built from a six-day-old
-             close looks exactly like one built from this morning's until it says so, and the
-             difference decides whether a stock that is crossing today appears at all. -->
-        @if (volTop?.as_of) {
+        <!-- What this table is: a RECORD, not a screen. The five the Heading into tomorrow
+             panel finalized at the 15:15 cut-off of the previous session, moved here once the
+             next session began. Nothing is identified in this table - identification happens
+             only in the Provisional panel below. -->
+        @if (volTop?.trade_date) {
           <div style="font-size:10px; line-height:1.6; border-radius:6px; padding:7px 10px;
-                      margin-bottom:9px;"
-               [style.color]="(volTop.days_behind_today || 0) > 1 ? '#fde68a' : '#9eb8dd'"
-               [style.background]="(volTop.days_behind_today || 0) > 1 ? '#3a2608' : '#0f172a'"
-               [style.border]="'1px solid ' + ((volTop.days_behind_today || 0) > 1 ? '#d97706' : '#233852')">
-            @if (volTop.live_session) {
-              Screening <strong>{{ volTop.evaluating_session }}</strong>
-              <strong style="color:#5ff5cd;">&middot; LIVE</strong> &mdash; today measured from
-              the running feed, so volume is a running total.
+                      margin-bottom:9px; color:var(--text-muted); background:var(--surface-sunken); border:1px solid var(--border);">
+            The stock(s) finalized at the 15:15 cut-off of the
+            <strong>{{ volTop.trade_date }}</strong> session &mdash; that day&rsquo;s Heading into
+            tomorrow list, now held. Nothing is screened here.
+            @if (volTop.entry_basis === 'NEXT_DAY_0930') {
+              Entry: the <strong>{{ volTop.entry_trading_date }} {{ volTop.entry_time || '09:30' }}</strong>
+              price (next working day). Exit: the <strong>{{ volTop.exit_trading_date }}</strong> close.
+              @if (!volTop.exit_due) { Until 15:30 Return % is marked to CMP. }
+              @if (volTop.entry_approx_count) {
+                <span style="color:var(--tx-fbbf24, #fbbf24);">&asymp; {{ volTop.entry_approx_count }} entr{{ volTop.entry_approx_count === 1 ? 'y is' : 'ies are' }}
+                  approx: the 09:30 price was not captured, so the 09:15 hourly open is used.</span>
+              }
+            } @else if (volTop.exit_trading_date) {
+              Day {{ volTop.holding_days }} exit: the <strong>{{ volTop.exit_trading_date }}</strong> close.
             } @else {
-              Screening the <strong>{{ volTop.as_of }}</strong> session
-            @if (volTop.newest_stored_session && volTop.newest_stored_session !== volTop.as_of) {
-              &mdash; the newest stored is {{ volTop.newest_stored_session }}
+              The Day {{ volTop.holding_days }} exit session has not traded yet, so Return % is
+              marked to the current price.
             }
-            }
-            @if (volTop.data_incomplete) {
-              &middot; <strong style="color:#fca5a5;">Data Incomplete - Missing Daily Candle</strong>
-            }
-            <!-- Which moment the stocks were judged at. A past day with no intraday bars falls
-                 back to the daily close, and how many did is said rather than left implied. -->
-            @if (volTop.session_basis === 'CUTOFF' && ((volTop.judged_at_cutoff || 0) + (volTop.judged_at_daily_close || 0)) > 0) {
-              &middot; judged at {{ volTop.cutoff_time }}
-              @if ((volTop.judged_at_daily_close || 0) > 0) {
-                <span style="color:#fde68a;">({{ volTop.judged_at_daily_close }} on the daily close &mdash; no intraday bars that day)</span>
-              }
-            }
-            <!-- Which source this section is reading, stated always and not only when
-                 something is wrong. A live-screened list and a frozen record answer different
-                 questions, and a reader who believes they are looking at one while shown the
-                 other is the fault this transition exists to prevent. -->
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;
-                        font-size:9px; margin:2px 0 6px;">
-              <span style="font-weight:800; border-radius:999px; padding:2px 9px;
-                           background:#0f172a;"
-                    [style.color]="sourceLabel('VOLUME').color">
-                {{ sourceLabel('VOLUME').mode }}
-              </span>
-              <span style="color:#94a3b8;">{{ sourceLabel('VOLUME').detail }}</span>
-              @if (freezeFor('VOLUME'); as f) {
-                @if (f.last_frozen_at) {
-                  <span style="color:#64748b;">&middot; last freeze {{ f.last_frozen_session }}
-                    at {{ f.last_frozen_at }}</span>
-                }
-                <span style="color:#64748b;">&middot; {{ f.total_records }} stored record(s)</span>
+                        font-size:9px; margin-top:4px;">
+              <span style="font-weight:800; border-radius:999px; padding:2px 9px; background:var(--surface);"
+                    [style.color]="volTop.source === 'DATABASE' ? 'var(--tx-5ff5cd, #5ff5cd)' : 'var(--tx-fbbf24, #fbbf24)'">{{ volTop.source }}</span>
+              @if (volTop.source === 'DATABASE') {
+                <span style="color:var(--text-muted);">Read from the stored 15:15 freeze
+                  @if (volTop.finalized_at) { made at {{ volTop.finalized_at }} }.</span>
+              } @else {
+                <span style="color:var(--text-muted);">No freeze was stored for this session, so the list
+                  was rebuilt from stored prices with the freeze&rsquo;s own rules: the 15:15
+                  entry and the top {{ LOW_SECTION_STOCKS }} by volume ratio.</span>
               }
-            </div>
-            @if ((volTop.sessions_behind_today || 0) > 0) {
-              <span>&middot; <strong>{{ volTop.sessions_behind_today }} completed trading
-              session(s) behind.</strong>
-              Later daily closes have not been stored, so a stock crossing since then cannot
-              appear here. Backfill the daily candles to bring this current.</span>
-            } @else if (volTop.data_is_current) {
-              <span style="color:#86efac;">&middot; Up to date &mdash; no trading session has
-              closed since.</span>
-            }
-          </div>
-        }
-
-
-        <!-- Data completeness. The screen used to report "no stock met the entry test" whether
-             every stock had been judged and failed, or some had never been testable at all.
-             Those are opposite statements - one is a result, the other is an outage - and on
-             the 2026-11-27 session the second was being shown as the first: 23 stocks had
-             genuinely crossed their base price and were dropped at the volume test because the
-             candles arrived without volume. -->
-        @if (volTop?.pending_count > 0) {
-          <div class="note note-warn" style="font-size:11px; margin-bottom:10px;">
-            <div style="font-weight:700; margin-bottom:4px;">
-              Screening incomplete &mdash; {{ volTop.pending_count }} stock(s) could not be judged
-            </div>
-            <div style="line-height:1.7;">
-              {{ volTop.evaluated_count }} evaluated &middot;
-              <strong style="color:#86efac;">{{ volTop.top10?.length || 0 }} qualified</strong> &middot;
-              <strong style="color:#cbd5e1;">{{ volTop.rejected_count }} rejected on a condition</strong> &middot;
-              <strong style="color:#fbbf24;">{{ volTop.pending_count }} pending on missing data</strong>
-              @if (volTop.pending_breakdown?.missing_volume > 0) {
-                <div>&mdash; {{ volTop.pending_breakdown.missing_volume }} have no volume recorded
-                for this session, so they were dropped before the volume, RSI and stochastic
-                tests ran. They have not failed the entry test; they were never judged on it.</div>
-                <!-- The names, not just the count. A count sends somebody to re-run a backfill
-                     blind; if the re-run changes nothing there is nowhere to go next. With the
-                     symbols you can ask whether the provider actually holds that session for
-                     them, or whether the fetch dropped the volume column. -->
-                @if (volTop.pending_symbols?.missing_volume?.length) {
-                  <div style="margin-top:3px; font-family:monospace; font-size:10px; color:#fbbf24;">
-                    {{ volTop.pending_symbols.missing_volume.join(', ') }}
-                  </div>
-                }
-              }
-              @if (volTop.pending_breakdown?.missing_daily_candle > 0) {
-                <div>&mdash; {{ volTop.pending_breakdown.missing_daily_candle }} have no daily candle.</div>
-              }
-              @if (volTop.pending_breakdown?.missing_previous_close > 0) {
-                <div>&mdash; {{ volTop.pending_breakdown.missing_previous_close }} have no previous close.</div>
-              }
-              @if (volTop.pending_breakdown?.insufficient_history > 0) {
-                <div>&mdash; {{ volTop.pending_breakdown.insufficient_history }} have too little
-                history for a 20-session average.</div>
-              }
-              @if (volTop.pending_breakdown?.missing_rsi > 0) {
-                <div>&mdash; {{ volTop.pending_breakdown.missing_rsi }} have no RSI.</div>
-              }
-              <div style="margin-top:4px;">Backfill that session in Data Warehouse, then screen
-              again.</div>
-              @if (volTop.reconciles === false) {
-                <div style="margin-top:4px; color:#fca5a5;">Reconciliation failed: qualified +
-                rejected + pending does not equal the number evaluated, so at least one stock
-                has no recorded outcome.</div>
+              @if (volTop.session_basis === 'CUTOFF' && (volTop.judged_at_daily_close || 0) > 0) {
+                <span style="color:var(--tx-fde68a, #fde68a);">&middot; {{ volTop.judged_at_daily_close }} judged on
+                  the daily close &mdash; no intraday bars that day</span>
               }
             </div>
           </div>
         }
+
         <!-- Identify -> Rank -> Buy/Sell, in that order. The list below is the Top 10 that
              survived identification, scored by the existing engine, with the existing signal. -->
         @if (volTop?.top10?.length) {
+          <!-- Every column in one row, scrolling sideways on a narrow screen (user's choice,
+               2026-12-08). Symbol | Entry (9:30) | Exit | CMP | Return % lead. -->
           <div style="overflow-x:auto; margin-bottom:10px;">
-            <table style="width:100%; border-collapse:collapse; min-width:900px;">
+            <table class="yq-table" style="width:100%; border-collapse:collapse; min-width:900px;">
               <thead>
                 <tr>
-                  <th class="sb-hdr" style="text-align:center;">Rank</th>
-                  <th class="sb-hdr">Symbol</th><th class="sb-hdr">Stock Name</th>
-                  <th class="sb-hdr">Sector</th>
-                  <th class="sb-hdr" style="text-align:right;" title="Price on the day before - must be below the base price">Prev Close</th>
-                  <th class="sb-hdr" style="text-align:right;">Base Price</th>
-                  <th class="sb-hdr" style="text-align:right;" title="Traded price at the cut-off on the day this list was frozen - the price the position was opened at">Entry &#64; {{ volTop?.top10?.[0]?.entry_time || '15:15' }}</th>
-                  <th class="sb-hdr" style="text-align:right;" title="Must be at or above the base price - together with the previous close below it, that is the crossing">Current</th>
-                  <th class="sb-hdr" style="text-align:right;" title="Move since the entry price, not since the base price">Return %</th>
-                  <th class="sb-hdr" style="text-align:right;" title="Traded volume, which had to beat the 20-day average to qualify">Volume</th>
-                  <th class="sb-hdr" style="text-align:right;">20D Avg Vol</th>
-                  <th class="sb-hdr" style="text-align:right;" title="Current day volume divided by the 20-session average. The shortlist is ordered by this.">Ratio</th>
-                  <th class="sb-hdr" style="text-align:right;">RSI</th>
-                  <th class="sb-hdr" style="text-align:center;" title="From the existing Buy/Sell logic, applied after ranking">Signal</th>
-                  <th class="sb-hdr">Trend</th>
-                  <th class="sb-hdr" style="text-align:center;" title="Buy or sell this one stock, on its own">Action</th></tr>
+                  <th class="sb-hdr c-rank c-sm">#</th>
+                  <th class="sb-hdr c-sym">Symbol</th>
+                  <th class="sb-hdr num"
+                      [title]="volTop.entry_basis === 'NEXT_DAY_0930'
+                        ? 'Entry: the ' + (volTop.entry_time || '09:30') + ' price on the next working day after the list was finalized (' + (volTop.entry_trading_date || '') + '). Pending before then. ≈ marks the 09:15 hourly open used when the 09:30 price was not captured.'
+                        : 'Traded price at the cut-off on the day this list was frozen'">
+                    {{ yqEntryHeader(volTop) }}</th>
+                  <th class="sb-hdr num" title="The entry day's close. Shown once the market has closed (15:30); until then Return % is marked to CMP.">Exit</th>
+                  <th class="sb-hdr num" title="Current market price">CMP</th>
+                  <th class="sb-hdr num c-ret" title="(Exit, or CMP before the close) minus Entry, over Entry">Return %</th>
+                  <th class="sb-hdr c-md">Sector</th>
+                  <th class="sb-hdr num c-md" title="Price on the day before - must be below the base price">Prev Close</th>
+                  <th class="sb-hdr num c-sm">Base</th>
+                  <th class="sb-hdr num c-md" title="Traded volume, which had to beat the 20-day average to qualify">Volume</th>
+                  <th class="sb-hdr num c-md">20D Avg</th>
+                  <th class="sb-hdr num c-sm" title="Current day volume divided by the 20-session average. Must be above 1 to qualify.">Ratio</th>
+                  <th class="sb-hdr num c-sm" title="Relative Strength: the stock's 55-session return minus Nifty 500's over the same 55 sessions, in percentage points. The shortlist is ordered by this.">RS 55D</th>
+                  <th class="sb-hdr num c-md">RSI</th>
+                  <th class="sb-hdr c-sm" style="text-align:center;" title="From the existing Buy/Sell logic, applied after ranking">Signal</th>
+                  <th class="sb-hdr c-md">Trend</th>
+                  <th class="sb-hdr c-act" title="Buy or sell this one stock, on its own">Action</th></tr>
               </thead>
               <tbody>
                 @for (r of volTop.top10; track r.symbol) {
                   <tr>
-                    <td class="sb-cell" style="text-align:center; font-weight:700;"
-                        [style.color]="r.rank === 1 ? '#facc15' : r.rank <= 3 ? '#94a3b8' : '#64748b'">{{ r.rank }}</td>
-                    <td class="sb-cell" style="color:#fff; font-weight:700;">{{ r.symbol }}</td>
-                    <td class="sb-cell" style="color:#9eb8dd; max-width:170px; overflow:hidden;
-                        text-overflow:ellipsis; white-space:nowrap;"
-                        [title]="r.company_name || r.symbol">{{ r.company_name || '-' }}</td>
-                    <td class="sb-cell" style="color:#cbd5e1;">{{ r.sector || '-' }}</td>
-                    <td class="sb-cell" style="text-align:right; color:#94a3b8;">
-                      {{ r.previous_close | number:'1.2-2' }}
-                      @if (r.previous_close_date) {
-                        <div style="font-size:8.5px; color:#64748b;">{{ r.previous_close_date }}</div>
+                    <td class="sb-cell c-rank c-sm" style="font-weight:700;"
+                        [style.color]="r.rank === 1 ? 'var(--tx-facc15, #facc15)' : r.rank <= 3 ? 'var(--text-muted)' : 'var(--text-faint)'">{{ r.rank }}</td>
+                    <td class="sb-cell c-sym" style="color:var(--tx-ffffff, #fff); font-weight:700;"
+                        [title]="(r.company_name || r.symbol) + (r.sector ? ' · ' + r.sector : '')">{{ r.symbol }}</td>
+                    <td class="sb-cell num" [title]="yqEntryTitle(r)">
+                      @if (r.entry_status === 'PENDING') {
+                        <span class="yq-pending">Pending</span>
+                      } @else if (r.entry_price == null) {
+                        <span style="color:var(--text-faint);">&mdash;</span>
+                      } @else {
+                        @if (r.entry_approx) { <span class="yq-approx">&asymp;</span> }{{ r.entry_price | number:'1.2-2' }}
                       }
                     </td>
-                    <td class="sb-cell" style="text-align:right; color:#cbd5e1;">{{ r.base_price | number:'1.2-2' }}</td>
-                    <td class="sb-cell" style="text-align:right; color:#cbd5e1;">{{ r.entry_price | number:'1.2-2' }}</td>
-                    <td class="sb-cell" style="text-align:right; font-weight:600;"
-                        [style.color]="r.is_live ? '#22c55e' : '#fff'"
-                        [title]="r.is_live ? ('Live price. Close on ' + lowTop.as_of + ' was ' + (r.close_price | number:'1.2-2')) : 'Closing price'">
-                      {{ r.current_price | number:'1.2-2' }}
+                    <td class="sb-cell num" [title]="yqExitTitle(r)">
+                      @if (r.exit_price == null) {
+                        <span style="color:var(--text-faint);">&mdash;</span>
+                      } @else {
+                        <span style="color:var(--text-2);">{{ r.exit_price | number:'1.2-2' }}</span>
+                      }
                     </td>
-                    <td class="sb-cell" style="text-align:right;"
-                          [class]="r.return_pct == null ? '' : (r.return_pct >= 0 ? 'pos' : 'neg')"
-                          [title]="r.return_note || ''">
-                        @if (r.return_pct == null) {
-                          <span style="color:#94a3b8;">&mdash;</span>
-                        } @else {
-                          {{ r.return_pct | number:'1.2-2' }}%
-                        }
-                      </td>
-                    <td class="sb-cell" style="text-align:right; color:#94a3b8;">{{ r.volume | number:'1.0-0' }}</td>
-                    <td class="sb-cell" style="text-align:right; color:#64748b;">{{ r.avg_20d_volume | number:'1.0-0' }}</td>
-                    <td class="sb-cell" style="text-align:right; font-weight:800;"
+                    <td class="sb-cell num" style="font-weight:600;"
+                        [style.color]="r.is_live ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ffffff, #fff)'"
+                        [title]="r.is_live ? 'Live price' : 'Last price'">
+                      {{ r.current_price != null ? (r.current_price | number:'1.2-2') : '-' }}
+                    </td>
+                    <td class="sb-cell num c-ret" style="font-weight:700;"
+                        [class.pos]="r.return_pct != null && r.return_pct >= 0"
+                        [class.neg]="r.return_pct != null && r.return_pct < 0"
+                        [title]="r.return_note || ''">
+                      @if (r.return_pct == null) {
+                        <span style="color:var(--text-muted);">&mdash;</span>
+                      } @else {
+                        {{ r.return_pct | number:'1.2-2' }}%
+                      }
+                    </td>
+                    <td class="sb-cell c-md" style="color:var(--text-2);" [title]="r.sector || ''">{{ r.sector || '-' }}</td>
+                    <td class="sb-cell num c-md" style="color:var(--text-muted);"
+                        [title]="r.previous_close_date ? 'Close on ' + r.previous_close_date : ''">{{ r.previous_close | number:'1.2-2' }}</td>
+                    <td class="sb-cell num c-sm" style="color:var(--text-2);">{{ r.base_price | number:'1.2-2' }}</td>
+                    <td class="sb-cell num c-md" style="color:var(--text-muted);">{{ r.volume | number:'1.0-0' }}</td>
+                    <td class="sb-cell num c-md" style="color:var(--text-faint);">{{ r.avg_20d_volume | number:'1.0-0' }}</td>
+                    <td class="sb-cell num c-sm" style="font-weight:800;"
                         [style.color]="ratioColor(r.volume_ratio)"
                         [title]="'Current day volume over the average of ' +
                                  (r.volume_sessions || 20) + ' completed session(s).' +
                                  (r.volume_window_full === false
                                    ? ' Fewer than 20 - this stock has less history, so its ratio is not directly comparable with a full-window one.'
                                    : '')">
-                      {{ r.volume_ratio ? (r.volume_ratio | number:'1.2-2') + 'x' : '-' }}
-                      <!-- A short window is stated, not hidden and not used to exclude the
-                           stock. Comparability is the reader's call to make, and they can only
-                           make it if the number of sessions is on the row. -->
-                      @if (r.volume_window_full === false) {
-                        <div style="font-size:8px; font-weight:700; color:#fbbf24;">{{ r.volume_sessions }}d</div>
-                      }</td>
-                    <td class="sb-cell" style="text-align:right; color:#cbd5e1;">
-                      {{ r.rsi14 ? (r.rsi14 | number:'1.1-1') : '-' }}</td>
-                    <td class="sb-cell" style="text-align:center;">
-                      <span style="font-weight:800; padding:2px 8px; border-radius:4px;"
-                            [style.color]="r.signal === 'BUY' ? '#22c55e' : r.signal === 'SELL' ? '#ef4444' : '#94a3b8'"
-                            [style.background]="r.signal === 'BUY' ? '#0d2818' : r.signal === 'SELL' ? '#2a0f0f' : '#16202e'"
+                      {{ r.volume_ratio ? (r.volume_ratio | number:'1.2-2') + 'x' : '-' }}@if (r.volume_window_full === false) {<span style="font-size:8px; color:var(--tx-fbbf24, #fbbf24);"> {{ r.volume_sessions }}d</span>}</td>
+                    <td class="sb-cell num c-sm" style="font-weight:700;"
+                        [style.color]="r.rs_55d == null ? 'var(--text-faint)' : (r.rs_55d >= 0 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)')"
+                        [title]="rsTitle(r)">
+                      {{ r.rs_55d != null ? ((r.rs_55d > 0 ? '+' : '') + (r.rs_55d | number:'1.2-2')) : '-' }}</td>
+                    <td class="sb-cell num c-md" style="color:var(--text-2);">
+                      {{ r.rsi14 ? (r.rsi14 | number:'1.2-2') : '-' }}</td>
+                    <td class="sb-cell c-sm" style="text-align:center;">
+                      <span style="font-weight:800;"
+                            [style.color]="r.signal === 'BUY' ? 'var(--tx-22c55e, #22c55e)' : r.signal === 'SELL' ? 'var(--tx-ef4444, #ef4444)' : 'var(--text-muted)'"
                             [title]="r.signal_message || ''">{{ r.signal }}</span>
                     </td>
-                    <td class="sb-cell"
-                        [style.color]="r.trend === 'Bullish' ? '#22c55e' : r.trend === 'Bearish' ? '#ef4444' : '#94a3b8'">{{ r.trend || '-' }}</td>
-                    <td class="sb-cell" style="text-align:center; white-space:nowrap;">
-                      <button class="btn-row buy" [disabled]="volBreakPlacing"
-                              (click)="buyVolBreakoutSymbols([r.symbol], r.symbol + ' only, from the Volume section.')"
-                              title="Open a paper position in this stock alone">Buy</button>
-                      <button class="btn-row sell" style="margin-left:5px;" [disabled]="volBreakSelling"
-                              (click)="sellVolBreakoutSymbols([r.symbol], r.symbol + ' only, from the Volume section.')"
-                              title="Close the open paper position in this stock at the price read now">Sell</button>
+                    <td class="sb-cell c-md"
+                        [style.color]="r.trend === 'Bullish' ? 'var(--tx-22c55e, #22c55e)' : r.trend === 'Bearish' ? 'var(--tx-ef4444, #ef4444)' : 'var(--text-muted)'">{{ r.trend || '-' }}</td>
+                    <td class="sb-cell c-act">
+                      <div class="yq-act">
+                        <button class="btn-row buy" [disabled]="volBreakPlacing"
+                                (click)="buyVolBreakoutSymbols([r.symbol], r.symbol + ' only, from the Volume section.')"
+                                title="Open a paper position in this stock alone">Buy</button>
+                        <button class="btn-row sell" [disabled]="volBreakSelling"
+                                (click)="sellVolBreakoutSymbols([r.symbol], r.symbol + ' only, from the Volume section.')"
+                                title="Close the open paper position in this stock at the price read now">Sell</button>
+                      </div>
                     </td></tr>
                 }
               </tbody>
             </table>
           </div>
+        } @else if (volTopLoading) {
+          <div style="font-size:11px; color:var(--text-muted); padding:10px 0;">Reading the finalized list&hellip;</div>
+        } @else if (volTop && !volTop.top10?.length) {
+          <div style="font-size:11px; color:var(--text-muted); padding:10px 0;">
+            {{ volTop.message || 'Nothing was finalized for that session.' }}
+          </div>
+        }
+
           <!-- Heading into tomorrow. Deliberately below the frozen list: the first question is
-               what is currently held, the second is what replaces it. -->
-          @if (volProvisional) {
-            <div style="border:1px dashed #3a4a5f; border-radius:6px; padding:9px 12px; margin-bottom:10px;">
+               what is currently held, the second is what replaces it. Always rendered, so it
+               shows (with a loading line) while its data is still being read. -->
+            <div style="border:1px dashed var(--border-strong); border-radius:6px; padding:9px 12px; margin-bottom:10px;">
               <div style="display:flex; align-items:baseline; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:6px;">
-                <span style="font-size:11px; font-weight:800; color:#facc15;">
+                <span style="font-size:11px; font-weight:800; color:var(--tx-facc15, #facc15);">
                   Heading into tomorrow &mdash; Provisional
                 </span>
                 <!-- The same controls the & Stochastic section carries, so one strategy is not
@@ -2307,14 +2245,25 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                      trading date, which is the same action from either section. An earlier note
                      here argued it did not belong because this block is a live preview - true of
                      the preview, but the button does not freeze the preview. -->
-                <div id="volProvHeadControls" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <div id="volProvHeadControls" class="sec-btns" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                   <button class="btn-outline" style="font-size:9px; padding:3px 12px;"
-                          (click)="loadVolumeTop10()" [disabled]="volTopLoading"
+                          (click)="loadVolumeBreakoutPreviousVolume()" [disabled]="volPrevVolumeLoading"
                           title="Re-run this section's entry test and rebuild the provisional list at the latest available prices.">
-                    @if (volTopLoading) { <span class="spin"></span> Refreshing... } @else { Refresh }
+                    @if (volPrevVolumeLoading) { <span class="spin"></span> Refreshing... } @else { Refresh }
                   </button>
                   <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
-                          (click)="openPrevDayAllQualified()" [disabled]="prevDayAllLoading"
+                          (click)="volStrategyDetailsOpen = true"
+                          title="The complete entry test, the shortlist rule and what the bars below are built from.">
+                    Strategy details
+                  </button>
+                  <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
+                          (click)="openScreened(prevDayAll, 'RSI 45 with Volume')"
+                          [disabled]="prevDayAllKey !== 'VOLUME' || !prevDayAll?.screened_stocks?.length"
+                          title="Every stock that was screened, with the condition that removed it. Press View all qualifying first to load it.">
+                    Screening detail
+                  </button>
+                  <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
+                          (click)="openPrevDayAllQualified('VOLUME')" [disabled]="prevDayAllLoading"
                           title="Every stock that passed the entry test on that session, not just the ones shortlisted.">
                     @if (prevDayAllLoading) { <span class="spin"></span> } @else { View all qualifying }
                   </button>
@@ -2329,59 +2278,144 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                     {{ volFinalizing ? 'Working...' : 'Finalize today' }}
                   </button>
                 </div>
-                <span style="font-size:9.5px; color:#94a3b8;">
-                  {{ volProvisional.note }}
-                  @if (volProvisional.pool_size) {
-                    <span style="color:#64748b;">&middot; {{ volProvisional.pool_size }} passed the entry test</span>
-                  }
-                </span>
+                @if (volPrevVolume?.qualifying_count) {
+                  <span style="font-size:9.5px; color:var(--text-faint);">{{ volPrevVolume.qualifying_count }} passed the entry test</span>
+                }
               </div>
 
               <!-- When the day was frozen and when these prices were read. The same line the
                    & Stochastic section carries, because the freeze is a property of the DAY and
                    both sections look at the same day. Its own row, so the timestamps are never
                    read as part of the average beneath them. -->
-              <div style="font-size:9.5px; color:#94a3b8; margin-bottom:6px;">
+              <div style="font-size:9.5px; color:var(--text-muted); margin-bottom:6px;">
                 <!-- volPrevVolume, not volPrev. This section's freeze is its own now; volPrev
                      is the & Stochastic section's, and the two select different stocks. -->
-                @if (volPrevVolume?.trade_date) {
-                  Frozen for tomorrow &mdash; {{ volPrevVolume.trade_date }}
-                  @if (volPrevVolume.finalized_at) { at {{ volPrevVolume.finalized_at }} }
+                @if (!volPrevVolume) {
+                  Reading the session&hellip;
+                } @else if (volPrevVolume.awaiting_open) {
+                  <span style="font-size:8px; font-weight:800; color:var(--text-muted); letter-spacing:.3px;">NOT OPEN YET</span>
+                  <span style="margin-left:6px;">{{ volPrevVolume.provisional_session }} &mdash; opens at 09:15; stocks appear here as soon as they qualify on live prices</span>
+                } @else if (volPrevVolume?.trade_date) {
+                  <span style="font-size:8px; font-weight:800; color:var(--tx-5ff5cd, #5ff5cd); letter-spacing:.3px;">FINALIZED</span>
+                  <span style="margin-left:6px;">Top 5 of the {{ volPrevVolume.trade_date }} session, locked at 15:15
+                  @if (volPrevVolume.finalized_at) { ({{ volPrevVolume.finalized_at }}) }
+                  &middot; moves to Yesterday Qualified Stocks at 09:00 on the next trading day</span>
+                  @if (volPrevVolume.source === 'RECONSTRUCTED') {
+                    <span style="color:var(--tx-fbbf24, #fbbf24);" title="No 15:15 freeze was stored for this session, so it was rebuilt from stored prices with the freeze's own rules.">&middot; rebuilt</span>
+                  }
                   @if (volPrevVolume.data_complete === false) {
-                    <span style="color:#facc15;" title="Fewer than the full shortlist had a complete 20-session window that day. Recorded short rather than padded.">
+                    <span style="color:var(--tx-facc15, #facc15);" title="Fewer than the full shortlist had a complete 20-session window that day. Recorded short rather than padded.">
                       &middot; stored short</span>
                   }
-                } @else { Today is not frozen yet - the list below is live until the cut-off }
+                } @else if (volPrevVolume?.top10?.length) {
+                  <span style="font-size:8px; font-weight:800; color:var(--tx-f59e0b, #f59e0b); letter-spacing:.3px;">LIVE</span>
+                  <span style="margin-left:6px;">qualifying now on live prices &mdash; not finalized yet; the top 5 are locked at 15:15</span>
+                } @else { Nothing qualifies on live prices yet. Stocks appear as soon as they meet every condition; the top 5 are locked at 15:15. }
                 @if (volPrevReadAt) {
-                  <span style="margin-left:6px; color:#64748b;">&middot; prices read {{ volPrevReadAt }}</span>
+                  <span style="margin-left:6px; color:var(--text-faint);">&middot; prices read {{ volPrevReadAt }}</span>
                 }
               </div>
 
+            @if (volPrevVolume?.top10?.length) {
+              <div style="font-size:9.5px; color:var(--text-muted); margin-bottom:6px;">
+                Top {{ volPrevVolume.top10.length }} by <strong style="color:var(--text-2);">RS 55D</strong>
+                &mdash; Relative Strength vs Nifty 500 over 55 sessions
+                @if (volPrevVolume.rs_base_session) { (from the {{ volPrevVolume.rs_base_session }} close) }
+                @if (volPrevVolume.benchmark_return_55d != null) {
+                  &middot; Nifty 500 {{ volPrevVolume.benchmark_return_55d > 0 ? '+' : '' }}{{ volPrevVolume.benchmark_return_55d | number:'1.2-2' }}%
+                }
+                @if (volPrevVolume.rs_note) {
+                  <div style="color:var(--tx-fde68a, #fde68a); margin-top:2px;">{{ volPrevVolume.rs_note }}</div>
+                }
+              </div>
+            }
+            @if ((volPrevVolume?.sessions_behind_today || 0) > 0) {
+              <div style="font-size:9.5px; margin-bottom:6px; padding:5px 8px; border-radius:5px;
+                          background:var(--bg-3a1d1d, #3a1d1d); border:1px solid var(--bd-7f1d1d, #7f1d1d); color:var(--tx-fca5a5, #fca5a5);">
+                <strong>{{ volPrevVolume.sessions_behind_today }} completed trading session(s)
+                behind.</strong>
+                This list was screened on the {{ volPrevVolume.newest_stored_session }} session, not on
+                today's. Backfill the missing session(s) in Data Warehouse, then refresh.
+              </div>
+            }
+        <!-- Data completeness. The screen used to report "no stock met the entry test" whether
+             every stock had been judged and failed, or some had never been testable at all.
+             Those are opposite statements - one is a result, the other is an outage - and on
+             the 2026-11-27 session the second was being shown as the first: 23 stocks had
+             genuinely crossed their base price and were dropped at the volume test because the
+             candles arrived without volume. -->
+        @if (volPrevVolume?.pending_count > 0) {
+          <div class="note note-warn" style="font-size:11px; margin-bottom:10px;">
+            <div style="font-weight:700; margin-bottom:4px;">
+              Screening incomplete &mdash; {{ volPrevVolume.pending_count }} stock(s) could not be judged
+            </div>
+            <div style="line-height:1.7;">
+              {{ volPrevVolume.evaluated_count }} evaluated &middot;
+              <strong style="color:var(--tx-86efac, #86efac);">{{ volPrevVolume.top10?.length || 0 }} qualified</strong> &middot;
+              <strong style="color:var(--text-2);">{{ volPrevVolume.rejected_count }} rejected on a condition</strong> &middot;
+              <strong style="color:var(--tx-fbbf24, #fbbf24);">{{ volPrevVolume.pending_count }} pending on missing data</strong>
+              @if (volPrevVolume.pending_breakdown?.missing_volume > 0) {
+                <div>&mdash; {{ volPrevVolume.pending_breakdown.missing_volume }} have no volume recorded
+                for this session, so they were dropped before the volume, RSI and stochastic
+                tests ran. They have not failed the entry test; they were never judged on it.</div>
+                <!-- The names, not just the count. A count sends somebody to re-run a backfill
+                     blind; if the re-run changes nothing there is nowhere to go next. With the
+                     symbols you can ask whether the provider actually holds that session for
+                     them, or whether the fetch dropped the volume column. -->
+                @if (volPrevVolume.pending_symbols?.missing_volume?.length) {
+                  <div style="margin-top:3px; font-family:monospace; font-size:10px; color:var(--tx-fbbf24, #fbbf24);">
+                    {{ volPrevVolume.pending_symbols.missing_volume.join(', ') }}
+                  </div>
+                }
+              }
+              @if (volPrevVolume.pending_breakdown?.missing_daily_candle > 0) {
+                <div>&mdash; {{ volPrevVolume.pending_breakdown.missing_daily_candle }} have no daily candle.</div>
+              }
+              @if (volPrevVolume.pending_breakdown?.missing_previous_close > 0) {
+                <div>&mdash; {{ volPrevVolume.pending_breakdown.missing_previous_close }} have no previous close.</div>
+              }
+              @if (volPrevVolume.pending_breakdown?.insufficient_history > 0) {
+                <div>&mdash; {{ volPrevVolume.pending_breakdown.insufficient_history }} have too little
+                history for a 20-session average.</div>
+              }
+              @if (volPrevVolume.pending_breakdown?.missing_rsi > 0) {
+                <div>&mdash; {{ volPrevVolume.pending_breakdown.missing_rsi }} have no RSI.</div>
+              }
+              <div style="margin-top:4px;">Backfill that session in Data Warehouse, then screen
+              again.</div>
+              @if (volPrevVolume.reconciles === false) {
+                <div style="margin-top:4px; color:var(--tx-fca5a5, #fca5a5);">Reconciliation failed: qualified +
+                rejected + pending does not equal the number evaluated, so at least one stock
+                has no recorded outcome.</div>
+              }
+            </div>
+          </div>
+        }
               <!-- Provisional average, labelled as provisional. Computed from the rows ON SCREEN
                    and only across those that actually have a return: a stock with no measurable
                    return entering the mean as 0 would drag it towards flat and report a calm day
                    that did not happen. The "n of m priced" count makes that visible rather than
                    leaving it implied. -->
-              @if (volProvisional.stocks?.length) {
+              @if (volPrevVolume?.top10?.length) {
                 <div style="margin-bottom:8px;">
                   <span style="display:inline-flex; align-items:baseline; gap:6px;
-                               background:#0f172a; border-radius:5px; padding:3px 9px;"
+                               background:var(--surface-sunken); border-radius:5px; padding:3px 9px;"
                         title="Arithmetic mean of the Return % of the stocks listed below, across those that have one. Provisional: nothing here has been entered and the selection can still change before the cut-off.">
-                    <span style="font-size:8.5px; color:#94a3b8; text-transform:uppercase;
+                    <span style="font-size:8.5px; color:var(--text-muted); text-transform:uppercase;
                                  letter-spacing:.5px;">Today Avg Return</span>
                     @if (volProvAvgReturn() == null) {
-                      <span style="font-size:14px; font-weight:800; color:#94a3b8;">&mdash;</span>
-                      <span style="font-size:8.5px; color:#64748b;">none priced yet</span>
+                      <span style="font-size:14px; font-weight:800; color:var(--text-muted);">&mdash;</span>
+                      <span style="font-size:8.5px; color:var(--text-faint);">none priced yet</span>
                     } @else {
                       <span style="font-size:14px; font-weight:800;"
                             [class]="(volProvAvgReturn() || 0) >= 0 ? 'pos' : 'neg'">
                         {{ (volProvAvgReturn() || 0) > 0 ? '+' : '' }}{{ volProvAvgReturn() | number:'1.2-2' }}%
                       </span>
-                      <span style="font-size:8.5px; color:#64748b;">
-                        {{ volProvPricedCount() }} of {{ volProvisional.stocks.length }} priced
+                      <span style="font-size:8.5px; color:var(--text-faint);">
+                        {{ volProvPricedCount() }} of {{ volPrevVolume.top10.length }} priced
                       </span>
                     }
-                    <span style="font-size:8px; font-weight:700; color:#f59e0b; letter-spacing:.3px;">PROVISIONAL</span>
+                    <span style="font-size:8px; font-weight:700; color:var(--tx-f59e0b, #f59e0b); letter-spacing:.3px;">PROVISIONAL</span>
                   </span>
                 </div>
               }
@@ -2391,40 +2425,40 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                    and eliminated every one from a screen that never ran - but that is a question
                    asked occasionally, not a permanent fixture of the section. Collapsed by
                    default, and the control only exists on a day there is something to explain. -->
-              @if (!volProvisional.stocks?.length && hasProvFunnel(volProvisional)) {
+              @if (volPrevVolume && !volPrevVolume.top10?.length && hasProvFunnel(volPrevVolume)) {
                 <button class="btn-outline" style="font-size:9px; padding:3px 10px; margin-bottom:8px;"
                         (click)="volProvFunnelOpen = !volProvFunnelOpen"
                         title="Account for the empty list: how many stocks each condition removed.">
                   {{ volProvFunnelOpen ? 'Hide' : 'Why is this empty?' }}
                 </button>
               }
-              @if (!volProvisional.stocks?.length && hasProvFunnel(volProvisional) && volProvFunnelOpen) {
-                <div style="font-size:9.5px; color:#cbd5e1; background:#0f172a; border-radius:6px;
+              @if (volPrevVolume && !volPrevVolume.top10?.length && hasProvFunnel(volPrevVolume) && volProvFunnelOpen) {
+                <div style="font-size:9.5px; color:var(--text-2); background:var(--surface-sunken); border-radius:6px;
                             padding:8px 10px; margin-bottom:8px;">
-                  <div style="font-weight:800; color:#94a3b8; margin-bottom:5px;">
+                  <div style="font-weight:800; color:var(--text-muted); margin-bottom:5px;">
                     Where the stocks went &mdash; in the order the conditions are evaluated
                   </div>
-                  @for (r of provFunnelRows(volProvisional); track r.label) {
+                  @for (r of provFunnelRows(volPrevVolume); track r.label) {
                     <div style="display:flex; justify-content:space-between; gap:10px;
-                                padding:2px 0; border-bottom:1px solid #1e293b;">
-                      <span [style.color]="r.kind === 'in' ? '#5ff5cd'
-                                         : (r.kind === 'pending' ? '#fde68a' : '#cbd5e1')">
+                                padding:2px 0; border-bottom:1px solid var(--surface);">
+                      <span [style.color]="r.kind === 'in' ? 'var(--tx-5ff5cd, #5ff5cd)'
+                                         : (r.kind === 'pending' ? 'var(--tx-fde68a, #fde68a)' : 'var(--text-2)')">
                         {{ r.label }}
                       </span>
                       <span style="font-weight:800;"
-                            [style.color]="r.kind === 'in' ? '#5ff5cd'
-                                         : (r.kind === 'pending' ? '#fde68a' : '#94a3b8')">
+                            [style.color]="r.kind === 'in' ? 'var(--tx-5ff5cd, #5ff5cd)'
+                                         : (r.kind === 'pending' ? 'var(--tx-fde68a, #fde68a)' : 'var(--text-muted)')">
                         {{ r.count | number:'1.0-0' }}
                       </span>
                     </div>
                   }
-                  <div style="margin-top:5px; color:#64748b;">
+                  <div style="margin-top:5px; color:var(--text-faint);">
                     Amber rows are stocks that could NOT be judged for want of data, which is not
                     the same as failing the condition.
                   </div>
                 </div>
               }
-              @if (volProvisional.stocks?.length) {
+              @if (volPrevVolume?.top10?.length) {
                 <div class="rwd-scroll">
                   <table style="width:100%; border-collapse:collapse; min-width:720px;">
                     <thead>
@@ -2446,40 +2480,45 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                         <th class="sb-hdr" style="text-align:right;">Return %</th>
                         <th class="sb-hdr" style="text-align:right;">Volume</th>
                         <th class="sb-hdr" style="text-align:right;">20D Avg</th>
-                        <th class="sb-hdr" style="text-align:right;" title="Current day volume over the 20-session average. The list is ordered by RAW traded volume, not by this ratio.">Ratio</th>
+                        <th class="sb-hdr" style="text-align:right;" title="Current day volume over the 20-session average. Must be above 1 to qualify.">Ratio</th>
+                        <th class="sb-hdr" style="text-align:right;" title="Relative Strength: the stock's 55-session return minus Nifty 500's over the same 55 sessions, in percentage points. The top 5 are the highest RS.">RS 55D</th>
                         <th class="sb-hdr" style="text-align:right;">RSI</th>
                         <th class="sb-hdr" style="text-align:center;">Status</th>
                         <th class="sb-hdr" style="text-align:center;" title="Buy or sell this one stock, on its own">Action</th>
                       </tr>
                     </thead>
                     <tbody>
-                      @for (p of volProvisional.stocks; track p.symbol) {
+                      @for (p of volPrevVolume.top10; track p.symbol) {
                         <tr>
-                          <td class="sb-cell" style="text-align:center; font-weight:700; color:#facc15;">{{ p.rank }}</td>
-                          <td class="sb-cell" style="color:#fff; font-weight:700;">{{ p.symbol }}</td>
-                          <td class="sb-cell" style="color:#cbd5e1;">{{ p.sector || '-' }}</td>
-                          <td class="sb-cell" style="text-align:right; color:#94a3b8;">{{ p.previous_close != null ? (p.previous_close | number:'1.2-2') : '-' }}</td>
-                          <td class="sb-cell" style="text-align:right; color:#cbd5e1;">{{ p.base_price != null ? (p.base_price | number:'1.2-2') : '-' }}</td>
+                          <td class="sb-cell" style="text-align:center; font-weight:700; color:var(--tx-facc15, #facc15);">{{ p.rank }}</td>
+                          <td class="sb-cell" style="color:var(--tx-ffffff, #fff); font-weight:700;">{{ p.symbol }}</td>
+                          <td class="sb-cell" style="color:var(--text-2);">{{ p.sector || '-' }}</td>
+                          <td class="sb-cell" style="text-align:right; color:var(--text-muted);">{{ p.previous_close != null ? (p.previous_close | number:'1.2-2') : '-' }}</td>
+                          <td class="sb-cell" style="text-align:right; color:var(--text-2);">{{ p.base_price != null ? (p.base_price | number:'1.2-2') : '-' }}</td>
                           <!-- Dash, not zero. Before the cut-off there is no entry price yet, and
                                a 0 would read as one that had been captured. -->
-                          <td class="sb-cell" style="text-align:right; color:#cbd5e1;">{{ p.entry_price != null ? (p.entry_price | number:'1.2-2') : '-' }}</td>
-                          <td class="sb-cell" style="text-align:right; color:#fff; font-weight:600;">{{ p.current_price != null ? (p.current_price | number:'1.2-2') : '-' }}</td>
+                          <td class="sb-cell" style="text-align:right; color:var(--text-2);">{{ p.entry_price != null ? (p.entry_price | number:'1.2-2') : '-' }}</td>
+                          <td class="sb-cell" style="text-align:right; color:var(--tx-ffffff, #fff); font-weight:600;">{{ p.current_price != null ? (p.current_price | number:'1.2-2') : '-' }}</td>
                           <td class="sb-cell" style="text-align:right;"
                               [class]="p.return_pct == null ? '' : ((p.return_pct || 0) >= 0 ? 'pos' : 'neg')">
                             {{ p.return_pct != null ? ((p.return_pct | number:'1.2-2') + '%') : '-' }}</td>
-                          <td class="sb-cell" style="text-align:right; color:#94a3b8;">{{ p.volume != null ? (p.volume | number:'1.0-0') : '-' }}</td>
-                          <td class="sb-cell" style="text-align:right; color:#64748b;">{{ p.avg_20d_volume != null ? (p.avg_20d_volume | number:'1.0-0') : '-' }}</td>
+                          <td class="sb-cell" style="text-align:right; color:var(--text-muted);">{{ p.volume != null ? (p.volume | number:'1.0-0') : '-' }}</td>
+                          <td class="sb-cell" style="text-align:right; color:var(--text-faint);">{{ p.avg_20d_volume != null ? (p.avg_20d_volume | number:'1.0-0') : '-' }}</td>
                           <td class="sb-cell" style="text-align:right; font-weight:800;"
                               [style.color]="ratioColor(p.volume_ratio)">
                             {{ p.volume_ratio != null ? ((p.volume_ratio | number:'1.2-2') + 'x') : '-' }}
                             @if (p.volume_window_full === false) {
-                              <div style="font-size:8px; font-weight:700; color:#fbbf24;">{{ p.volume_sessions }}d</div>
+                              <div style="font-size:8px; font-weight:700; color:var(--tx-fbbf24, #fbbf24);">{{ p.volume_sessions }}d</div>
                             }</td>
-                          <td class="sb-cell" style="text-align:right; color:#cbd5e1;">{{ p.rsi14 != null ? (p.rsi14 | number:'1.1-1') : '-' }}</td>
+                          <td class="sb-cell" style="text-align:right; font-weight:800;"
+                              [style.color]="p.rs_55d == null ? 'var(--text-faint)' : (p.rs_55d >= 0 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)')"
+                              [title]="rsTitle(p)">
+                            {{ p.rs_55d != null ? ((p.rs_55d > 0 ? '+' : '') + (p.rs_55d | number:'1.2-2')) : '-' }}</td>
+                          <td class="sb-cell" style="text-align:right; color:var(--text-2);">{{ p.rsi14 != null ? (p.rsi14 | number:'1.1-1') : '-' }}</td>
                           <td class="sb-cell" style="text-align:center;">
                             <span style="font-size:9px; font-weight:800; border-radius:999px; padding:2px 8px;"
-                                  [style.background]="p.qualification_status === 'Qualified' ? '#0b3b37' : '#3a2608'"
-                                  [style.color]="p.qualification_status === 'Qualified' ? '#5ff5cd' : '#fde68a'">
+                                  [style.background]="p.qualification_status === 'Qualified' ? 'var(--bg-0b3b37, #0b3b37)' : 'var(--bg-3a2608, #3a2608)'"
+                                  [style.color]="p.qualification_status === 'Qualified' ? 'var(--tx-5ff5cd, #5ff5cd)' : 'var(--tx-fde68a, #fde68a)'">
                               {{ p.qualification_status || 'Qualified' }}</span>
                           </td>
                           <td class="sb-cell" style="text-align:center; white-space:nowrap;">
@@ -2495,23 +2534,19 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                     </tbody>
                   </table>
                 </div>
+              } @else if (!volPrevVolume) {
+                <div style="font-size:10.5px; color:var(--text-muted);"><span class="spin"></span> Screening the session&hellip;</div>
               } @else {
-                <div style="font-size:10.5px; color:#94a3b8;">{{ volProvisional.message || 'Nothing meets the entry test right now.' }}</div>
+                <div style="font-size:10.5px; color:var(--text-muted);">{{ volPrevVolume.message || 'Nothing meets the entry test right now.' }}</div>
               }
             </div>
-          }
 
-          <div style="font-size:9.5px; color:#64748b; margin-bottom:10px;">
-            {{ volTop.pipeline }}
-            @if (volTop.price_basis) { <span style="margin-left:8px;">&middot; {{ volTop.price_basis }}</span> }
-          </div>
-        } @else if (volTopLoading) {
-          <div style="font-size:11px; color:#94a3b8; padding:10px 0;">Identifying and ranking&hellip;</div>
-        } @else if (volTop && !volTop.top10?.length) {
-          <div style="font-size:11px; color:#94a3b8; padding:10px 0;">
-            {{ volTop.message || 'No stock met the entry rules.' }}
-          </div>
-        }
+          @if (volPrevVolume?.pipeline) {
+            <div style="font-size:9.5px; color:var(--text-faint); margin-bottom:10px;">
+              {{ volPrevVolume.pipeline }}
+              @if (volPrevVolume.price_basis) { <span style="margin-left:8px;">&middot; {{ volPrevVolume.price_basis }}</span> }
+            </div>
+          }
 
         <!-- Chart header: the chart's own name on the left, and everything that describes
              or controls it on the right, in one line. The range and totals sat in one band and
@@ -2521,33 +2556,33 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
           <div id="chartHeadRowVol"
                style="display:flex; align-items:center; justify-content:space-between; gap:12px;
                       flex-wrap:wrap; padding:6px 10px; margin-bottom:8px;
-                      background:#0f172a; border-radius:6px; font-size:11px;">
-            <span style="font-size:11.5px; font-weight:800; color:#e2e8f0; white-space:nowrap;">
+                      background:var(--surface-sunken); border-radius:6px; font-size:11px;">
+            <span style="font-size:11.5px; font-weight:800; color:var(--text); white-space:nowrap;">
               RSI 45 with Volume
             </span>
             <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
               @if (volResult) {
-                <span style="color:#94a3b8;">{{ volResult.from_date }} &rarr; {{ volResult.to_date }}</span>
-                <span style="color:#94a3b8;">Avg
-                  <strong [style.color]="volResult.avg_return >= 0 ? '#22c55e' : '#ef4444'">{{ volResult.avg_return | number:'1.2-2' }}%</strong>
+                <span style="color:var(--text-muted);">{{ volResult.from_date }} &rarr; {{ volResult.to_date }}</span>
+                <span style="color:var(--text-muted);">Avg
+                  <strong [style.color]="volResult.avg_return >= 0 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)'">{{ volResult.avg_return | number:'1.2-2' }}%</strong>
                 </span>
-                <span style="color:#94a3b8;">Days <strong style="color:#e2e8f0;">{{ volResult.days_with_data }}</strong></span>
-                <span style="color:#22c55e;">Up {{ volResult.winning_days }}</span>
-                <span style="color:#ef4444;">Down {{ volResult.losing_days }}</span>
+                <span style="color:var(--text-muted);">Days <strong style="color:var(--text);">{{ volResult.days_with_data }}</strong></span>
+                <span style="color:var(--tx-22c55e, #22c55e);">Up {{ volResult.winning_days }}</span>
+                <span style="color:var(--tx-ef4444, #ef4444);">Down {{ volResult.losing_days }}</span>
                 @if (volResult.days_skipped) {
-                  <span style="color:#f59e0b;" title="Trading days that could not be settled - no next-day close stored yet, or no stock under the price met the entry rules.">Unsettled {{ volResult.days_skipped }}</span>
+                  <span style="color:var(--tx-f59e0b, #f59e0b);" title="Trading days that could not be settled - no next-day close stored yet, or no stock under the price met the entry rules.">Unsettled {{ volResult.days_skipped }}</span>
                 }
               }
-              <span style="width:1px; height:16px; background:#334155;"></span>
+              <span style="width:1px; height:16px; background:var(--border-strong);"></span>
               <span style="display:inline-flex; align-items:center; gap:5px;">
-                <label style="font-size:10px; color:#94a3b8; text-transform:uppercase; letter-spacing:.4px;">Holding period</label>
+                <label style="font-size:10px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.4px;">Holding period</label>
                 <select class="select-sm" [ngModel]="volHoldingDay" (ngModelChange)="setVolHoldingDay($event)"
                         title="Return this many trading days after entry, measured from the entry price.">
                   @for (dnum of holdingDayChoices; track dnum) { <option [ngValue]="dnum">Day {{ dnum }}</option> }
                 </select>
               </span>
               <span style="display:inline-flex; align-items:center; gap:5px;">
-                <label style="font-size:10px; color:#94a3b8; text-transform:uppercase; letter-spacing:.4px;">Bars on screen</label>
+                <label style="font-size:10px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.4px;">Bars on screen</label>
                 <select class="select-sm" [ngModel]="barsOnScreen" (ngModelChange)="setBarsOnScreen($event)"
                         title="How many of the most recent bars to draw. The figures below follow the same window.">
                   @for (n of barsOnScreenChoices; track n) { <option [ngValue]="n">{{ barsLabel(n) }}</option> }
@@ -2556,27 +2591,27 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
             </div>
           </div>
           <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:center; padding:6px 10px;
-                      margin-bottom:8px; background:#0f172a; border-radius:6px; font-size:11px;">
-            <span style="color:#94a3b8;">Holding <strong style="color:#e2e8f0;">Day {{ volHoldingDay }}</strong></span>
-            <span style="color:#94a3b8;">Trades <strong style="color:#e2e8f0;">{{ volHoldingStats.trades }}</strong></span>
-            <span style="color:#22c55e;">Win {{ volHoldingStats.wins }}</span>
-            <span style="color:#ef4444;">Loss {{ volHoldingStats.losses }}</span>
+                      margin-bottom:8px; background:var(--surface-sunken); border-radius:6px; font-size:11px;">
+            <span style="color:var(--text-muted);">Holding <strong style="color:var(--text);">Day {{ volHoldingDay }}</strong></span>
+            <span style="color:var(--text-muted);">Trades <strong style="color:var(--text);">{{ volHoldingStats.trades }}</strong></span>
+            <span style="color:var(--tx-22c55e, #22c55e);">Win {{ volHoldingStats.wins }}</span>
+            <span style="color:var(--tx-ef4444, #ef4444);">Loss {{ volHoldingStats.losses }}</span>
             <!-- Shown only when there is one. A trade that opened and closed at the
                  same price is neither a win nor a loss, and it was counted as a loss. -->
             @if (volHoldingStats.breakeven > 0) {
-              <span style="color:#94a3b8;">Breakeven {{ volHoldingStats.breakeven }}</span>
+              <span style="color:var(--text-muted);">Breakeven {{ volHoldingStats.breakeven }}</span>
             }
-            <span style="color:#94a3b8;">Win Rate
-              <strong [style.color]="volHoldingStats.winRate >= 60 ? '#22c55e' : '#e2e8f0'">{{ volHoldingStats.winRate | number:'1.1-1' }}%</strong>
+            <span style="color:var(--text-muted);">Win Rate
+              <strong [style.color]="volHoldingStats.winRate >= 60 ? 'var(--tx-22c55e, #22c55e)' : 'var(--text)'">{{ volHoldingStats.winRate | number:'1.1-1' }}%</strong>
             </span>
-            <span style="color:#94a3b8;">Avg
-              <strong [style.color]="volHoldingStats.avg >= 0 ? '#22c55e' : '#ef4444'">{{ volHoldingStats.avg | number:'1.2-2' }}%</strong>
+            <span style="color:var(--text-muted);">Avg
+              <strong [style.color]="volHoldingStats.avg >= 0 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)'">{{ volHoldingStats.avg | number:'1.2-2' }}%</strong>
             </span>
-            <span style="color:#94a3b8;">Median
-              <strong [style.color]="volHoldingStats.median >= 0 ? '#22c55e' : '#ef4444'">{{ volHoldingStats.median | number:'1.2-2' }}%</strong>
+            <span style="color:var(--text-muted);">Median
+              <strong [style.color]="volHoldingStats.median >= 0 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)'">{{ volHoldingStats.median | number:'1.2-2' }}%</strong>
             </span>
-            <span style="color:#94a3b8;" title="Gross profit divided by gross loss across every trade at this holding day">Profit Factor
-              <strong style="color:#e2e8f0;">{{ volHoldingStats.profitFactor == null ? 'no losses' : (volHoldingStats.profitFactor | number:'1.2-2') }}</strong>
+            <span style="color:var(--text-muted);" title="Gross profit divided by gross loss across every trade at this holding day">Profit Factor
+              <strong style="color:var(--text);">{{ volHoldingStats.profitFactor == null ? 'no losses' : (volHoldingStats.profitFactor | number:'1.2-2') }}</strong>
             </span>
           </div>
         }
@@ -2585,7 +2620,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
              fixed 200px with fixed padding, which on a phone left a band of dead
              space above the bars and clipped the labels below them. The bar
              calculation is untouched - O.28 is explicit that only the layout changes. -->
-        <div class="bar-strip">
+        <div class="bar-strip" [class.is-empty]="!volTrend.length">
           <div class="bar-axis"></div>
           @for (d of volHoldingBars; track d.batch_id) {
             <div style="display:flex; flex-direction:column; align-items:center; gap:2px; min-width:38px;"
@@ -2600,64 +2635,64 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                 <div style="font-size:7px; font-weight:700; writing-mode:vertical-rl;
                             text-orientation:mixed; height:64px; display:flex; align-items:flex-end;
                             justify-content:center; letter-spacing:.3px;"
-                     [style.color]="d.no_price ? '#ef4444' : '#f59e0b'">{{ d.no_price ? 'No Price' : 'No Match' }}</div>
+                     [style.color]="d.no_price ? 'var(--tx-ef4444, #ef4444)' : 'var(--tx-f59e0b, #f59e0b)'">{{ d.no_price ? 'No Price' : 'No Match' }}</div>
                 <div style="width:16px; height:2px; border-radius:1px;"
-                     [style.background]="d.no_price ? '#7f1d1d' : '#3a4a5f'"></div>
+                     [style.background]="d.no_price ? 'var(--bg-7f1d1d, #7f1d1d)' : 'var(--border-strong)'"></div>
               } @else if (d.is_provisional) {
                 <!-- Dotted and amber, labelled. A solid bar would claim a result from a selection
                      that is still changing and that nobody has entered. -->
                 <div style="font-size:8px; font-weight:700;"
-                     [style.color]="(d.day_return || 0) >= 0 ? '#22c55e' : '#ef4444'">
+                     [style.color]="(d.day_return || 0) >= 0 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)'">
                   {{ d.day_return != null ? (d.day_return | number:'1.1-1') : '' }}
                 </div>
                 <div [style.height]="barH(d.day_return || 0, volTrendMax)+'px'"
                      style="width:22px; border-radius:2px; background:transparent;
-                            border:1.5px dotted #f59e0b;"></div>
-                <div style="font-size:6.5px; font-weight:700; color:#f59e0b; letter-spacing:.2px;">PROV</div>
+                            border:1.5px dotted var(--bd-f59e0b, #f59e0b);"></div>
+                <div style="font-size:6.5px; font-weight:700; color:var(--tx-f59e0b, #f59e0b); letter-spacing:.2px;">PROV</div>
               } @else if (d.is_open) {
                 <div style="font-size:8px; font-weight:700;"
-                     [style.color]="(d.open_return || 0) >= 0 ? '#22c55e' : '#ef4444'">
+                     [style.color]="(d.open_return || 0) >= 0 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)'">
                   {{ d.open_return != null ? (d.open_return | number:'1.1-1') : '' }}
                 </div>
 
                 <!-- Hollow, because it is not a result yet: the position is still running and this
                      number will keep moving until it settles. -->
                 <div [style.height]="barH(d.open_return || 0, volTrendMax)+'px'"
-                     [style.border]="'1.5px dashed ' + ((d.open_return || 0) >= 0 ? '#22c55e' : '#ef4444')"
+                     [style.border]="'1.5px dashed ' + ((d.open_return || 0) >= 0 ? 'var(--bd-22c55e, #22c55e)' : 'var(--bd-ef4444, #ef4444)')"
                      style="width:22px; border-radius:2px; background:transparent;"></div>
-                <div style="font-size:6.5px; font-weight:700; color:#facc15; letter-spacing:.2px;">OPEN</div>
+                <div style="font-size:6.5px; font-weight:700; color:var(--tx-facc15, #facc15); letter-spacing:.2px;">OPEN</div>
               } @else if (d.day_return == null) {
                 <!-- The trades exist but this holding day has not traded yet. Shown as absent
                      rather than as 0%, which would read as a flat day that never happened. -->
-                <div style="font-size:7px; font-weight:700; color:#64748b; writing-mode:vertical-rl;
+                <div style="font-size:7px; font-weight:700; color:var(--text-faint); writing-mode:vertical-rl;
                             text-orientation:mixed; height:56px; display:flex; align-items:flex-end;
                             justify-content:center;">Day {{ volHoldingDay }} pending</div>
-                <div style="width:16px; height:2px; background:#3a4a5f; border-radius:1px;"></div>
+                <div style="width:16px; height:2px; background:var(--border-strong); border-radius:1px;"></div>
               } @else {
                 <div style="font-size:8px; font-weight:700;"
-                     [style.color]="d.day_return >= 0 ? '#22c55e' : '#ef4444'">
+                     [style.color]="d.day_return >= 0 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)'">
                   {{ d.day_return | number:'1.1-1' }}
                 </div>
                 <div class="bar-chart-bar"
                      [style.height]="barH(d.day_return, volHoldingMax)+'px'"
-                     [style.background]="d.day_return >= 0 ? '#1d6adb' : '#dc2626'"
-                     [title]="d.trade_date + ' - Day ' + volHoldingDay + ': average of ' + d.day_trades + ' trade(s)'"></div>
+                     [style.background]="d.day_return >= 0 ? 'var(--primary)' : 'var(--bg-dc2626, #dc2626)'"
+                     [title]="'Return earned ' + (d.label_date || d.trade_date) + ' by the stocks picked ' + d.trade_date + ' - Day ' + volHoldingDay + ': average of ' + d.day_trades + ' trade(s)'"></div>
               }
-              <div style="font-size:8.5px; color:#94a3b8; white-space:nowrap; margin-top:7px; width:100%; text-align:center; letter-spacing:-.1px;">
-                {{ formatChartDate(d.trade_date) }}
+              <div style="font-size:8.5px; color:var(--text-muted); white-space:nowrap; margin-top:7px; width:100%; text-align:center; letter-spacing:-.1px;">
+                {{ formatChartDate(d.label_date || d.trade_date) }}
               </div>
             </div>
           }
           @if (!volTrend.length && !volRefreshing) {
-            <div style="color:#94a3b8; font-size:11px; padding:18px 20px; width:100%; line-height:1.65;">
-              <div style="font-weight:700; color:#e2e8f0; margin-bottom:6px;">Nothing to show for this basket yet.</div>
-              <div>Pick a date range and press <strong style="color:#cbd5e1;">Run</strong>. Each day is
+            <div class="bar-empty" style="color:var(--text-muted); font-size:11px; padding:18px 20px; width:100%; line-height:1.65;">
+              <div style="font-weight:700; color:var(--text); margin-bottom:6px;">Nothing to show for this basket yet.</div>
+              <div>Pick a date range and press <strong style="color:var(--text-2);">Run</strong>. Each day is
               rebuilt from stored prices, keeping the stocks that met the entry rules that day,
               then measured at the next trading day&rsquo;s sell time.</div>
             </div>
           }
           @if (volRefreshing) {
-            <div style="color:#94a3b8; font-size:11px; padding:20px; width:100%; text-align:center;">
+            <div class="bar-loading" style="color:var(--text-muted); font-size:11px; padding:20px; width:100%; text-align:center;">
               Rebuilding each trading day&hellip;
             </div>
           }
@@ -2679,16 +2714,16 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
      the section header, where the mandatory conditions ran together and the shortlist rule was
      easy to read as an eligibility filter. -->
 @if (prevDayAllOpen) {
-  <div style="position:fixed; inset:0; z-index:9000; background:rgba(4,8,15,.93);
+  <div style="position:fixed; inset:0; z-index:9000; background:var(--bga-04080f-93, rgba(4,8,15,.93));
               display:flex; align-items:flex-start; justify-content:center;
               padding:24px 16px; overflow-y:auto;"
        (click)="prevDayAllOpen = false">
-    <div style="max-width:1000px; width:100%; background:#101a2b; border:1px solid #27415f;
+    <div style="max-width:1000px; width:100%; background:var(--surface-sunken); border:1px solid var(--border-strong);
                 border-radius:10px; padding:20px 24px;"
          (click)="$event.stopPropagation()">
       <div style="display:flex; align-items:baseline; justify-content:space-between;
                   gap:12px; margin-bottom:10px;">
-        <div style="font-size:14px; font-weight:800; color:#facc15;">
+        <div style="font-size:14px; font-weight:800; color:var(--tx-facc15, #facc15);">
           All qualifying stocks &mdash; {{ prevDayAll?.as_of || 'session unknown' }}
         </div>
         <button class="btn-outline" style="font-size:10px; padding:3px 12px;"
@@ -2702,7 +2737,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
         wider list those five came from, but it is computed from the data as it stands now and its
         membership can differ from what was frozen.
         @if (prevDayAllSessionMismatch()) {
-          <div style="margin-top:6px; color:#fca5a5; font-weight:700;">
+          <div style="margin-top:6px; color:var(--tx-fca5a5, #fca5a5); font-weight:700;">
             This list is for the {{ prevDayAll?.as_of }} session, while the frozen list above was
             stored for {{ volPrev?.trade_date }}. They are different sessions.
           </div>
@@ -2710,7 +2745,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
       </div>
 
       @if (prevDayAll?.top10?.length) {
-        <div style="font-size:10.5px; color:#94a3b8; margin-bottom:8px;">
+        <div style="font-size:10.5px; color:var(--text-muted); margin-bottom:8px;">
           {{ prevDayAll.top10.length }} stock(s) passed the entry test
           @if (prevDayAll.qualifying_count) { &middot; {{ prevDayAll.qualifying_count }} qualified in total }
         </div>
@@ -2733,20 +2768,20 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
             <tbody>
               @for (q of prevDayAll.top10; track q.symbol; let i = $index) {
                 <tr>
-                  <td class="sb-cell" style="text-align:center; color:#64748b;">{{ i + 1 }}</td>
-                  <td class="sb-cell" style="color:#fff; font-weight:700;">{{ q.symbol }}</td>
-                  <td class="sb-cell" style="color:#cbd5e1;">{{ q.sector || '-' }}</td>
-                  <td class="sb-cell" style="text-align:right; color:#94a3b8;">{{ q.previous_close | number:'1.2-2' }}</td>
-                  <td class="sb-cell" style="text-align:right; color:#cbd5e1;">{{ q.base_price | number:'1.2-2' }}</td>
-                  <td class="sb-cell" style="text-align:right; color:#fff; font-weight:600;">{{ q.current_price | number:'1.2-2' }}</td>
+                  <td class="sb-cell" style="text-align:center; color:var(--text-faint);">{{ i + 1 }}</td>
+                  <td class="sb-cell" style="color:var(--tx-ffffff, #fff); font-weight:700;">{{ q.symbol }}</td>
+                  <td class="sb-cell" style="color:var(--text-2);">{{ q.sector || '-' }}</td>
+                  <td class="sb-cell" style="text-align:right; color:var(--text-muted);">{{ q.previous_close | number:'1.2-2' }}</td>
+                  <td class="sb-cell" style="text-align:right; color:var(--text-2);">{{ q.base_price | number:'1.2-2' }}</td>
+                  <td class="sb-cell" style="text-align:right; color:var(--tx-ffffff, #fff); font-weight:600;">{{ q.current_price | number:'1.2-2' }}</td>
                   <td class="sb-cell" style="text-align:right;"
                       [class]="(q.return_pct || 0) >= 0 ? 'pos' : 'neg'">{{ q.return_pct | number:'1.2-2' }}%</td>
-                  <td class="sb-cell" style="text-align:right; color:#cbd5e1;">{{ q.rsi14 ? (q.rsi14 | number:'1.1-1') : '-' }}</td>
-                  <td class="sb-cell" style="text-align:right; color:#94a3b8;">
+                  <td class="sb-cell" style="text-align:right; color:var(--text-2);">{{ q.rsi14 ? (q.rsi14 | number:'1.1-1') : '-' }}</td>
+                  <td class="sb-cell" style="text-align:right; color:var(--text-muted);">
                     {{ q.stoch_k == null ? '-' : (q.stoch_k | number:'1.1-1') }} /
                     {{ q.stoch_d == null ? '-' : (q.stoch_d | number:'1.1-1') }}
                   </td>
-                  <td class="sb-cell" style="text-align:right; font-weight:800; color:#fbbf24;">
+                  <td class="sb-cell" style="text-align:right; font-weight:800; color:var(--tx-fbbf24, #fbbf24);">
                     {{ q.volume_ratio ? (q.volume_ratio | number:'1.2-2') + 'x' : '-' }}</td>
                 </tr>
               }
@@ -2766,12 +2801,12 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
        verdict. The stepped table says how many; this says which, and lets a reader check the
        call instead of taking it on trust. -->
   <div class="status-backdrop" (click)="screenedOpen = false">
-    <div style="background:#0b1526; border:1px solid #233852; max-width:1100px; width:94%;
+    <div style="background:var(--surface-sunken); border:1px solid var(--border); max-width:1100px; width:94%;
                 max-height:84vh; overflow:auto; border-radius:10px; padding:20px 24px;"
          (click)="$event.stopPropagation()">
       <div style="display:flex; align-items:baseline; justify-content:space-between;
                   gap:12px; margin-bottom:10px;">
-        <div style="font-size:14px; font-weight:800; color:#facc15;">
+        <div style="font-size:14px; font-weight:800; color:var(--tx-facc15, #facc15);">
           Screening detail &mdash; {{ screenedTitle }}
         </div>
         <button class="btn-outline" style="font-size:10px; padding:3px 12px;"
@@ -2783,8 +2818,8 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
       <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
         @for (f of ['ALL', 'Qualified', 'Rejected', 'Pending']; track f) {
           <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
-                  [style.borderColor]="screenedFilter === f ? '#facc15' : ''"
-                  [style.color]="screenedFilter === f ? '#facc15' : ''"
+                  [style.borderColor]="screenedFilter === f ? 'var(--bd-facc15, #facc15)' : ''"
+                  [style.color]="screenedFilter === f ? 'var(--tx-facc15, #facc15)' : ''"
                   (click)="screenedFilter = f">
             {{ f === 'ALL' ? 'All' : f }} {{ screenedCount(f) }}
           </button>
@@ -2792,7 +2827,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
       </div>
 
       @if (screenedSrc?.screened_truncated) {
-        <p style="color:#fbbf24; font-size:11px; font-weight:700; margin:0 0 8px;">
+        <p style="color:var(--tx-fbbf24, #fbbf24); font-size:11px; font-weight:700; margin:0 0 8px;">
           Showing the first {{ screenedSrc.screened_cap }} rejections only &mdash; the run had
           more. Narrow the date or the universe to see the rest.
         </p>
@@ -2819,25 +2854,25 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
           <tbody>
             @for (r of screenedFiltered(); track r.symbol + (r.failed_condition || '')) {
               <tr>
-                <td class="sb-cell" style="color:#fff; font-weight:700;">{{ r.symbol }}</td>
+                <td class="sb-cell" style="color:var(--tx-ffffff, #fff); font-weight:700;">{{ r.symbol }}</td>
                 <!-- A dash where a figure was never measured. Nothing is shown as 0: a stock
                      dropped before the volume test has no ratio, and a 0 would read as one. -->
-                <td class="sb-cell" style="text-align:right; color:#94a3b8;">{{ r.previous_close != null ? (r.previous_close | number:'1.2-2') : '-' }}</td>
-                <td class="sb-cell" style="text-align:right; color:#cbd5e1;">{{ r.base_price != null ? (r.base_price | number:'1.2-2') : '-' }}</td>
-                <td class="sb-cell" style="text-align:right; color:#fff;">{{ r.current_price != null ? (r.current_price | number:'1.2-2') : '-' }}</td>
-                <td class="sb-cell" style="text-align:right; color:#94a3b8;">{{ r.volume != null ? (r.volume | number:'1.0-0') : '-' }}</td>
-                <td class="sb-cell" style="text-align:right; color:#64748b;">{{ r.avg_20d_volume != null ? (r.avg_20d_volume | number:'1.0-0') : '-' }}</td>
+                <td class="sb-cell" style="text-align:right; color:var(--text-muted);">{{ r.previous_close != null ? (r.previous_close | number:'1.2-2') : '-' }}</td>
+                <td class="sb-cell" style="text-align:right; color:var(--text-2);">{{ r.base_price != null ? (r.base_price | number:'1.2-2') : '-' }}</td>
+                <td class="sb-cell" style="text-align:right; color:var(--tx-ffffff, #fff);">{{ r.current_price != null ? (r.current_price | number:'1.2-2') : '-' }}</td>
+                <td class="sb-cell" style="text-align:right; color:var(--text-muted);">{{ r.volume != null ? (r.volume | number:'1.0-0') : '-' }}</td>
+                <td class="sb-cell" style="text-align:right; color:var(--text-faint);">{{ r.avg_20d_volume != null ? (r.avg_20d_volume | number:'1.0-0') : '-' }}</td>
                 <td class="sb-cell" style="text-align:right; font-weight:700;"
                     [style.color]="ratioColor(r.volume_ratio)">{{ r.volume_ratio != null ? ((r.volume_ratio | number:'1.2-2') + 'x') : '-' }}</td>
-                <td class="sb-cell" style="text-align:right; color:#cbd5e1;">{{ r.rsi14 != null ? (r.rsi14 | number:'1.1-1') : '-' }}</td>
-                <td class="sb-cell" style="text-align:right; color:#cbd5e1;">{{ r.stoch_k != null ? (r.stoch_k | number:'1.1-1') : '-' }}</td>
-                <td class="sb-cell" style="text-align:right; color:#cbd5e1;">{{ r.stoch_d != null ? (r.stoch_d | number:'1.1-1') : '-' }}</td>
-                <td class="sb-cell" style="color:#94a3b8; font-size:10.5px;">{{ r.failed_condition || '-' }}</td>
+                <td class="sb-cell" style="text-align:right; color:var(--text-2);">{{ r.rsi14 != null ? (r.rsi14 | number:'1.1-1') : '-' }}</td>
+                <td class="sb-cell" style="text-align:right; color:var(--text-2);">{{ r.stoch_k != null ? (r.stoch_k | number:'1.1-1') : '-' }}</td>
+                <td class="sb-cell" style="text-align:right; color:var(--text-2);">{{ r.stoch_d != null ? (r.stoch_d | number:'1.1-1') : '-' }}</td>
+                <td class="sb-cell" style="color:var(--text-muted); font-size:10.5px;">{{ r.failed_condition || '-' }}</td>
                 <td class="sb-cell">
                   <!-- Amber for Pending, not red: a stock nothing could measure has not failed. -->
                   <span style="font-size:9px; font-weight:800; border-radius:999px; padding:2px 8px;"
-                        [style.background]="r.status === 'Qualified' ? '#0b3b37' : r.status === 'Pending' ? '#3a2608' : '#2a0f0f'"
-                        [style.color]="r.status === 'Qualified' ? '#5ff5cd' : r.status === 'Pending' ? '#fde68a' : '#fca5a5'">
+                        [style.background]="r.status === 'Qualified' ? 'var(--bg-0b3b37, #0b3b37)' : r.status === 'Pending' ? 'var(--bg-3a2608, #3a2608)' : 'var(--bg-2a0f0f, #2a0f0f)'"
+                        [style.color]="r.status === 'Qualified' ? 'var(--tx-5ff5cd, #5ff5cd)' : r.status === 'Pending' ? 'var(--tx-fde68a, #fde68a)' : 'var(--tx-fca5a5, #fca5a5)'">
                     {{ r.status }}</span>
                 </td>
               </tr>
@@ -2847,7 +2882,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
       </div>
 
       @if (!screenedFiltered().length) {
-        <p style="color:#94a3b8; font-size:11.5px; margin:10px 0 0;">
+        <p style="color:var(--text-muted); font-size:11.5px; margin:10px 0 0;">
           No stock in this category for the session screened.
         </p>
       }
@@ -2856,16 +2891,16 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
 }
 
 @if (volStrategyDetailsOpen) {
-  <div style="position:fixed; inset:0; z-index:9000; background:rgba(4,8,15,.93);
+  <div style="position:fixed; inset:0; z-index:9000; background:var(--bga-04080f-93, rgba(4,8,15,.93));
               display:flex; align-items:flex-start; justify-content:center;
               padding:24px 16px; overflow-y:auto;"
        (click)="volStrategyDetailsOpen = false">
-    <div style="max-width:860px; width:100%; background:#101a2b; border:1px solid #27415f;
+    <div style="max-width:860px; width:100%; background:var(--surface-sunken); border:1px solid var(--border-strong);
                 border-radius:10px; padding:22px 26px;"
          (click)="$event.stopPropagation()">
       <div style="display:flex; align-items:baseline; justify-content:space-between;
                   gap:12px; margin-bottom:14px;">
-        <div style="font-size:15px; font-weight:800; color:#facc15;">
+        <div style="font-size:15px; font-weight:800; color:var(--tx-facc15, #facc15);">
           RSI 45 Previous Close Less the Base Price with Volume
         </div>
         <button class="btn-outline" style="font-size:10px; padding:3px 12px;"
@@ -2876,9 +2911,9 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
            A flat funnel cannot show that a condition was asked of 180 stocks rather than 1,300,
            so a count of 40 reads as small when it may be nearly everything that got there.
            "Tested" on each row is what survived the row above it. -->
-      @if (volTop?.screening_steps?.length) {
-        <h4 style="color:#e2e8f0; margin:16px 0 6px;">Screening diagnostic</h4>
-        <p style="color:#94a3b8; font-size:11.5px; line-height:1.65; margin:0 0 8px;">
+      @if (volPrevVolume?.screening_steps?.length) {
+        <h4 style="color:var(--text); margin:16px 0 6px;">Screening diagnostic</h4>
+        <p style="color:var(--text-muted); font-size:11.5px; line-height:1.65; margin:0 0 8px;">
           Each condition is measured against the stocks that reached it. <strong>Pending</strong>
           means the condition could not be evaluated for want of data &mdash; those stocks have
           not failed it.
@@ -2895,16 +2930,16 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
               </tr>
             </thead>
             <tbody>
-              @for (st of volTop.screening_steps; track st.condition) {
+              @for (st of volPrevVolume.screening_steps; track st.condition) {
                 <tr>
-                  <td class="sb-cell" style="color:#cbd5e1;">{{ st.condition }}</td>
-                  <td class="sb-cell" style="text-align:right; color:#94a3b8;">{{ st.tested | number:'1.0-0' }}</td>
-                  <td class="sb-cell" style="text-align:right; color:#34d399; font-weight:700;">{{ st.passed | number:'1.0-0' }}</td>
+                  <td class="sb-cell" style="color:var(--text-2);">{{ st.condition }}</td>
+                  <td class="sb-cell" style="text-align:right; color:var(--text-muted);">{{ st.tested | number:'1.0-0' }}</td>
+                  <td class="sb-cell" style="text-align:right; color:var(--tx-34d399, #34d399); font-weight:700;">{{ st.passed | number:'1.0-0' }}</td>
                   <td class="sb-cell" style="text-align:right;"
-                      [style.color]="st.failed > 0 ? '#f87171' : '#64748b'">{{ st.failed | number:'1.0-0' }}</td>
+                      [style.color]="st.failed > 0 ? 'var(--tx-f87171, #f87171)' : 'var(--text-faint)'">{{ st.failed | number:'1.0-0' }}</td>
                   <!-- Amber, not red: pending is a data gap to fill, not a stock that failed. -->
                   <td class="sb-cell" style="text-align:right;"
-                      [style.color]="st.pending > 0 ? '#fbbf24' : '#64748b'">{{ st.pending | number:'1.0-0' }}</td>
+                      [style.color]="st.pending > 0 ? 'var(--tx-fbbf24, #fbbf24)' : 'var(--text-faint)'">{{ st.pending | number:'1.0-0' }}</td>
                 </tr>
               }
             </tbody>
@@ -2913,74 +2948,65 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
         <!-- Said on screen rather than only asserted in a test. If the counts do not add up the
              table is describing a run that did not happen, and the reader needs to know that
              before drawing any conclusion from it. -->
-        @if (volTop.screening_steps_reconcile === false) {
-          <p style="color:#f87171; font-size:11px; font-weight:700; margin:8px 0 0;">
+        @if (volPrevVolume.screening_steps_reconcile === false) {
+          <p style="color:var(--tx-f87171, #f87171); font-size:11px; font-weight:700; margin:8px 0 0;">
             These counts do not add up to the number tested &mdash; treat them as unreliable and
             report it.
           </p>
         }
       }
 
-      <div style="font-size:11.5px; font-weight:800; color:#e2e8f0; margin-bottom:6px;">
-        Entry test &mdash; all of which must hold
+      <div style="font-size:12px; line-height:1.85; color:var(--text-2); margin:0 0 16px;">
+        <div style="font-weight:800; color:var(--text); letter-spacing:.4px;">LIVE MARKET QUALIFICATION</div>
+        <div style="margin-top:4px;">Stocks are identified throughout market hours when:</div>
+        <ul style="margin:4px 0 6px 16px; padding:0;">
+          <li>Previous Close &lt; Base Price</li>
+          <li>Live Price &gt;= Base Price</li>
+          <li>Current Volume &gt; Average Volume of previous 20 completed trading sessions (Current volume means suppose if refresh at 12 .15 then Cumulative volume till 12.15 will be considered)</li>
+          <li>RSI(14) &gt;= 45</li>
+        </ul>
+        <div>Qualified stocks are ranked by Relative Strength against Nifty 500.</div>
+        <div>RS is used only for ranking and never for qualification.</div>
+        <div>Top 5 ranked stocks are displayed in Heading into Tomorrow &mdash; Provisional.</div>
+        <div>At 15:15 all conditions are revalidated using 15:15 data and the final Top 5 are locked.</div>
+        <div>Finalized stocks remain visible until 8:59 AM of the next trading day and automatically move to Yesterday Qualified Stocks at 9:00 AM.</div>
+        <div>Returns are tracked until the next trading day's close.</div>
+        <div>The Average Return % chart is updated using the current day's live returns of Yesterday Qualified Stocks.</div>
       </div>
-      <ol style="margin:0 0 16px 18px; padding:0; font-size:12px; line-height:1.85; color:#cbd5e1;">
-        <li>Previous Close &lt; Base Price <strong>and</strong> the <strong>15:15 price</strong>
-            &ge; Base Price <span style="color:#94a3b8;">(the crossing)</span></li>
-        <li>The day's <strong>cumulative volume up to 15:15</strong> &gt; the average volume of
-            the previous 20 completed trading sessions
-            <span style="color:#94a3b8;">(the current session excluded)</span></li>
-        <li>Daily RSI(14) at or above 45</li>
+
+      <div style="font-size:11px; font-weight:800; color:var(--text-2); margin-bottom:4px;">How RS is calculated</div>
+      <ol style="margin:0 0 12px 18px; padding:0; font-size:12px; line-height:1.85; color:var(--text-2);">
+        <li><strong>Stock 55D return</strong> = (price judged by the entry test &divide; the
+            stock's close 55 trading sessions earlier &minus; 1) &times; 100. The price judged is
+            the 15:15 price, or the running price while the market is open.</li>
+        <li><strong>Nifty 500 55D return</strong> = the same calculation on the Nifty 500 index,
+            over the same two dates: official NSE closes, or the latest live index bar during the
+            market.</li>
+        <li><strong>RS</strong> = Stock 55D return &minus; Nifty 500 55D return, in percentage
+            points. Above 0 means the stock has outperformed the market over the last 55
+            sessions; below 0 means it has lagged.</li>
       </ol>
-
-      <!-- Said explicitly. The two sections sit next to each other and differ by exactly one
-           condition, so a reader comparing them needs to be told which, rather than inferring
-           it from a clause that is simply absent.
-
-           This claim is now literally true. It was not before: this modal listed a fourth
-           condition - current price no more than 10% above base - that the Stochastic modal
-           did not, so the sections differed by TWO things while the text insisted on one. The
-           cap was removed on the user's instruction (2026-11-29) and both now apply the same
-           three conditions, plus the stochastic cross in the other section. -->
-      <div class="note" style="margin:0 0 16px; font-size:11px; line-height:1.8; color:#94a3b8;
-                  border-left:2px solid #27415f; padding-left:10px;">
-        This section does <strong style="color:#cbd5e1;">not</strong> require the stochastic
-        crossover. That is the single difference between it and &ldquo;with Volume &amp;
-        Stochastic&rdquo; above, and it is why this list is the longer of the two.
-      </div>
-
-      <!-- The one thing a reader cannot infer from the condition list: what the volume and
-           price figures mean before the session has closed. -->
-      <p style="color:#94a3b8; font-size:12px; line-height:1.7; margin:10px 0 0;">
-        Entry is the selection day's <strong>15:15 price</strong>; the exit is the next
-        trading day's close. The volume tested is that day's <strong>cumulative volume up to
-        15:15</strong>, and RSI and the stochastic are read on the same 15:15 figures - the moment
-        the decision is made, not the 15:30 close it could not have seen. For a past day with no
-        intraday bars the daily close is used instead, and the section says how many.
-        While the market is open neither has settled yet, so the section shows the session
-        so far - the latest traded price and the volume accumulated to this point - and
-        refreshes every 60 seconds while the market is open. Both become final at 15:15,
-        and a stock can therefore qualify later in the day that did not earlier. Once the
-        session has closed nothing here can move, so the refresh stops until the next one.
+      <p style="margin:0 0 16px; font-size:11px; line-height:1.8; color:var(--text-muted);
+                border-left:2px solid var(--border-strong); padding-left:10px;">
+        RS orders the qualifiers; it is <strong style="color:var(--text-2);">not</strong> an entry
+        condition and never removes a stock that passed the test. Every stock is compared with
+        the same index over the same window, so the order is the same as ordering by the stock's
+        own 55-session return. If the Nifty 500 value is missing, RS shows a dash, every stock
+        stays eligible, and the list is ordered by volume ratio. A stock with fewer than 55 sessions of history cannot be measured. It is
+        placed after every measured stock, ordered by volume ratio. Volume ratio is also the
+        tie-break between equal RS values.
       </p>
 
-      <div style="font-size:11.5px; font-weight:800; color:#e2e8f0; margin-bottom:6px;">Listing</div>
-      <p style="margin:0 0 16px; font-size:12px; line-height:1.85; color:#cbd5e1;">
-        No ranking and no shortlist: <strong>every</strong> stock that passes the conditions above
-        is listed, strongest move first. Where the section above freezes five, this one shows the
-        whole qualifying population &mdash; which is what tells you whether a stock missed the
-        shortlist or never qualified at all.
+      <div style="font-size:11.5px; font-weight:800; color:var(--text); margin-bottom:6px;">The bars below</div>
+      <p style="margin:0 0 16px; font-size:12px; line-height:1.85; color:var(--text-2);">
+        Each bar is dated by the day its return was earned: the exit session of the selected
+        holding period, counted in exchange trading sessions. The newest bar is the Yesterday
+        Qualified Stocks average, updated live while the market is open and settled at the exit
+        close. Earlier bars are stored history and do not change.
       </p>
 
-      <div style="font-size:11.5px; font-weight:800; color:#e2e8f0; margin-bottom:6px;">The bars below</div>
-      <p style="margin:0 0 16px; font-size:12px; line-height:1.85; color:#cbd5e1;">
-        Each bar averages the stocks that qualified on that session, entered at that day&rsquo;s
-        close and exited at the close of the selected holding period &mdash; counted in exchange
-        trading sessions, so weekends and holidays are skipped.
-      </p>
-
-      <div style="font-size:10.5px; line-height:1.8; color:#64748b;
-                  border-top:1px solid #1d2c42; padding-top:11px;">
+      <div style="font-size:10.5px; line-height:1.8; color:var(--text-faint);
+                  border-top:1px solid var(--surface-raised); padding-top:11px;">
         Every condition above is evaluated by the backend, not merely displayed here. The table,
         the bars, the &ldquo;view all&rdquo; list and the export all apply the same test, so the
         four cannot describe different baskets.
@@ -2989,16 +3015,16 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
   </div>
 }
 @if (strategyDetailsOpen) {
-  <div style="position:fixed; inset:0; z-index:9000; background:rgba(4,8,15,.93);
+  <div style="position:fixed; inset:0; z-index:9000; background:var(--bga-04080f-93, rgba(4,8,15,.93));
               display:flex; align-items:flex-start; justify-content:center;
               padding:24px 16px; overflow-y:auto;"
        (click)="strategyDetailsOpen = false">
-    <div style="max-width:860px; width:100%; background:#101a2b; border:1px solid #27415f;
+    <div style="max-width:860px; width:100%; background:var(--surface-sunken); border:1px solid var(--border-strong);
                 border-radius:10px; padding:22px 26px;"
          (click)="$event.stopPropagation()">
       <div style="display:flex; align-items:baseline; justify-content:space-between;
                   gap:12px; margin-bottom:14px;">
-        <div style="font-size:15px; font-weight:800; color:#facc15;">
+        <div style="font-size:15px; font-weight:800; color:var(--tx-facc15, #facc15);">
           RSI 45 Previous Close Less the Base Price with Volume &amp; Stochastic
         </div>
         <button class="btn-outline" style="font-size:10px; padding:3px 12px;"
@@ -3009,9 +3035,9 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
            A flat funnel cannot show that a condition was asked of 180 stocks rather than 1,300,
            so a count of 40 reads as small when it may be nearly everything that got there.
            "Tested" on each row is what survived the row above it. -->
-      @if (lowTop?.screening_steps?.length) {
-        <h4 style="color:#e2e8f0; margin:16px 0 6px;">Screening diagnostic</h4>
-        <p style="color:#94a3b8; font-size:11.5px; line-height:1.65; margin:0 0 8px;">
+      @if (volPrev?.screening_steps?.length) {
+        <h4 style="color:var(--text); margin:16px 0 6px;">Screening diagnostic</h4>
+        <p style="color:var(--text-muted); font-size:11.5px; line-height:1.65; margin:0 0 8px;">
           Each condition is measured against the stocks that reached it. <strong>Pending</strong>
           means the condition could not be evaluated for want of data &mdash; those stocks have
           not failed it.
@@ -3028,16 +3054,16 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
               </tr>
             </thead>
             <tbody>
-              @for (st of lowTop.screening_steps; track st.condition) {
+              @for (st of volPrev.screening_steps; track st.condition) {
                 <tr>
-                  <td class="sb-cell" style="color:#cbd5e1;">{{ st.condition }}</td>
-                  <td class="sb-cell" style="text-align:right; color:#94a3b8;">{{ st.tested | number:'1.0-0' }}</td>
-                  <td class="sb-cell" style="text-align:right; color:#34d399; font-weight:700;">{{ st.passed | number:'1.0-0' }}</td>
+                  <td class="sb-cell" style="color:var(--text-2);">{{ st.condition }}</td>
+                  <td class="sb-cell" style="text-align:right; color:var(--text-muted);">{{ st.tested | number:'1.0-0' }}</td>
+                  <td class="sb-cell" style="text-align:right; color:var(--tx-34d399, #34d399); font-weight:700;">{{ st.passed | number:'1.0-0' }}</td>
                   <td class="sb-cell" style="text-align:right;"
-                      [style.color]="st.failed > 0 ? '#f87171' : '#64748b'">{{ st.failed | number:'1.0-0' }}</td>
+                      [style.color]="st.failed > 0 ? 'var(--tx-f87171, #f87171)' : 'var(--text-faint)'">{{ st.failed | number:'1.0-0' }}</td>
                   <!-- Amber, not red: pending is a data gap to fill, not a stock that failed. -->
                   <td class="sb-cell" style="text-align:right;"
-                      [style.color]="st.pending > 0 ? '#fbbf24' : '#64748b'">{{ st.pending | number:'1.0-0' }}</td>
+                      [style.color]="st.pending > 0 ? 'var(--tx-fbbf24, #fbbf24)' : 'var(--text-faint)'">{{ st.pending | number:'1.0-0' }}</td>
                 </tr>
               }
             </tbody>
@@ -3046,64 +3072,68 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
         <!-- Said on screen rather than only asserted in a test. If the counts do not add up the
              table is describing a run that did not happen, and the reader needs to know that
              before drawing any conclusion from it. -->
-        @if (lowTop.screening_steps_reconcile === false) {
-          <p style="color:#f87171; font-size:11px; font-weight:700; margin:8px 0 0;">
+        @if (volPrev.screening_steps_reconcile === false) {
+          <p style="color:var(--tx-f87171, #f87171); font-size:11px; font-weight:700; margin:8px 0 0;">
             These counts do not add up to the number tested &mdash; treat them as unreliable and
             report it.
           </p>
         }
       }
 
-      <div style="font-size:11.5px; font-weight:800; color:#e2e8f0; margin-bottom:6px;">
-        Entry test &mdash; all of which must hold
+      <!-- The user's wording, verbatim (2026-12-07). It replaces the old "Entry test ... judged
+           at 15:15" text: stocks now qualify on live prices during the session. -->
+      <div style="font-size:12px; line-height:1.85; color:var(--text-2); margin:0 0 16px;">
+        <div style="font-weight:800; color:var(--text); letter-spacing:.4px;">LIVE MARKET QUALIFICATION</div>
+        <div style="margin-top:4px;">Stocks are identified throughout market hours when:</div>
+        <ul style="margin:4px 0 6px 16px; padding:0;">
+          <li>Previous Close &lt; Base Price</li>
+          <li>Live Price &gt;= Base Price</li>
+          <li>Current Volume &gt; Average Volume of previous 20 completed trading sessions (Current volume means suppose if refresh at 12 .15 then Cumulative volume till 12.15 will be considered)</li>
+          <li>RSI(14) &gt;= 45</li>
+          <li>Stochastic %K crosses above %D (28,3,3)</li>
+        </ul>
+        <div>Qualified stocks are ranked by Relative Strength against Nifty 500.</div>
+        <div>RS is used only for ranking and never for qualification.</div>
+        <div>Top 5 ranked stocks are displayed in Heading into Tomorrow &mdash; Provisional.</div>
+        <div>At 15:15 all conditions are revalidated using 15:15 data and the final Top 5 are locked.</div>
+        <div>Finalized stocks remain visible until 8:59 AM of the next trading day and automatically move to Yesterday Qualified Stocks at 9:00 AM.</div>
+        <div>Returns are tracked until the next trading day's close.</div>
+        <div>The Average Return % chart is updated using the current day's live returns of Yesterday Qualified Stocks.</div>
       </div>
-      <ol style="margin:0 0 16px 18px; padding:0; font-size:12px; line-height:1.85; color:#cbd5e1;">
-        <li>Previous Close &lt; Base Price <strong>and</strong> the <strong>15:15 price</strong>
-            &ge; Base Price <span style="color:#94a3b8;">(the crossing)</span></li>
-        <li>The day's <strong>cumulative volume up to 15:15</strong> &gt; the average volume of
-            the previous 20 completed trading sessions
-            <span style="color:#94a3b8;">(the current session excluded)</span></li>
-        <li>Daily RSI(14) at or above 45</li>
-        <li>Stochastic %K crossed above %D on this session</li>
+
+      <div style="font-size:11px; font-weight:800; color:var(--text-2); margin-bottom:4px;">How RS is calculated</div>
+      <ol style="margin:0 0 12px 18px; padding:0; font-size:12px; line-height:1.85; color:var(--text-2);">
+        <li><strong>Stock 55D return</strong> = (price judged by the entry test &divide; the
+            stock's close 55 trading sessions earlier &minus; 1) &times; 100. The price judged is
+            the 15:15 price, or the running price while the market is open.</li>
+        <li><strong>Nifty 500 55D return</strong> = the same calculation on the Nifty 500 index,
+            over the same two dates: official NSE closes, or the latest live index bar during the
+            market.</li>
+        <li><strong>RS</strong> = Stock 55D return &minus; Nifty 500 55D return, in percentage
+            points. Above 0 means the stock has outperformed the market over the last 55
+            sessions; below 0 means it has lagged.</li>
       </ol>
-
-      <!-- The one thing a reader cannot infer from the condition list: what the volume and
-           price figures mean before the session has closed. -->
-      <p style="color:#94a3b8; font-size:12px; line-height:1.7; margin:10px 0 0;">
-        Entry is the selection day's <strong>15:15 price</strong>; the exit is the next
-        trading day's close. The volume tested is that day's <strong>cumulative volume up to
-        15:15</strong>, and RSI and the stochastic are read on the same 15:15 figures - the moment
-        the decision is made, not the 15:30 close it could not have seen. For a past day with no
-        intraday bars the daily close is used instead, and the section says how many.
-        While the market is open neither has settled yet, so the section shows the session
-        so far - the latest traded price and the volume accumulated to this point - and
-        refreshes every 60 seconds while the market is open. Both become final at 15:15,
-        and a stock can therefore qualify later in the day that did not earlier. Once the
-        session has closed nothing here can move, so the refresh stops until the next one.
+      <p style="margin:0 0 16px; font-size:11px; line-height:1.8; color:var(--text-muted);
+                border-left:2px solid var(--border-strong); padding-left:10px;">
+        RS orders the qualifiers; it is <strong style="color:var(--text-2);">not</strong> an entry
+        condition and never removes a stock that passed the test. Every stock is compared with
+        the same index over the same window, so the order is the same as ordering by the stock's
+        own 55-session return. If the Nifty 500 value is missing, RS shows a dash, every stock
+        stays eligible, and the list is ordered by volume ratio. A stock with fewer than 55 sessions of history cannot be measured. It is
+        placed after every measured stock, ordered by volume ratio. Volume ratio is also the
+        tie-break between equal RS values.
       </p>
 
-      <div style="font-size:11.5px; font-weight:800; color:#e2e8f0; margin-bottom:6px;">Shortlist</div>
-      <p style="margin:0 0 16px; font-size:12px; line-height:1.85; color:#cbd5e1;">
-        No ranking &mdash; the 5 highest volume ratios are shortlisted. The volume ratio orders
-        the list; it never excludes a stock.
-      </p>
-      <p style="margin:0 0 16px; font-size:11px; line-height:1.8; color:#94a3b8;
-                border-left:2px solid #27415f; padding-left:10px;">
-        &ldquo;No ranking&rdquo; means no ranking-based eligibility filter. Every stock that
-        passes the four conditions above qualifies. Only then does the volume ratio come in, to
-        order the qualifiers and take the top five &mdash; it can never remove a stock that
-        failed no condition.
+      <div style="font-size:11.5px; font-weight:800; color:var(--text); margin-bottom:6px;">The bars below</div>
+      <p style="margin:0 0 16px; font-size:12px; line-height:1.85; color:var(--text-2);">
+        Each bar is dated by the day its return was earned. Five stocks finalized on one session
+        move to Yesterday Qualified Stocks at 09:00 on the next trading day; that day's bar is
+        their average return from the 15:15 entry, updated live while the market is open and
+        settled at that day's close. Earlier bars are stored history and do not change.
       </p>
 
-      <div style="font-size:11.5px; font-weight:800; color:#e2e8f0; margin-bottom:6px;">The bars below</div>
-      <p style="margin:0 0 16px; font-size:12px; line-height:1.85; color:#cbd5e1;">
-        The bars average these same 5, bought at that day's 15:15 price and sold at the next
-        trading day&rsquo;s close &mdash; when that day is not a working day, the next working
-        day&rsquo;s close.
-      </p>
-
-      <div style="font-size:10.5px; line-height:1.8; color:#64748b;
-                  border-top:1px solid #1d2c42; padding-top:11px;">
+      <div style="font-size:10.5px; line-height:1.8; color:var(--text-faint);
+                  border-top:1px solid var(--surface-raised); padding-top:11px;">
         Every condition above is evaluated by the backend, not merely displayed here. The
         stochastic crossover is mandatory and has no switch: it is tested as
         %K(prev) &le; %D(prev) and %K &gt; %D on the evaluated session. The displayed Return %
@@ -3313,47 +3343,114 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
   private destroyed = false;
 
   /**
-   * The last painted state of this screen, kept across navigation.
+   * The last painted state of this screen, kept across navigation (ScreenCacheService).
    *
-   * <p>Leaving Stock Upload destroys the component, so coming back re-ran ngOnInit and with it
-   * loadAll() - eleven API calls, including the universe scan and both bar-chart rebuilds - for
-   * data that was on screen seconds earlier and had not changed. Every return to the menu paid
-   * the full first-load cost, which is the "takes just as long the second time" complaint.
+   * <p>Root cause of the full reload on every return: Angular destroys a routed component when
+   * the user leaves its menu, so coming back creates a new instance and ngOnInit runs again. The
+   * earlier static cache here only lived two minutes, so most returns still ran loadAll() -
+   * eleven requests and every "Reading..." / "Screening..." placeholder - and even inside the
+   * window it re-ran the Provisional screening on every arrival and left fields such as the bar
+   * summary and the data-health findings out, so parts of the screen came back empty.
    *
-   * <p>Static, because it has to outlive the component instance; that is the same approach
-   * MarketBreadthComponent already uses for its own payload. Holds only the rendered payloads -
-   * never loading flags, which must always start false or the screen comes back stuck on a
-   * spinner that nothing will clear.
+   * <p>Now: the screen always paints the previous visit's data at once (same user only - the
+   * cache is cleared on login and logout). If that data is older than STALE_MS, one cheap
+   * dashboard read decides what else to fetch, by comparing a fingerprint of what the data was
+   * built from - prices last refreshed, market status, IST day. Unchanged: nothing is re-read
+   * except a Provisional panel at a hand-over moment (09:00 / 09:15 / 15:16). Changed: the
+   * sections re-read silently with their old figures still on screen. The bar charts rebuild
+   * only when the IST day has changed, because they are built from completed sessions.
+   * The Refresh buttons are untouched and always force a full re-read.
    *
-   * <p>Two minutes: long enough to cover a trip to another menu and back, short enough that a
-   * revisit after a real interval still rebuilds. Within the window the screen paints instantly
-   * from the cache and then revalidates quietly behind it, so what is shown is never older than
-   * one refresh cycle even though it appeared immediately.
+   * <p>Holds only rendered payloads, never loading flags, which must start false or the screen
+   * comes back stuck on a spinner that nothing will clear.
    */
-  private static screenCache: { at: number; data: Record<string, any> } | null = null;
-  private static readonly SCREEN_CACHE_TTL_MS = 120_000;
+  private static readonly SCREEN_CACHE_KEY = 'stock-tracker';
+  private static readonly STALE_MS = 60_000;
   private static readonly CACHED_FIELDS = [
-    'dash', 'lowTop', 'volTop', 'lowTrend', 'volTrend', 'volProvisional', 'volPrev',
-    'mainTop', 'uploadedStocks', 'uploadedTotal', 'volCoverageFrom', 'lowCoverageFrom',
-    'positions', 'portfolios', 'uploadStats', 'chartData'
+    'dash', 'lowTop', 'volTop', 'lowTrend', 'volTrend', 'volPrevVolume', 'volPrev',
+    'mainTop', 'mainProvisional', 'uploadedStocks', 'uploadedTotal', 'volCoverageFrom', 'lowCoverageFrom',
+    'portfolios', 'uploadStats', 'uploadHistory', 'chartData', 'donutSegments',
+    // The Uploaded Stocks table's own page, search and view, so restored rows match their pager.
+    'uploadedPage', 'uploadSearch', 'uploadedWithSignals',
+    // Bar-chart summaries and entry details: without these the chart header rows came back blank.
+    'lowResult', 'volResult', 'lowIntradayCloseDates', 'volIntradayCloseDates', 'lowEntryDay', 'volEntryDay',
+    // When each Provisional panel was last read, so the hand-over rules carry across visits.
+    'volPrevReadAt', 'provLoadedAt',
+    'freezeStatus', 'dataHealth', 'brokerRoles', 'realBrokers', 'realBrokerId', 'automation',
+    'positionsBySymbol', 'tradeBatches', 'tradeBatchSummary', 'trendLastUpdated'
   ];
 
-  /** Paint the previous visit's data, if it is recent enough to stand in. */
-  private restoreScreen(): boolean {
-    const c = StockTrackerComponent.screenCache;
-    if (!c) return false;
-    if (Date.now() - c.at > StockTrackerComponent.SCREEN_CACHE_TTL_MS) return false;
+  /** Shown in the header while a background re-read runs; the data on screen stays. */
+  screenUpdating = false;
+
+  private cacheOwner(): string {
+    const u = this.auth.currentUser();
+    return u?.trUserId || u?.email || '';
+  }
+
+  /** What the data on screen was built from. A change means the sections are worth re-reading. */
+  private dataFingerprint(): string {
+    return [this.dash?.last_refreshed || '', this.dash?.market_status || '', this.istDay()].join('|');
+  }
+
+  private istDay(): string {
+    return new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+  }
+
+  /** Paint the previous visit's data. Returns the cache entry, or null on a cold start. */
+  private restoreScreen(): { at: number; fingerprint: string } | null {
+    const owner = this.cacheOwner();
+    if (!owner) return null;
+    const c = this.screenCache.get(StockTrackerComponent.SCREEN_CACHE_KEY, owner);
+    if (!c) return null;
     for (const k of StockTrackerComponent.CACHED_FIELDS) {
       if (k in c.data && c.data[k] !== undefined) (this as any)[k] = c.data[k];
     }
-    return true;
+    return c;
   }
 
   /** Keep what is on screen, so returning to this menu does not start from nothing. */
   private saveScreen(): void {
+    const owner = this.cacheOwner();
+    if (!owner) return;
     const data: Record<string, any> = {};
     for (const k of StockTrackerComponent.CACHED_FIELDS) data[k] = (this as any)[k];
-    StockTrackerComponent.screenCache = { at: Date.now(), data };
+    this.screenCache.set(StockTrackerComponent.SCREEN_CACHE_KEY, owner, data, this.dataFingerprint());
+  }
+
+  /**
+   * After painting from the cache: re-read only what the underlying data says has changed,
+   * in the background, leaving the cached figures on screen meanwhile.
+   */
+  private revalidateScreen(cachedFingerprint: string): void {
+    this.screenUpdating = true;
+    const cachedDay = cachedFingerprint.split('|')[2] || '';
+    this.loadDashboard(() => {
+      this.screenUpdating = false;
+      if (this.destroyed) return;
+      const dayChanged = cachedDay !== this.istDay();
+      if (this.dataFingerprint() !== cachedFingerprint) {
+        // Prices, market state or the day moved on: the sections re-read. fromTimer=true keeps
+        // the Provisional screening to its own schedule (hourly, or at a hand-over moment).
+        this.loadBelowPriceTop10(true);
+        this.loadVolumeTop10(true);
+        this.loadUploadedStocks(true, this.uploadedWithSignals, true);
+        this.loadChartData();
+        this.loadDataHealth();
+        if (dayChanged) {
+          // A new day means new completed sessions: the bars and upload figures follow.
+          this.runLowPriceTrend();
+          this.runVolumeTrend();
+          this.loadUploadStats();
+          this.loadPositions();
+        }
+      } else {
+        // Nothing underneath has changed. A Provisional panel still turns over at 09:00,
+        // 09:15 and 15:16 even when no price has moved, so those moments are honoured.
+        if (this.provisionalDue(this.provLoadedAt.stoch)) this.loadVolumeBreakoutPrevious();
+        if (this.provisionalDue(this.provLoadedAt.vol)) this.loadVolumeBreakoutPreviousVolume();
+      }
+    });
   }
 
   /**
@@ -3380,47 +3477,42 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
   readonly SECTOR_COLORS = ['#3b82f6','#22c55e','#f59e0b','#ef4444','#8b5cf6','#06b6d4','#ec4899','#14b8a6','#f97316','#84cc16'];
 
   constructor(private api: ApiService, public auth: AuthService, private http: HttpClient, private livePrices: LivePriceService,
-              private marketClock: MarketRefreshService) {}
+              private marketClock: MarketRefreshService, private screenCache: ScreenCacheService) {}
 
   ngOnInit() {
     this.destroyed = false;
-    // Paint the previous visit first, then refresh behind it. A cold visit still loads
-    // everything; a return within the window shows the screen immediately instead of eleven
-    // requests' worth of empty panels.
-    const painted = this.restoreScreen();
-    if (painted) {
-      // Quietly bring the two cheap, most time-sensitive panels up to date. The heavy ones -
-      // the universe scan and the bar-chart rebuilds - are left to the timers below rather
-      // than fired again the instant the user arrives.
-      this.loadDashboard();
-      this.loadVolumeBreakoutPrevious();
+    // Paint the previous visit first; a cold visit (first after login, or after a full page
+    // reload) loads everything. See revalidateScreen for what a return re-reads, and when.
+    const cached = this.restoreScreen();
+    if (cached) {
+      this.recalcAllocation();
+      this.marketClock.setMarketStatus(this.dash?.market_status);
+      this.restartPrevAutoRefresh();
+      if (Date.now() - cached.at >= StockTrackerComponent.STALE_MS) this.revalidateScreen(cached.fingerprint);
     } else {
       this.loadAll();
     }
     this.timer = setInterval(() => {
       this.loadDashboard();
-      // Uploaded Stock Details was missing from this cycle entirely - it was only ever loaded
-      // by loadAll() on init, so its Last Update column sat at the page-load time until the
-      // whole page was reloaded, however often prices actually moved behind it. forceReload
-      // skips the 2-minute page cache; silent keeps the pager usable while it refreshes.
-      // Keeps whatever view is on screen - passing false here would strip the signal
-      // columns out from under the reader every five minutes.
-      this.loadUploadedStocks(true, this.uploadedWithSignals, true);
+      // Uploaded Stock Details has its own poller now (startUploadedPolling): every minute in
+      // session, every five minutes outside it, paused while the tab is hidden.
       // Skip while the user's own refresh is running, so the two cannot interleave.
       this.loadChartData();
       // Previous Top 10 trend panel removed - nothing on this screen reads either feed now.
     }, 5 * 60 * 1000);
+    this.startUploadedPolling();
     this.top10Timer = setInterval(() => {
       // Only the Current Top 10 auto-refreshes, and only when the toggle is on.
       if (this.manualTop10Refresh) return;
       // Keep the crossing-entry panel current too, but only once it has been loaded - refreshing a
       // section the user has never opened would run the whole identify/rank/signal pass for nothing.
-      if (this.lowTop && this.dash.market_status === 'OPEN') this.loadBelowPriceTop10();
+      if (this.lowTop && this.dash.market_status === 'OPEN') this.loadBelowPriceTop10(true);
       if (this.mainTop && this.dash.market_status === 'OPEN') this.loadMainTop10();
       // The frozen list needs this as much as the live one: its identities cannot change, but
       // its prices, returns and order status all move through the session. Live ticks cover the
       // price; this is what picks up an exit, a fill, and the official close.
-      if (this.volPrev && this.dash.market_status === 'OPEN') this.loadVolumeBreakoutPrevious();
+      // Heading into tomorrow refreshes hourly (user's rule, 2026-12-07) and at the hand-over
+      // moments; the rsi45 cycle below decides that, so nothing is loaded from here.
       // lowTop and volTop are NOT refreshed here any more - they have their own 60-second
       // cycle below. Leaving them in both would load each of them twice a minute apart, and
       // each load costs the server 8-13 seconds of bars-batch work.
@@ -3446,16 +3538,20 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
     this.rsi45Timer = this.marketClock.ticks.pipe(takeUntil(this.pageGone$)).subscribe(() => {
       // Only once the section has actually been opened. Refreshing one the user has never
       // looked at would run the whole identify pass - 8-13 seconds of bars work - for nothing.
-      if (this.lowTop && !this.lowTopLoading) this.loadBelowPriceTop10();
-      if (this.volTop && !this.volTopLoading) this.loadVolumeTop10();
+      if (this.lowTop && !this.lowTopLoading) this.loadBelowPriceTop10(true);
+      if (this.volTop && !this.volTopLoading) this.loadVolumeTop10(true);
     });
     this.livePrices.connect();
     this.liveSub = this.livePrices.quote$.subscribe(q => this.applyLiveQuote(q));
     this.statusSub = this.livePrices.status$.subscribe(s => this.liveStatus = s || {});
     // Server-pushed Top 10 diff: animate only changed rows, else just move the timestamp.
     this.top10Sub = this.livePrices.top10$.subscribe(p => this.applyTop10Update(p));
-    this.loadAutomationConfig();
-    this.loadDataHealth();
+    // Both are part of the cached screen; a return re-reads data health only when the data
+    // underneath has changed (revalidateScreen).
+    if (!cached) {
+      this.loadAutomationConfig();
+      this.loadDataHealth();
+    }
   }
   ngOnDestroy() {
     // Before anything is torn down, so returning to this menu has something to paint.
@@ -3468,7 +3564,9 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
     this.uploadedLoading = false;
     this.uploadedDetailsLoading = false;
     if (this.timer) clearInterval(this.timer);
+    this.stopUploadedPolling();
     if (this.top10Timer) clearInterval(this.top10Timer);
+    if (this.eligibleTimer) clearInterval(this.eligibleTimer);
     if (this.prevAutoTimer) clearInterval(this.prevAutoTimer);
     // A subscription now, not an interval. takeUntil already closes it with the page;
     // unsubscribing here too is harmless and keeps the teardown readable.
@@ -3597,19 +3695,19 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
   }
 
   toneColor(tone: 'good' | 'warn' | 'bad'): string {
-    return tone === 'good' ? '#22c55e' : tone === 'bad' ? '#ef4444' : '#f59e0b';
+    return tone === 'good' ? 'var(--bg-22c55e, #22c55e)' : tone === 'bad' ? 'var(--bg-ef4444, #ef4444)' : 'var(--bg-f59e0b, #f59e0b)';
   }
 
   toneText(tone: 'good' | 'warn' | 'bad'): string {
-    return tone === 'good' ? '#4ade80' : tone === 'bad' ? '#fca5a5' : '#fde68a';
+    return tone === 'good' ? 'var(--tx-4ade80, #4ade80)' : tone === 'bad' ? 'var(--tx-fca5a5, #fca5a5)' : 'var(--tx-fde68a, #fde68a)';
   }
 
   toneBackground(tone: 'good' | 'warn' | 'bad'): string {
-    return tone === 'good' ? '#123a28' : tone === 'bad' ? '#450a0a' : '#3a2608';
+    return tone === 'good' ? 'var(--bg-123a28, #123a28)' : tone === 'bad' ? 'var(--bg-450a0a, #450a0a)' : 'var(--bg-3a2608, #3a2608)';
   }
 
   toneBorder(tone: 'good' | 'warn' | 'bad'): string {
-    return tone === 'good' ? '1px solid #15803d' : tone === 'bad' ? '1px solid #dc2626' : '1px solid #d97706';
+    return tone === 'good' ? '1px solid var(--bd-15803d, #15803d)' : tone === 'bad' ? '1px solid var(--bd-dc2626, #dc2626)' : '1px solid var(--bd-d97706, #d97706)';
   }
 
   toneShadow(tone: 'good' | 'warn' | 'bad'): string {
@@ -3716,7 +3814,7 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
               // section: without these it renders its empty state forever.
               this.loadVolumeTop10(); this.runVolumeTrend(); }
 
-  loadDashboard() {
+  loadDashboard(then?: () => void) {
     this.api.get<any>('/tracker/dashboard').subscribe({ next: r => {
       const d = r.data || {};
       this.dash = {
@@ -3733,6 +3831,7 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
       // already has it. Adding a poll to decide whether to poll would be the opposite of
       // centralising. Idempotent, so calling it on every dashboard load costs nothing.
       this.marketClock.setMarketStatus(this.dash?.market_status);
+      then?.();
     },
     // There was no error handler here at all. A failed or timed-out /tracker/dashboard left the
     // previous values on screen with nothing to say they were old - which is precisely the
@@ -3741,6 +3840,7 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
     // it is named as its own state rather than defaulting to CLOSED.
     error: () => {
       this.dash = { ...this.dash, market_status: 'DATA_UNAVAILABLE' };
+      then?.();
     }});
   }
 
@@ -4548,35 +4648,40 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
   prevDayAllLoading = false;
   prevDayAll: any = null;
 
-  openPrevDayAllQualified(): void {
+  /** Which strategy the loaded "all qualifying" list belongs to. */
+  prevDayAllKey: string | null = null;
+
+  /**
+   * Every stock passing the Provisional panel's entry test, uncapped - the same call the panel
+   * and the 15:15 freeze make, with limit 0. It carries screened_stocks for Screening detail.
+   */
+  openPrevDayAllQualified(key: string = 'STOCH'): void {
     if (this.prevDayAllLoading) return;
     this.prevDayAllLoading = true;
     this.prevDayAll = null;
-    this.api.get<any>('/tracker/ranking/below-price-top10',
-                      { requireCrossing: 'true', requireVolume: 'true', applyRanking: 'false',
-                        priceAtClose: 'true', limit: '0',
-                        requireFullVolumeWindow: 'false', sortByVolumeRatio: 'true',
-                        requireRsiLevel: 'true',
-                        maxPctAboveBase: String(this.MAX_PCT_ABOVE_BASE),
-                        requireStochCross: String(this.lowRequireStoch),
-                        useNewestSession: 'false' })
+    this.prevDayAllKey = null;
+    this.api.get<any>('/tracker/volbreakout/current',
+                      { strategy: key, limit: '0', applyLiquidityGate: 'false' })
       .pipe(takeUntil(this.pageGone$)).subscribe({
         next: r => {
           this.prevDayAll = r?.data || null;
+          this.prevDayAllKey = key;
           this.prevDayAllLoading = false;
           this.prevDayAllOpen = true;
         },
         error: e => {
           this.prevDayAllLoading = false;
-          alert(e?.error?.message || 'Could not rebuild the qualifying list for that session.');
+          alert(e?.error?.message || 'Could not build the qualifying list for this session.');
         }
       });
   }
 
-  /** True when the re-derived session is not the one the frozen list was stored for. */
+  /** True when the uncapped list is for a different session from the frozen one on screen. */
   prevDayAllSessionMismatch(): boolean {
+    const src = this.prevDayAllKey === 'VOLUME' ? this.volPrevVolume : this.volPrev;
+    if (!src || src.is_provisional) return false;
     const a = String(this.prevDayAll?.as_of || '').slice(0, 10);
-    const b = String(this.volPrev?.trade_date || '').slice(0, 10);
+    const b = String(src.trade_date || '').slice(0, 10);
     return !!a && !!b && a !== b;
   }
 
@@ -4614,6 +4719,24 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
    * </ul>
    * Yesterday's list is neither of those and has its own section.
    */
+  /** When each Heading into tomorrow panel was last loaded (epoch ms). */
+  provLoadedAt = { stoch: 0, vol: 0 };
+
+  /**
+   * Whether a Heading into tomorrow panel is due a refresh on the one-minute cycle: hourly
+   * while the live list is building (the user's rule), and at once when a hand-over moment
+   * has passed since the last load - 09:00 (finalized five move to Yesterday), 09:15 (the
+   * open) and 15:16 (the 15:15 lock has been stored). Times are IST.
+   */
+  provisionalDue(lastMs: number): boolean {
+    const now = Date.now();
+    if (!lastMs || now - lastMs >= 60 * 60 * 1000) return true;
+    const istMin = (ms: number) => Math.floor((ms / 60000 + 330) % 1440);
+    const sameIstDay = Math.floor((now / 60000 + 330) / 1440) === Math.floor((lastMs / 60000 + 330) / 1440);
+    const a = istMin(lastMs), b = istMin(now);
+    return [9 * 60, 9 * 60 + 15, 15 * 60 + 16].some(m => sameIstDay ? (a < m && b >= m) : b >= m);
+  }
+
   /** The Volume section's own frozen shortlist for today. Null until it is read. */
   volPrevVolume: any = null;
   volPrevVolumeLoading = false;
@@ -4629,11 +4752,12 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
   loadVolumeBreakoutPreviousVolume(): void {
     if (this.volPrevVolumeLoading) return;
     this.volPrevVolumeLoading = true;
-    this.api.get<any>('/tracker/volbreakout/today', { strategy: 'VOLUME' })
-      .pipe(takeUntil(this.pageGone$)).subscribe({
-        next: r => { this.volPrevVolume = r?.data || null; this.volPrevVolumeLoading = false; },
-        error: () => { this.volPrevVolume = null; this.volPrevVolumeLoading = false; }
-      });
+    this.provLoadedAt.vol = Date.now();
+    this.fetchProvisional('VOLUME', p => {
+      this.volPrevVolume = p;
+      this.volPrevReadAt = new Date().toLocaleTimeString();
+      this.volPrevVolumeLoading = false;
+    });
   }
 
   /** Current broker per role, for the header. */
@@ -4683,16 +4807,16 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
   sourceLabel(key: string): { mode: string; detail: string; color: string } {
     const f = this.freezeFor(key);
     if (!f) {
-      return { mode: 'LIVE SCREENING', color: '#fbbf24',
+      return { mode: 'LIVE SCREENING', color: 'var(--tx-fbbf24, #fbbf24)',
                detail: 'Freeze status unavailable - results are calculated live from the feed.' };
     }
     if (f.database_ready) {
-      return { mode: 'DATABASE', color: '#5ff5cd',
+      return { mode: 'DATABASE', color: 'var(--tx-5ff5cd, #5ff5cd)',
                detail: 'Reading the frozen record for ' + f.readable_session
                      + '. ' + f.total_records + ' row(s) stored across '
                      + f.sessions_stored + ' session(s).' };
     }
-    return { mode: 'LIVE SCREENING', color: '#fbbf24',
+    return { mode: 'LIVE SCREENING', color: 'var(--tx-fbbf24, #fbbf24)',
              detail: 'Historical freeze data not available. Showing live-calculated results. '
                    + 'The first freeze runs at ' + (this.freezeStatus?.freeze_time || '15:15')
                    + ' and becomes readable on the next trading day.' };
@@ -4701,77 +4825,76 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
   loadVolumeBreakoutPrevious(): void {
     if (this.volPrevLoading) return;
     this.volPrevLoading = true;
-    this.api.get<any>('/tracker/volbreakout/today').subscribe({
-      next: r => {
-        const frozen = r?.data || null;
-        if (frozen?.top10?.length) {
-          // Today has been frozen. That IS tomorrow's list, so it wins and stops moving.
-          this.volPrev = frozen;
-          this.volPrevReadAt = new Date().toLocaleTimeString();
-          this.volPrevLoading = false;
-          return;
-        }
-        // Before the cut-off: show what is qualifying NOW, and say that it is live.
-        this.loadProvisionalFallback(frozen);
-      },
-      error: () => {
-        this.volPrev = { top10: [], message: 'Could not read today\'s shortlist.' };
-        this.volPrevLoading = false;
-      }
+    this.provLoadedAt.stoch = Date.now();
+    this.fetchProvisional('STOCH', p => {
+      this.volPrev = p;
+      this.volPrevReadAt = new Date().toLocaleTimeString();
+      this.volPrevLoading = false;
     });
   }
 
   /**
-   * The live qualifying list, shown while no shortlist has been frozen for the session.
+   * Heading into tomorrow - Provisional, for either strategy.
    *
-   * <p>Flagged is_provisional so the panel can say so. It is not a result: nothing has been
-   * entered, the selection moves with the market, and the cut-off may keep a different set.
+   * <p>After the cut-off: today's frozen five, which do not move again and become Yesterday
+   * Qualified Stocks when the next session opens. Before it: the live screen with the freeze's
+   * own rules, flagged is_provisional. This panel is the only place either section identifies
+   * stocks.
    *
-   * <p>The average is computed here over the rows that HAVE a return. The server divides by
-   * every row, so an unpriced stock enters as 0 and drags the mean towards flat - reporting a
-   * calm day that did not happen.
+   * <p>Return % on a live row is the session's move, previous close to current price; nothing
+   * has been entered yet, so there is no entry to measure from.
    */
-  private loadProvisionalFallback(frozen: any): void {
-    this.api.get<any>('/tracker/volbreakout/current').subscribe({
-      next: r2 => {
-        const live = r2?.data || null;
-        // Return % on a PROVISIONAL row is the session's move - previous close to current price -
-        // the same basis the Volume section's Provisional panel uses (return_basis
-        // previous_close_to_current). This list arrives carrying the HOLDING return instead
-        // (entry to the exit close), which cannot exist before the next session closes: on a
-        // weekend every row read blank and Today Avg Return said nothing, while the identical
-        // stock in the other section's Provisional panel showed EPACKPEB +8.16%. One panel, one
-        // meaning, in both sections.
-        const rows = (live?.top10 || []).map((r: any) => {
-          const prev = Number(r?.previous_close);
-          const cur = Number(r?.current_price);
-          const move = prev > 0 && cur > 0 ? Math.round(((cur - prev) / prev) * 10000) / 100 : null;
-          return { ...r, holding_return_pct: r?.return_pct ?? null, return_pct: move,
-                   return_basis: 'previous_close_to_current' };
-        });
-        if (rows.length) {
-          const vals = this.pricedReturns(rows);
-          this.volPrev = {
-            ...live,
-            top10: rows,
-            is_provisional: true,
-            avg_return_pct: vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null,
-            avg_priced: vals.length,
-            message: null
-          };
-        } else {
-          // Neither list has anything. Keep the frozen payload, so its message - that the first
-          // shortlist is stored at the cut-off - is still what the reader sees.
-          this.volPrev = frozen || { top10: [] };
+  private fetchProvisional(key: string, done: (p: any) => void): void {
+    this.api.get<any>('/tracker/volbreakout/today', { strategy: key })
+      .pipe(takeUntil(this.pageGone$)).subscribe({
+      next: r => {
+        const frozen = r?.data || null;
+        // The server decides which state the panel is in (user's rule, 2026-12-07):
+        //   finalized five  - after 15:15, and until 09:00 on the next trading day;
+        //   awaiting_open   - 09:00 to 09:15, nothing can qualify yet;
+        //   live_screen     - market open and not frozen yet: screened on live prices below.
+        if (!frozen?.live_screen) {
+          done(this.withProvisionalAverage({ ...(frozen || {}), top10: frozen?.top10 || [] }));
+          return;
         }
-        this.volPrevReadAt = new Date().toLocaleTimeString();
-        this.volPrevLoading = false;
+        this.api.get<any>('/tracker/volbreakout/current', { strategy: key })
+          .pipe(takeUntil(this.pageGone$)).subscribe({
+          next: r2 => {
+            const live = r2?.data || {};
+            const rows = (live.top10 || []).map((x: any) => {
+              const prev = Number(x?.previous_close);
+              const cur = Number(x?.current_price);
+              const move = prev > 0 && cur > 0 ? Math.round(((cur - prev) / prev) * 10000) / 100 : null;
+              return { ...x, holding_return_pct: x?.return_pct ?? null, return_pct: move,
+                       return_basis: 'previous_close_to_current' };
+            });
+            done(this.withProvisionalAverage({
+              ...live,
+              top10: rows,
+              is_provisional: rows.length > 0,
+              // An empty screen keeps the frozen payload's message: that the first shortlist
+              // is stored at the cut-off.
+              message: rows.length ? null : (live.message || frozen?.message || null)
+            }));
+          },
+          error: () => done(frozen || { top10: [], message: 'Could not read the provisional list.' })
+        });
       },
-      error: () => {
-        this.volPrev = frozen || { top10: [], message: 'Could not read the provisional list.' };
-        this.volPrevLoading = false;
-      }
+      error: () => done({ top10: [], message: 'Could not read today\'s shortlist.' })
     });
+  }
+
+  /**
+   * The panel's Today Avg Return, over the rows that HAVE a return, rounded as displayed.
+   *
+   * <p>The bar for the Provisional session reads this field, so the panel and the bar are one
+   * number by construction. An unpriced row is left out rather than entered as 0.
+   */
+  private withProvisionalAverage(p: any): any {
+    const vals = this.pricedReturns(p?.top10);
+    const avg = vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100 : null;
+    return { ...p, avg_return_pct: avg, avg_priced: vals.length, priced: vals.length,
+             count: (p?.top10 || []).length };
   }
 
   /**
@@ -4822,18 +4945,18 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
   /** Signal and order state, for the table's own columns. */
   vbOrderBg(status: string): string {
     switch ((status || '').toUpperCase()) {
-      case 'OPEN': return '#132237';
-      case 'CLOSED': return '#0b3b37';
-      case 'SIGNAL_ONLY': return '#3a2608';
-      default: return '#1b2940';
+      case 'OPEN': return 'var(--bg-132237, #132237)';
+      case 'CLOSED': return 'var(--bg-0b3b37, #0b3b37)';
+      case 'SIGNAL_ONLY': return 'var(--bg-3a2608, #3a2608)';
+      default: return 'var(--bg-1b2940, #1b2940)';
     }
   }
   vbOrderFg(status: string): string {
     switch ((status || '').toUpperCase()) {
-      case 'OPEN': return '#8fb0d4';
-      case 'CLOSED': return '#5ff5cd';
-      case 'SIGNAL_ONLY': return '#fde68a';
-      default: return '#64748b';
+      case 'OPEN': return 'var(--tx-8fb0d4, #8fb0d4)';
+      case 'CLOSED': return 'var(--tx-5ff5cd, #5ff5cd)';
+      case 'SIGNAL_ONLY': return 'var(--tx-fde68a, #fde68a)';
+      default: return 'var(--tx-64748b, #64748b)';
     }
   }
   vbOrderLabel(status: string): string {
@@ -4878,10 +5001,10 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
    */
   ratioColor(ratio: any): string {
     const r = Number(ratio) || 0;
-    if (r >= 20) return '#f87171';   // extreme - check for a block deal or corporate action
-    if (r >= 5)  return '#fbbf24';   // strong
-    if (r >= 2)  return '#22c55e';   // a clear breakout
-    return '#cbd5e1';
+    if (r >= 20) return 'var(--tx-f87171, #f87171)';   // extreme - check for a block deal or corporate action
+    if (r >= 5)  return 'var(--tx-fbbf24, #fbbf24)';   // strong
+    if (r >= 2)  return 'var(--tx-22c55e, #22c55e)';   // a clear breakout
+    return 'var(--tx-cbd5e1, #cbd5e1)';
   }
 
   /**
@@ -4970,20 +5093,42 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
 
   statusColour(s: string): string {
     switch (s) {
-      case 'PASS': return '#22c55e';
-      case 'FAIL': return '#ef4444';
-      case 'NO_REFERENCE_PRICE': return '#f59e0b';
-      default: return '#94a3b8';
+      case 'PASS': return 'var(--tx-22c55e, #22c55e)';
+      case 'FAIL': return 'var(--tx-ef4444, #ef4444)';
+      case 'NO_REFERENCE_PRICE':
+      case 'NOT_MEASURABLE': return 'var(--tx-f59e0b, #f59e0b)';
+      default: return 'var(--tx-94a3b8, #94a3b8)';
     }
   }
 
+  /** Time of the last successful load, shown beside the count. */
+  eligibleLastLoaded = '';
+  /** 60-second refresh while the panel is open on a live session. Cleared on close and in ngOnDestroy. */
+  private eligibleTimer: any = null;
+
   toggleEligibleQualified(): void {
     this.eligibleOpen = !this.eligibleOpen;
-    if (this.eligibleOpen && !this.eligibleData) this.loadEligibleQualified();
+    if (this.eligibleOpen) {
+      // Always reload on open: a list kept from earlier in the session is stale while the market moves.
+      this.loadEligibleQualified();
+      // A warm refresh is tens of milliseconds on the server (cached history, only the stocks
+      // that crossed base are re-evaluated), so once a minute is cheap. The in-flight guard in
+      // loadEligibleQualified() keeps ticks from stacking up on a slow connection.
+      if (!this.eligibleTimer) {
+        this.eligibleTimer = setInterval(() => {
+          if (this.eligibleOpen && this.eligibleData?.live_session) this.loadEligibleQualified();
+        }, 60 * 1000);
+      }
+    } else if (this.eligibleTimer) {
+      clearInterval(this.eligibleTimer);
+      this.eligibleTimer = null;
+    }
   }
 
-  /** Latest completed session: the endpoint picks it when no date is given. */
-  /** Exports the session on screen, with the same rows and the same filter. */
+  /**
+   * The current session when no date is given: live during the market, otherwise the latest
+   * completed session. The table stays on screen while it refreshes.
+   */
   loadEligibleQualified(): void {
     if (this.eligibleLoading) return;
     this.eligibleLoading = true;
@@ -4991,7 +5136,12 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
     this.api.get<any>('/tracker/eligible/qualified',
                       { includeFailed: String(this.eligibleIncludeFailed) })
       .pipe(takeUntil(this.pageGone$)).subscribe({
-        next: r => { this.eligibleData = r?.data || null; this.eligibleLoading = false; },
+        next: r => {
+          this.eligibleData = r?.data || null;
+          this.eligibleLoading = false;
+          this.eligibleLastLoaded = new Date().toLocaleTimeString('en-IN',
+            { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' });
+        },
         error: e => {
           this.eligibleLoading = false;
           this.eligibleError = e?.error?.message || 'Could not load the qualified stocks.';
@@ -5116,14 +5266,13 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
    * divides by every row, priced or not.
    */
   volProvAvgReturn(): number | null {
-    const vals = this.pricedReturns(this.volProvisional?.stocks);
-    if (!vals.length) return null;
-    return vals.reduce((a, b) => a + b, 0) / vals.length;
+    const v = this.volPrevVolume?.avg_return_pct;
+    return v == null ? null : Number(v);
   }
 
   /** How many of the rows on screen actually have a return behind the average. */
   volProvPricedCount(): number {
-    return this.pricedReturns(this.volProvisional?.stocks).length;
+    return Number(this.volPrevVolume?.avg_priced || 0);
   }
 
   lowShowAll = false;
@@ -5411,20 +5560,42 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
       return { ...d, day_return: avg, day_trades: rs.length };
     });
 
-    // Today's bar, from this section's own provisional average.
-    //
-    // The two bars the chart must carry during a session are the previous day's and today's. The
-    // previous day's already moves: the backend marks the frozen positions to the live price and
-    // sends it as open_return_pct, which is the same entry-to-current basis the Yesterday
-    // Qualified header reports. Today's had nothing at all - the chart only drew sessions that
-    // had already produced a trade record, so the day being actively screened appeared only the
-    // next morning.
-    //
-    // It is fed by volProvAvgReturn(), the identical figure printed above the provisional table,
-    // so the bar and the number cannot disagree. Drawn dotted and amber and dropped at the close,
-    // because nothing here has been entered and the cut-off may keep a different set.
-    return this.withProvisionalBar(this.withPanelAverage(settled), this.volProvisional?.stocks,
-                                   this.volTop?.as_of, 'vol');
+    return this.withSectionBars(settled, this.volTop, this.volPrevVolume, 'vol');
+  }
+
+  /** "Entry (9:30)" on the 09:30 basis, "Entry @ 15:15" otherwise. */
+  yqEntryHeader(list: any): string {
+    if (list?.entry_basis === 'NEXT_DAY_0930') {
+      return 'Entry (' + String(list.entry_time || '09:30').replace(/^0/, '') + ')';
+    }
+    return 'Entry @ ' + (list?.top10?.[0]?.entry_time || '15:15');
+  }
+
+  /** Tooltip for a Yesterday Qualified entry cell (09:30 basis). */
+  yqEntryTitle(r: any): string {
+    if (r?.entry_basis !== 'NEXT_DAY_0930') return 'Entry at the cut-off on the day the list was frozen';
+    const at = (r.entry_time || '09:30') + ' on ' + (r.entry_date || 'the next working day');
+    if (r.entry_status === 'PENDING') return 'Pending: entry is the ' + at + ' price. No return until then.';
+    if (r.entry_price == null) return 'No ' + at + ' price was captured and no 09:15 hourly candle is stored.';
+    const was = r.entry_price_1515 != null ? ' (15:15 price on the finalize day was ' + Number(r.entry_price_1515).toFixed(2) + ')' : '';
+    return r.entry_approx
+      ? 'Approx: the ' + at + ' price was not captured, so this is the open of the 09:15 hourly candle' + was + '.'
+      : 'Live price read at ' + (r.entry_price_at || at) + was + '.';
+  }
+
+  /** Tooltip for a Yesterday Qualified exit cell. */
+  yqExitTitle(r: any): string {
+    if (r?.exit_price == null) {
+      return r?.exit_status === 'UNAVAILABLE'
+        ? 'The ' + (r.exit_date || 'exit day') + ' close is not stored yet; Return % uses CMP until it is.'
+        : 'Shown after the ' + (r?.exit_date || 'entry day') + ' close (15:30). Until then Return % uses CMP.';
+    }
+    const src = String(r.exit_price_source || '');
+    const how = src.startsWith('DAILY_CLOSE') ? 'official daily close'
+      : src.startsWith('HOURLY_LAST_CLOSE') ? 'close of the last hourly candle'
+      : src.startsWith('LTP_1530') ? 'last traded price after 15:30 (replaced by the official close when it arrives)'
+      : 'close';
+    return (r.exit_date || '') + ' ' + how + '.';
   }
 
   /**
@@ -5605,104 +5776,30 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
     return rows;
   }
 
+  /** Tooltip for an RS cell: the two returns it is the difference of. */
+  rsTitle(r: any): string {
+    const own = r?.stock_return_55d, bench = r?.benchmark_return_55d;
+    if (own == null) return 'Not measurable: no close 55 sessions before this one (too little history).';
+    if (bench == null) return 'Stock 55D return ' + own + '%. Nifty 500 close not stored, so RS cannot be shown; the order uses the stock return, which ranks the same.';
+    return 'Stock 55D return ' + own + '% minus Nifty 500 55D return ' + bench + '% = RS ' + r.rs_55d;
+  }
+
   /** Whether there is anything to account for at all. */
   hasProvFunnel(src: any): boolean {
     return !!src?.entry_funnel && Object.keys(src.entry_funnel).length > 0;
   }
 
-  loadVolumeTop10() {
-    // This section now shows the freeze timestamps, so it has to load the frozen snapshot
-    // rather than relying on the & Stochastic section having been opened first. Without this
-    // the line read "Not frozen yet" on a day that had been frozen, purely because nothing on
-    // this screen had asked for it.
+  loadVolumeTop10(fromTimer = false) {
     this.loadFreezeStatus();
-    if (!this.volPrev && !this.volPrevLoading) this.loadVolumeBreakoutPrevious();
-    // This section's own freeze, not the & Stochastic section's.
-    if (!this.volPrevVolume && !this.volPrevVolumeLoading) this.loadVolumeBreakoutPreviousVolume();
+    // The Provisional panel - the only place this section identifies anything. Its own
+    // in-flight guard lives inside the loader. On the one-minute cycle it reloads only when due.
+    if (!fromTimer || this.provisionalDue(this.provLoadedAt.vol)) this.loadVolumeBreakoutPreviousVolume();
     if (this.volTopLoading) return;
     this.volTopLoading = true;
-    // Top 10 by raw traded volume across every candidate, not the whole shortlist.
-    // applyRanking=false already sorts the pool heaviest-traded first, so limit=10 takes the ten
-    // most heavily traded - which is what "maximum volume compared to all stocks" asks for, and
-    // deliberately not the volume-above-average test the table below applies.
-    this.api.get<any>('/tracker/ranking/provisional-top10',
-                      // requireRsiLevel: the same mandatory condition the table above applies.
-                      // Without it this panel screened on the crossing and volume only, so two
-                      // lists under one heading answered different questions - on 26 Nov 2026 the
-                      // table left 1 stock and this panel 13.
-                      // Five, not ten. The spec selects a Top 5 and the section beside this one
-                      // shows five; ten here meant the two halves of one strategy proposed
-                      // different numbers of positions for the same session.
-                      { requireCrossing: 'true', applyRanking: 'false',
-                        limit: String(this.LOW_SECTION_STOCKS),
-                        requireRsiLevel: 'true',
-                        // This section's own entry test, so the preview screens the same stocks
-                        // the section does. Without these it previewed stocks below their
-                        // 20-session average volume, or sitting far above their base price -
-                        // neither of which this section would ever list.
-                        requireVolume: 'true',
-                        maxPctAboveBase: String(this.MAX_PCT_ABOVE_BASE) }).pipe(takeUntil(this.pageGone$)).subscribe({
-      next: r => { this.volProvisional = r?.data || null; },
-      error: () => { this.volProvisional = null; }
-    });
-    // limit=10: of everything that qualified, show the ten most heavily traded. Applied after
-    // identification, so it narrows the view rather than changing which stocks pass the test.
-    // useNewestSession: this section is a SCREEN - "every stock that qualifies" - so it has to
-    // answer for the newest session with data, not the one before it. The holding panels above
-    // keep the previous-session reading, which is right for them: what you hold today was
-    // selected at yesterday's cut-off. Evaluating a session back here is why a stock crossing
-    // today read as not qualifying.
-    this.api.get<any>('/tracker/ranking/below-price-top10',
-                      // limit 0, not 10. The heading says "every stock that qualifies is
-                      // listed" and a cap of ten silently contradicted it - and left the bars
-                      // below averaging a larger population than the table showed, which is two
-                      // different answers under one heading.
-                      // sortByReturn: the same heading says "strongest move first". The list was
-                      // ordered by raw traded volume instead.
-                      // requireRsiLevel: the RSI 45 crossover is a MANDATORY entry
-                      // condition for this section, and it was not being applied. The backend
-                      // computed rsi14, displayed it on the row, and never tested it - so a
-                      // section headed "RSI 45" listed stocks that had not crossed 45.
-                      { requireCrossing: 'true', requireVolume: 'true', applyRanking: 'false',
-                        priceAtClose: 'true',
-                        // Defaults to 0 - every qualifying stock - which is what the heading
-                        // above the table claims and what the bars beneath it average. The
-                        // toggle narrows the view on request; the heading changes with it so the
-                        // two can never disagree.
-                        limit: this.volShowAll ? '0' : String(this.LOW_SECTION_STOCKS),
-                        sortByReturn: 'true',
-                        // Enforced, and it must stay enforced. A comment here used to say the
-                        // RSI 45 test had been "switched off by the user's decision (27 Nov
-                        // 2026)" while this line passed 'true' - the note outlived what it
-                        // described and flatly contradicted the code it sat on.
-                        //
-                        // What actually happened on 27 Nov was an RSI that was WRONG, not an
-                        // RSI test that was unwanted. rsi() was being fed exactly 15 closes, so
-                        // its smoothing loop never iterated and the raw 14-change seed was
-                        // returned: CONFIPET read 50.2 against 42.7 smoothed, PATELENG 45.2
-                        // against 44.9, RANEHOLDIN 46.8 against 44.4. All three sit either side
-                        // of 45, so all three were rejected as "RSI did not cross" when they had
-                        // crossed - 3 of the 13 stocks the gate dropped that day. Switching the
-                        // gate off was a workaround for that miscalculation. The cause was then
-                        // fixed properly at source (StockTrackerService.RSI_SMOOTHING_DEPTH = 60,
-                        // where Wilder smoothing has converged), which is why enforcement is
-                        // back on and belongs on.
-                        //
-                        // Lifting it again would list stocks that never crossed 45 under a
-                        // heading that says RSI 45 - the same defect already recorded against
-                        // the export, which shipped INGERRAND at RSI 36.8 for exactly this
-                        // reason. All seven calls behind these two sections pass it: this table,
-                        // its bars, the & Stochastic table, its bars, the export and the
-                        // previous-day snapshot. They must not diverge.
-                        requireRsiLevel: 'true',
-                        maxPctAboveBase: String(this.MAX_PCT_ABOVE_BASE),
-                        useNewestSession: 'true',
-                        // The selected exit session, as the & Stochastic section sends. Without
-                        // it this table's Return % stayed on the server's Day 1 default while
-                        // the section's own Holding period selector said otherwise - so the two
-                        // sections reported different Return % for the same holding period, and
-                        // this table disagreed with the bars directly beneath it.
-                        holdingDays: String(this.volHoldingDay) }).pipe(takeUntil(this.pageGone$)).subscribe({
+    // The same record the & Stochastic section reads, under this section's own strategy key.
+    this.api.get<any>('/tracker/volbreakout/yesterday',
+                      { strategy: 'VOLUME', holdingDays: String(this.volHoldingDay) })
+      .pipe(takeUntil(this.pageGone$)).subscribe({
       next: r => { this.volTop = r?.data || null; this.volTopLoading = false; },
       error: (err) => {
         this.volTop = { top10: [], message: this.sectionLoadError(err) };
@@ -5732,12 +5829,23 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
       ...(this.trendFromDate(this.volHoldingDay) ? { from: this.trendFromDate(this.volHoldingDay)! } : {}),
       to: this.volTo, applyReturnBand: 'false', requireCrossing: 'true',
       applyRanking: 'false', requireVolume: 'true', priceAtClose: 'true',
+      // The 15:15 freeze's own selection: full 20-session window, top five by volume ratio,
+      // no stochastic test, sold at the close - so each bar averages the basket that would
+      // have been finalized that day, the same basket the two panels above show.
+      requireFullVolumeWindow: 'true', sortByVolumeRatio: 'true', sellAtClose: 'true',
+      requireStochCrossBars: 'false', limit: String(this.LOW_SECTION_STOCKS),
+      // The five the section finalized: ordered by RS vs Nifty 500, like the panels above.
+      rankByRs: 'true',
       // The same mandatory RSI crossover the table applies. Without it the bars measured a
       // different strategy from the one the section screens for.
       requireRsiLevelBars: 'true',
       // The same ceiling the table applies. Without it the bars averaged 626 stocks where the
       // table listed 248, so a bar described a population that was not on screen.
       maxPctAboveBaseBars: String(this.MAX_PCT_ABOVE_BASE),
+      // Each basket bought at the next working day's 09:30 and sold at that day's close - the
+      // basis Yesterday Qualified Stocks prices this strategy on (ignored by the server unless
+      // VOLUME is in volbreakout.entry930.strategies).
+      entryAt930Strategy: 'VOLUME',
       // The selected exit session. This was the ONLY one of the four requests on this screen
       // that omitted it, so changing this section's holding period moved its table and left its
       // bars - and the Avg Return above them - on the server's Day 1 default. The figure simply
@@ -5815,51 +5923,51 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
       return { ...d, day_return: avg, day_trades: rs.length };
     });
 
-    // ── Today's own bar, while the session is still running ────────────────────────────────
-    //
-    // The chart only showed sessions that had already produced a trade record, so the current
-    // day - the one this section actively screens and refreshes every 60 seconds - had no bar at
-    // all until the next morning.
-    //
-    // It is NOT a result and must never read as one: nothing has been entered, the selection is
-    // still changing, and the 15:15 freeze may keep a different set. So it is flagged
-    // is_provisional, drawn dotted and amber, and dropped the moment the market closes rather
-    // than hardening into something that looks settled. The real bar arrives through the normal
-    // pipeline once the day's closes are stored.
-    // Part D: today's bar carries the Provisional section's Avg Return, so it reads the
-    // rows that panel is actually showing rather than a second list that could differ.
-    const provRows = this.volPrev?.is_provisional ? this.volPrev.top10 : this.lowTop?.top10;
-    // The shortlisted session's bar is the panel's own Avg Return, not a second calculation.
-    return this.withProvisionalBar(this.withPanelAverage(settled), provRows,
-                                   this.lowTop?.as_of, 'low');
+    return this.withSectionBars(settled, this.lowTop, this.volPrev, 'low');
   }
 
   /**
-   * Make the bar for the shortlisted session carry that section's Avg Return.
+   * The newest bar IS the Yesterday Qualified Stocks section's average, live while the market is
+   * open.
    *
-   * <p>The instruction is that the bar updates FROM the Avg Return, so the two are one figure by
-   * construction rather than two calculations that ought to agree.
+   * <p>Each bar is labelled with the day its return was EARNED - the exit session - not the day
+   * the stocks were picked (user's rule, 2026-12-07). Five stocks finalized on the 4th and moved
+   * to Yesterday Qualified at 09:00 on the 7th make the bar dated the 7th, and that bar follows
+   * their live average all day; older bars are stored history and do not move. Lookups still key
+   * on trade_date, the selection day, because that is what identifies a batch.
    *
-   * <p>They did not. The Provisional panel reported +4.22% over the five frozen stocks - FACT,
-   * EASEMYTRIP, SOBHA, RELTD, ELGIEQUIP - while the bar for that same session showed -0.9,
-   * because the bar averaged the basket the trend rebuild reconstructed for the day rather than
-   * the five that were actually shortlisted. Both were arithmetically right over different
-   * populations, and the panel is the one that names which stocks it means.
-   *
-   * <p>Only the one session is replaced. Its neighbours keep the reconstructed basket, so a bar
-   * taken from the panel is marked from_panel - it rests on five stocks where the bars either
-   * side rest on everything that qualified, and that difference should be visible rather than
-   * smoothed over.
+   * <p>The Provisional panel has no bar any more: its stocks have not been entered, and a bar for
+   * them would carry the same date as the live Yesterday bar while meaning something else.
    */
-  private withPanelAverage(bars: any[]): any[] {
-    const day = this.volPrev?.trade_date;
-    const avg = this.volPrev?.avg_return_pct;
-    if (!day || avg == null) return bars;
-    return bars.map(b => b.trade_date === day
-      ? { ...b, day_return: Number(avg), day_trades: (this.volPrev.top10 || []).length,
-          from_panel: true, is_open: false, no_stock: false,
-          note: 'From the shortlist for this session - the same figure the section above reports.' }
-      : b);
+  private withSectionBars(settled: any[], yesterday: any, _provisional: any, key: string): any[] {
+    const byDate = new Map<string, any>();
+    for (const b of settled) byDate.set(b.trade_date, { ...b, label_date: b.sell_date || b.trade_date });
+
+    const yDay = yesterday?.trade_date;
+    if (yDay) {
+      const rows = yesterday.top10 || [];
+      const avg = yesterday.avg_return_pct == null ? null : Number(yesterday.avg_return_pct);
+      const open = yesterday.avg_state === 'OPEN';
+      const exitDay = yesterday.exit_trading_date
+        || (Number(yesterday.holding_days || 1) <= 1 ? yesterday.provisional_session : null)
+        || yDay;
+      byDate.set(yDay, {
+        batch_id: key + '-yesterday-' + yDay, trade_date: yDay, label_date: exitDay,
+        sell_date: exitDay, from_panel: true,
+        no_stock: !rows.length, no_price: false,
+        is_open: rows.length > 0 && avg != null && open,
+        open_return: open ? avg : null,
+        open_priced: yesterday.avg_count || 0,
+        day_return: open ? null : avg,
+        day_trades: yesterday.avg_count || 0,
+        trades: [],
+        note: 'Yesterday Qualified Stocks (picked ' + yDay + ', exit ' + exitDay
+            + ') - the same figure that section shows, updated live until the exit close.'
+      });
+    }
+
+    const merged = [...byDate.values()].sort((a, b) => String(a.label_date || a.trade_date).localeCompare(String(b.label_date || b.trade_date)));
+    return this.lastBars(merged);
   }
 
   /**
@@ -5877,43 +5985,6 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
     return (rows || [])
       .map((r: any) => (r?.return_pct == null ? null : Number(r.return_pct)))
       .filter((v: number | null) => v != null && !isNaN(v as number)) as number[];
-  }
-
-  /**
-   * Append today's provisional bar to a settled series, identically for either section.
-   *
-   * <p>Both charts call this, so their logic cannot drift. It existed twice, written in separate
-   * passes, and had already diverged: one counted day_trades across every row on screen while the
-   * other counted only the priced ones, so the same tooltip - "average of N trade(s)" - meant two
-   * different things depending on which chart it was over. The market-open test had also ended up
-   * on different sides of the call.
-   *
-   * <p>The bar is dropped once the market closes. The figure stops moving then but is still not a
-   * result - nothing was entered and the cut-off may have kept a different set - so leaving it
-   * beside settled bars would let it be read as one. The settled bar arrives through the normal
-   * pipeline once the day's closes are stored.
-   */
-  private withProvisionalBar(settled: any[], rows: any[] | null | undefined,
-                             asOf: string | null | undefined, key: string): any[] {
-    if (this.dash?.market_status !== 'OPEN') return settled;
-    const vals = this.pricedReturns(rows);
-    if (!vals.length) return settled;          // nothing measurable - no bar, never a flat one
-
-    const today = this.dash?.trade_date || asOf || '';
-    // A date that already has a settled record keeps it - never two bars for one day.
-    if (!today || settled.some(b => b.trade_date === today)) return settled;
-
-    return [...settled, {
-      batch_id:       key + '-provisional-' + today,
-      trade_date:     today,
-      day_return:     vals.reduce((a, b) => a + b, 0) / vals.length,
-      // The count BEHIND the average, not the count on screen. The tooltip says
-      // "average of N trade(s)" and N has to be the number that entered it.
-      day_trades:     vals.length,
-      is_provisional: true,
-      note:           'Provisional - still being screened, nothing entered. '
-                    + 'The selection is frozen at the cut-off.'
-    }];
   }
 
   /** Scale from the bars actually drawn, so switching day rescales the axis with it. */
@@ -6010,52 +6081,20 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
     });
   }
 
-  loadBelowPriceTop10() {
-    // Section B reads the immutable snapshot, so it loads with this section.
-    this.loadVolumeBreakoutPrevious();
+  loadBelowPriceTop10(fromTimer = false) {
+    // The Provisional panel - the only place this section identifies anything. On the
+    // one-minute cycle it reloads only when due (hourly, or at a hand-over moment).
+    if (!fromTimer || this.provisionalDue(this.provLoadedAt.stoch)) this.loadVolumeBreakoutPrevious();
     if (this.lowTopLoading) return;
     this.lowTopLoading = true;
-    // The provisional preview this section used to show is gone: section B now reads the
-    // immutable previous-day snapshot instead, so there is nothing to recalculate here. Its
-    // fetch is removed rather than left running for a panel that no longer exists.
-    // requireVolume=false: this section is defined by its price rules alone. Volume is still
-    // reported on every row, it just no longer excludes a stock.
-    // applyRanking=false: it is a screen, not a Top 10. Scoring would cut qualifying stocks out
-    // of a list whose whole purpose is to show which ones qualify.
-    // Entry test: the crossing (Previous Close < Base Price AND Current Price >= Base Price)
-    // AND the volume condition AND, optionally, the stochastic cross. The volume test was added
-    // to the crossing, not substituted for it. Shortlisted by volume ratio and held to a full
-    // 20-session window, because the ratio is the selection key and a ratio measured over six
-    // sessions is not comparable with one measured over twenty.
-    //
-    // useNewestSession: this is "Current Day Stocks", so it has to answer for the current
-    // session. The default is the session BEFORE the newest, which is right for a panel showing
-    // what is already HELD - that framing belonged to the older design, where the panel below
-    // was a provisional preview. It now reads the immutable previous-day snapshot instead, so
-    // the two sections are "today" and "yesterday" and this one must be today. Left on the
-    // default it showed the previous session's qualifiers under a heading saying current day.
-    this.api.get<any>('/tracker/ranking/below-price-top10',
-                      { requireCrossing: 'true', requireVolume: 'true', applyRanking: 'false',
-                        priceAtClose: 'true',
-                        limit: this.lowShowAll ? '0' : String(this.LOW_SECTION_STOCKS),
-                        // Show what the data supports rather than hiding a stock for having
-                        // less of it. A stock with twelve sessions of history was dropped
-                        // outright, so the screen reported "nothing qualified" when it meant
-                        // "nothing qualified with twenty sessions behind it" - and nothing on
-                        // the page said so. The window length is now shown per row instead, so
-                        // a six-session ratio is visibly not a twenty-session one.
-                        requireFullVolumeWindow: 'false', sortByVolumeRatio: 'true',
-                        useNewestSession: 'true',
-                        // Mandatory here too, and equally absent before: this section's entry
-                        // test is the RSI 45 crossover AND the base-price crossing AND volume
-                        // AND the stochastic cross. Only the last three were enforced.
-                        requireRsiLevel: 'true',
-                        maxPctAboveBase: String(this.MAX_PCT_ABOVE_BASE),
-                        requireStochCross: String(this.lowRequireStoch),
-                        // The same exit session the bars use. Sent on both calls so the table's
-                        // Return % and the chart's bars can never describe different holding
-                        // periods - the two disagreeing silently is the failure mode here.
-                        holdingDays: String(this.lowHoldingDay) }).pipe(takeUntil(this.pageGone$)).subscribe({
+    // Yesterday Qualified Stocks is a RECORD, not a screen: the five the Provisional panel
+    // finalized at the 15:15 cut-off of the session before the one it is screening now. The
+    // server reads the stored freeze for that session, or rebuilds it with the freeze's own
+    // call when none was stored, and says which (source DATABASE / RECONSTRUCTED). Return %
+    // is entry to the selected holding-day close, or to the current price until that close.
+    this.api.get<any>('/tracker/volbreakout/yesterday',
+                      { strategy: 'STOCH', holdingDays: String(this.lowHoldingDay) })
+      .pipe(takeUntil(this.pageGone$)).subscribe({
       next: r => { this.lowTop = r?.data || null; this.lowTopLoading = false; },
       error: (err) => {
         this.lowTop = { top10: [], message: this.sectionLoadError(err) };
@@ -6111,7 +6150,7 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
       // while the heading said 15:15. Pricing at the close makes every bar consistent and
       // matches the "with Volume" section, which has always been close-to-close.
       ...(this.trendFromDate(this.lowHoldingDay) ? { from: this.trendFromDate(this.lowHoldingDay)! } : {}),
-      to: this.lowTo, applyReturnBand: 'false', requireFullVolumeWindow: 'false', sortByVolumeRatio: 'true', requireCrossing: 'true',
+      to: this.lowTo, applyReturnBand: 'false', requireFullVolumeWindow: 'true', sortByVolumeRatio: 'true', requireCrossing: 'true',
       sellAtClose: 'true',
       // Same five stocks the table keeps, so a bar is the average of the rows above it.
       applyRanking: 'false', requireVolume: 'true', priceAtClose: 'true',
@@ -6122,7 +6161,9 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
       holdingDays: String(this.lowHoldingDay),
       requireRsiLevelBars: 'true',
       limit: String(this.LOW_SECTION_STOCKS),
-      maxPctAboveBaseBars: String(this.MAX_PCT_ABOVE_BASE)
+      maxPctAboveBaseBars: String(this.MAX_PCT_ABOVE_BASE),
+      // The five the section finalized: ordered by RS vs Nifty 500, like the panels above.
+      rankByRs: 'true'
     }).pipe(takeUntil(this.pageGone$)).subscribe({
       next: r => {
         const d = r?.data || {};
@@ -6386,6 +6427,12 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
   }
 
   batchBarTooltip(d: any): string {
+    // The newest bar is the Yesterday panel's own average - say so, and with which figure.
+    if (d?.from_panel) {
+      const v = d.day_return == null ? 'pending' : (Number(d.day_return).toFixed(2) + '%');
+      return `${d.label_date || d.trade_date}  —  ${v}, average of ${d.day_trades || 0} stock(s)
+${d.note || ''}`;
+    }
     if (d?.source === 'INTRADAY') {
       const priced = Number(d.total_stocks) || 0;
       const missing = Number(d.missing_prices) || 0;
@@ -6495,6 +6542,10 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
         last_trade_time: q?.lastTradeTime || s.last_trade_time,
         return_pct: base > 0 ? ((price - base) / base) * 100 : s.return_pct,
         last_refreshed: updatedAt,
+        // The column the table shows. Ticks moved the price but not this, so Last Update sat
+        // still while the price beside it changed.
+        last_update: q?.lastTradeTime || updatedAt,
+        _live: true,
         market_status: marketOpen ? 'Live' : 'Closed',
         price_type: marketOpen ? 'LTP' : 'Closing Price',
         current_price_source: marketOpen ? 'DHAN_LTP' : 'LAST_MARKET_CLOSE'
@@ -6555,62 +6606,62 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
                             dayVolume: number): void {
     if (!symbol || price <= 0) return;
 
-    const cur = this.lowTop?.top10;
-    if (Array.isArray(cur)) {
-      let hit = false;
-      this.lowTop.top10 = cur.map((r: any) => {
-        if (this.normalizeSymbol(r?.symbol) !== symbol) return r;
-        hit = true;
-        const entry = Number(r.entry_price || 0);
-        const first = Number(r.first_run_price || 0);
-        return {
-          ...r,
-          _prev_price: Number(r.current_price) > 0 ? Number(r.current_price) : undefined,
-          current_price: price,
-          is_live: true,
-          return_pct: entry > 0
-            ? Math.round(((price - entry) / entry) * 10000) / 100 : r.return_pct,
-          return_from_first_run: first > 0
-            ? Math.round(((price - first) / first) * 10000) / 100 : r.return_from_first_run,
-          // Volume and the ratio move with the tick too.
-          //
-          // These were deliberately left alone when the live feed was first wired in, on the
-          // grounds that a quote's volume is a running session total while the ratio behind the
-          // shortlist was measured over completed sessions - two different things to show side
-          // by side. That is no longer true: during a live session the server now builds
-          // today's bar from this same cumulative figure, so the number on screen and the
-          // number the stock was selected on are one and the same. Leaving them frozen was the
-          // thing making them disagree.
-          ...this.liveVolumeFields(r, dayVolume),
-          last_refreshed: updatedAt
-        };
-      });
-      if (hit) this.recomputeLowAverages();
+    // Yesterday lists: OPEN rows move with the price; SETTLED rows keep the exit close.
+    // Their volume is the selection session's and is not touched.
+    for (const name of ['lowTop', 'volTop']) {
+      if (this.markListToQuote((this as any)[name], symbol, price, 0, false)) {
+        (this as any)[name] = { ...(this as any)[name] };
+      }
     }
-
-    const prev = this.volPrev?.top10;
-    if (Array.isArray(prev)) {
-      let hit = false;
-      this.volPrev.top10 = prev.map((p: any) => {
-        if (this.normalizeSymbol(p?.symbol) !== symbol) return p;
-        // A closed row is settled. Marking it to a later price would overwrite the return the
-        // position actually realised with one it never saw.
-        if (p.status === 'CLOSED') return p;
-        hit = true;
-        const entry = Number(p.entry_price || 0);
-        return {
-          ...p,
-          current_price: price,
-          return_pct: entry > 0
-            ? Math.round(((price - entry) / entry) * 10000) / 100 : p.return_pct,
-          ...this.liveVolumeFields(p, dayVolume)
-        };
-      });
-      if (hit) {
-        this.recomputePrevAverage();
+    // Provisional lists: today's running volume and ratio move too.
+    for (const name of ['volPrev', 'volPrevVolume']) {
+      if (this.markListToQuote((this as any)[name], symbol, price, dayVolume, true)) {
+        (this as any)[name] = { ...(this as any)[name] };
         this.volPrevReadAt = new Date().toLocaleTimeString();
       }
     }
+  }
+
+  /**
+   * Mark one list's matching row to a tick and recompute its average the way the server does.
+   * Returns whether anything changed.
+   */
+  private markListToQuote(list: any, symbol: string, price: number, dayVolume: number,
+                          provisional: boolean): boolean {
+    const rows = list?.top10;
+    if (!Array.isArray(rows)) return false;
+    let hit = false;
+    list.top10 = rows.map((r: any) => {
+      if (this.normalizeSymbol(r?.symbol) !== symbol) return r;
+      // Settled or sold: the realised return stays what it was. On the 09:30 basis the CMP
+      // column is separate from Exit, so it keeps moving.
+      if (r.return_state === 'SETTLED' || r.status === 'CLOSED') {
+        if (r.entry_basis !== 'NEXT_DAY_0930' || provisional) return r;
+        hit = true;
+        return { ...r, current_price: price };
+      }
+      const ref = r.return_basis === 'previous_close_to_current'
+        ? Number(r.previous_close || 0) : Number(r.entry_price || 0);
+      if (ref <= 0) return r;
+      hit = true;
+      const out: any = { ...r, current_price: price, is_live: true,
+                         return_pct: Math.round(((price - ref) / ref) * 10000) / 100 };
+      if (r.return_state === 'NONE') out.return_state = 'OPEN';
+      return provisional ? { ...out, ...this.liveVolumeFields(r, dayVolume) } : out;
+    });
+    if (!hit) return false;
+    const vals = this.pricedReturns(list.top10);
+    list.avg_return_pct = vals.length
+      ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100 : null;
+    if (provisional) {
+      list.avg_priced = vals.length;
+      list.priced = vals.length;
+    } else {
+      list.avg_count = vals.length;
+      const open = list.top10.some((x: any) => x.return_state === 'OPEN');
+      list.avg_state = vals.length ? (open ? 'OPEN' : 'SETTLED') : null;
+    }
+    return true;
   }
 
   /**
@@ -6734,10 +6785,10 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
   }
 
   priceChangeColor(s: any): string {
-    if (!s._prev_price || !s.current_price) return '#fff';
-    if (s.current_price > s._prev_price) return '#4ade80';
-    if (s.current_price < s._prev_price) return '#f87171';
-    return '#94a3b8';
+    if (!s._prev_price || !s.current_price) return 'var(--tx-ffffff, #fff)';
+    if (s.current_price > s._prev_price) return 'var(--tx-4ade80, #4ade80)';
+    if (s.current_price < s._prev_price) return 'var(--tx-f87171, #f87171)';
+    return 'var(--tx-94a3b8, #94a3b8)';
   }
 
   priceTooltip(s: any): string {
@@ -6813,6 +6864,125 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
    */
   uploadedWithSignals = false;
 
+  /** When the table was last read from the server, IST HH:MM:SS. */
+  uploadedLastLoadedAt = '';
+  /** Epoch ms of the last table read (or attempt), for the poller. */
+  private uploadedLastReadMs = Date.now();
+  private uploadedPollTimer: any = null;
+  private uploadedVisibilityHandler = () => {
+    if (document.visibilityState === 'visible') {
+      // Back on the tab: refresh now rather than wait out the rest of the interval.
+      this.uploadedPollTick(true);
+    }
+  };
+
+  /**
+   * Background refresh of Uploaded Stock Details.
+   *
+   * <p>Root cause of "Last Update only changes on Reload": the table was re-read only on page
+   * load, after an upload or a price refresh, and every five minutes - and the default (lite)
+   * listing did not send last_update at all, so the column stayed "-" or old until Reload Table
+   * switched to the full view. Live ticks updated the price but not that column either.
+   *
+   * <p>Every environment.uploadedTableRefreshSec.marketOpen seconds while the server says the
+   * market is OPEN, marketClosed seconds otherwise; nothing while the tab is hidden.
+   */
+  private startUploadedPolling(): void {
+    this.stopUploadedPolling();
+    this.uploadedLastReadMs = Date.now();
+    document.addEventListener('visibilitychange', this.uploadedVisibilityHandler);
+    // A short check that compares the time since the last read with the interval for the
+    // market status *now*. Picking the interval once would lock in whatever the status was at
+    // page load - before the dashboard answers it reads CLOSED, so the first wait was 5 minutes.
+    this.uploadedPollTimer = setInterval(() => this.uploadedPollTick(false), 5_000);
+  }
+
+  private stopUploadedPolling(): void {
+    if (this.uploadedPollTimer) { clearInterval(this.uploadedPollTimer); this.uploadedPollTimer = null; }
+    document.removeEventListener('visibilitychange', this.uploadedVisibilityHandler);
+  }
+
+  /** Seconds between background reads: environment.uploadedTableRefreshSec, by market status. */
+  private uploadedPollIntervalMs(): number {
+    const cfg = (environment as any).uploadedTableRefreshSec || { marketOpen: 60, marketClosed: 300 };
+    const sec = this.dash?.market_status === 'OPEN' ? cfg.marketOpen : cfg.marketClosed;
+    return Math.max(15, Number(sec) || 60) * 1000;
+  }
+
+  private uploadedPollTick(now: boolean): void {
+    if (this.destroyed || document.visibilityState === 'hidden' || this.uploadedLoading) return;
+    const since = Date.now() - this.uploadedLastReadMs;
+    if (now ? since < 5_000 : since < this.uploadedPollIntervalMs()) return;
+    this.uploadedLastReadMs = Date.now();
+    this.loadUploadedStocks(true, this.uploadedWithSignals, true);
+  }
+
+  /**
+   * New rows from the server, keeping the existing object wherever nothing changed. A row whose
+   * live tick (applyLiveQuote) is newer than the server's stored price keeps its live figures:
+   * the stored price is refreshed every few minutes, the tick every few seconds.
+   */
+  private mergeUploadedRows(oldRows: any[], newRows: any[]): any[] {
+    if (!oldRows?.length) return newRows;
+    const prev = new Map<string, any>(oldRows.map(r => [r?.symbol, r]));
+    return newRows.map(n => {
+      const o = prev.get(n?.symbol);
+      if (!o) return n;
+      const oT = this.istEpoch(o.last_update), nT = this.istEpoch(n.last_update);
+      const merged = (o._live && oT != null && (nT == null || oT > nT))
+        ? { ...n, current_price: o.current_price, return_pct: o.return_pct, last_update: o.last_update,
+            last_trade_time: o.last_trade_time, price_type: o.price_type,
+            current_price_source: o.current_price_source, market_status: o.market_status, _live: true }
+        : n;
+      return this.sameRow(o, merged) ? o : merged;
+    });
+  }
+
+  private sameRow(a: any, b: any): boolean {
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    keys.delete('_prev_price');
+    for (const k of keys) {
+      const x = a[k], y = b[k];
+      if (x === y) continue;
+      if (x && y && typeof x === 'object' && JSON.stringify(x) === JSON.stringify(y)) continue;
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * Epoch ms for a server timestamp. Server times are IST without a zone ("2026-12-08 15:10:03"),
+   * so a zone-less value is read as IST; an ISO value with a zone is taken as given.
+   */
+  private istEpoch(val: any): number | null {
+    if (val == null || val === '') return null;
+    if (typeof val === 'number') return val < 1e12 ? val * 1000 : val;
+    const str = String(val).trim();
+    let m = str.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/);
+    if (m && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(str)) {
+      return Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)) - 330 * 60_000;
+    }
+    const t = new Date(str).getTime();
+    return isNaN(t) ? null : t;
+  }
+
+  /** "08-Dec 15:10" in IST, whatever the browser's own time zone. */
+  formatIstShort(val: any): string {
+    const t = this.istEpoch(val);
+    if (t == null) return val ? String(val) : '-';
+    const d = new Date(t + 330 * 60_000);
+    const mon = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getUTCMonth()];
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${p(d.getUTCDate())}-${mon} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
+  }
+
+  /** "15:10:42" in IST. */
+  private istClock(ms: number): string {
+    const d = new Date(ms + 330 * 60_000);
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}`;
+  }
+
   loadUploadedStocks(forceReload = false, withSignals = this.uploadedWithSignals, silent = false) {
     this.uploadedWithSignals = withSignals;
     const cacheKey = `${this.uploadedPage}_${this.uploadedPageSize}_${this.uploadedSortBy}_${this.uploadedSortDir}_${withSignals ? 'full' : 'lite'}`;
@@ -6843,16 +7013,23 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
       next: r => {
         if (this.destroyed || requestId !== this.uploadedRequestId) return;
         const data = r.data || {};
-        this.uploadedStocks = data.stocks || [];
+        // Rows that did not change keep their object, so Angular leaves them alone and only the
+        // rows (and cells) that moved are redrawn.
+        this.uploadedStocks = this.mergeUploadedRows(this.uploadedStocks, data.stocks || []);
         this.uploadedTotal = Number(data.total || 0);
         this.uploadedLoading = false;
+        this.uploadedLastLoadedAt = this.istClock(Date.now());
+        this.uploadedLastReadMs = Date.now();
         this.uploadedPageCache[cacheKey] = { stocks: this.uploadedStocks, total: this.uploadedTotal, time: Date.now() };
       },
       error: () => {
         if (this.destroyed || requestId !== this.uploadedRequestId) return;
+        this.uploadedLoading = false;
+        // A failed background refresh keeps what is on screen; only a load the user asked for
+        // clears the table, because then an empty table is the honest answer.
+        if (silent) return;
         this.uploadedStocks = [];
         this.uploadedTotal = 0;
-        this.uploadedLoading = false;
       }
     });
   }
@@ -7150,16 +7327,24 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
 
   pipelineStageColor(status: string): string {
     switch (status) {
-      case 'COMPLETED': return '#22c55e';
-      case 'RUNNING':   return '#60a5fa';
-      case 'FAILED':    return '#ef4444';
-      default:          return '#475569';
+      case 'COMPLETED': return 'var(--tx-22c55e, #22c55e)';
+      case 'RUNNING':   return 'var(--tx-60a5fa, #60a5fa)';
+      case 'FAILED':    return 'var(--tx-ef4444, #ef4444)';
+      default:          return 'var(--tx-475569, #475569)';
     }
   }
 
   // â”€â”€ All downloads use authenticated HTTP (JWT token passed in header) â”€â”€â”€â”€â”€â”€â”€
   // window.open() cannot pass Authorization header â€” replaced with HttpClient blob
-  downloadEligible()        { this.downloadCsv('/tracker/export/eligible',    'TradeRakshak_Eligible_Stocks.csv'); }
+  /**
+   * The same rules, rows and order as the "Eligible Stocks - Qualified" panel: every stock that
+   * reached the indicator tests, eligible first in RS order, then the ones that failed with the
+   * condition they missed. The older /export/eligible applied the earlier 0-5% rules only.
+   */
+  downloadEligible() {
+    this.downloadCsv('/tracker/export/eligible/qualified?includeFailed=true',
+                     'TradeRakshak_Eligible_Stocks.csv');
+  }
   /** First touch of the base price since it was set, ATR14(D-1)/Close(D-1) >= 3%. No volume or
    *  ADX filter - both failed out-of-sample. The CSV carries the exit bracket with each row. */
   downloadStochasticCrossover() {
@@ -7304,6 +7489,10 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
           this.activeJob = r.data || r;
           if (this.activeJob.status === 'COMPLETED' || this.activeJob.status === 'CANCELLED') {
             this.stopJobPolling();
+            // The upload's rows and prices are in the database now: show them.
+            this.clearUploadedCache();
+            this.loadUploadedStocks(true, this.uploadedWithSignals, true);
+            this.loadUploadStats();
           }
         },
         error: () => {}
@@ -7388,23 +7577,23 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
 
   jobStatusColor(status: string): string {
     switch (status) {
-      case 'RUNNING': return '#60a5fa';
-      case 'COMPLETED': return '#4ade80';
-      case 'FAILED': return '#ef4444';
-      case 'PAUSED': return '#fbbf24';
-      case 'CANCELLED': return '#94a3b8';
-      default: return '#94a3b8';
+      case 'RUNNING': return 'var(--tx-60a5fa, #60a5fa)';
+      case 'COMPLETED': return 'var(--tx-4ade80, #4ade80)';
+      case 'FAILED': return 'var(--tx-ef4444, #ef4444)';
+      case 'PAUSED': return 'var(--tx-fbbf24, #fbbf24)';
+      case 'CANCELLED': return 'var(--tx-94a3b8, #94a3b8)';
+      default: return 'var(--tx-94a3b8, #94a3b8)';
     }
   }
 
   jobStatusBg(status: string): string {
     switch (status) {
-      case 'RUNNING': return '#1e3a5f';
-      case 'COMPLETED': return '#14532d';
-      case 'FAILED': return '#450a0a';
-      case 'PAUSED': return '#3a2608';
-      case 'CANCELLED': return '#1e293b';
-      default: return '#1e293b';
+      case 'RUNNING': return 'var(--bg-1e3a5f, #1e3a5f)';
+      case 'COMPLETED': return 'var(--bg-14532d, #14532d)';
+      case 'FAILED': return 'var(--bg-450a0a, #450a0a)';
+      case 'PAUSED': return 'var(--bg-3a2608, #3a2608)';
+      case 'CANCELLED': return 'var(--bg-1e293b, #1e293b)';
+      default: return 'var(--bg-1e293b, #1e293b)';
     }
   }
 }

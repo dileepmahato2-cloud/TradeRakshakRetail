@@ -11,7 +11,7 @@ import { InrPipe, PctPipe } from '../../../shared/pipes/inr.pipe';
   imports: [CommonModule, FormsModule, RouterLink, InrPipe, PctPipe],
   template: `
 <div class="p-6">
-  <div class="flex items-center justify-between mb-6">
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
     <div>
       <h1 class="section-title">📊 Backtesting Engine</h1>
       <p class="text-slate-400 text-sm">{{ strategy?.name || 'Select a strategy to backtest' }}</p>
@@ -141,7 +141,7 @@ import { InrPipe, PctPipe } from '../../../shared/pipes/inr.pipe';
         <div class="card-header">📋 Trade Log ({{ result.tradeDetails.length }} trades)</div>
         <div class="overflow-x-auto max-h-80 overflow-y-auto">
           <table class="table-base">
-            <thead class="sticky top-0 bg-[#112138]"><tr>
+            <thead class="sticky top-0 bg-[color:var(--surface)]"><tr>
               <th>Symbol</th><th>Entry</th><th>Exit</th>
               <th class="text-right">Entry Price</th><th class="text-right">Exit Price</th>
               <th class="text-right">Return</th><th class="text-right">Net P&L</th>

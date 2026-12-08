@@ -10,7 +10,7 @@ import { AuthService } from '../../core/services/auth.service';
   imports: [CommonModule, FormsModule],
   template: `
 <div class="p-6 max-w-3xl mx-auto">
-  <div class="flex items-center justify-between mb-6">
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
     <div>
       <h1 class="section-title">🔔 Notification Settings</h1>
       <p class="text-slate-400 text-sm">Configure how and where you receive alerts, trade notifications, and account messages.</p>
@@ -52,7 +52,7 @@ import { AuthService } from '../../core/services/auth.service';
         <div class="flex items-start gap-4">
           <div class="w-10 h-10 rounded-xl bg-blue-900/40 flex items-center justify-center text-xl flex-shrink-0">📧</div>
           <div class="flex-1 min-w-0">
-            <div class="flex items-center justify-between mb-3">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
               <div>
                 <div class="font-semibold text-white">Email</div>
                 <div class="text-xs text-slate-400">Reliable delivery via SMTP. Recommended for all important alerts.</div>
@@ -93,7 +93,7 @@ import { AuthService } from '../../core/services/auth.service';
         <div class="flex items-start gap-4">
           <div class="w-10 h-10 rounded-xl bg-green-900/40 flex items-center justify-center text-xl flex-shrink-0">📱</div>
           <div class="flex-1 min-w-0">
-            <div class="flex items-center justify-between mb-3">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
               <div>
                 <div class="font-semibold text-white">SMS</div>
                 <div class="text-xs text-slate-400">Indian mobile numbers via MSG91. Instant delivery.</div>
@@ -134,7 +134,7 @@ import { AuthService } from '../../core/services/auth.service';
         <div class="flex items-start gap-4">
           <div class="w-10 h-10 rounded-xl bg-sky-900/40 flex items-center justify-center text-xl flex-shrink-0">✈️</div>
           <div class="flex-1 min-w-0">
-            <div class="flex items-center justify-between mb-3">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
               <div>
                 <div class="font-semibold text-white">Telegram</div>
                 <div class="text-xs text-slate-400">Instant rich messages via {{ telegramBotName }}.</div>
@@ -188,7 +188,7 @@ import { AuthService } from '../../core/services/auth.service';
         <div class="flex items-start gap-4">
           <div class="w-10 h-10 rounded-xl bg-green-900/40 flex items-center justify-center text-2xl flex-shrink-0">💬</div>
           <div class="flex-1 min-w-0">
-            <div class="flex items-center justify-between mb-3">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
               <div>
                 <div class="font-semibold text-white">WhatsApp</div>
                 <div class="text-xs text-slate-400">Pre-approved templates via Twilio/Meta. Requires opt-in.</div>
@@ -284,7 +284,7 @@ import { AuthService } from '../../core/services/auth.service';
 
     <!-- ── QUIET HOURS ────────────────────────────────────────────────── -->
     <div class="card mb-6">
-      <div class="flex items-center justify-between mb-3">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
         <div>
           <div class="font-semibold text-white">🌙 Quiet Hours</div>
           <div class="text-xs text-slate-400">Suppress all notifications during these hours (except critical account alerts).</div>

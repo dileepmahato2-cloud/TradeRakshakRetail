@@ -310,11 +310,88 @@ public class StartupSyncService {
         }
     }
 
+    /** Last session the catch-up actually asked for, so a persistent failure is not retried on a loop. */
+    private volatile String lastCatchUpTarget = null;
+    /** When that attempt was made, so a transient failure IS retried, just not immediately. */
+    private volatile long lastCatchUpMillis = 0L;
+
+    /**
+     * Fills a daily-candle gap left by a run of {@link #fetchLatestCompletedDailyCandles()} that
+     * never happened.
+     *
+     * <p>A once-a-day cron only fires if the process is alive at that minute, and on this machine
+     * it very often is not. Measured from the application's own logs: on 2026-11-24 the first log
+     * line of the day is at 13:00, on the 25th the log jumps 07h to 17h, on the 26th 07h to 17h,
+     * and on the 27th the first line is at 21:00. The 08:10 job therefore did not fire once on
+     * any of the four days, and 24-27 November are all absent from broker_market_candles - four
+     * trading sessions, none of them a holiday, missing because of four missed alarms. Nothing
+     * reported it, because a job that never runs logs nothing at all.
+     *
+     * <p>So the gap is no longer trusted to one instant in the day. This looks for the gap
+     * instead of for a clock edge: whenever the process is up and inside the automation window,
+     * it asks whether the newest fetched session is behind the last completed one, and fills it
+     * if so. {@link #fetchLatestCompletedDailyCandles()} is already idempotent and already
+     * fills a RANGE rather than a single day, so this adds no new fetch behaviour - it only
+     * stops the fetch depending on the machine being awake at 08:10.
+     *
+     * <p>Deliberately NOT a retry loop. A gap that cannot be filled - an expired broker token is
+     * the usual reason - would otherwise be re-attempted every cycle for days. One attempt per
+     * target session, re-armed after {@code sync.eod.catchup.retry.ms}, which is long enough
+     * that a dead token costs a handful of log lines a day rather than hundreds.
+     */
+    @Scheduled(fixedDelayString = "${sync.eod.catchup.interval.ms:1800000}", initialDelay = 240000)
+    public void catchUpMissedDailyFetch() {
+        if (!calendar.isAutomationWindowOpen()) return;
+
+        java.time.LocalDate completed;
+        try {
+            completed = calendar.lastCompletedTradingDay();
+        } catch (Exception e) {
+            log.debug("[Sync] Catch-up could not resolve the last completed session: {}", e.getMessage());
+            return;
+        }
+        if (completed == null) return;
+
+        String newest = newestBrokerDailySession();
+        if (newest != null) {
+            try {
+                if (!java.time.LocalDate.parse(newest).isBefore(completed)) return;  // nothing missing
+            } catch (Exception e) {
+                log.debug("[Sync] Catch-up could not read newest stored session '{}': {}", newest, e.getMessage());
+                return;
+            }
+        }
+
+        String target = completed.toString();
+        long now = System.currentTimeMillis();
+        boolean sameTarget = target.equals(lastCatchUpTarget);
+        if (sameTarget && (now - lastCatchUpMillis) < catchUpRetryMs) return;
+
+        lastCatchUpTarget = target;
+        lastCatchUpMillis = now;
+        log.warn("[Sync] Daily candles stop at {} but {} has completed - the scheduled 08:10 fetch "
+               + "did not run or did not succeed. Filling the gap now.",
+            newest == null ? "(none stored)" : newest, target);
+        fetchLatestCompletedDailyCandles();
+    }
+
+    /** How long before the catch-up will ask for the same session again. */
+    @org.springframework.beans.factory.annotation.Value("${sync.eod.catchup.retry.ms:10800000}")
+    private long catchUpRetryMs;
+
     @org.springframework.beans.factory.annotation.Value("${livecandle.interval.minutes:60}")
     private int liveCandleIntervalMinutes;
 
     /** Marks a daily bar this service folded itself, so it can be told apart and cleaned up. */
-    private static final String DERIVED_DAILY_TYPE = "Daily Candles (derived from intraday)";
+    /**
+     * The marker that separates a folded bar from a fetched one.
+     *
+     * <p>LiveCandleAggregator writes the same string. The two MUST agree: newestBrokerDailySession()
+     * uses it to decide which sessions have really been fetched, and a folded bar wearing any
+     * other marker makes a session look done that is not. Package-private so a test can hold
+     * them to it rather than trusting two copies of a literal to stay in step.
+     */
+    static final String DERIVED_DAILY_TYPE = "Daily Candles (derived from intraday)";
 
     /**
      * Folds today's intraday candles into one daily bar per symbol, right after the close.

@@ -24,7 +24,10 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.resource.PathResourceResolver;
 import org.springframework.web.method.HandlerTypePredicate;
 
+import org.springframework.http.CacheControl;
+
 import java.io.IOException;
+import java.util.concurrent.TimeUnit;
 
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
@@ -37,10 +40,27 @@ public class WebConfig implements WebMvcConfigurer {
 
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
-        // Serve all static files from /static/ in classpath
-        // Angular build output is placed here during build
+        // Angular's build output at the root - main-*.js, polyfills-*.js, chunk-*.js, styles-*.css -
+        // is content-hashed (outputHashing: all): the name changes whenever the content does, so a
+        // browser may keep each file for a year without asking again.
+        //
+        // No SPA fallback here, deliberately. A chunk that no longer exists must be a 404, not
+        // index.html: served as JavaScript that is a MIME error and a blank page, and with this
+        // handler's cache header it would have been cached as the chunk for a year.
+        registry.addResourceHandler("/*.js", "/*.css")
+            .addResourceLocations("classpath:/static/")
+            .setCacheControl(CacheControl.maxAge(365, TimeUnit.DAYS).cachePublic().immutable())
+            .resourceChain(true)
+            .addResolver(new PathResourceResolver());
+
+        // Everything else: index.html, Angular routes (which resolve to index.html) and assets/.
+        // no-cache means "revalidate before use", not "do not store": the browser keeps its copy
+        // and gets a 304 while it is current. index.html is the file that names the hashed
+        // bundles, so it must never be served stale - a stale one after a deploy points at
+        // chunks the new build no longer has.
         registry.addResourceHandler("/**")
             .addResourceLocations("classpath:/static/")
+            .setCacheControl(CacheControl.noCache())
             .resourceChain(true)
             .addResolver(new AngularSpaResourceResolver());
     }

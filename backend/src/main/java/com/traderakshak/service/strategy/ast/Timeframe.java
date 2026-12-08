@@ -27,7 +27,27 @@ public enum Timeframe {
     DAILY("Daily", null),
     /** Aggregated from daily bars rather than stored: see {@link #derived()}. */
     WEEKLY("Weekly", null),
-    MONTHLY("Monthly", null);
+    MONTHLY("Monthly", null),
+    /**
+     * Calendar quarters, half-years and years, rolled up from daily bars like the two above.
+     *
+     * <p>These exist for position rules written on long horizons - "yearly RSI still above 50" -
+     * and for the long arm of a multi-timeframe condition. They carry a practical warning that
+     * the shorter widths do not: a yearly RSI(14) needs fifteen YEARS of daily history to be
+     * measurable at all, and the stored universe does not reach that far for most symbols.
+     * {@link TimeframeAvailability} is what decides whether a given rule can be answered; this
+     * enum only says the vocabulary exists.
+     *
+     * <p>Like weekly and monthly, these are bucketed by a fixed number of trading bars counted
+     * back from the latest session - NOT cut on calendar quarter or year boundaries. A
+     * "quarterly" bar is therefore the last 63 sessions, which is a quarter's worth of trading
+     * rather than a named quarter. Said plainly because the two readings differ by weeks near a
+     * boundary, and a rule written expecting calendar quarters would be measured on something
+     * else without anything on screen saying so.
+     */
+    QUARTERLY("Quarterly", null),
+    HALF_YEARLY("Half Yearly", null),
+    YEARLY("Yearly", null);
 
     private final String label;
     private final Integer minutes;
@@ -53,7 +73,28 @@ public enum Timeframe {
      * open is a different number every time it is read, and a screener that gives a different
      * answer on a refresh is not one anybody will trust.
      */
-    public boolean derived() { return this == WEEKLY || this == MONTHLY; }
+    public boolean derived() {
+        return this == WEEKLY || this == MONTHLY
+            || this == QUARTERLY || this == HALF_YEARLY || this == YEARLY;
+    }
+
+    /**
+     * Roughly how many daily bars one bar of this width spans.
+     *
+     * <p>Used to size history requests, not to date anything: a quarter is not exactly 63
+     * sessions and a year is not exactly 252, so a bar is always cut on the real calendar
+     * boundary from the dates on the candles. This only answers "how far back must we read".
+     */
+    public int approxDailyBars() {
+        switch (this) {
+            case WEEKLY:      return 5;
+            case MONTHLY:     return 21;
+            case QUARTERLY:   return 63;
+            case HALF_YEARLY: return 126;
+            case YEARLY:      return 252;
+            default:          return 1;
+        }
+    }
 
     /** The width this one is aggregated from, or null when it is stored directly. */
     public Timeframe derivedFrom() { return derived() ? DAILY : null; }
@@ -101,9 +142,15 @@ public enum Timeframe {
             case "D": case "1D": case "DAY": case "EOD":               return DAILY;
             case "W": case "1W": case "WEEK":                          return WEEKLY;
             case "MO": case "1MO": case "MONTH":                       return MONTHLY;
+            case "Q": case "1Q": case "QTR": case "QUARTER":            return QUARTERLY;
+            case "H1Y": case "HY": case "6MO": case "HALFYEAR":
+            case "HALFYEARLY": case "SEMIANNUAL": case "SEMIANNUALLY":  return HALF_YEARLY;
+            case "Y": case "1Y": case "YEAR": case "ANNUAL":
+            case "ANNUALLY":                                            return YEARLY;
             default:
                 throw new IllegalArgumentException("Unknown timeframe \"" + s + "\". Expected "
-                    + "one of 1m, 3m, 5m, 10m, 15m, 30m, 1h, daily, weekly or monthly.");
+                    + "one of 1m, 3m, 5m, 10m, 15m, 30m, 1h, daily, weekly, monthly, quarterly, "
+                    + "half-yearly or yearly.");
         }
     }
 }

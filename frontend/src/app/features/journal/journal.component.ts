@@ -24,17 +24,17 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
   imports: [CommonModule, FormsModule],
   styles: [`
     :host{display:block}
-    .btn{border:1px solid #334865;border-radius:7px;padding:8px 13px;font-size:12px;font-weight:800;cursor:pointer;color:#e5eefb;background:#1b2940}
+    .btn{border:1px solid var(--border-strong);border-radius:7px;padding:8px 13px;font-size:12px;font-weight:800;cursor:pointer;color:var(--text);background:var(--surface-raised)}
     .btn:disabled{opacity:.5;cursor:default}
-    .active,.primary{background:#2563eb;border-color:#2563eb;color:#fff}
-    .danger{color:#ff6b6b}.good{color:#5ff5cd}
-    .input{background:#071122;border:1px solid #314761;border-radius:6px;color:#fff;padding:9px 10px;font-size:12px;width:100%}
-    .card{background:#0d1829;border:1px solid #22344d;border-radius:10px;}
-    th,td{padding:8px 10px;border-bottom:1px solid #22344d;text-align:left;font-size:11.5px;white-space:nowrap}
-    th{color:#c8d8ef;background:#142034;font-size:10px;text-transform:uppercase;letter-spacing:.4px}
-    tr:hover td{background:#111f33}
-    .kpi{background:#0d1829;border:1px solid #22344d;border-radius:8px;padding:9px 13px;min-width:0}
-    .kpi-l{font-size:9px;color:#8fb0d4;text-transform:uppercase;letter-spacing:.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .active,.primary{background:var(--bg-2563eb, #2563eb);border-color:var(--bd-2563eb, #2563eb);color:#fff}
+    .danger{color:var(--tx-ff6b6b, #ff6b6b)}.good{color:var(--tx-5ff5cd, #5ff5cd)}
+    .input{background:var(--bg-deep);border:1px solid var(--border-strong);border-radius:6px;color:var(--tx-ffffff, #fff);padding:9px 10px;font-size:12px;width:100%}
+    .card{background:var(--surface-sunken);border:1px solid var(--border);border-radius:10px;}
+    th,td{padding:8px 10px;border-bottom:1px solid var(--border);text-align:left;font-size:11.5px;white-space:nowrap}
+    th{color:var(--tx-c8d8ef, #c8d8ef);background:var(--surface);font-size:10px;text-transform:uppercase;letter-spacing:.4px}
+    tr:hover td{background:var(--surface)}
+    .kpi{background:var(--surface-sunken);border:1px solid var(--border);border-radius:8px;padding:9px 13px;min-width:0}
+    .kpi-l{font-size:9px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .kpi-v{font-size:18px;font-weight:800;line-height:1.2}
     /* One line of KPIs that scrolls rather than wrapping into an uneven block. */
     .kpi-row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(128px,1fr);gap:8px;min-width:max-content}
@@ -72,12 +72,12 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
       .tbl-wrap table th:nth-child(2), .tbl-wrap table td:nth-child(2) { left:84px; }
       /* Opaque, or the scrolling columns show through the pinned ones. The two shades
          match the header and body rows they sit in. */
-      .tbl-wrap table th:nth-child(1), .tbl-wrap table th:nth-child(2) { background:#1a3a5c; }
-      .tbl-wrap table td:nth-child(1), .tbl-wrap table td:nth-child(2) { background:#0d1829; }
+      .tbl-wrap table th:nth-child(1), .tbl-wrap table th:nth-child(2) { background:var(--table-head); }
+      .tbl-wrap table td:nth-child(1), .tbl-wrap table td:nth-child(2) { background:var(--surface-sunken); }
       /* A hairline so the pinned pair reads as a frozen edge rather than as a column
          that happens to be there. */
       .tbl-wrap table th:nth-child(2), .tbl-wrap table td:nth-child(2) {
-        box-shadow:1px 0 0 #233852;
+        box-shadow:1px 0 0 var(--border);
       }
     }
 
@@ -100,18 +100,18 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
       .grid-form-6{grid-template-columns:repeat(2,minmax(0,1fr))}
       .grid-form-6 .span2{grid-column:span 2}
     }
-    label{color:#9eb8dd;font-size:10.5px;font-weight:800;display:block;margin-bottom:3px}
+    label{color:var(--text-muted);font-size:10.5px;font-weight:800;display:block;margin-bottom:3px}
   `],
   template: `
-<div class="journal-page" style="min-height:100vh;background:#071122;color:#e5eefb;padding:20px;">
+<div class="journal-page" style="min-height:100vh;color:var(--text);padding:20px;">
 
-  <section style="background:linear-gradient(120deg,#102447,#0d2e37);border:1px solid #284466;
-                  border-top:3px solid #16d6a4;border-radius:8px;padding:18px 22px;margin-bottom:14px;">
-    <div style="color:#5ff5cd;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;">
+  <section style="background:linear-gradient(120deg,var(--surface-raised),var(--bg-0d2e37, #0d2e37));border:1px solid var(--border-strong);
+                  border-top:3px solid var(--bd-16d6a4, #16d6a4);border-radius:8px;padding:18px 22px;margin-bottom:14px;">
+    <div style="color:var(--tx-5ff5cd, #5ff5cd);font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;">
       Trade Journal
     </div>
-    <h1 style="color:#fff;font-size:23px;font-weight:800;margin:5px 0 7px;">Every trade, one record</h1>
-    <p style="color:#9eb8dd;font-size:12.5px;margin:0;line-height:1.6;max-width:900px;">
+    <h1 style="color:var(--tx-ffffff, #fff);font-size:23px;font-weight:800;margin:5px 0 7px;">Every trade, one record</h1>
+    <p style="color:var(--text-muted);font-size:12.5px;margin:0;line-height:1.6;max-width:900px;">
       Paper and real, manual and automated, including stop-loss and trailing-stop exits.
       Brokerage, STT, exchange and SEBI charges, stamp duty, GST and the depository fee are
       calculated at Dhan&rsquo;s published rates, so <strong>Net</strong> is what you keep &mdash;
@@ -142,13 +142,13 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
       @if (matrix && matrixKeys().length) {
         <div style="display:flex; gap:9px; flex-wrap:wrap; margin-bottom:10px;">
           @for (k of matrixKeys(); track k) {
-            <div style="border:1px solid #233852; border-radius:7px; padding:6px 10px;
-                        background:#0b1220; min-width:120px;">
-              <div style="font-size:9px; color:#94a3b8; text-transform:uppercase;
+            <div style="border:1px solid var(--border); border-radius:7px; padding:6px 10px;
+                        background:var(--surface-sunken); min-width:120px;">
+              <div style="font-size:9px; color:var(--text-muted); text-transform:uppercase;
                           letter-spacing:.5px;">{{ matrix[k].label }}</div>
-              <div style="font-size:14px; font-weight:800; color:#e2e8f0;">
+              <div style="font-size:14px; font-weight:800; color:var(--text);">
                 {{ matrix[k].total }}
-                <span style="font-size:9.5px; font-weight:600; color:#8fa3bd;">
+                <span style="font-size:9.5px; font-weight:600; color:var(--text-muted);">
                   @if (matrix[k].REAL) { {{ matrix[k].REAL }} real }
                   @if (matrix[k].REAL && matrix[k].PAPER) { &middot; }
                   @if (matrix[k].PAPER) { {{ matrix[k].PAPER }} paper }
@@ -214,13 +214,13 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
     <div class="kpi-wrap" style="margin-bottom:12px;">
       <div class="kpi-row">
         <div class="kpi"><div class="kpi-l">Trades</div>
-          <div class="kpi-v" style="color:#e2e8f0;">{{ a.totalTrades || 0 }}</div></div>
+          <div class="kpi-v" style="color:var(--text);">{{ a.totalTrades || 0 }}</div></div>
         <div class="kpi"><div class="kpi-l">Closed</div>
-          <div class="kpi-v" style="color:#e2e8f0;">{{ a.closedTrades || 0 }}</div></div>
+          <div class="kpi-v" style="color:var(--text);">{{ a.closedTrades || 0 }}</div></div>
         <div class="kpi"><div class="kpi-l">Open</div>
-          <div class="kpi-v" style="color:#e2e8f0;">{{ a.openTrades || 0 }}</div></div>
+          <div class="kpi-v" style="color:var(--text);">{{ a.openTrades || 0 }}</div></div>
         <div class="kpi"><div class="kpi-l">Win Rate</div>
-          <div class="kpi-v" [style.color]="(a.winRate||0) >= 50 ? '#5ff5cd' : '#e2e8f0'">
+          <div class="kpi-v" [style.color]="(a.winRate||0) >= 50 ? 'var(--tx-5ff5cd, #5ff5cd)' : 'var(--text)'">
             {{ a.winRate || 0 | number:'1.0-1' }}%</div></div>
         <div class="kpi"><div class="kpi-l">Gross P&amp;L</div>
           <div class="kpi-v" [class]="(a.grossPnl||0) >= 0 ? 'good' : 'danger'">
@@ -228,8 +228,8 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
         <!-- Called out because it was invisible before: nothing computed charges, so net equalled
              gross and every strategy looked better than it was. -->
         <div class="kpi"><div class="kpi-l" title="Brokerage, STT, exchange and SEBI charges, stamp duty, GST and the depository fee.">Charges</div>
-          <div class="kpi-v" style="color:#fbbf24;">{{ money(a.totalCharges) }}</div></div>
-        <div class="kpi" style="border-color:#2b4a6f;"><div class="kpi-l" title="Realised only - closed trades.">Net P&amp;L</div>
+          <div class="kpi-v" style="color:var(--tx-fbbf24, #fbbf24);">{{ money(a.totalCharges) }}</div></div>
+        <div class="kpi" style="border-color:var(--border-strong);"><div class="kpi-l" title="Realised only - closed trades.">Net P&amp;L</div>
           <div class="kpi-v" [class]="(a.netPnl||0) >= 0 ? 'good' : 'danger'">
             {{ money(a.netPnl) }}</div></div>
         <!-- Separate from realised on purpose: a paper gain on an open position is not money
@@ -238,7 +238,7 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
           <div class="kpi-v" [class]="(a.unrealizedPnl||0) >= 0 ? 'good' : 'danger'">
             {{ money(a.unrealizedPnl) }}</div>
           @if (a.unpricedOpenPositions > 0) {
-            <div style="font-size:8.5px;color:#fbbf24;"
+            <div style="font-size:8.5px;color:var(--tx-fbbf24, #fbbf24);"
                  title="These open positions had no price available, so they are not in the figure above.">
               {{ a.unpricedOpenPositions }} unpriced</div>
           }</div>
@@ -247,7 +247,7 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
         <div class="kpi"><div class="kpi-l">Avg Loss</div>
           <div class="kpi-v danger" style="font-size:15px;">{{ money(a.averageLoss) }}</div></div>
         <div class="kpi"><div class="kpi-l">Profit Factor</div>
-          <div class="kpi-v" style="color:#e2e8f0;font-size:15px;">
+          <div class="kpi-v" style="color:var(--text);font-size:15px;">
             {{ a.profitFactor == null ? 'no losses' : (a.profitFactor | number:'1.2-2') }}</div></div>
       </div>
     </div>
@@ -268,36 +268,36 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
         <tbody>
           @for (r of rows; track r.source + r.id) {
             <tr>
-              <td style="color:#8fb0d4;">
+              <td style="color:var(--text-muted);">
                 {{ r.tradeRef }}
                 <!-- The MANUAL pill was removed: it was driven by is_manual alone, so a
                      broker import carried it too. The Classification column states this
                      properly, including the External case the pill could not express. -->
-                @if (r.legacy) { <span class="pill" style="background:#2a2335;color:#c4b5fd;margin-left:4px;"
+                @if (r.legacy) { <span class="pill" style="background:var(--bg-2a2335, #2a2335);color:var(--tx-c4b5fd, #c4b5fd);margin-left:4px;"
                        title="From the older journal table. It has no strategy, mode or lifecycle timestamps - that is why those columns are blank, not a fault.">LEGACY</span> }
               </td>
-              <td style="font-weight:800;color:#fff;">{{ r.symbol }}</td>
+              <td style="font-weight:800;color:var(--tx-ffffff, #fff);">{{ r.symbol }}</td>
               <td>{{ r.strategyName || r.strategyKey || '—' }}</td>
               <!-- Both halves of the classification on one cell. Red is real money: the
                    distinction has to be visible at a glance, because every other figure on the
                    row means something different depending on it. -->
               <td>
                 <span class="pill"
-                      [style.background]="r.accountType === 'REAL' ? '#3b1116' : (r.accountType === 'PAPER' ? '#132237' : '#2a2335')"
-                      [style.color]="r.accountType === 'REAL' ? '#fca5a5' : (r.accountType === 'PAPER' ? '#8fb0d4' : '#c4b5fd')"
+                      [style.background]="r.accountType === 'REAL' ? 'var(--bg-3b1116, #3b1116)' : (r.accountType === 'PAPER' ? 'var(--surface)' : 'var(--bg-2a2335, #2a2335)')"
+                      [style.color]="r.accountType === 'REAL' ? 'var(--tx-fca5a5, #fca5a5)' : (r.accountType === 'PAPER' ? 'var(--text-muted)' : 'var(--tx-c4b5fd, #c4b5fd)')"
                       [title]="r.classification || 'Not classified'">
                   {{ r.accountTypeLabel || r.tradingMode || 'Unclassified' }}
                 </span>
                 <span style="display:block; font-size:9.5px; margin-top:2px;"
-                      [style.color]="r.tradeOrigin === 'EXTERNAL' ? '#fbbf24' : (r.tradeOrigin === 'SYSTEM' ? '#5ff5cd' : '#94a3b8')">
+                      [style.color]="r.tradeOrigin === 'EXTERNAL' ? 'var(--tx-fbbf24, #fbbf24)' : (r.tradeOrigin === 'SYSTEM' ? 'var(--tx-5ff5cd, #5ff5cd)' : 'var(--text-muted)')">
                   {{ r.tradeTypeLabel || "—" }}
                 </span>
               </td>
-              <td [style.color]="r.tradeType === 'SELL' ? '#fca5a5' : '#5ff5cd'">{{ r.tradeType }}</td>
+              <td [style.color]="r.tradeType === 'SELL' ? 'var(--tx-fca5a5, #fca5a5)' : 'var(--tx-5ff5cd, #5ff5cd)'">{{ r.tradeType }}</td>
               <td><span class="pill" [style.background]="statusBg(r.tradeStatus)" [style.color]="statusFg(r.tradeStatus)">
                 {{ r.tradeStatus }}</span>
                 @if (r.pendingQty > 0) {
-                  <span style="color:#fde68a;font-size:9px;margin-left:4px;"
+                  <span style="color:var(--tx-fde68a, #fde68a);font-size:9px;margin-left:4px;"
                         [title]="r.filledQty + ' filled, ' + r.pendingQty + ' still pending at the exchange'">
                     {{ r.filledQty }}/{{ r.quantity }}</span>
                 }
@@ -307,42 +307,42 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
               <!-- Live mark for an open position. A dash means no price was found, which is a
                    different fact from a flat position and must not look the same. -->
               <td style="text-align:right;font-weight:700;"
-                  [style.color]="r.priceStale ? '#fbbf24' : '#fff'"
+                  [style.color]="r.priceStale ? 'var(--tx-fbbf24, #fbbf24)' : 'var(--tx-ffffff, #fff)'"
                   [title]="r.priceAsOf ? (r.priceStale ? 'Close from ' + r.priceAsOf + ' - not a live price' : 'Live price') : ''">
                 {{ r.currentPrice ? (r.currentPrice | number:'1.2-2') : '—' }}
                 @if (r.priceStale) {
-                  <div style="font-size:8.5px;color:#fbbf24;font-weight:600;">{{ r.priceAsOf }}</div>
+                  <div style="font-size:8.5px;color:var(--tx-fbbf24, #fbbf24);font-weight:600;">{{ r.priceAsOf }}</div>
                 }</td>
               <td style="text-align:right">{{ r.sellPrice ? (r.sellPrice | number:'1.2-2') : '—' }}</td>
-              <td style="text-align:right;color:#fca5a5;">{{ r.stopLoss ? (r.stopLoss | number:'1.2-2') : '—' }}</td>
-              <td style="text-align:right;color:#5ff5cd;">{{ r.targetPrice ? (r.targetPrice | number:'1.2-2') : '—' }}</td>
+              <td style="text-align:right;color:var(--tx-fca5a5, #fca5a5);">{{ r.stopLoss ? (r.stopLoss | number:'1.2-2') : '—' }}</td>
+              <td style="text-align:right;color:var(--tx-5ff5cd, #5ff5cd);">{{ r.targetPrice ? (r.targetPrice | number:'1.2-2') : '—' }}</td>
               <td style="text-align:right">{{ money(r.capitalUtilized) }}</td>
-              <td style="text-align:right;color:#fbbf24;" [title]="r.chargesBreakdown || ''">{{ money(r.charges) }}</td>
+              <td style="text-align:right;color:var(--tx-fbbf24, #fbbf24);" [title]="r.chargesBreakdown || ''">{{ money(r.charges) }}</td>
               <!-- For an open trade the stored gross/net are legitimately 0 - they are written
                    at exit - so the live mark is shown instead and flagged as unrealised. -->
               <td style="text-align:right" [class]="(r.marked ? r.unrealizedGross : r.grossPnl) >= 0 ? 'good' : 'danger'">
                 {{ money(r.marked ? r.unrealizedGross : r.grossPnl) }}</td>
               <td style="text-align:right;font-weight:800;" [class]="(r.marked ? r.unrealizedNet : r.netPnl) >= 0 ? 'good' : 'danger'">
                 {{ money(r.marked ? r.unrealizedNet : r.netPnl) }}
-                @if (r.marked) { <span style="font-size:8.5px;color:#64748b;" title="Unrealised: marked to the current price, net of the exit charges still to pay.">unrl</span> }</td>
+                @if (r.marked) { <span style="font-size:8.5px;color:var(--text-faint);" title="Unrealised: marked to the current price, net of the exit charges still to pay.">unrl</span> }</td>
               <td style="text-align:right" [class]="(r.returnPct||0) >= 0 ? 'good' : 'danger'">
                 {{ r.returnPct | number:'1.2-2' }}%</td>
               <td>{{ r.exitReason || '—' }}</td>
-              <td style="color:#64748b;font-size:10px;">{{ shortTime(r.signalAt) }}</td>
-              <td style="color:#64748b;font-size:10px;">{{ shortTime(r.orderPlacedAt) }}</td>
-              <td style="color:#64748b;font-size:10px;">{{ shortTime(r.executedAt) }}</td>
-              <td style="white-space:normal;min-width:180px;color:#9eb8dd;">{{ r.userRemarks || '—' }}</td>
+              <td style="color:var(--text-faint);font-size:10px;">{{ shortTime(r.signalAt) }}</td>
+              <td style="color:var(--text-faint);font-size:10px;">{{ shortTime(r.orderPlacedAt) }}</td>
+              <td style="color:var(--text-faint);font-size:10px;">{{ shortTime(r.executedAt) }}</td>
+              <td style="white-space:normal;min-width:180px;color:var(--text-muted);">{{ r.userRemarks || '—' }}</td>
             </tr>
           }
           @if (!rows.length && !loading()) {
-            <tr><td colspan="22" style="text-align:center;color:#94a3b8;padding:26px;">
+            <tr><td colspan="22" style="text-align:center;color:var(--text-muted);padding:26px;">
               No trades match these filters.
             </td></tr>
           }
         </tbody>
       </table>
     </div>
-    @if (note) { <div style="color:#64748b;font-size:10px;margin-top:8px;line-height:1.6;">{{ note }}</div> }
+    @if (note) { <div style="color:var(--text-faint);font-size:10px;margin-top:8px;line-height:1.6;">{{ note }}</div> }
   }
 
   <!-- ───────────────────────── OPEN MANUAL POSITIONS ───────────────────────── -->
@@ -350,17 +350,17 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
     <div class="kpi-wrap" style="margin-bottom:12px;">
       <div class="kpi-row">
         <div class="kpi"><div class="kpi-l">Open Positions</div>
-          <div class="kpi-v" style="color:#e2e8f0;">{{ openCount }}</div></div>
+          <div class="kpi-v" style="color:var(--text);">{{ openCount }}</div></div>
         <div class="kpi"><div class="kpi-l">Invested</div>
-          <div class="kpi-v" style="color:#e2e8f0;">{{ money(openTotals.totalInvested) }}</div></div>
-        <div class="kpi" style="border-color:#2b4a6f;">
+          <div class="kpi-v" style="color:var(--text);">{{ money(openTotals.totalInvested) }}</div></div>
+        <div class="kpi" style="border-color:var(--border-strong);">
           <div class="kpi-l" title="After the exit charges still to be paid.">Net Unrealised</div>
           <div class="kpi-v" [class]="(openTotals.totalNetUnrealized||0) >= 0 ? 'good' : 'danger'">
             {{ money(openTotals.totalNetUnrealized) }}</div>
           <!-- Said once, loudly, rather than left for the reader to infer from the per-row dates:
                a total built on stale closes is not today's P&L. -->
           @if (stalePriceCount()) {
-            <div style="font-size:8.5px;color:#fbbf24;font-weight:700;"
+            <div style="font-size:8.5px;color:var(--tx-fbbf24, #fbbf24);font-weight:700;"
                  title="These positions are valued at an older session's close because no newer price has been fetched. Re-authenticate Dhan and run a backfill to bring them up to date.">
               {{ stalePriceCount() }} of {{ openCount }} priced from an older session
             </div>
@@ -380,34 +380,34 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
         <tbody>
           @for (p of openPositions; track p.id) {
             <tr>
-              <td style="color:#8fb0d4;">{{ p.tradeRef }}</td>
-              <td style="font-weight:800;color:#fff;">{{ p.symbol }}</td>
+              <td style="color:var(--text-muted);">{{ p.tradeRef }}</td>
+              <td style="font-weight:800;color:var(--tx-ffffff, #fff);">{{ p.symbol }}</td>
               <td style="text-align:right">{{ p.quantity }}</td>
               <td style="text-align:right">{{ p.buyPrice | number:'1.2-2' }}</td>
               <!-- Dash, not zero: "no live price" and "worth nothing" must not look alike. -->
-              <td style="text-align:right;color:#fff;font-weight:700;">
+              <td style="text-align:right;color:var(--tx-ffffff, #fff);font-weight:700;">
                 {{ p.currentPrice == null ? '—' : (p.currentPrice | number:'1.2-2') }}
                 <!-- The session the price belongs to. Without it a four-day-old close reads as a
                      live quote, which is exactly how 208.05 got taken for SEIL's current price
                      while it was trading at 200.60. -->
                 @if (p.priceStale) {
-                  <div style="font-size:8.5px;color:#fbbf24;font-weight:700;"
+                  <div style="font-size:8.5px;color:var(--tx-fbbf24, #fbbf24);font-weight:700;"
                        [title]="'This is the close from ' + p.priceAsOf + ', not a live price. No newer data has been fetched for ' + p.symbol + '.'">
                     as of {{ p.priceAsOf }}
                   </div>
                 } @else if (p.priceAsOf) {
-                  <div style="font-size:8.5px;color:#5ff5cd;">live</div>
+                  <div style="font-size:8.5px;color:var(--tx-5ff5cd, #5ff5cd);">live</div>
                 }</td>
               <td style="text-align:right">{{ money(p.invested) }}</td>
               <td style="text-align:right" [class]="(p.unrealizedPnl||0) >= 0 ? 'good' : 'danger'">
                 {{ p.unrealizedPnl == null ? '—' : money(p.unrealizedPnl) }}</td>
-              <td style="text-align:right;color:#fbbf24;">
+              <td style="text-align:right;color:var(--tx-fbbf24, #fbbf24);">
                 {{ p.estimatedExitCharges == null ? '—' : money(p.estimatedExitCharges) }}</td>
               <td style="text-align:right;font-weight:800;" [class]="(p.netUnrealizedPnl||0) >= 0 ? 'good' : 'danger'">
                 {{ p.netUnrealizedPnl == null ? '—' : money(p.netUnrealizedPnl) }}</td>
               <td style="text-align:right" [class]="(p.unrealizedPct||0) >= 0 ? 'good' : 'danger'">
                 {{ p.unrealizedPct == null ? '—' : ((p.unrealizedPct | number:'1.2-2') + '%') }}</td>
-              <td style="color:#64748b;font-size:10px;">{{ shortTime(p.entryDate) }}</td>
+              <td style="color:var(--text-faint);font-size:10px;">{{ shortTime(p.entryDate) }}</td>
               <td>
                 <div style="display:flex;gap:5px;align-items:center;">
                   <input class="input" style="width:88px;padding:5px 7px;" type="number"
@@ -419,7 +419,7 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
             </tr>
           }
           @if (!openPositions.length && !loading()) {
-            <tr><td colspan="12" style="text-align:center;color:#94a3b8;padding:26px;">
+            <tr><td colspan="12" style="text-align:center;color:var(--text-muted);padding:26px;">
               No open manual positions. Trades recorded without an exit price appear here.
             </td></tr>
           }
@@ -431,14 +431,14 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
   <!-- ───────────────────────── BROKER IMPORT (spec section 9) ───────────────────────── -->
   @if (view()==='import') {
     <div class="card" style="padding:16px;margin-bottom:12px;">
-      <h2 style="color:#fff;font-size:17px;font-weight:800;margin:0 0 4px;">Import from broker</h2>
-      <p style="color:#9eb8dd;font-size:11.5px;margin:0 0 13px;line-height:1.6;max-width:900px;">
+      <h2 style="color:var(--tx-ffffff, #fff);font-size:17px;font-weight:800;margin:0 0 4px;">Import from broker</h2>
+      <p style="color:var(--text-muted);font-size:11.5px;margin:0 0 13px;line-height:1.6;max-width:900px;">
         Reads today&rsquo;s executed trades from Dhan and reconciles them against this journal.
         A trade placed in Dhan&rsquo;s own app never passes through TradeRakshak, so the journal
         has no idea it happened and every P&amp;L figure is short by it.
         Matching is on <strong>broker order ID</strong> &mdash; the only identifier both sides
         genuinely share; symbol and quantity collide constantly.
-        <strong style="color:#fde68a;">Preview first: nothing is written until you press Import.</strong>
+        <strong style="color:var(--tx-fde68a, #fde68a);">Preview first: nothing is written until you press Import.</strong>
       </p>
 
       <div style="display:flex;gap:9px;flex-wrap:wrap;align-items:center;">
@@ -448,7 +448,7 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
           <button class="btn" (click)="importSelected()" [disabled]="importing() || !importableCount()">
             Import {{ importableCount() }} selected
           </button>
-          <span style="font-size:10.5px;color:#64748b;">
+          <span style="font-size:10.5px;color:var(--text-faint);">
             {{ importAlreadyKnown }} already in the journal &middot; {{ importRows.length }} found
           </span>
         }
@@ -456,9 +456,9 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
 
       @if (importMsg) {
         <div style="margin-top:12px;border-radius:7px;padding:9px 11px;font-size:11.5px;line-height:1.55;"
-             [style.color]="importOk ? '#5ff5cd' : '#fca5a5'"
-             [style.background]="importOk ? '#0b3b37' : '#3b1116'"
-             [style.border]="'1px solid ' + (importOk ? '#16d6a4' : '#7f1d1d')">{{ importMsg }}</div>
+             [style.color]="importOk ? 'var(--tx-5ff5cd, #5ff5cd)' : 'var(--tx-fca5a5, #fca5a5)'"
+             [style.background]="importOk ? 'var(--bg-0b3b37, #0b3b37)' : 'var(--bg-3b1116, #3b1116)'"
+             [style.border]="'1px solid ' + (importOk ? 'var(--bd-16d6a4, #16d6a4)' : 'var(--bd-7f1d1d, #7f1d1d)')">{{ importMsg }}</div>
       }
     </div>
 
@@ -486,22 +486,22 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
                          [checked]="importPicked.has(t.brokerOrderId)"
                          (change)="toggleImport(t)" style="cursor:pointer;">
                 </td>
-                <td style="color:#8fb0d4;">{{ t.brokerOrderId || '—' }}</td>
-                <td style="font-weight:800;color:#fff;">{{ t.symbol }}</td>
-                <td [style.color]="t.side === 'SELL' ? '#fca5a5' : '#5ff5cd'">{{ t.side }}</td>
+                <td style="color:var(--text-muted);">{{ t.brokerOrderId || '—' }}</td>
+                <td style="font-weight:800;color:var(--tx-ffffff, #fff);">{{ t.symbol }}</td>
+                <td [style.color]="t.side === 'SELL' ? 'var(--tx-fca5a5, #fca5a5)' : 'var(--tx-5ff5cd, #5ff5cd)'">{{ t.side }}</td>
                 <td style="text-align:right">{{ t.quantity }}</td>
                 <td style="text-align:right">{{ t.price | number:'1.2-2' }}</td>
                 <td>{{ t.productType }}</td>
                 <!-- The trade book does not carry charges, so these are calculated at Dhan's
                      published rates rather than left at zero. -->
-                <td style="text-align:right;color:#fbbf24;"
+                <td style="text-align:right;color:var(--tx-fbbf24, #fbbf24);"
                     title="Calculated at Dhan's published rates - the broker's trade book does not include charges.">
                   {{ money(t.estimatedCharges) }}</td>
-                <td style="color:#64748b;font-size:10px;">{{ shortTime(t.tradedAt) }}</td>
+                <td style="color:var(--text-faint);font-size:10px;">{{ shortTime(t.tradedAt) }}</td>
                 <td>
                   <span class="pill"
-                        [style.background]="t.alreadyInJournal ? '#0b3b37' : '#3a2608'"
-                        [style.color]="t.alreadyInJournal ? '#5ff5cd' : '#fde68a'">
+                        [style.background]="t.alreadyInJournal ? 'var(--bg-0b3b37, #0b3b37)' : 'var(--bg-3a2608, #3a2608)'"
+                        [style.color]="t.alreadyInJournal ? 'var(--tx-5ff5cd, #5ff5cd)' : 'var(--tx-fde68a, #fde68a)'">
                     {{ t.alreadyInJournal ? 'IN JOURNAL' : 'NEW' }}
                   </span>
                 </td>
@@ -511,7 +511,7 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
         </table>
       </div>
     } @else if (importPreviewed && !importing()) {
-      <div class="card" style="padding:22px;text-align:center;color:#94a3b8;font-size:11.5px;">
+      <div class="card" style="padding:22px;text-align:center;color:var(--text-muted);font-size:11.5px;">
         The broker reported no trades for today.
       </div>
     }
@@ -520,12 +520,12 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
   <!-- ─────────────────────────────── RECORD A TRADE ─────────────────────────── -->
   @if (view()==='add') {
     <div class="card" style="padding:18px;max-width:1180px;">
-      <h2 style="color:#fff;font-size:17px;font-weight:800;margin:0 0 4px;">Record a trade</h2>
-      <p style="color:#9eb8dd;font-size:11.5px;margin:0 0 15px;line-height:1.6;">
+      <h2 style="color:var(--tx-ffffff, #fff);font-size:17px;font-weight:800;margin:0 0 4px;">Record a trade</h2>
+      <p style="color:var(--text-muted);font-size:11.5px;margin:0 0 15px;line-height:1.6;">
         Charges are calculated for you &mdash; brokerage, STT, exchange and SEBI charges, stamp
         duty, GST and the depository fee, at Dhan&rsquo;s published rates. Leave the exit price
         blank to track this as an open position.
-        <strong style="color:#fde68a;">No broker order is placed.</strong> Recording that you
+        <strong style="color:var(--tx-fde68a, #fde68a);">No broker order is placed.</strong> Recording that you
         bought something is not an instruction to buy it.
       </p>
 
@@ -545,23 +545,23 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
                  placeholder="Type to search">
           @if (symbolFocused && symbolSuggestions.length) {
             <div style="position:absolute; z-index:40; top:100%; left:0; right:0; margin-top:3px;
-                        background:#0a1626; border:1px solid #314761; border-radius:6px;
+                        background:var(--surface-sunken); border:1px solid var(--border-strong); border-radius:6px;
                         max-height:230px; overflow-y:auto; box-shadow:0 8px 22px rgba(0,0,0,.5);">
               @for (sug of symbolSuggestions; track sug.symbol; let i = $index) {
                 <!-- mousedown, not click: blur fires first on click and would close the list
                      before the selection landed. -->
                 <div (mousedown)="pickSymbol(sug)"
-                     [style.background]="i === symbolHighlight ? '#1d3a5f' : 'transparent'"
-                     style="padding:6px 9px; cursor:pointer; border-bottom:1px solid #16263c;">
-                  <div style="font-size:12px; font-weight:800; color:#fff;">{{ sug.symbol }}</div>
-                  <div style="font-size:9.5px; color:#8fb0d4; white-space:nowrap;
+                     [style.background]="i === symbolHighlight ? 'var(--primary-soft)' : 'transparent'"
+                     style="padding:6px 9px; cursor:pointer; border-bottom:1px solid var(--surface-raised);">
+                  <div style="font-size:12px; font-weight:800; color:var(--tx-ffffff, #fff);">{{ sug.symbol }}</div>
+                  <div style="font-size:9.5px; color:var(--text-muted); white-space:nowrap;
                               overflow:hidden; text-overflow:ellipsis;">{{ sug.name }}</div>
                 </div>
               }
             </div>
           }
           @if (symbolSearching) {
-            <div style="position:absolute; right:8px; top:26px; font-size:9px; color:#64748b;">...</div>
+            <div style="position:absolute; right:8px; top:26px; font-size:9px; color:var(--text-faint);">...</div>
           }
         </div>
         <div><label>Sector</label><input class="input" [(ngModel)]="form.sector" placeholder="Optional"></div>
@@ -601,30 +601,30 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
 
 
       @if (preview) {
-        <div style="margin-top:14px;background:#0a1626;border:1px solid #22344d;border-radius:8px;padding:12px;">
-          <div style="font-size:10px;color:#8fb0d4;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;">
+        <div style="margin-top:14px;background:var(--surface-sunken);border:1px solid var(--border);border-radius:8px;padding:12px;">
+          <div style="font-size:10px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;">
             Calculated charges
           </div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:9px;font-size:11px;">
-            <div><div style="color:#64748b;">Brokerage</div><div style="font-weight:800;">{{ money(preview.brokerage) }}</div></div>
-            <div><div style="color:#64748b;">STT</div><div style="font-weight:800;">{{ money(preview.stt) }}</div></div>
-            <div><div style="color:#64748b;">Exchange</div><div style="font-weight:800;">{{ money(preview.transactionCharges) }}</div></div>
-            <div><div style="color:#64748b;">SEBI + IPFT</div><div style="font-weight:800;">{{ money((preview.sebiTurnoverFee||0)+(preview.ipft||0)) }}</div></div>
-            <div><div style="color:#64748b;">Stamp Duty</div><div style="font-weight:800;">{{ money(preview.stampDuty) }}</div></div>
-            <div><div style="color:#64748b;">GST</div><div style="font-weight:800;">{{ money(preview.gst) }}</div></div>
-            <div><div style="color:#64748b;">DP Charge</div><div style="font-weight:800;">{{ money(preview.dpCharges) }}</div></div>
-            <div style="border-left:2px solid #2b4a6f;padding-left:9px;">
-              <div style="color:#8fb0d4;">Total</div>
-              <div style="font-weight:800;color:#fbbf24;font-size:14px;">{{ money(preview.total) }}
-                <span style="font-size:10px;color:#64748b;">({{ preview.totalPct | number:'1.2-2' }}%)</span></div></div>
+            <div><div style="color:var(--text-faint);">Brokerage</div><div style="font-weight:800;">{{ money(preview.brokerage) }}</div></div>
+            <div><div style="color:var(--text-faint);">STT</div><div style="font-weight:800;">{{ money(preview.stt) }}</div></div>
+            <div><div style="color:var(--text-faint);">Exchange</div><div style="font-weight:800;">{{ money(preview.transactionCharges) }}</div></div>
+            <div><div style="color:var(--text-faint);">SEBI + IPFT</div><div style="font-weight:800;">{{ money((preview.sebiTurnoverFee||0)+(preview.ipft||0)) }}</div></div>
+            <div><div style="color:var(--text-faint);">Stamp Duty</div><div style="font-weight:800;">{{ money(preview.stampDuty) }}</div></div>
+            <div><div style="color:var(--text-faint);">GST</div><div style="font-weight:800;">{{ money(preview.gst) }}</div></div>
+            <div><div style="color:var(--text-faint);">DP Charge</div><div style="font-weight:800;">{{ money(preview.dpCharges) }}</div></div>
+            <div style="border-left:2px solid var(--border-strong);padding-left:9px;">
+              <div style="color:var(--text-muted);">Total</div>
+              <div style="font-weight:800;color:var(--tx-fbbf24, #fbbf24);font-size:14px;">{{ money(preview.total) }}
+                <span style="font-size:10px;color:var(--text-faint);">({{ preview.totalPct | number:'1.2-2' }}%)</span></div></div>
           </div>
           @if (form.sellPrice) {
-            <div style="margin-top:9px;font-size:11px;color:#9eb8dd;">
+            <div style="margin-top:9px;font-size:11px;color:var(--text-muted);">
               Gross {{ money(grossPreview()) }} &minus; charges {{ money(preview.total) }} =
               <strong [class]="netPreview() >= 0 ? 'good' : 'danger'">net {{ money(netPreview()) }}</strong>
             </div>
           } @else {
-            <div style="margin-top:9px;font-size:11px;color:#64748b;">
+            <div style="margin-top:9px;font-size:11px;color:var(--text-faint);">
               Entry leg only. The exit charge is added when you close the position.
             </div>
           }
@@ -633,9 +633,9 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
 
       @if (msg) {
         <div style="margin-top:12px;border-radius:7px;padding:9px 11px;font-size:11.5px;line-height:1.55;"
-             [style.color]="msgOk ? '#5ff5cd' : '#fca5a5'"
-             [style.background]="msgOk ? '#0b3b37' : '#3b1116'"
-             [style.border]="'1px solid ' + (msgOk ? '#16d6a4' : '#7f1d1d')">{{ msg }}</div>
+             [style.color]="msgOk ? 'var(--tx-5ff5cd, #5ff5cd)' : 'var(--tx-fca5a5, #fca5a5)'"
+             [style.background]="msgOk ? 'var(--bg-0b3b37, #0b3b37)' : 'var(--bg-3b1116, #3b1116)'"
+             [style.border]="'1px solid ' + (msgOk ? 'var(--bd-16d6a4, #16d6a4)' : 'var(--bd-7f1d1d, #7f1d1d)')">{{ msg }}</div>
       }
 
       <div style="display:flex;gap:9px;margin-top:15px;">
@@ -1019,18 +1019,18 @@ export class JournalComponent implements OnInit {
 
   statusBg(s: string): string {
     switch ((s || '').toUpperCase()) {
-      case 'FILLED': case 'CLOSED': return '#0b3b37';
-      case 'PARTIAL': return '#3a2608';
-      case 'REJECTED': case 'CANCELLED': case 'EXPIRED': return '#3b1116';
-      default: return '#132237';
+      case 'FILLED': case 'CLOSED': return 'var(--bg-0b3b37, #0b3b37)';
+      case 'PARTIAL': return 'var(--bg-3a2608, #3a2608)';
+      case 'REJECTED': case 'CANCELLED': case 'EXPIRED': return 'var(--bg-3b1116, #3b1116)';
+      default: return 'var(--bg-132237, #132237)';
     }
   }
   statusFg(s: string): string {
     switch ((s || '').toUpperCase()) {
-      case 'FILLED': case 'CLOSED': return '#5ff5cd';
-      case 'PARTIAL': return '#fde68a';
-      case 'REJECTED': case 'CANCELLED': case 'EXPIRED': return '#fca5a5';
-      default: return '#8fb0d4';
+      case 'FILLED': case 'CLOSED': return 'var(--tx-5ff5cd, #5ff5cd)';
+      case 'PARTIAL': return 'var(--tx-fde68a, #fde68a)';
+      case 'REJECTED': case 'CANCELLED': case 'EXPIRED': return 'var(--tx-fca5a5, #fca5a5)';
+      default: return 'var(--tx-8fb0d4, #8fb0d4)';
     }
   }
 

@@ -78,13 +78,107 @@ public class MarketRegimeService {
         } catch (Exception e) {
             log.debug("[MarketRegime] Index membership unavailable: {}", e.getMessage());
         }
-        List<String> all = em.createNativeQuery(
-            "SELECT symbol FROM ("
-          + "  SELECT UPPER(TRIM(symbol)) AS symbol, COUNT(DISTINCT trade_date) AS bars "
-          + "  FROM broker_market_candles "
-          + "  WHERE UPPER(COALESCE(candle_mode,'')) = 'DAILY' AND close > 0 "
-          + "  GROUP BY 1) z WHERE bars >= " + MIN_BARS).getResultList();
-        return new Universe(all, "All NSE equities with " + MIN_BARS + "+ sessions", false);
+        // No fallback to "every NSE equity". The score is defined on the Nifty 500, and a
+        // reading over 2,600 mostly small-cap stocks labelled as market health is a different
+        // number under the same name. Without the membership list there is no reading.
+        return new Universe(List.of(), "Nifty 500 (membership not loaded)", false);
+    }
+
+    /** Below this share of constituents with full history the score is not published. */
+    static final double MIN_COVERAGE_PCT = 90.0;
+
+    /**
+     * What daily history each Nifty 500 constituent has, against what the score needs.
+     *
+     * <p>Every constituent is listed in exactly one of: full history ({@value #MIN_BARS}+
+     * sessions), short history (some, but fewer), or no data at all - the last usually a stock
+     * never fetched, occasionally a symbol spelled differently in the candle table. Stale is
+     * separate and informational: a stock whose newest candle is older than the newest session
+     * any constituent has.
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> nifty500Coverage() {
+        Universe u = resolveUniverse();
+        return coverageOf(u.isNifty500() ? u.symbols() : List.of());
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> coverageOf(List<String> members) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("members", members.size());
+        out.put("required_sessions", MIN_BARS);
+        out.put("min_coverage_pct", MIN_COVERAGE_PCT);
+        // 260 sessions (the 52-week range) is about 375 calendar days; a little more covers
+        // holidays. The backfill skips months already stored, so asking wide costs little.
+        out.put("suggested_from_date", java.time.LocalDate.parse(DateUtil.today()).minusDays(400).toString());
+        out.put("suggested_to_date", DateUtil.today());
+        if (members.isEmpty()) {
+            out.put("membership_loaded", false);
+            out.put("full_history", 0);
+            out.put("short_history_count", 0);
+            out.put("no_data_count", 0);
+            out.put("stale_count", 0);
+            out.put("coverage_pct", 0.0);
+            out.put("short_history", List.of());
+            out.put("no_data", List.of());
+            out.put("stale", List.of());
+            return out;
+        }
+        out.put("membership_loaded", true);
+        Map<String, Object[]> found = new java.util.HashMap<>();
+        try {
+            List<Object[]> rows = em.createNativeQuery(
+                "SELECT UPPER(TRIM(symbol)), COUNT(DISTINCT trade_date), MAX(trade_date) "
+              + "FROM broker_market_candles "
+              + "WHERE UPPER(COALESCE(candle_mode,'')) = 'DAILY' AND close > 0 "
+              + "  AND UPPER(TRIM(symbol)) IN (:syms) GROUP BY 1")
+                .setParameter("syms", members).getResultList();
+            for (Object[] r : rows) found.put(String.valueOf(r[0]), r);
+        } catch (Exception e) {
+            log.warn("[MarketRegime] Coverage query failed: {}", e.getMessage());
+        }
+        String newest = null;
+        for (Object[] r : found.values()) {
+            String last = r[2] == null ? null : String.valueOf(r[2]);
+            if (last != null && (newest == null || last.compareTo(newest) > 0)) newest = last;
+        }
+        int full = 0;
+        List<Map<String, Object>> shortHist = new ArrayList<>();
+        List<String> noData = new ArrayList<>();
+        List<Map<String, Object>> stale = new ArrayList<>();
+        for (String sym : members) {
+            Object[] r = found.get(sym);
+            long bars = r == null || r[1] == null ? 0 : ((Number) r[1]).longValue();
+            String last = r == null || r[2] == null ? null : String.valueOf(r[2]);
+            if (bars <= 0) { noData.add(sym); continue; }
+            if (bars >= MIN_BARS) full++;
+            else {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("symbol", sym);
+                m.put("sessions", bars);
+                m.put("last_session", last);
+                shortHist.add(m);
+            }
+            if (newest != null && last != null && last.compareTo(newest) < 0) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("symbol", sym);
+                m.put("last_session", last);
+                stale.add(m);
+            }
+        }
+        shortHist.sort(java.util.Comparator.comparingLong(m -> ((Number) m.get("sessions")).longValue()));
+        java.util.Collections.sort(noData);
+        stale.sort(java.util.Comparator.comparing(m -> String.valueOf(m.get("last_session"))));
+        out.put("newest_session", newest);
+        out.put("full_history", full);
+        out.put("short_history_count", shortHist.size());
+        out.put("no_data_count", noData.size());
+        out.put("stale_count", stale.size());
+        out.put("coverage_pct", round1(pct(full, members.size())));
+        out.put("short_history", shortHist);
+        out.put("no_data", noData);
+        out.put("stale", stale);
+        return out;
     }
 
     // ---------------------------------------------------------------- per stock
@@ -278,6 +372,18 @@ public class MarketRegimeService {
         out.put("cache_age_seconds", at <= 0 ? null : (System.currentTimeMillis() - at) / 1000);
         out.put("cache_ttl_seconds", CACHE_TTL_MS / 1000);
         return out;
+    }
+
+    /**
+     * Drop the cached reading when a backfill ends, so the next view computes from the candles
+     * that were just stored instead of serving the pre-fetch figure for the rest of the hour.
+     */
+    @org.springframework.context.event.EventListener
+    public void onDailyCandlesChanged(DhanHistoricalBackfillService.DailyCandlesChangedEvent e) {
+        cached = null;
+        cachedAtMs = 0;
+        log.info("[MarketRegime] Backfill job {} ended ({}); Market Health will recompute on next view.",
+            e.jobId(), e.status());
     }
 
     /** Recomputes and replaces the cached reading. */
@@ -500,23 +606,42 @@ public class MarketRegimeService {
     public Map<String, Object> computeMarketHealth() {
         Map<String, Object> out = new LinkedHashMap<>();
         Universe u = resolveUniverse();
-        List<StockState> states = loadStates(u);
-
         out.put("universe", u.label());
         out.put("is_nifty500", u.isNifty500());
+        Map<String, Object> coverage = coverageOf(u.isNifty500() ? u.symbols() : List.of());
+        out.put("data_coverage", coverage);
         if (!u.isNifty500()) {
-            out.put("universe_warning",
-                "Nifty 500 membership has never been fetched, so this is every NSE equity with "
-              + MIN_BARS + "+ sessions. Refresh it from Data Warehouse for true index breadth.");
-        }
-        out.put("total_stocks", states.size());
-
-        if (states.size() < 50) {
             out.put("success", false);
-            out.put("message", "Only " + states.size() + " stock(s) have " + MIN_BARS
-                  + "+ daily sessions stored. Market breadth needs a broad universe - "
-                  + "backfill more daily history first.");
+            out.put("reason", "NIFTY500_MEMBERSHIP_MISSING");
+            out.put("total_stocks", 0);
+            out.put("message", "Nifty 500 membership is not loaded, so there is no list of stocks "
+                  + "to measure. In Data Warehouse > Exchange & Market press Fetch Index "
+                  + "Membership, then fetch the Nifty 500 daily history.");
             return out;
+        }
+
+        List<StockState> states = loadStates(u);
+        int members = u.symbols().size();
+        out.put("total_stocks", states.size());
+        out.put("nifty500_members", members);
+
+        // Every constituent is measured or the gap is named. Below MIN_COVERAGE_PCT the reading
+        // would describe a different, smaller index, so it is not published at all.
+        double coveredPct = pct(states.size(), members);
+        if (coveredPct < MIN_COVERAGE_PCT) {
+            out.put("success", false);
+            out.put("reason", "INSUFFICIENT_HISTORY");
+            out.put("message", "Only " + states.size() + " of " + members + " Nifty 500 stocks ("
+                  + round1(coveredPct) + "%) have the " + MIN_BARS + " daily sessions the score needs;"
+                  + " at least " + (int) MIN_COVERAGE_PCT + "% must. " + coverage.get("short_history_count")
+                  + " have fewer sessions and " + coverage.get("no_data_count") + " have none. Fetch the"
+                  + " missing daily history in Data Warehouse > Exchange & Market.");
+            return out;
+        }
+        if (states.size() < members) {
+            out.put("universe_warning", "Computed over " + states.size() + " of " + members
+                + " Nifty 500 stocks. " + (members - states.size()) + " lack " + MIN_BARS
+                + " sessions of daily history and are left out - see Data coverage.");
         }
 
         long above20 = 0, above50 = 0, above100 = 0, above200 = 0;

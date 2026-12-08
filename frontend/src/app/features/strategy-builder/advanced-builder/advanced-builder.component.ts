@@ -24,23 +24,23 @@ interface Condition {
   standalone: true,
   imports: [CommonModule, FormsModule],
   styles: [`
-    :host{display:block;background:#f4f7fb;color:#101828;min-height:100vh;font-family:Inter,Arial,sans-serif}
+    :host{display:block;background:var(--bg-f4f7fb, #f4f7fb);color:var(--surface-sunken);min-height:100vh;font-family:Inter,Arial,sans-serif}
     .shell{max-width:1380px;margin:0 auto;padding:22px}
-    .topbar{height:64px;background:#fff;border-bottom:1px solid #e5e7eb;display:flex;align-items:center;gap:22px;padding:0 26px;position:sticky;top:0;z-index:5}
-    .logo{font-size:24px;font-weight:900;color:#1d9bf0}.search{width:300px;padding:11px 14px;border:1px solid #d8e2ef;border-radius:9px;color:#344054;background:#fff}
-    .nav{margin-left:auto;display:flex;gap:18px;color:#475467;font-size:13px;font-weight:700}.avatar{width:36px;height:36px;border-radius:50%;background:#2563eb;color:#fff;display:grid;place-items:center;font-weight:900}
-    .notice{background:#efe7ff;color:#7c2dff;border-radius:10px;padding:14px 20px;margin-bottom:18px;font-weight:800;display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
-    .card{background:#fff;border:1px solid #e6edf5;border-radius:12px;box-shadow:0 8px 24px rgba(16,24,40,.04);padding:20px;margin-bottom:18px}
-    .magic{background:#eef9ff;border:1px solid #ccecff;border-radius:11px;padding:15px;margin-bottom:18px}.magic-title{color:#168bdf;font-weight:900;margin-bottom:12px}
-    .magic-row,.actions,.tags{display:flex;gap:10px;flex-wrap:wrap}.input,.select{border:1px solid #cbd7e6;border-radius:8px;padding:10px 12px;background:#fff;color:#101828;font-size:13px}.input{flex:1;min-width:220px}
-    button{border:0;border-radius:9px;padding:10px 15px;font-weight:900;cursor:pointer}.btn{background:#fff;border:1px solid #d8e2ef;color:#344054}.btn:hover{background:#f8fbff}.primary{background:#39aef6;color:#fff}.success{background:#ecfff5;border:1px solid #22c55e;color:#15803d}.pink{background:#fff;border:1px solid #ff4be3;color:#c026d3}.orange{background:#fff;border:1px solid #fb923c;color:#ea580c}
-    .tag{background:#eef8ff;border:1px solid #d7ecff;border-radius:8px;padding:8px 12px;color:#315d92;font-size:12px;cursor:pointer}.builder-title{font-weight:900;margin:8px 0 14px;color:#1f2937}
-    .condition{display:grid;grid-template-columns:74px minmax(190px,1.2fr) 78px 120px minmax(170px,1fr) 80px 34px;align-items:center;gap:8px;margin:10px 0;padding:10px 0 10px 16px;border-left:2px dashed #d7e1ed}
-    .pill{background:#f8fbff;border:1px solid #d9e5f2;border-radius:7px;padding:9px 10px;color:#2b4a7f;font-size:12px}.operator{color:#b620ff;font-weight:900;font-size:12px;text-align:center}.num{background:#061b4e;color:#fff;border-radius:6px;padding:9px 10px;font-weight:900;font-size:12px}
-    .meta-grid,.risk-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}.label{display:block;color:#667085;font-size:11px;font-weight:800;margin-bottom:4px}
-    .results-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:26px 0 10px}.table-wrap{background:#fff;border:1px solid #e4eaf2;border-radius:12px;overflow:hidden}.toolbar{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;background:#fff}.tool{background:#6495f9;color:#fff;padding:9px 12px;border-radius:8px;font-weight:900;font-size:12px}
-    table{width:100%;border-collapse:collapse}th{background:#eaf2ff;text-align:left;padding:13px;font-size:13px;color:#1f2937}td{padding:13px;border-top:1px solid #edf2f7;font-size:13px}tr:nth-child(even){background:#f7fbff}.green{color:#16a34a;font-weight:900}.link{color:#2176ff;font-weight:900}
-    .preview{background:#0b1220;color:#86efac;border-radius:9px;padding:14px;font-family:Consolas,monospace;font-size:12px;white-space:pre-wrap}
+    .topbar{height:64px;background:var(--bg-ffffff, #fff);border-bottom:1px solid var(--bd-e5e7eb, #e5e7eb);display:flex;align-items:center;gap:22px;padding:0 26px;position:sticky;top:0;z-index:5}
+    .logo{font-size:24px;font-weight:900;color:var(--tx-1d9bf0, #1d9bf0)}.search{width:300px;padding:11px 14px;border:1px solid var(--bd-d8e2ef, #d8e2ef);border-radius:9px;color:var(--border-strong);background:var(--bg-ffffff, #fff)}
+    .nav{margin-left:auto;display:flex;gap:18px;color:var(--border-strong);font-size:13px;font-weight:700}.avatar{width:36px;height:36px;border-radius:50%;background:var(--bg-2563eb, #2563eb);color:#fff;display:grid;place-items:center;font-weight:900}
+    .notice{background:var(--bg-efe7ff, #efe7ff);color:var(--tx-7c2dff, #7c2dff);border-radius:10px;padding:14px 20px;margin-bottom:18px;font-weight:800;display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
+    .card{background:var(--bg-ffffff, #fff);border:1px solid var(--bd-e6edf5, #e6edf5);border-radius:12px;box-shadow:0 8px 24px rgba(16,24,40,.04);padding:20px;margin-bottom:18px}
+    .magic{background:var(--bg-eef9ff, #eef9ff);border:1px solid var(--bd-ccecff, #ccecff);border-radius:11px;padding:15px;margin-bottom:18px}.magic-title{color:var(--tx-168bdf, #168bdf);font-weight:900;margin-bottom:12px}
+    .magic-row,.actions,.tags{display:flex;gap:10px;flex-wrap:wrap}.input,.select{border:1px solid var(--bd-cbd7e6, #cbd7e6);border-radius:8px;padding:10px 12px;background:var(--bg-ffffff, #fff);color:var(--surface-sunken);font-size:13px}.input{flex:1;min-width:220px}
+    button{border:0;border-radius:9px;padding:10px 15px;font-weight:900;cursor:pointer}.btn{background:var(--bg-ffffff, #fff);border:1px solid var(--bd-d8e2ef, #d8e2ef);color:var(--border-strong)}.btn:hover{background:var(--bg-f8fbff, #f8fbff)}.primary{background:var(--bg-39aef6, #39aef6);color:#fff}.success{background:var(--bg-ecfff5, #ecfff5);border:1px solid var(--bd-22c55e, #22c55e);color:var(--tx-15803d, #15803d)}.pink{background:var(--bg-ffffff, #fff);border:1px solid var(--bd-ff4be3, #ff4be3);color:var(--tx-c026d3, #c026d3)}.orange{background:var(--bg-ffffff, #fff);border:1px solid var(--bd-fb923c, #fb923c);color:var(--tx-ea580c, #ea580c)}
+    .tag{background:var(--bg-eef8ff, #eef8ff);border:1px solid var(--bd-d7ecff, #d7ecff);border-radius:8px;padding:8px 12px;color:var(--tx-315d92, #315d92);font-size:12px;cursor:pointer}.builder-title{font-weight:900;margin:8px 0 14px;color:var(--surface)}
+    .condition{display:grid;grid-template-columns:74px minmax(190px,1.2fr) 78px 120px minmax(170px,1fr) 80px 34px;align-items:center;gap:8px;margin:10px 0;padding:10px 0 10px 16px;border-left:2px dashed var(--bd-d7e1ed, #d7e1ed)}
+    .pill{background:var(--bg-f8fbff, #f8fbff);border:1px solid var(--bd-d9e5f2, #d9e5f2);border-radius:7px;padding:9px 10px;color:var(--border-strong);font-size:12px}.operator{color:var(--tx-b620ff, #b620ff);font-weight:900;font-size:12px;text-align:center}.num{background:var(--surface-raised);color:var(--tx-ffffff, #fff);border-radius:6px;padding:9px 10px;font-weight:900;font-size:12px}
+    .meta-grid,.risk-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}.label{display:block;color:var(--tx-667085, #667085);font-size:11px;font-weight:800;margin-bottom:4px}
+    .results-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:26px 0 10px}.table-wrap{background:var(--bg-ffffff, #fff);border:1px solid var(--bd-e4eaf2, #e4eaf2);border-radius:12px;overflow:hidden}.toolbar{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;background:var(--bg-ffffff, #fff)}.tool{background:var(--bg-6495f9, #6495f9);color:var(--tx-ffffff, #fff);padding:9px 12px;border-radius:8px;font-weight:900;font-size:12px}
+    table{width:100%;border-collapse:collapse}th{background:var(--bg-eaf2ff, #eaf2ff);text-align:left;padding:13px;font-size:13px;color:var(--surface)}td{padding:13px;border-top:1px solid var(--bd-edf2f7, #edf2f7);font-size:13px}tr:nth-child(even){background:var(--bg-f7fbff, #f7fbff)}.green{color:var(--tx-16a34a, #16a34a);font-weight:900}.link{color:var(--tx-2176ff, #2176ff);font-weight:900}
+    .preview{background:var(--surface-sunken);color:var(--tx-86efac, #86efac);border-radius:9px;padding:14px;font-family:Consolas,monospace;font-size:12px;white-space:pre-wrap}
     @media(max-width:900px){.topbar{padding:0 12px}.nav{display:none}.search{width:180px}.condition{grid-template-columns:1fr}.operator{text-align:left}.results-head{flex-direction:column;align-items:stretch}}
   `],
   template: `
@@ -60,15 +60,15 @@ interface Condition {
   <h1 style="font-size:24px;font-weight:900;margin:0 0 16px;">Advanced Strategy Builder</h1>
 
   @if (error()) {
-    <div style="background:#fee2e2;border:1px solid #fca5a5;color:#991b1b;border-radius:9px;padding:11px 14px;margin-bottom:14px;font-size:13px;">{{ error() }}</div>
+    <div style="background:var(--bg-fee2e2, #fee2e2);border:1px solid var(--bd-fca5a5, #fca5a5);color:var(--tx-991b1b, #991b1b);border-radius:9px;padding:11px 14px;margin-bottom:14px;font-size:13px;">{{ error() }}</div>
   }
 
   <section class="card">
     <div class="magic">
       <div class="magic-title">MAGIC FILTERS</div>
       <div class="magic-row">
-        <button class="btn" [style.border-color]="magicMode==='append' ? '#39aef6' : '#d8e2ef'" (click)="magicMode='append'">Append</button>
-        <button class="btn" [style.border-color]="magicMode==='replace' ? '#39aef6' : '#d8e2ef'" (click)="magicMode='replace'">Replace</button>
+        <button class="btn" [style.border-color]="magicMode==='append' ? 'var(--bd-39aef6, #39aef6)' : 'var(--bd-d8e2ef, #d8e2ef)'" (click)="magicMode='append'">Append</button>
+        <button class="btn" [style.border-color]="magicMode==='replace' ? 'var(--bd-39aef6, #39aef6)' : 'var(--bd-d8e2ef, #d8e2ef)'" (click)="magicMode='replace'">Replace</button>
         <button class="btn" (click)="addCondition('entry')">Draw</button>
         <input class="input" [(ngModel)]="magicPrompt" placeholder="Scan stocks using simple language like stocks up by 4% and rising volume" />
         <button class="primary" (click)="generateMagic()">Generate</button>
@@ -120,7 +120,7 @@ interface Condition {
     }
 
     @if (!entryConds.length) {
-      <div style="border:2px dashed #d7e1ed;border-radius:10px;padding:26px;text-align:center;color:#667085;margin:12px 0;">Add a condition or generate one from Magic Filters.</div>
+      <div style="border:2px dashed var(--bd-d7e1ed, #d7e1ed);border-radius:10px;padding:26px;text-align:center;color:var(--tx-667085, #667085);margin:12px 0;">Add a condition or generate one from Magic Filters.</div>
     }
 
     <div class="actions" style="margin-top:18px;">

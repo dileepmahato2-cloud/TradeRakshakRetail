@@ -50,6 +50,8 @@ spring:
     locations: ${FLYWAY_LOCATIONS:classpath:db/migration/postgresql}
     baseline-on-migrate: true
     validate-on-migrate: true
+    # See the prod block: lets a database already at V71 apply the late-committed V62.
+    out-of-order: true
 
   # ── Multipart (file upload limits) ─────────────────────────────────────────
   servlet:
@@ -92,9 +94,15 @@ server:
       min-spare: ${SERVER_THREADS_MIN:5}
     accept-count: ${SERVER_ACCEPT_COUNT:50}
     max-connections: ${SERVER_MAX_CONNECTIONS:200}
+  # gzip for the Angular bundle and the JSON API: the initial bundle is ~4x smaller on the wire.
+  # This was ${SSL_ENABLED:false} - a variable nothing sets - so it was off on every install.
+  # Set SERVER_COMPRESSION=false if a proxy in front (nginx/ALB) already compresses.
+  # text/event-stream (the live price SSE stream) is deliberately NOT listed: compressing it
+  # buffers events until a gzip block fills, which stalls the live feed.
   compression:
-    enabled: ${SSL_ENABLED:false}
-    mime-types: application/json,text/plain,text/csv,text/html,text/javascript,application/javascript
+    enabled: ${SERVER_COMPRESSION:true}
+    min-response-size: 1KB
+    mime-types: application/json,text/plain,text/csv,text/html,text/css,text/javascript,application/javascript,image/svg+xml
 
 # ── Static resources: Angular SPA embedded in JAR ─────────────────────────────
   # Angular static files are in resources/static/ — served at /
@@ -204,6 +212,18 @@ springdoc:
     path: /api/swagger-ui.html
     operations-sorter: alpha
 
+# ── RSI 45: Yesterday Qualified Stocks entry at 09:30 (Entry930Service) ──────────
+# The five finalized at 15:15 are entered at 09:30 IST on the next working day (weekends and
+# stored NSE holidays skipped) and exited at that day's close. From `time`, for `window-minutes`,
+# the job reads each stock's live price once and stores entry_price_930. If the window passes
+# without a price, the open of that day's 09:15 hourly candle is used and flagged approx.
+volbreakout:
+  entry930:
+    enabled: true
+    strategies: VOLUME      # comma-separated strategy keys; STOCH keeps its 15:15 entry
+    time: "09:30"
+    window-minutes: 5
+
 ---
 # ════════════════════════════════════════════════════════════════════════════
 # PRODUCTION PROFILE
@@ -254,6 +274,11 @@ spring:
     # first-time baseline step.
     baseline-on-migrate: false
     validate-on-migrate: true
+    # V62 (eligible_stock_qualification) was applied on the development database but its file
+    # was left uncommitted while V63..V71 shipped. A server already at V71 would otherwise reject
+    # the build at startup ("resolved migration not applied: 62") and never boot. Out-of-order
+    # lets it apply V62 late; V62 is CREATE ... IF NOT EXISTS throughout, so that is safe.
+    out-of-order: true
     # Never allow `flyway clean` (drops every object in the schema) against production.
     clean-disabled: true
 

@@ -691,9 +691,16 @@ public class StrategyConditionEvaluator {
         if (timeframe == null) return data;
         String tf = timeframe.trim().toUpperCase();
         int span = switch (tf) {
-            case "WEEKLY"  -> 5;      // trading days, not calendar days
-            case "MONTHLY" -> 21;
-            default        -> 0;
+            case "WEEKLY"      -> 5;      // trading days, not calendar days
+            case "MONTHLY"     -> 21;
+            // The long widths, bucketed the same way. A yearly RSI(14) needs 15 of these
+            // buckets - about 3,780 daily bars - so most symbols will not have the history to
+            // answer one. That is reported as missing data by the usual path rather than
+            // answered from a short series, which would return a confident wrong number.
+            case "QUARTERLY"   -> 63;
+            case "HALF_YEARLY" -> 126;
+            case "YEARLY"      -> 252;
+            default            -> 0;
         };
         return span == 0 ? data : resample(data, span);
     }

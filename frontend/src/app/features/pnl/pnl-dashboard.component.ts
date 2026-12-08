@@ -20,17 +20,17 @@ import { ApiService } from '../../core/services/api.service';
   imports: [CommonModule, FormsModule],
   styles: [`
     :host{display:block}
-    .btn{border:1px solid #334865;border-radius:7px;padding:8px 13px;font-size:12px;font-weight:800;cursor:pointer;color:#e5eefb;background:#1b2940}
+    .btn{border:1px solid var(--border-strong);border-radius:7px;padding:8px 13px;font-size:12px;font-weight:800;cursor:pointer;color:var(--text);background:var(--surface-raised)}
     .btn:disabled{opacity:.5;cursor:default}
-    .primary{background:#2563eb;border-color:#2563eb;color:#fff}
-    .input{background:#071122;border:1px solid #314761;border-radius:6px;color:#fff;padding:9px 10px;font-size:12px;width:100%}
-    label{color:#9eb8dd;font-size:10px;font-weight:800;display:block;margin-bottom:3px}
-    .card{background:#0d1829;border:1px solid #22344d;border-radius:10px}
-    .good{color:#5ff5cd}.danger{color:#ff6b6b}
-    th,td{padding:8px 10px;border-bottom:1px solid #22344d;text-align:left;font-size:11.5px;white-space:nowrap}
-    th{color:#c8d8ef;background:#142034;font-size:10px;text-transform:uppercase;letter-spacing:.4px}
-    .kpi{background:#0d1829;border:1px solid #22344d;border-radius:8px;padding:9px 11px;min-width:0}
-    .kpi-l{font-size:9px;color:#8fb0d4;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .primary{background:var(--bg-2563eb, #2563eb);border-color:var(--bd-2563eb, #2563eb);color:#fff}
+    .input{background:var(--bg-deep);border:1px solid var(--border-strong);border-radius:6px;color:var(--tx-ffffff, #fff);padding:9px 10px;font-size:12px;width:100%}
+    label{color:var(--text-muted);font-size:10px;font-weight:800;display:block;margin-bottom:3px}
+    .card{background:var(--surface-sunken);border:1px solid var(--border);border-radius:10px}
+    .good{color:var(--tx-5ff5cd, #5ff5cd)}.danger{color:var(--tx-ff6b6b, #ff6b6b)}
+    th,td{padding:8px 10px;border-bottom:1px solid var(--border);text-align:left;font-size:11.5px;white-space:nowrap}
+    th{color:var(--tx-c8d8ef, #c8d8ef);background:var(--surface);font-size:10px;text-transform:uppercase;letter-spacing:.4px}
+    .kpi{background:var(--surface-sunken);border:1px solid var(--border);border-radius:8px;padding:9px 11px;min-width:0}
+    .kpi-l{font-size:9px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .kpi-v{font-size:clamp(14px,1.3vw,19px);font-weight:800;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     /* One line, shrinking to share the width rather than scrolling. */
     .kpis{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
@@ -39,18 +39,18 @@ import { ApiService } from '../../core/services/api.service';
     .tbl-wrap{width:100%;overflow-x:auto}
   `],
   template: `
-<div style="min-height:100vh;background:#071122;color:#e5eefb;padding:20px;">
+<div style="min-height:100vh;color:var(--text);padding:20px;">
 
-  <section style="background:linear-gradient(120deg,#102447,#0d2e37);border:1px solid #284466;
-                  border-top:3px solid #16d6a4;border-radius:8px;padding:18px 22px;margin-bottom:14px;">
-    <div style="color:#5ff5cd;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;">
+  <section style="background:linear-gradient(120deg,var(--surface-raised),var(--bg-0d2e37, #0d2e37));border:1px solid var(--border-strong);
+                  border-top:3px solid var(--bd-16d6a4, #16d6a4);border-radius:8px;padding:18px 22px;margin-bottom:14px;">
+    <div style="color:var(--tx-5ff5cd, #5ff5cd);font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;">
       Profit &amp; Loss
     </div>
-    <h1 style="color:#fff;font-size:23px;font-weight:800;margin:5px 0 7px;">What the trading actually made</h1>
-    <p style="color:#9eb8dd;font-size:12.5px;margin:0;line-height:1.6;max-width:900px;">
+    <h1 style="color:var(--tx-ffffff, #fff);font-size:23px;font-weight:800;margin:5px 0 7px;">What the trading actually made</h1>
+    <p style="color:var(--text-muted);font-size:12.5px;margin:0;line-height:1.6;max-width:900px;">
       Gross and net are shown side by side throughout. The difference is brokerage, STT, exchange
       and SEBI charges, stamp duty, GST and the depository fee &mdash; about
-      <strong style="color:#fbbf24;">0.30% of a delivery round trip</strong>, which is more than a
+      <strong style="color:var(--tx-fbbf24, #fbbf24);">0.30% of a delivery round trip</strong>, which is more than a
       one-session hold typically makes. Realised and unrealised are kept separate: a paper gain is
       not money taken.
     </p>
@@ -79,19 +79,19 @@ import { ApiService } from '../../core/services/api.service';
   @if (d) {
     <div class="kpis" style="margin-bottom:10px;">
       <div class="kpi"><div class="kpi-l">Total Investment</div>
-        <div class="kpi-v" style="color:#e2e8f0;">{{ money(d.totalInvestment) }}</div></div>
+        <div class="kpi-v" style="color:var(--text);">{{ money(d.totalInvestment) }}</div></div>
       <div class="kpi"><div class="kpi-l">Capital Deployed</div>
-        <div class="kpi-v" style="color:#e2e8f0;">{{ money(d.capitalDeployed) }}</div></div>
+        <div class="kpi-v" style="color:var(--text);">{{ money(d.capitalDeployed) }}</div></div>
       <div class="kpi"><div class="kpi-l">Open Positions</div>
-        <div class="kpi-v" style="color:#e2e8f0;">{{ d.openPositions || 0 }}</div></div>
+        <div class="kpi-v" style="color:var(--text);">{{ d.openPositions || 0 }}</div></div>
       <div class="kpi"><div class="kpi-l">Closed</div>
-        <div class="kpi-v" style="color:#e2e8f0;">{{ d.closedPositions || 0 }}</div></div>
+        <div class="kpi-v" style="color:var(--text);">{{ d.closedPositions || 0 }}</div></div>
       <div class="kpi"><div class="kpi-l" title="Closed trades, before charges.">Realised Gross</div>
         <div class="kpi-v" [class]="(d.realizedGrossPnl||0) >= 0 ? 'good' : 'danger'">
           {{ money(d.realizedGrossPnl) }}</div></div>
       <div class="kpi"><div class="kpi-l" title="Brokerage, STT, exchange and SEBI charges, stamp duty, GST and the depository fee.">Charges</div>
-        <div class="kpi-v" style="color:#fbbf24;">{{ money(d.totalCharges) }}</div></div>
-      <div class="kpi" style="border-color:#2b4a6f;">
+        <div class="kpi-v" style="color:var(--tx-fbbf24, #fbbf24);">{{ money(d.totalCharges) }}</div></div>
+      <div class="kpi" style="border-color:var(--border-strong);">
         <div class="kpi-l" title="Closed trades, after charges. This is the money.">Realised Net</div>
         <div class="kpi-v" [class]="(d.realizedNetPnl||0) >= 0 ? 'good' : 'danger'">
           {{ money(d.realizedNetPnl) }}</div></div>
@@ -102,30 +102,30 @@ import { ApiService } from '../../core/services/api.service';
 
     <div class="kpis" style="margin-bottom:12px;">
       <div class="kpi"><div class="kpi-l">Win Rate</div>
-        <div class="kpi-v" [style.color]="(d.winRatePct||0) >= 50 ? '#5ff5cd' : '#e2e8f0'">
+        <div class="kpi-v" [style.color]="(d.winRatePct||0) >= 50 ? 'var(--tx-5ff5cd, #5ff5cd)' : 'var(--text)'">
           {{ d.winRatePct || 0 | number:'1.0-1' }}%</div>
-        <div style="font-size:8.5px;color:#64748b;">{{ d.winningTrades || 0 }}W / {{ d.losingTrades || 0 }}L</div></div>
+        <div style="font-size:8.5px;color:var(--text-faint);">{{ d.winningTrades || 0 }}W / {{ d.losingTrades || 0 }}L</div></div>
       <div class="kpi"><div class="kpi-l">Avg Profit</div>
         <div class="kpi-v good">{{ money(d.avgProfitPerWin) }}</div></div>
       <div class="kpi"><div class="kpi-l">Avg Loss</div>
         <div class="kpi-v danger">{{ money(d.avgLossPerLoss) }}</div></div>
       <div class="kpi"><div class="kpi-l" title="Gross profit divided by gross loss. Above 1 means the winners outweigh the losers.">Profit Factor</div>
-        <div class="kpi-v" style="color:#e2e8f0;">
+        <div class="kpi-v" style="color:var(--text);">
           {{ d.profitFactor == null ? 'no losses' : (d.profitFactor | number:'1.2-2') }}</div></div>
       <div class="kpi"><div class="kpi-l" title="Average net result per closed trade.">Expectancy</div>
         <div class="kpi-v" [class]="(d.expectancyPerTrade||0) >= 0 ? 'good' : 'danger'">
           {{ money(d.expectancyPerTrade) }}</div></div>
       <div class="kpi"><div class="kpi-l" title="Largest peak-to-trough fall of the cumulative curve - not the worst single trade.">Max Drawdown</div>
         <div class="kpi-v danger">{{ money(d.maxDrawdown) }}</div>
-        <div style="font-size:8.5px;color:#64748b;">{{ d.maxDrawdownPct || 0 | number:'1.1-1' }}%</div></div>
+        <div style="font-size:8.5px;color:var(--text-faint);">{{ d.maxDrawdownPct || 0 | number:'1.1-1' }}%</div></div>
       <div class="kpi"><div class="kpi-l">Partial / Rejected</div>
-        <div class="kpi-v" style="color:#e2e8f0;">{{ d.partialTrades || 0 }} / {{ d.rejectedTrades || 0 }}</div></div>
-      <div class="kpi" style="border-color:#2b4a6f;"><div class="kpi-l">Net + Unrealised</div>
+        <div class="kpi-v" style="color:var(--text);">{{ d.partialTrades || 0 }} / {{ d.rejectedTrades || 0 }}</div></div>
+      <div class="kpi" style="border-color:var(--border-strong);"><div class="kpi-l">Net + Unrealised</div>
         <div class="kpi-v" [class]="(d.netPnl||0) >= 0 ? 'good' : 'danger'">{{ money(d.netPnl) }}</div></div>
     </div>
 
     @if (d.chargeDataNote) {
-      <div style="color:#fde68a;background:#3a2608;border:1px solid #d97706;border-radius:7px;
+      <div style="color:var(--tx-fde68a, #fde68a);background:var(--bg-3a2608, #3a2608);border:1px solid var(--bd-d97706, #d97706);border-radius:7px;
                   padding:9px 11px;font-size:11px;line-height:1.55;margin-bottom:12px;">
         {{ d.chargeDataNote }}
       </div>
@@ -134,24 +134,24 @@ import { ApiService } from '../../core/services/api.service';
     <!-- Capital curve. Cumulative net by day, with the peak-to-trough drawdown implied by the
          shape rather than stated twice. -->
     <div class="card" style="padding:14px;margin-bottom:12px;">
-      <div style="font-size:11px;font-weight:800;color:#60a5fa;margin-bottom:9px;">
+      <div style="font-size:11px;font-weight:800;color:var(--tx-60a5fa, #60a5fa);margin-bottom:9px;">
         Capital Curve &mdash; cumulative net P&amp;L
       </div>
       @if (curve().length > 1) {
         <svg viewBox="0 0 900 200" style="width:100%;height:200px;display:block;">
           <!-- Zero line, so a curve below water is obvious at a glance. -->
           <line x1="0" [attr.y1]="zeroY()" x2="900" [attr.y2]="zeroY()"
-                stroke="#334155" stroke-width="1" stroke-dasharray="4 3"></line>
-          <text x="4" [attr.y]="zeroY() - 4" fill="#64748b" font-size="9">0</text>
-          <polyline [attr.points]="curvePoints()" fill="none" stroke="#5ff5cd" stroke-width="2"></polyline>
+                style="stroke:var(--bd-334155, #334155)" stroke-width="1" stroke-dasharray="4 3"></line>
+          <text x="4" [attr.y]="zeroY() - 4" style="fill:var(--tx-64748b, #64748b)" font-size="9">0</text>
+          <polyline [attr.points]="curvePoints()" fill="none" style="stroke:var(--tx-5ff5cd, #5ff5cd)" stroke-width="2"></polyline>
         </svg>
-        <div style="display:flex;justify-content:space-between;font-size:9px;color:#64748b;">
+        <div style="display:flex;justify-content:space-between;font-size:9px;color:var(--text-faint);">
           <span>{{ curve()[0].date }}</span>
           <span>peak {{ money(curveMax()) }} &middot; trough {{ money(curveMin()) }}</span>
           <span>{{ curve()[curve().length-1].date }}</span>
         </div>
       } @else {
-        <div style="color:#94a3b8;font-size:11px;padding:16px;text-align:center;">
+        <div style="color:var(--text-muted);font-size:11px;padding:16px;text-align:center;">
           No closed trades in this range yet, so there is no curve to draw.
         </div>
       }
@@ -159,7 +159,7 @@ import { ApiService } from '../../core/services/api.service';
 
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:12px;">
       <div class="card tbl-wrap">
-        <div style="padding:11px 12px 0;font-size:11px;font-weight:800;color:#fbbf24;">By Strategy</div>
+        <div style="padding:11px 12px 0;font-size:11px;font-weight:800;color:var(--tx-fbbf24, #fbbf24);">By Strategy</div>
         <table style="width:100%;border-collapse:collapse;margin-top:8px;">
           <thead><tr><th>Strategy</th><th style="text-align:right">Net</th>
             <th style="text-align:right">Trades</th><th style="text-align:right">Win %</th></tr></thead>
@@ -171,33 +171,33 @@ import { ApiService } from '../../core/services/api.service';
                 <td style="text-align:right">{{ r.winRatePct | number:'1.0-1' }}%</td></tr>
             }
             @if (!(d.byStrategy || []).length) {
-              <tr><td colspan="4" style="text-align:center;color:#94a3b8;padding:18px;">Nothing yet.</td></tr>
+              <tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:18px;">Nothing yet.</td></tr>
             }
           </tbody>
         </table>
       </div>
 
       <div class="card tbl-wrap">
-        <div style="padding:11px 12px 0;font-size:11px;font-weight:800;color:#fbbf24;">By Stock</div>
+        <div style="padding:11px 12px 0;font-size:11px;font-weight:800;color:var(--tx-fbbf24, #fbbf24);">By Stock</div>
         <table style="width:100%;border-collapse:collapse;margin-top:8px;">
           <thead><tr><th>Stock</th><th style="text-align:right">Net</th>
             <th style="text-align:right">Trades</th><th style="text-align:right">Win %</th></tr></thead>
           <tbody>
             @for (r of (d.byStock || []).slice(0, 12); track r.name) {
-              <tr><td style="font-weight:700;color:#fff;">{{ r.name }}</td>
+              <tr><td style="font-weight:700;color:var(--tx-ffffff, #fff);">{{ r.name }}</td>
                 <td style="text-align:right" [class]="r.netPnl >= 0 ? 'good' : 'danger'">{{ money(r.netPnl) }}</td>
                 <td style="text-align:right">{{ r.trades }}</td>
                 <td style="text-align:right">{{ r.winRatePct | number:'1.0-1' }}%</td></tr>
             }
             @if (!(d.byStock || []).length) {
-              <tr><td colspan="4" style="text-align:center;color:#94a3b8;padding:18px;">Nothing yet.</td></tr>
+              <tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:18px;">Nothing yet.</td></tr>
             }
           </tbody>
         </table>
       </div>
 
       <div class="card tbl-wrap">
-        <div style="padding:11px 12px 0;font-size:11px;font-weight:800;color:#fbbf24;">Paper vs Real</div>
+        <div style="padding:11px 12px 0;font-size:11px;font-weight:800;color:var(--tx-fbbf24, #fbbf24);">Paper vs Real</div>
         <table style="width:100%;border-collapse:collapse;margin-top:8px;">
           <thead><tr><th>Mode</th><th style="text-align:right">Net</th>
             <th style="text-align:right">Trades</th><th style="text-align:right">Win %</th></tr></thead>
@@ -209,7 +209,7 @@ import { ApiService } from '../../core/services/api.service';
                 <td style="text-align:right">{{ r.winRatePct | number:'1.0-1' }}%</td></tr>
             }
             @if (!(d.byMode || []).length) {
-              <tr><td colspan="4" style="text-align:center;color:#94a3b8;padding:18px;">Nothing yet.</td></tr>
+              <tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:18px;">Nothing yet.</td></tr>
             }
           </tbody>
         </table>
@@ -218,7 +218,7 @@ import { ApiService } from '../../core/services/api.service';
       <!-- Which rules are actually closing trades. Without this, "sold" is the only answer the
            journal can give and no rule can be judged. -->
       <div class="card tbl-wrap">
-        <div style="padding:11px 12px 0;font-size:11px;font-weight:800;color:#fbbf24;">Exit Reasons</div>
+        <div style="padding:11px 12px 0;font-size:11px;font-weight:800;color:var(--tx-fbbf24, #fbbf24);">Exit Reasons</div>
         <table style="width:100%;border-collapse:collapse;margin-top:8px;">
           <thead><tr><th>Reason</th><th style="text-align:right">Trades</th></tr></thead>
           <tbody>
@@ -226,7 +226,7 @@ import { ApiService } from '../../core/services/api.service';
               <tr><td>{{ k }}</td><td style="text-align:right">{{ d.byExitReason[k] }}</td></tr>
             }
             @if (!exitReasonKeys().length) {
-              <tr><td colspan="2" style="text-align:center;color:#94a3b8;padding:18px;">Nothing yet.</td></tr>
+              <tr><td colspan="2" style="text-align:center;color:var(--text-muted);padding:18px;">Nothing yet.</td></tr>
             }
           </tbody>
         </table>
@@ -237,8 +237,8 @@ import { ApiService } from '../../core/services/api.service';
   <!-- Open positions with their live levels: section 6's order-status tracking. -->
   <div class="card tbl-wrap" style="margin-top:12px;">
     <div style="padding:11px 12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-      <span style="font-size:11px;font-weight:800;color:#60a5fa;">Open Positions</span>
-      <span style="font-size:10px;color:#64748b;">
+      <span style="font-size:11px;font-weight:800;color:var(--tx-60a5fa, #60a5fa);">Open Positions</span>
+      <span style="font-size:10px;color:var(--text-faint);">
         Stop, trailing stop and target as prices, not percentages &mdash; a percentage is what was
         configured, a price is what will happen.
       </span>
@@ -259,28 +259,28 @@ import { ApiService } from '../../core/services/api.service';
       <tbody>
         @for (p of open; track p.id) {
           <tr>
-            <td style="font-weight:700;color:#fff;">{{ p.symbol }}</td>
+            <td style="font-weight:700;color:var(--tx-ffffff, #fff);">{{ p.symbol }}</td>
             <td>{{ p.strategyKey || '—' }}</td>
             <td style="text-align:right">{{ p.quantity }}</td>
             <td style="text-align:right">{{ p.entryPrice | number:'1.2-2' }}</td>
-            <td style="text-align:right;color:#fff;font-weight:700;">
+            <td style="text-align:right;color:var(--tx-ffffff, #fff);font-weight:700;">
               {{ p.currentPrice ? (p.currentPrice | number:'1.2-2') : '—' }}</td>
-            <td style="text-align:right;color:#8fb0d4;"
+            <td style="text-align:right;color:var(--text-muted);"
                 title="Highest price seen since entry. The trailing stop is measured from this.">
               {{ p.highWaterMark | number:'1.2-2' }}</td>
-            <td style="text-align:right;color:#fca5a5;">{{ p.stopLossPrice ? (p.stopLossPrice | number:'1.2-2') : '—' }}</td>
-            <td style="text-align:right;color:#fca5a5;">{{ p.trailingStopPrice ? (p.trailingStopPrice | number:'1.2-2') : '—' }}</td>
-            <td style="text-align:right;color:#5ff5cd;">{{ p.targetPrice ? (p.targetPrice | number:'1.2-2') : '—' }}</td>
+            <td style="text-align:right;color:var(--tx-fca5a5, #fca5a5);">{{ p.stopLossPrice ? (p.stopLossPrice | number:'1.2-2') : '—' }}</td>
+            <td style="text-align:right;color:var(--tx-fca5a5, #fca5a5);">{{ p.trailingStopPrice ? (p.trailingStopPrice | number:'1.2-2') : '—' }}</td>
+            <td style="text-align:right;color:var(--tx-5ff5cd, #5ff5cd);">{{ p.targetPrice ? (p.targetPrice | number:'1.2-2') : '—' }}</td>
             <td style="text-align:right" [class]="(p.unrealizedPnl||0) >= 0 ? 'good' : 'danger'">
               {{ money(p.unrealizedPnl) }}
-              <div style="font-size:8.5px;color:#64748b;">{{ p.unrealizedPct | number:'1.2-2' }}%</div></td>
+              <div style="font-size:8.5px;color:var(--text-faint);">{{ p.unrealizedPct | number:'1.2-2' }}%</div></td>
             <td style="text-align:right;font-weight:800;" [class]="(p.netUnrealizedPnl||0) >= 0 ? 'good' : 'danger'"
                 title="After the round-trip charges.">{{ money(p.netUnrealizedPnl) }}</td>
-            <td style="color:#64748b;font-size:10px;">{{ p.entryDate }}</td>
+            <td style="color:var(--text-faint);font-size:10px;">{{ p.entryDate }}</td>
           </tr>
         }
         @if (!open.length) {
-          <tr><td colspan="12" style="text-align:center;color:#94a3b8;padding:22px;">
+          <tr><td colspan="12" style="text-align:center;color:var(--text-muted);padding:22px;">
             No open positions.
           </td></tr>
         }
@@ -291,8 +291,8 @@ import { ApiService } from '../../core/services/api.service';
   <!-- ─────────────── AUDIT TRAIL (spec section 11) ─────────────── -->
   <div class="card tbl-wrap" style="margin-top:12px;">
     <div style="padding:11px 12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-      <span style="font-size:11px;font-weight:800;color:#a78bfa;">Audit Trail</span>
-      <span style="font-size:10px;color:#64748b;">
+      <span style="font-size:11px;font-weight:800;color:var(--tx-a78bfa, #a78bfa);">Audit Trail</span>
+      <span style="font-size:10px;color:var(--text-faint);">
         Stock selection and deselection, capital allocation, and every order event &mdash;
         newest first. Selections are recorded only when they change, so this is a history of
         decisions rather than of clicks.
@@ -317,22 +317,22 @@ import { ApiService } from '../../core/services/api.service';
       <tbody>
         @for (a of audit; track a.id) {
           <tr>
-            <td style="color:#64748b;font-size:10px;white-space:nowrap;">{{ a.at }}</td>
-            <td><span class="pill" style="background:#132237;color:#8fb0d4;">{{ a.eventType }}</span></td>
+            <td style="color:var(--text-faint);font-size:10px;white-space:nowrap;">{{ a.at }}</td>
+            <td><span class="pill" style="background:var(--surface);color:var(--text-muted);">{{ a.eventType }}</span></td>
             <td>{{ a.strategyKey || '—' }}</td>
             <td>{{ a.mode || '—' }}</td>
-            <td style="max-width:240px;overflow:hidden;text-overflow:ellipsis;color:#fff;font-weight:600;"
+            <td style="max-width:240px;overflow:hidden;text-overflow:ellipsis;color:var(--tx-ffffff, #fff);font-weight:600;"
                 [title]="a.symbol">{{ a.symbol || '—' }}</td>
             <td>{{ a.status || '—' }}</td>
             <!-- The full JSON is on hover rather than on screen: the per-leg quantities are what
                  make a past allocation checkable, and they do not fit a column. -->
-            <td style="white-space:normal;min-width:260px;color:#9eb8dd;" [title]="a.detail">
+            <td style="white-space:normal;min-width:260px;color:var(--text-muted);" [title]="a.detail">
               {{ a.message || '—' }}
             </td>
           </tr>
         }
         @if (!audit.length) {
-          <tr><td colspan="7" style="text-align:center;color:#94a3b8;padding:22px;">
+          <tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:22px;">
             Nothing recorded yet. Selections and allocations appear here as you make them.
           </td></tr>
         }

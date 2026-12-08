@@ -214,7 +214,7 @@ interface AuditEntry {
       </div>
       <div class="overflow-x-auto max-h-[500px] overflow-y-auto">
         <table class="w-full text-xs">
-          <thead class="sticky top-0 bg-[#10233d]">
+          <thead class="sticky top-0 bg-[color:var(--surface)]">
             <tr class="text-slate-400 border-b border-slate-700">
               <th class="text-left py-2 px-2">Date</th>
               <th class="text-left py-2 px-2">Setting</th>
@@ -253,12 +253,12 @@ interface AuditEntry {
     :host { display: block; }
     .btn-sm { @apply px-3 py-1.5 rounded text-xs font-medium text-white transition-colors; }
     .tab-btn { @apply px-3 py-1.5 rounded-t text-xs text-slate-400 hover:text-white transition-colors; }
-    .tab-btn.active-tab { @apply text-white bg-[#173456] border-b-2 border-blue-400; }
-    .cat-btn { @apply px-2 py-1 rounded text-[10px] text-slate-400 hover:text-white bg-[#10233d] border border-slate-700 transition-colors; }
+    .tab-btn.active-tab { @apply text-white bg-[color:var(--primary-soft)] border-b-2 border-blue-400; }
+    .cat-btn { @apply px-2 py-1 rounded text-[10px] text-slate-400 hover:text-white bg-[color:var(--surface)] border border-slate-700 transition-colors; }
     .cat-btn.active-cat { @apply text-white bg-blue-600 border-blue-500; }
-    .panel { @apply bg-[#10233d] border border-[#203650] rounded-lg overflow-hidden; }
-    .panel-header { @apply px-3 py-2 bg-[#173456] text-sm font-semibold text-slate-200 border-b border-[#203650]; }
-    .input-sm { @apply px-2 py-1 rounded bg-[#0B1E3D] border border-slate-600 text-white text-xs focus:border-blue-400 focus:outline-none; }
+    .panel { @apply bg-[color:var(--surface)] border border-[color:var(--border)] rounded-lg overflow-hidden; }
+    .panel-header { @apply px-3 py-2 bg-[color:var(--primary-soft)] text-sm font-semibold text-slate-200 border-b border-[color:var(--border)]; }
+    .input-sm { @apply px-2 py-1 rounded bg-[color:var(--bg)] border border-slate-600 text-white text-xs focus:border-blue-400 focus:outline-none; }
   `]
 })
 export class SystemSettingsComponent implements OnInit {

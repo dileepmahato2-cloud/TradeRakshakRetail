@@ -282,7 +282,11 @@ public class BrokerController {
                 "SELECT id, broker_name, broker_label, client_id, api_key, " +
                 "is_active, is_verified, read_only, last_verified, verification_msg, " +
                 "token_expiry, permissions_json, created_at, updated_at, " +
-                "CASE WHEN access_token_enc IS NOT NULL AND access_token_enc<>'' THEN 1 ELSE 0 END AS has_access_token " +
+                "CASE WHEN access_token_enc IS NOT NULL AND access_token_enc<>'' THEN 1 ELSE 0 END AS has_access_token, " +
+                // Presence only, never the value: lets the form say "saved" in a masked field.
+                "CASE WHEN totp_secret_enc IS NOT NULL AND totp_secret_enc<>'' THEN 1 ELSE 0 END, " +
+                "CASE WHEN dhan_pin_enc IS NOT NULL AND dhan_pin_enc<>'' THEN 1 ELSE 0 END, " +
+                "CASE WHEN api_secret_enc IS NOT NULL AND api_secret_enc<>'' THEN 1 ELSE 0 END " +
                 "FROM broker_credentials WHERE user_id=? ORDER BY id DESC")
                 .setParameter(1, user.getId()).getResultList();
 
@@ -295,6 +299,9 @@ public class BrokerController {
                 m.put("api_key",          r[4]);
                 m.put("api_secret",       "********");
                 m.put("access_token",     ((Number) r[14]).intValue() == 1 ? "********" : null);
+                m.put("has_totp_secret",  ((Number) r[15]).intValue() == 1);
+                m.put("has_dhan_pin",     ((Number) r[16]).intValue() == 1);
+                m.put("has_api_secret",   ((Number) r[17]).intValue() == 1);
                 m.put("is_active",        r[5]);
                 m.put("is_verified",      r[6]);
                 m.put("read_only",        r[7]);
@@ -320,6 +327,31 @@ public class BrokerController {
             log.error("Fetch broker connections: {}", e.getMessage());
             return ResponseEntity.ok(ApiResponse.ok(List.of()));
         }
+    }
+
+    /**
+     * A failed Dhan token attempt: logged with the reason, and the reason stored as the
+     * connection's verification message so Broker Connect shows it after a reload. Before this,
+     * a refusal from Dhan left no trace anywhere. PIN and TOTP values are scrubbed from the text.
+     */
+    private ResponseEntity<ApiResponse<Map<String, Object>>> dhanTokenFailure(Long id, Long userId, String code, String reason) {
+        String clean = String.valueOf(reason)
+            .replaceAll("(?i)(pin|totp)=[^&\\s\"]*", "$1=***");
+        if (clean.length() > 480) clean = clean.substring(0, 480);
+        log.warn("[Broker] Dhan token id={} failed {}: {}", id, code, clean);
+        final String msg = clean;
+        try {
+            writeWithRetry("token-failure id=" + id, () -> em.createNativeQuery(
+                "UPDATE broker_credentials SET verification_msg=?, updated_at=? WHERE id=? AND user_id=?")
+                .setParameter(1, "Token not generated: " + msg)
+                .setParameter(2, DateUtil.now())
+                .setParameter(3, id)
+                .setParameter(4, userId)
+                .executeUpdate());
+        } catch (Exception storeError) {
+            log.warn("[Broker] Could not store the Dhan failure reason id={}: {}", id, storeError.getMessage());
+        }
+        return ResponseEntity.ok(ApiResponse.error(code, clean));
     }
 
     @PostMapping("/dhan/generate-token/{id}")
@@ -352,13 +384,21 @@ public class BrokerController {
                 pin = decodeSecret(String.valueOf(row[2]));
             }
             if (pin.isBlank()) {
-                return ResponseEntity.ok(ApiResponse.error("DHAN-PIN",
-                    "Enter your Dhan PIN to generate the token, or tick Remember this PIN so it is kept for next time."));
+                return dhanTokenFailure(id, user.getId(), "DHAN-PIN",
+                    "Enter your Dhan PIN to generate the token, or tick Remember this PIN so it is kept for next time.");
             }
             if (totp.isBlank()) {
                 String secret = decodeSecret(String.valueOf(row[1]));
                 if (secret.isBlank()) {
-                    return ResponseEntity.ok(ApiResponse.error("DHAN-TOTP", "Add Dhan TOTP Secret in broker setup, or enter current TOTP."));
+                    return dhanTokenFailure(id, user.getId(), "DHAN-TOTP", "Add Dhan TOTP Secret in broker setup, or enter current TOTP.");
+                }
+                // The secret is the base32 key behind the QR code. A 6-digit code saved in its
+                // place decodes to a different key, so every code made from it is "Invalid TOTP".
+                String cleanSecret = secret.replaceAll("[\\s-]+", "").toUpperCase(Locale.ROOT);
+                if (!cleanSecret.matches("[A-Z2-7]{16,}=*")) {
+                    return dhanTokenFailure(id, user.getId(), "DHAN-TOTP-SECRET",
+                        "The saved TOTP Secret is not a secret key" + (cleanSecret.matches("\\d{6}") ? " (it is a 6-digit code)" : "")
+                        + ". Enter the long TOTP Secret from Dhan's TOTP setup, or type the current 6-digit code in Current TOTP.");
                 }
                 totp = currentTotp(secret);
             }
@@ -373,8 +413,8 @@ public class BrokerController {
             String expiryTime = json.path("expiryTime").asText("");
             if (accessToken.isBlank()) {
                 String dhanMessage = firstText(json, "message", "remarks", "errorMessage", "error");
-                return ResponseEntity.ok(ApiResponse.error("DHAN-TOKEN",
-                    dhanMessage.isBlank() ? "Dhan did not return an access token. Check Client ID, PIN, and current TOTP." : dhanMessage));
+                return dhanTokenFailure(id, user.getId(), "DHAN-TOKEN",
+                    dhanMessage.isBlank() ? "Dhan did not return an access token. Check Client ID, PIN, and current TOTP." : dhanMessage);
             }
 
             // Encrypt before the transaction; only the UPDATE runs inside it.
@@ -405,8 +445,7 @@ public class BrokerController {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error("BROKER-409",
                 "Broker credentials are currently being updated. Please try again."));
         } catch (Exception e) {
-            log.error("Generate Dhan token: {}", e.getMessage());
-            return ResponseEntity.ok(ApiResponse.error("DHAN-TOKEN", "Dhan token generation failed: " + e.getMessage()));
+            return dhanTokenFailure(id, user.getId(), "DHAN-TOKEN", "Dhan token generation failed: " + e.getMessage());
         } finally {
             writeInFlight.remove(id);
         }

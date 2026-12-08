@@ -42,6 +42,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
@@ -117,6 +118,8 @@ public class StockTrackerService {
      * rather than unbounded so the cost stays flat however much history a symbol has.
      */
     private static final int RSI_SMOOTHING_DEPTH = 60;
+    /** RSI 45 sections' stochastic: %K 28 smoothed 3, %D 3 (the slow form). */
+    static final int RSI45_STOCH_K = 28, RSI45_STOCH_SMOOTH = 3, RSI45_STOCH_D = 3;
 
     private double getRsiCrossLevel()        { return appConfig.getDouble("stock_upload.rsi_cross_level", 45.0); }
 
@@ -1718,6 +1721,13 @@ public class StockTrackerService {
     /** Like runInTransaction (defined below) but returns a value from the unit of work. */
     private <T> T callInTransaction(java.util.function.Supplier<T> work) {
         return new TransactionTemplate(transactionManager).execute(status -> work.get());
+    }
+
+    /** A unit of work that commits or rolls back on its own, whatever the caller is inside. */
+    private <T> T callInNewTransaction(java.util.function.Supplier<T> work) {
+        TransactionTemplate t = new TransactionTemplate(transactionManager);
+        t.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return t.execute(status -> work.get());
     }
 
     private static final DateTimeFormatter TS_FMT =
@@ -3653,13 +3663,24 @@ public class StockTrackerService {
         // the cut-off figure, which is what the 15:15 freeze stores. Mirrors liveSessionBars'
         // own gate, so the two can never both apply to one stock.
         priceBasisCounts.set(new int[2]);
-        boolean liveOverlayWillApply = asOf.equals(newestStoredSession())
-            && asOf.compareTo(DateUtil.today()) < 0 && isTradingSessionLive();
+        boolean liveOverlayWillApply = sessionOverride.get() == null
+            && asOf.equals(newestStoredSession())
+            && asOf.compareTo(DateUtil.today()) < 0 && todaySessionStarted();
         boolean cutoffBasis = !liveOverlayWillApply && isCutoffBasisEnabled();
         String cutoffTime = getTop10LockTime();
         Map<String, DayBar> cutoff = cutoffBasis
             ? cutoffSnapshots(rows.stream().map(r -> String.valueOf(r[0])).toList(), asOf, cutoffTime)
             : Map.of();
+        // While the market is open the session being screened is TODAY, which has no daily candle
+        // yet. Each universe row's price is asOf's stored close (yesterday's), so "Current Price >=
+        // Base Price" used to be judged on yesterday's close, and then "Previous Close < Base
+        // Price" on that same close. No stock can pass both, so on 7 Dec 2026 the live panel
+        // stayed empty all day and the 15:15 freeze stored nothing for either strategy. The
+        // current price is the live quote, and a stock with no quote today cannot be judged live.
+        Map<String, DayBar> liveNow = liveOverlayWillApply
+            ? liveSessionBars(rows.stream().map(r -> String.valueOf(r[0])).toList(), asOf)
+            : Map.of();
+        boolean liveScreen = !liveNow.isEmpty();
 
         // ------------------------------------------------------------------ IDENTIFICATION
         // Price-only tests first, so the (heavier) history load runs for survivors only. The order
@@ -3689,6 +3710,17 @@ public class StockTrackerService {
             // stock, and a list that starts at the entry test describes a filtered set while the
             // reader believes it describes their upload.
             String shortSym = String.valueOf(r[0]);
+            if (liveScreen) {
+                DayBar live = liveNow.get(normalizeSymbol(shortSym));
+                if (live == null) {
+                    // Not traded yet today (or no quote): it cannot be judged on today's price,
+                    // and judging it on yesterday's would screen a different session.
+                    fShortlistNoPrice++;
+                    noteScreenedRaw(shortSym, "Live price available today", "Pending", base, 0);
+                    continue;
+                }
+                close = live.close();
+            }
             if (base <= 0 || close <= 0) {
                 fShortlistNoPrice++;
                 noteScreenedRaw(shortSym, "Price and base price available", "Pending", base, close);
@@ -3723,7 +3755,8 @@ public class StockTrackerService {
             s.put("upload_date",     r[4] == null ? "" : r[4].toString());
             s.put("current_price",   close);
             s.put("return_pct",      retPct);
-            s.put("price_basis", atCutoff != null ? "CUTOFF_" + cutoffTime
+            s.put("price_basis", liveScreen ? "LIVE"
+                                 : atCutoff != null ? "CUTOFF_" + cutoffTime
                                  : cutoffBasis ? "DAILY_CLOSE_FALLBACK" : "DAILY_CLOSE");
             shortlist.add(s);
         }
@@ -3786,9 +3819,9 @@ public class StockTrackerService {
         // Gated on asOf being the newest session the data has: a backtest reconstructing an
         // earlier day asks for that day and must never be handed today's running quote, which
         // would be the worst kind of look-ahead - invisible, and only in the most recent bar.
-        Map<String, DayBar> liveToday = asOf.equals(newestStoredSession())
-            ? liveSessionBars(shortSyms, asOf)
-            : Map.of();
+        // The same quotes the shortlist was judged on (read once above), so price, volume, RSI
+        // and stochastic all describe one moment.
+        Map<String, DayBar> liveToday = liveNow;
         if (!liveToday.isEmpty()) {
             for (Map.Entry<String, DayBar> e : liveToday.entrySet()) {
                 List<DayBar> bars = hist.get(e.getKey());
@@ -3982,17 +4015,21 @@ public class StockTrackerService {
             // with %K above %D for a week is not giving a signal today.
             double stochK = 0, stochD = 0, stochKPrev = 0, stochDPrev = 0;
             boolean stochCrossUp = false;
-            if (bars.size() >= STOCH_K_PERIOD + 1) {
+            // The slow stochastic (28, 3, 3): %K over 28 sessions, smoothed over 3, %D the 3-period
+            // average of that line. It needs K + smoothing + D - 2 bars for one %D, plus one more
+            // for the previous session's pair.
+            if (bars.size() >= RSI45_STOCH_K + RSI45_STOCH_SMOOTH + RSI45_STOCH_D) {
                 List<Double> h = new ArrayList<>(), l = new ArrayList<>(), c = new ArrayList<>();
                 for (int i = bars.size() - 1; i >= 0; i--) {      // oldest-first, ending today
                     h.add(bars.get(i).high()); l.add(bars.get(i).low()); c.add(bars.get(i).close());
                 }
-                double[] now = indicator.stochastic(h, l, c, STOCH_K_PERIOD, STOCH_D_PERIOD);
+                double[] now = indicator.stochastic(h, l, c,
+                    RSI45_STOCH_K, RSI45_STOCH_SMOOTH, RSI45_STOCH_D);
                 stochK = now[0]; stochD = now[1];
                 // Same series with the last bar dropped: the state as at yesterday's close.
                 double[] before = indicator.stochastic(
                     h.subList(0, h.size() - 1), l.subList(0, l.size() - 1),
-                    c.subList(0, c.size() - 1), STOCH_K_PERIOD, STOCH_D_PERIOD);
+                    c.subList(0, c.size() - 1), RSI45_STOCH_K, RSI45_STOCH_SMOOTH, RSI45_STOCH_D);
                 stochKPrev = before[0]; stochDPrev = before[1];
                 stochCrossUp = stochKPrev <= stochDPrev && stochK > stochD;
             }
@@ -4804,6 +4841,18 @@ public class StockTrackerService {
     private final ThreadLocal<int[]> priceBasisCounts =
         ThreadLocal.withInitial(() -> new int[2]);
 
+    /**
+     * Set only by {@link #getVolumeBreakoutYesterday}: screen exactly this stored session, as it
+     * stood at its own cut-off, and never overlay today's running quotes on it.
+     *
+     * <p>"Yesterday Qualified Stocks" is the record of what the Provisional panel finalized on the
+     * session before the one now being screened. During market hours that session is the newest
+     * one with a stored daily candle - and the newest stored session is exactly where the live
+     * overlay switches on, which would have judged TODAY under yesterday's heading. A ThreadLocal
+     * rather than a seventeenth parameter on a method with sixteen, removed in a finally block.
+     */
+    private final ThreadLocal<String> sessionOverride = new ThreadLocal<>();
+
     record DayBar(String date, double close, double high, double low, double volume) {}
 
     /**
@@ -5145,7 +5194,7 @@ public class StockTrackerService {
     }
 
     /** The newest session the daily candle table holds, or null when it holds none. */
-    private String newestStoredSession() {
+    String newestStoredSession() {
         try {
             Object o = em.createNativeQuery(
                 "SELECT MAX(trade_date) FROM broker_market_candles "
@@ -5156,7 +5205,7 @@ public class StockTrackerService {
         }
     }
 
-    private Map<String, DayBar> liveSessionBars(List<String> symbols, String newestStored) {
+    Map<String, DayBar> liveSessionBars(List<String> symbols, String newestStored) {
         // Called only when newestStored is the latest session the candle table holds.
         Map<String, DayBar> out = new HashMap<>();
         if (symbols == null || symbols.isEmpty()) return out;
@@ -5164,7 +5213,10 @@ public class StockTrackerService {
         // Only ahead of the stored data, and only while the exchange is open. After the close
         // the daily candle is the authority and a running quote would disagree with it.
         if (newestStored != null && newestStored.compareTo(today) >= 0) return out;
-        if (!isTradingSessionLive()) return out;
+        // From the open until today's daily candle is stored (the 15:40 fold). Between the 15:30
+        // close and the fold, today's last quotes are its closing prices; without them the screen
+        // fell back to the previous session for those ten minutes.
+        if (!todaySessionStarted()) return out;
         try {
             String norm = normalizedSql("symbol");
             @SuppressWarnings("unchecked")
@@ -5212,7 +5264,7 @@ public class StockTrackerService {
     private final java.util.concurrent.atomic.AtomicReference<Object[]> dailyBarsCache =
         new java.util.concurrent.atomic.AtomicReference<>();
 
-    private Map<String, List<DayBar>> dailyBarsUpTo(List<String> symbols, String asOf, int lookbackDays) {
+    Map<String, List<DayBar>> dailyBarsUpTo(List<String> symbols, String asOf, int lookbackDays) {
         Map<String, List<DayBar>> out = new HashMap<>();
         if (symbols == null || symbols.isEmpty()) return out;
 
@@ -5745,14 +5797,21 @@ public class StockTrackerService {
             // days comes from tradingDaysWithData, so "the session before" already skips
             // weekends and holidays: after Friday it is Thursday, and on Monday it is Friday.
             boolean haveTwo = days.size() > 1;
-            String asOf = (useNewestSession || !haveTwo)
-                ? days.get(days.size() - 1)
-                : days.get(days.size() - 2);
-            String prevDay = useNewestSession
-                ? (haveTwo ? days.get(days.size() - 2) : null)
-                : (days.size() > 2 ? days.get(days.size() - 3) : null);
+            // An explicitly named session (Yesterday Qualified) wins over both readings below.
+            String forced = sessionOverride.get();
+            int forcedIdx = forced == null ? -1 : days.indexOf(forced);
+            String asOf = forcedIdx >= 0 ? forced
+                : (useNewestSession || !haveTwo)
+                    ? days.get(days.size() - 1)
+                    : days.get(days.size() - 2);
+            String prevDay = forcedIdx >= 0 ? (forcedIdx > 0 ? days.get(forcedIdx - 1) : null)
+                : useNewestSession
+                    ? (haveTwo ? days.get(days.size() - 2) : null)
+                    : (days.size() > 2 ? days.get(days.size() - 3) : null);
             // The session whose selection is still only provisional - shown by the panel above.
-            String provisionalDay = days.get(days.size() - 1);
+            String provisionalDay = forcedIdx >= 0
+                ? (forcedIdx + 1 < days.size() ? days.get(forcedIdx + 1) : forced)
+                : days.get(days.size() - 1);
             // Which session this answer is about, and how far behind today that is. A screen
             // evaluating a six-day-old session looks identical to one evaluating this morning
             // until it says so.
@@ -5767,7 +5826,10 @@ public class StockTrackerService {
                 requireStochCross, sortByReturn, requireRsiLevel, maxPctAboveBase,
                 // The live screen judges against the base price the user maintains and sees.
                 // The backtest below keeps the as-of history row, to stay free of look-ahead.
-                useNewestSession);
+                // So does a rebuild of a PAST session (sessionOverride - Yesterday Qualified
+                // with no stored freeze): judging 17 Nov against a base uploaded on 1 Dec is
+                // look-ahead, and it made that list disagree with its own bar on the chart.
+                useNewestSession && sessionOverride.get() == null);
 
             // Take the funnel NOW, while it still describes the call just made.
             //
@@ -5964,19 +6026,10 @@ public class StockTrackerService {
                     row.put("factor_scores", fm);
                 }
 
-                // The existing Buy/Sell logic, unchanged.
-                String signal = "HOLD";
-                try {
-                    Map<String, Object> sig = buildUploadedStockSignals(symbol, price, institutionId);
-                    signal = String.valueOf(sig.getOrDefault("buy_sell_signal", "HOLD"));
-                    row.put("signal", signal);
-                    row.put("trend", sig.get("trend"));
-                    row.put("trend_score", sig.get("trend_score"));
-                    row.put("signal_message", sig.get("signal_message"));
-                } catch (Exception e) {
-                    row.put("signal", "DATA REQUIRED");
-                    row.put("signal_message", "Not enough stored candles to produce a signal.");
-                }
+                // The existing Buy/Sell logic, unchanged. Skipped in a screen-only run: the caller
+                // re-orders and cuts the list first, then signals only the rows it keeps.
+                String signal = Boolean.TRUE.equals(screenOnly.get())
+                    ? "HOLD" : attachBuySellSignal(row, symbol, price, institutionId);
                 if ("BUY".equals(signal)) buys++;
                 else if ("SELL".equals(signal)) sells++;
                 else holds++;
@@ -6003,7 +6056,9 @@ public class StockTrackerService {
 
             // ---- Previous run, for the trend ----
             Double avgPrevious = null;
-            if (prevDay != null) {
+            // A second full screen of the previous session, only for the trend arrow. The RSI 45
+            // sections never show that arrow, so a screen-only run does not pay for it.
+            if (prevDay != null && !Boolean.TRUE.equals(screenOnly.get())) {
                 // Same limit as today's list, or the trend would compare five stocks against forty.
                 List<Map<String, Object>> prevTop = reconstructTop10AsOf(
                     userId, institutionId, prevDay, maxPrice, false, requireCrossing, false,
@@ -6059,7 +6114,7 @@ public class StockTrackerService {
             // Worth stating plainly: with it on, the volume in every row is a RUNNING total and
             // a stock can qualify at 14:00 that did not at 10:00, which is correct but only
             // makes sense to a reader who knows the session is still open.
-            boolean liveSession = isTradingSessionLive()
+            boolean liveSession = forcedIdx < 0 && todaySessionStarted()
                 && newestStored != null && newestStored.compareTo(DateUtil.today()) < 0;
             out.put("live_session", liveSession);
             out.put("evaluating_session", liveSession ? DateUtil.today() : asOf);
@@ -6589,6 +6644,12 @@ public class StockTrackerService {
      * <p>{@link #isMarketOpen()} answers only the first and third. The holiday list matters here
      * because on a holiday every book is empty, so a gate that ran would blank the whole screen.
      */
+    /** Today is a trading day and its session has opened (09:15 IST), whether or not it has closed. */
+    boolean todaySessionStarted() {
+        java.time.LocalDate d = java.time.LocalDate.now(IST);
+        return isTradingDay(d) && !java.time.LocalTime.now(IST).isBefore(java.time.LocalTime.of(9, 15));
+    }
+
     public boolean isTradingSessionLive() {
         return isMarketOpen() && !isMarketHoliday(java.time.LocalDate.now(IST));
     }
@@ -6614,6 +6675,231 @@ public class StockTrackerService {
     }
 
     /**
+     * session -> the session {@link #RS_SESSIONS} before it. Finding that date scans about 165
+     * days of daily candles (0.7 s on 3.7M rows locally), and the Provisional panel refreshes every
+     * 60 s, so it is looked up once per session. Cleared whenever a backfill job finishes, in
+     * case the job filled a gap in the window.
+     */
+    private final Map<String, String> rsBaseSessionCache = new ConcurrentHashMap<>();
+
+    @org.springframework.context.event.EventListener
+    public void onDailyCandlesChangedForRs(DhanHistoricalBackfillService.DailyCandlesChangedEvent e) {
+        rsBaseSessionCache.clear();
+        rsCalendar = List.of();
+    }
+
+    /**
+     * Every session with a real daily close (at least 50 stocks), oldest first: the calendar the
+     * RS look-back counts along. One scan of the candle table (0.6 s locally) serves every
+     * session; it was one scan PER session, which made a 30-bar chart ranked by RS take 47 s
+     * to build cold. Keyed on the newest stored session so a new day's candles are seen at once.
+     */
+    private volatile String rsCalendarNewest;
+    private volatile List<String> rsCalendar = List.of();
+
+    @SuppressWarnings("unchecked")
+    private List<String> rsCalendar() {
+        String newest = newestStoredSession();
+        List<String> cal = rsCalendar;
+        if (!cal.isEmpty() && Objects.equals(newest, rsCalendarNewest)) return cal;
+        List<String> out = new ArrayList<>();
+        for (Object o : (List<Object>) em.createNativeQuery(
+                "SELECT trade_date FROM broker_market_candles "
+              + "WHERE upper(coalesce(candle_mode,''))='DAILY' AND close>0 "
+              + "GROUP BY trade_date HAVING count(*) >= 50 ORDER BY trade_date").getResultList()) {
+            out.add(asText(o));
+        }
+        rsCalendar = List.copyOf(out);
+        rsCalendarNewest = newest;
+        return rsCalendar;
+    }
+
+    /** Relative Strength look-back, in trading sessions. */
+    static final int RS_SESSIONS = 55;
+    /** index_data key of the RS benchmark (IndexHistoryFetchService strips spaces: "NIFTY 500"). */
+    static final String RS_BENCHMARK_KEY = "NIFTY500";
+
+    /**
+     * RSI 45 shortlist order: highest RS first, volume ratio as the tie-break.
+     *
+     * <p>RS orders the list and is never an entry condition, so a stock without one is kept.
+     * A stock with no RS goes after every measured one, ordered by volume ratio. That covers
+     * fewer than 55 sessions of history, and a Nifty 500 close that is missing, in which case
+     * every stock has no RS and the whole list is in volume-ratio order.
+     */
+    static final Comparator<Map<String, Object>> RS_ORDER = (a, b) -> {
+        Double ra = optDouble(a.get("rs_55d"));
+        Double rb = optDouble(b.get("rs_55d"));
+        if (ra != null && rb != null) {
+            int c = Double.compare(rb, ra);
+            if (c != 0) return c;
+        } else if (ra != null) {
+            return -1;
+        } else if (rb != null) {
+            return 1;
+        }
+        Double va = optDouble(a.get("volume_ratio"));
+        Double vb = optDouble(b.get("volume_ratio"));
+        return Double.compare(vb == null ? 0 : vb, va == null ? 0 : va);
+    };
+
+    static Double optDouble(Object o) {
+        if (o instanceof Number n) return n.doubleValue();
+        if (o == null) return null;
+        try { return Double.parseDouble(String.valueOf(o)); } catch (Exception e) { return null; }
+    }
+
+    /**
+     * Relative Strength vs Nifty 500 over {@link #RS_SESSIONS} sessions, written onto each row.
+     *
+     * <p>RS = the stock's return minus Nifty 500's return over the same window, in percentage
+     * points. The window runs from the close {@value #RS_SESSIONS} trading sessions before
+     * {@code session} to the price the entry test judged (the row's {@code close_price}: the
+     * 15:15 price for a completed session, the running price during the market). Nifty 500's
+     * figure uses its official close from index_data on the same two dates, or its latest live
+     * bar when the session is still running.
+     *
+     * <p>Unmeasured stays null with a status and is never filled in. That covers a stock with no
+     * close on the start date, and a benchmark with no stored close.
+     */
+    Map<String, Object> attachRelativeStrength(List<Map<String, Object>> rows, String session) {
+        return attachRelativeStrength(rows, session, "close_price");
+    }
+
+    /** @param priceKey the row field holding the price the entry test judged */
+    @SuppressWarnings("unchecked")
+    Map<String, Object> attachRelativeStrength(List<Map<String, Object>> rows, String session,
+                                               String priceKey) {
+        Map<String, Object> info = new LinkedHashMap<>();
+        info.put("rs_benchmark", "NIFTY 500");
+        info.put("rs_sessions", RS_SESSIONS);
+        for (Map<String, Object> r : rows) {
+            r.put("stock_return_55d", null);
+            r.put("benchmark_return_55d", null);
+            r.put("rs_55d", null);
+        }
+        if (session == null || session.isBlank() || rows.isEmpty()) {
+            info.put("rs_status", "NO_SESSION");
+            return info;
+        }
+        try {
+            java.time.LocalDate s = java.time.LocalDate.parse(session);
+            String base = rsBaseSessionCache.get(session);
+            if (base == null) {
+                // The market's own calendar - dates with broad daily coverage, so one stray candle
+                // on a holiday is not counted - newest first, from the one cached scan.
+                String earliest = s.minusDays(RS_SESSIONS * 3L).toString();
+                List<String> cal = rsCalendar().stream()
+                    .filter(d -> d.compareTo(session) < 0 && d.compareTo(earliest) >= 0)
+                    .sorted(Comparator.reverseOrder()).limit(RS_SESSIONS).toList();
+                if (cal.size() < RS_SESSIONS) {
+                    info.put("rs_status", "INSUFFICIENT_HISTORY");
+                    info.put("rs_note", "Only " + cal.size() + " stored session(s) before " + session
+                        + "; RS needs " + RS_SESSIONS + ". The shortlist falls back to volume ratio.");
+                    return info;
+                }
+                base = cal.get(RS_SESSIONS - 1);
+                if (rsBaseSessionCache.size() > 2000) rsBaseSessionCache.clear();
+                rsBaseSessionCache.put(session, base);
+            }
+            String floor = java.time.LocalDate.parse(base).minusDays(10).toString();
+            info.put("rs_base_session", base);
+
+            List<String> syms = rows.stream()
+                .map(r -> normalizeSymbol(String.valueOf(r.get("symbol"))))
+                .filter(x -> !x.isBlank()).distinct().toList();
+            String symCol = normalizedSql("symbol");
+            var q = em.createNativeQuery(
+                "SELECT DISTINCT ON (" + symCol + ") " + symCol + " AS sym, close "
+              + "FROM broker_market_candles WHERE upper(coalesce(candle_mode,''))='DAILY' "
+              + "AND close>0 AND " + symCol + " IN (" + placeholders(syms.size()) + ") "
+              + "AND trade_date <= ? AND trade_date >= ? "
+              + "ORDER BY " + symCol + ", trade_date DESC");
+            int p = 1;
+            for (String x : syms) q.setParameter(p++, x);
+            q.setParameter(p++, base);
+            q.setParameter(p, floor);
+            Map<String, Double> baseClose = new HashMap<>();
+            for (Object[] r : (List<Object[]>) q.getResultList()) {
+                baseClose.put(asText(r[0]), getNumber(r[1]));
+            }
+
+            Double benchBase = benchmarkClose(base, floor);
+            // The benchmark at the same moment as the stock price: its live value while the
+            // session is running, its 15:15 value for a session judged at the cut-off, and its
+            // official close only when neither was recorded.
+            boolean liveNowSession = session.equals(DateUtil.today()) && isTradingSessionLive();
+            Double benchNow = liveNowSession ? benchmarkLive(session) : benchmarkAtCutoff(session);
+            if (benchNow == null) benchNow = benchmarkClose(session, session);
+            if (benchNow == null && !liveNowSession) benchNow = benchmarkLive(session);
+            Double benchRet = benchBase != null && benchNow != null && benchBase > 0 && benchNow > 0
+                ? round2((benchNow / benchBase - 1) * 100) : null;
+            info.put("benchmark_return_55d", benchRet);
+            info.put("rs_status", benchRet == null ? "BENCHMARK_UNAVAILABLE" : "OK");
+            if (benchRet == null) {
+                info.put("rs_note", "No Nifty 500 value is stored for " + base + " or " + session
+                    + ", so RS cannot be calculated and the list is ordered by volume ratio. "
+                    + "Load index closes in Data Warehouse > Exchange & Market.");
+            }
+
+            for (Map<String, Object> r : rows) {
+                Double b0 = baseClose.get(normalizeSymbol(String.valueOf(r.get("symbol"))));
+                Double now = optDouble(r.get(priceKey));
+                if (now == null || now <= 0) now = optDouble(r.get("current_price"));
+                Double own = b0 != null && b0 > 0 && now != null && now > 0
+                    ? round2((now / b0 - 1) * 100) : null;
+                r.put("stock_return_55d", own);
+                r.put("benchmark_return_55d", benchRet);
+                r.put("rs_55d", own != null && benchRet != null ? round2(own - benchRet) : null);
+            }
+        } catch (Exception e) {
+            log.warn("[VolBreakout] RS calculation failed for {}: {}", session, safeError(e.getMessage()));
+            info.put("rs_status", "ERROR");
+        }
+        return info;
+    }
+
+    /** Nifty 500's official close on the newest date in [floor, date], or null. */
+    private Double benchmarkClose(String date, String floor) {
+        List<?> r = em.createNativeQuery(
+            "SELECT close FROM index_data WHERE symbol = ?1 AND trade_date <= ?2 "
+          + "AND trade_date >= ?3 AND close > 0 ORDER BY trade_date DESC LIMIT 1")
+            .setParameter(1, RS_BENCHMARK_KEY).setParameter(2, date).setParameter(3, floor)
+            .getResultList();
+        return r.isEmpty() ? null : getNumber(r.get(0));
+    }
+
+    /** Nifty 500 at the cut-off on {@code date}: the close of its last bar before 15:15, or null. */
+    private Double benchmarkAtCutoff(String date) {
+        try {
+            List<?> r = em.createNativeQuery(
+                "SELECT close FROM " + LiveCandleAggregator.INDEX_TABLE + " WHERE trade_date = ?1 "
+              + "AND upper(replace(symbol,' ','')) = ?2 AND close > 0 "
+              + "AND UPPER(COALESCE(candle_mode,'')) = 'INTRADAY' "
+              + "AND substr(candle_time, 12, 5) < ?3 ORDER BY candle_time DESC LIMIT 1")
+                .setParameter(1, date).setParameter(2, RS_BENCHMARK_KEY)
+                .setParameter(3, getTop10LockTime()).getResultList();
+            return r.isEmpty() ? null : getNumber(r.get(0));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Nifty 500's latest live bar on {@code date}, from the index feed, or null. */
+    private Double benchmarkLive(String date) {
+        try {
+            List<?> r = em.createNativeQuery(
+                "SELECT close FROM " + LiveCandleAggregator.INDEX_TABLE + " WHERE trade_date = ?1 "
+              + "AND upper(replace(symbol,' ','')) = ?2 AND close > 0 "
+              + "ORDER BY candle_time DESC LIMIT 1")
+                .setParameter(1, date).setParameter(2, RS_BENCHMARK_KEY).getResultList();
+            return r.isEmpty() ? null : getNumber(r.get(0));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
      * The live screen for ONE strategy.
      *
      * <p>{@code requireStochOverride} null keeps the configured behaviour, which is what every
@@ -6632,8 +6918,16 @@ public class StockTrackerService {
         double ratioCap = getVolumeBreakoutRatioCap();
         double minAvgVol = getVolumeBreakoutMinAvgVolume();
         boolean safeguarded = screenLimit > 0 && (ratioCap > 0 || minAvgVol > 0);
+        // Both RSI 45 strategies pick their five by Relative Strength against Nifty 500, not by
+        // volume ratio. RS has to be measured on every qualifier before the cut, so this also
+        // asks for the uncapped list.
+        boolean rankByRs = true;
+        boolean cutHere = screenLimit > 0 && (safeguarded || rankByRs);
 
-        Map<String, Object> out = getBelowPriceTop10(
+        if (cutHere) screenOnly.set(Boolean.TRUE);
+        Map<String, Object> out;
+        try {
+        out = getBelowPriceTop10(
             userId, institutionId,
             null,            // no base-price ceiling: the frontend has never sent one and the
                              // section name is a label, not a filter
@@ -6658,7 +6952,7 @@ public class StockTrackerService {
             // is recorded per row in entry_source, so a close-priced entry says so rather than
             // passing as a 15:15 print.
             false,           // priceAtClose
-            safeguarded ? 0 : screenLimit,
+            cutHere ? 0 : screenLimit,
             true,            // requireFullVolumeWindow - it ranks on the ratio, so BR-3 applies
             true,            // sortByVolumeRatio
             // Taken from configuration, not from the screen's checkbox. This method also builds
@@ -6702,8 +6996,35 @@ public class StockTrackerService {
             // tomorrow's positions, so the divergence was in the half that actually trades -
             // which is the precise failure the comment above this call was written about.
             0.0);
+        } finally {
+            screenOnly.remove();
+        }
 
-        if (safeguarded) {
+        if (rankByRs) {
+            Object pre = out.get("top10");
+            if (pre instanceof List<?> all && !all.isEmpty()) {
+                List<Map<String, Object>> ordered = new ArrayList<>((List<Map<String, Object>>) all);
+                String session = asText(out.getOrDefault("evaluating_session", out.get("as_of")));
+                Map<String, Object> rsInfo = attachRelativeStrength(ordered, session);
+                out.putAll(rsInfo);
+                ordered.sort(RS_ORDER);
+                for (int i = 0; i < ordered.size(); i++) ordered.get(i).put("rank", i + 1);
+                out.put("top10", ordered);
+            }
+            // The screen's own sentence still described the volume-ratio cut.
+            Object pl = out.get("pipeline");
+            if (pl != null) {
+                String text = pl.toString();
+                int at = text.lastIndexOf(" -> no ranking");
+                if (at >= 0) text = text.substring(0, at);
+                out.put("pipeline", text + " -> shortlist: "
+                    + (screenLimit > 0 ? "the " + screenLimit + " highest" : "every match, highest first by")
+                    + " Relative Strength (RS) vs Nifty 500 over " + RS_SESSIONS + " sessions. RS "
+                    + "orders the list; it never excludes a stock that failed no condition");
+            }
+        }
+
+        if (cutHere) {
             Object pre = out.get("top10");
             if (pre instanceof List<?> all && !all.isEmpty()) {
                 List<Map<String, Object>> ordered = (List<Map<String, Object>>) all;
@@ -6715,6 +7036,7 @@ public class StockTrackerService {
                     if (minAvgVol > 0 && getD(r, "avg_20d_volume") < minAvgVol) { setAsideLiquidity++; continue; }
                     kept.add(r);
                 }
+                for (int i = 0; i < kept.size(); i++) kept.get(i).put("rank", i + 1);
                 out.put("top10", kept);
                 out.put("set_aside_ratio_cap", setAsideRatio);
                 out.put("set_aside_min_volume", setAsideLiquidity);
@@ -6735,10 +7057,27 @@ public class StockTrackerService {
             }
         }
 
+        if (cutHere && out.get("top10") instanceof List<?> keptRows) {
+            // Signals for the rows actually shown, now that the list is cut.
+            int b = 0, sl = 0, h = 0;
+            for (Object o : keptRows) {
+                if (!(o instanceof Map<?, ?> m)) continue;
+                Map<String, Object> r = (Map<String, Object>) m;
+                String sig = attachBuySellSignal(r, String.valueOf(r.get("symbol")),
+                                                 getD(r, "current_price"), institutionId);
+                if ("BUY".equals(sig)) b++; else if ("SELL".equals(sig)) sl++; else h++;
+            }
+            out.put("buy_count", b);
+            out.put("sell_count", sl);
+            out.put("hold_count", h);
+        }
+
         boolean sessionLive = isTradingSessionLive();
         out.put("market_session_live", sessionLive);
         out.put("entry_rule", "Close >= Base Price AND Volume > 20-session average volume");
-        out.put("shortlist_rule", "Highest volume ratio");
+        out.put("shortlist_rule", rankByRs
+            ? "Highest Relative Strength vs Nifty 500 over " + RS_SESSIONS + " sessions"
+            : "Highest volume ratio");
         // So the screen never holds its own copy of this number. A heading that said "top 5" while
         // the server returned a configured six is the kind of disagreement nobody reports.
         out.put("shortlist_size", getVolumeBreakoutShortlistSize());
@@ -6975,6 +7314,34 @@ public class StockTrackerService {
     }
 
     /**
+     * Set by {@link #getVolumeBreakoutCurrent} while it asks for the uncapped list it will
+     * re-order by RS and cut to five. In that run the per-row Buy/Sell signal (a candle read per
+     * stock) and the previous session's trend screen (a second full screen) are skipped: both
+     * were computed for every qualifier and then thrown away, and together they were most of
+     * the time the RSI 45 panels spent refreshing.
+     */
+    private final ThreadLocal<Boolean> screenOnly = new ThreadLocal<>();
+
+    /** The Buy/Sell logic for one row, unchanged. Returns the signal written. */
+    private String attachBuySellSignal(Map<String, Object> row, String symbol, double price,
+                                       Long institutionId) {
+        String signal = "HOLD";
+        try {
+            Map<String, Object> sig = buildUploadedStockSignals(symbol, price, institutionId);
+            signal = String.valueOf(sig.getOrDefault("buy_sell_signal", "HOLD"));
+            row.put("signal", signal);
+            row.put("trend", sig.get("trend"));
+            row.put("trend_score", sig.get("trend_score"));
+            row.put("signal_message", sig.get("signal_message"));
+        } catch (Exception e) {
+            signal = "DATA REQUIRED";
+            row.put("signal", signal);
+            row.put("signal_message", "Not enough stored candles to produce a signal.");
+        }
+        return signal;
+    }
+
+    /**
      * Adds the company name, and the signal and order state, to each displayed row.
      *
      * <p>Specification sections 1 and 5: a row must carry the stock's name as well as its symbol,
@@ -7185,7 +7552,21 @@ public class StockTrackerService {
         int stored = 0;
         boolean allOk = true;
         for (String key : new String[]{STRATEGY_STOCH, STRATEGY_VOLUME}) {
-            Map<String, Object> r = finalizeVolumeBreakoutDay(userId, institutionId, key, forDate);
+            // Each strategy in its OWN transaction. They shared one, so a single failed insert in
+            // the second freeze aborted the PostgreSQL transaction and rolled back the first
+            // strategy's rows as well (2026-12-08: "Transaction silently rolled back because it
+            // has been marked as rollback-only" - neither section's 15:15 list was stored).
+            Map<String, Object> r;
+            try {
+                r = callInNewTransaction(() -> finalizeVolumeBreakoutDay(userId, institutionId, key, forDate));
+            } catch (Exception e) {
+                log.error("[VolBreakout] {} freeze failed and was rolled back on its own: {}",
+                          key, safeError(e.getMessage()));
+                r = new LinkedHashMap<>();
+                r.put("success", false);
+                r.put("count", 0);
+                r.put("message", key + " freeze failed: " + safeError(e.getMessage()));
+            }
             r.put("strategy_key", key);
             each.add(r);
             Object c = r.get("count");
@@ -7289,7 +7670,10 @@ public class StockTrackerService {
             // session being finalized the rows are marked Pending rather than Qualified. They are
             // still stored: the selection was made and losing it would be worse. What is refused
             // is the claim that the price is the session's.
-            String priceAsOf = asText(panel.get("as_of"));
+            // A live screen is priced from today's quotes even though as_of (the newest stored
+            // daily candle) is still the previous session.
+            String priceAsOf = Boolean.TRUE.equals(panel.get("live_session"))
+                ? evaluated : asText(panel.get("as_of"));
             boolean pricesAreForThisSession = priceAsOf != null && priceAsOf.equals(tradeDate);
             if (!pricesAreForThisSession) {
                 log.warn("[VolBreakout] Finalizing {} from prices dated {}. Rows are stored "
@@ -7936,16 +8320,744 @@ public class StockTrackerService {
         return getVolumeBreakoutToday(userId, institutionId, STRATEGY_STOCH);
     }
 
-    /** Today's frozen five for ONE strategy - the list that will be held tomorrow. */
-    public Map<String, Object> getVolumeBreakoutToday(Long userId, Long institutionId,
-                                                      String strategyKey) {
-        return getVolumeBreakoutShortlist(userId, institutionId, strategyKey, true);
+    /**
+     * The two sessions the RSI 45 section shows: [0] the one "Yesterday Qualified Stocks" answers
+     * for, [1] the one "Heading into tomorrow - Provisional" shows.
+     *
+     * <p>The hand-over is at {@link #SESSION_SWITCH} (09:00) on a trading day, as the user
+     * specified on 2026-12-07. A session's finalized five stay in Heading into tomorrow until
+     * 08:59 on the next trading day. At 09:00 they move to Yesterday Qualified Stocks, and
+     * Heading into tomorrow starts on the new session: empty until the market opens at 09:15,
+     * then filled live as stocks qualify.
+     *
+     * <ul>
+     *   <li>Trading day from 09:00: Provisional is today; Yesterday is the stored session before
+     *       today.</li>
+     *   <li>Before 09:00, or on a weekend or holiday: Provisional is the newest stored session
+     *       (its finalized five), and Yesterday is the session before it.</li>
+     * </ul>
+     */
+    String[] yesterdayAndProvisionalSessions() {
+        java.time.LocalDate todayDate = java.time.LocalDate.now(IST);
+        List<String> days = tradingDaysWithUsableData(todayDate.minusDays(30).toString(),
+            DateUtil.today());
+        boolean started = isTradingDay(todayDate)
+            && !java.time.LocalTime.now(IST).isBefore(SESSION_SWITCH);
+        return yesterdayAndProvisional(days, DateUtil.today(), started);
+    }
+
+    /** When the finalized five move from Heading into tomorrow to Yesterday Qualified Stocks. */
+    static final java.time.LocalTime SESSION_SWITCH = java.time.LocalTime.of(9, 0);
+
+    /** The first trading day after {@code date}, skipping weekends and stored NSE holidays. */
+    String nextTradingDayAfter(java.time.LocalDate date) {
+        java.time.LocalDate d = date.plusDays(1);
+        for (int i = 0; i < 15 && !isTradingDay(d); i++) d = d.plusDays(1);
+        return d.toString();
+    }
+
+    /**
+     * The rule above with the clock and the database taken out, so it can be tested.
+     *
+     * @param todayStarted today is a trading day and 09:00 has passed
+     */
+    static String[] yesterdayAndProvisional(List<String> storedSessions, String today,
+                                            boolean todayStarted) {
+        List<String> stored = storedSessions == null ? List.of() : storedSessions;
+        if (todayStarted) {
+            String beforeToday = null;
+            for (int i = stored.size() - 1; i >= 0; i--) {
+                if (stored.get(i).compareTo(today) < 0) { beforeToday = stored.get(i); break; }
+            }
+            return new String[]{beforeToday, today};
+        }
+        if (stored.isEmpty()) return new String[]{null, null};
+        String newest = stored.get(stored.size() - 1);
+        String before = stored.size() > 1 ? stored.get(stored.size() - 2) : null;
+        return new String[]{before, newest};
+    }
+
+    /**
+     * "Yesterday Qualified Stocks" - the five the Provisional panel finalized on the session
+     * before the one it is screening now. No entry test of its own.
+     *
+     * <p>Identification belongs to the Provisional panel alone. This section used to run the
+     * entry test again on its own session, with its own parameters, so it and the 15:15 freeze
+     * could select different stocks for the same day - and on a weekend both sections were
+     * screening the same session.
+     *
+     * <p>Source, in order:
+     * <ol>
+     *   <li>DATABASE - the stored 15:15 freeze for that session, exactly as frozen;</li>
+     *   <li>RECONSTRUCTED - no freeze was stored for it (the scheduler did not run, or the day
+     *       predates the freeze), so the session is rebuilt with the very call the freeze makes,
+     *       judged as it stood at its own cut-off. Same rules, same five; labelled, so a rebuilt
+     *       list is never passed off as a stored one.</li>
+     * </ol>
+     *
+     * <p>Return % on every row is ENTRY (the 15:15 price) to the close of the holding-period
+     * session once that session has closed, and to the current price until then. The average
+     * is taken over the rows that have one, and it is the figure the bar chart draws for this
+     * session - the bar does not compute it a second time.
+     */
+    public Map<String, Object> getVolumeBreakoutYesterday(Long userId, Long institutionId,
+                                                          String strategyKey, int holdingDays) {
+        String[] sessions = yesterdayAndProvisionalSessions();
+        if (sessions[0] == null) {
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("strategy_key", normalizeStrategyKey(strategyKey));
+            out.put("provisional_session", sessions[1]);
+            out.put("holding_days", Math.max(1, holdingDays));
+            out.put("success", true);
+            out.put("top10", List.of());
+            out.put("message", "No completed session before " + sessions[1]
+                + " is stored, so nothing has been finalized and held yet.");
+            return out;
+        }
+        // Heading into tomorrow keeps the 15:15 entry; only this section prices at 09:30.
+        Map<String, Object> out = finalizedListFor(userId, institutionId, strategyKey, holdingDays,
+            sessions[0], entryAt930For(strategyKey));
+        out.put("provisional_session", sessions[1]);
+        return out;
+    }
+
+    /**
+     * A finished session's rebuilt top five, cached.
+     *
+     * <p>When no 15:15 freeze was stored, Yesterday Qualified Stocks re-ran the whole screen -
+     * universe, 60 sessions of bars per candidate, RSI, stochastic, RS - on every one-minute
+     * tick, for both sections. On the server that table was empty, so that was every tick of
+     * the day, and it is why both sections were slow to refresh. A finished session's rebuild
+     * cannot change unless its candles do, so it is computed once.
+     *
+     * <p>The key carries the newest stored session, so a rebuild made before the day's own
+     * candle arrived is never reused after it. A backfill clears everything, and entries expire
+     * after {@link #REBUILT_SCREEN_TTL_MS} as a guard against a late intraday fill. Rows are
+     * copied in and out because callers write Return % into them.
+     */
+    private record RebuiltScreen(long at, Map<String, Object> screen) {}
+    private static final long REBUILT_SCREEN_TTL_MS = 30 * 60_000L;
+    private final Map<String, RebuiltScreen> rebuiltScreenCache = new ConcurrentHashMap<>();
+
+    @org.springframework.context.event.EventListener
+    public void onDailyCandlesChangedForRebuilds(DhanHistoricalBackfillService.DailyCandlesChangedEvent e) {
+        rebuiltScreenCache.clear();
+        usableDaysCache.clear();
+    }
+
+    Map<String, Object> rebuiltFinalizedScreen(long uid, long inst, String strategy, String day) {
+        String key = uid + "|" + inst + "|" + strategy + "|" + day + "|" + newestStoredSession()
+            + "|" + getVolumeBreakoutShortlistSize();
+        long now = System.currentTimeMillis();
+        RebuiltScreen hit = rebuiltScreenCache.get(key);
+        if (hit != null && now - hit.at() < REBUILT_SCREEN_TTL_MS) return copyScreen(hit.screen());
+        Map<String, Object> screen;
+        sessionOverride.set(day);
+        try {
+            // The freeze's own call (finalizeVolumeBreakoutDay), so this rebuilds exactly what it
+            // would have stored. The liquidity gate is a live display rule and the freeze does
+            // not apply it either.
+            screen = getVolumeBreakoutCurrent(uid, inst, getVolumeBreakoutShortlistSize(),
+                false, STRATEGY_VOLUME.equals(strategy) ? Boolean.FALSE : null);
+        } finally {
+            sessionOverride.remove();
+        }
+        // A session still trading is not history yet; neither is a failed rebuild.
+        boolean finished = day.compareTo(DateUtil.today()) < 0 || !isTradingSessionLive();
+        if (finished && !Boolean.FALSE.equals(screen.get("success"))) {
+            if (rebuiltScreenCache.size() > 200) rebuiltScreenCache.clear();
+            rebuiltScreenCache.put(key, new RebuiltScreen(now, copyScreen(screen)));
+        }
+        return screen;
     }
 
     @SuppressWarnings("unchecked")
+    private static Map<String, Object> copyScreen(Map<String, Object> screen) {
+        Map<String, Object> out = new LinkedHashMap<>(screen);
+        if (screen.get("top10") instanceof List<?> l) {
+            List<Map<String, Object>> rows = new ArrayList<>();
+            for (Object o : l) if (o instanceof Map<?, ?> m) rows.add(new LinkedHashMap<>((Map<String, Object>) m));
+            out.put("top10", rows);
+        }
+        return out;
+    }
+
+    /**
+     * One session's finalized five, priced: the stored 15:15 freeze (DATABASE), or, when none
+     * was stored, the same screen rebuilt at that session's cut-off (RECONSTRUCTED). Return % is
+     * entry to the holding-period close, or to the current price until that close exists.
+     *
+     * <p>Shared by Yesterday Qualified Stocks and by Heading into tomorrow once its session has
+     * been finalized, so the five on both are built one way.
+     */
+    Map<String, Object> finalizedListFor(Long userId, Long institutionId, String strategyKey,
+                                         int holdingDays, String day) {
+        return finalizedListFor(userId, institutionId, strategyKey, holdingDays, day, false);
+    }
+
+    /**
+     * @param entryAt930 price the entry at the next working day's 09:30 instead of the 15:15
+     *                   cut-off (Yesterday Qualified Stocks, for the strategies in
+     *                   volbreakout.entry930.strategies). Selection and order are unchanged.
+     */
+    @SuppressWarnings("unchecked")
+    Map<String, Object> finalizedListFor(Long userId, Long institutionId, String strategyKey,
+                                         int holdingDays, String day, boolean entryAt930) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        long uid = userId == null ? 1L : userId;
+        long inst = institutionId == null ? 1L : institutionId;
+        String strategy = normalizeStrategyKey(strategyKey);
+        int hold = Math.max(1, holdingDays);
+        try {
+            out.put("strategy_key", strategy);
+            out.put("holding_days", hold);
+
+            List<Map<String, Object>> rows = new ArrayList<>();
+            Map<String, Object> stored = getVolumeBreakoutShortlist(uid, inst, strategy, false, day);
+            List<Map<String, Object>> storedRows =
+                (List<Map<String, Object>>) stored.getOrDefault("top10", List.of());
+            String source;
+            if (!storedRows.isEmpty()) {
+                for (Map<String, Object> r : storedRows) rows.add(new LinkedHashMap<>(r));
+                attachNamesSignalsAndOrders(uid, inst, rows);
+                // The freeze does not store RS. Measured from the stored 15:15 entry and the
+                // stored closes, so it is the RS the selection was made on. The frozen order
+                // itself is never changed.
+                out.putAll(attachRelativeStrength(rows, day, "entry_price"));
+                source = "DATABASE";
+                out.put("finalized_at", stored.get("finalized_at"));
+                out.put("qualifying_count", stored.get("qualifying_count"));
+                out.put("data_complete", stored.get("data_complete"));
+            } else {
+                Map<String, Object> screen = rebuiltFinalizedScreen(uid, inst, strategy, day);
+                Object sr = screen.get("top10");
+                if (sr instanceof List<?> l) {
+                    for (Object o : l) if (o instanceof Map<?, ?> m) rows.add((Map<String, Object>) m);
+                }
+                source = "RECONSTRUCTED";
+                for (String k : List.of("qualifying_count", "session_basis", "cutoff_time",
+                                        "judged_at_cutoff", "judged_at_daily_close",
+                                        "newest_stored_session", "sessions_behind_today",
+                                        "data_is_current", "days_behind_today",
+                                        "data_incomplete", "data_incomplete_reason",
+                                        "rs_status", "rs_note", "rs_benchmark", "rs_sessions",
+                                        "rs_base_session", "benchmark_return_55d")) {
+                    if (screen.containsKey(k)) out.put(k, screen.get(k));
+                }
+                if (rows.isEmpty() && screen.get("message") != null) {
+                    out.put("message", screen.get("message"));
+                }
+            }
+
+            if (entryAt930) {
+                priceAtNextDay0930(out, rows, uid, inst, strategy, day, hold);
+                out.put("success", true);
+                out.put("as_of", day);
+                out.put("trade_date", day);
+                out.put("source", source);
+                out.put("top10", rows);
+                out.put("count", rows.size());
+            } else {
+                // ── Return %: entry -> holding-period close, or -> current until that close exists
+                List<String> syms = rows.stream().map(r -> String.valueOf(r.get("symbol"))).toList();
+                List<String> fwd = tradingDaysWithData(day, DateUtil.today());
+                String exitDate = fwd.size() > hold ? fwd.get(hold) : null;
+                Map<String, Double> exits = exitDate == null || syms.isEmpty()
+                    ? Map.of() : closesOn(syms, exitDate);
+                Map<String, Double> now = syms.isEmpty()
+                    ? Map.of() : resolveCurrentPricesBatch(syms, inst);
+                boolean live = isTradingSessionLive();
+                double sum = 0;
+                int n = 0, settledN = 0, openN = 0;
+                for (Map<String, Object> r : rows) {
+                    String key = normalizeSymbol(String.valueOf(r.get("symbol")));
+                    double entry = getD(r, "entry_price");
+                    Double exit = exits.get(key);
+                    Double cur = now.get(key);
+                    boolean hasExit = exit != null && exit > 0;
+                    r.put("holding_days", hold);
+                    r.put("exit_date", exitDate);
+                    r.put("exit_price", hasExit ? round2(exit) : null);
+                    String holding = entry <= 0 ? "ENTRY_PRICE_UNAVAILABLE"
+                        : hasExit ? "SETTLED"
+                        : exitDate == null ? "EXIT_PENDING" : "EXIT_PRICE_UNAVAILABLE";
+                    r.put("holding_status", holding);
+                    r.put("holding_status_label", holdingStatusLabel(holding));
+                    Double ret = null;
+                    String state = "NONE";
+                    if (entry > 0 && hasExit) {
+                        ret = yesterdayReturnPct(entry, exit);
+                        state = "SETTLED";
+                        r.put("current_price", round2(exit));
+                        r.put("is_live", false);
+                        r.put("return_note", "Settled: entry " + round2(entry) + " to the " + exitDate
+                            + " close " + round2(exit) + " (Day " + hold + ").");
+                    } else if (entry > 0 && cur != null && cur > 0 && Math.abs(cur - entry) > 0.0001) {
+                        ret = yesterdayReturnPct(entry, cur);
+                        state = "OPEN";
+                        r.put("current_price", round2(cur));
+                        r.put("is_live", live);
+                        r.put("return_note", "Open: entry " + round2(entry) + " to the current price "
+                            + round2(cur) + ". Settles at the Day " + hold + " close"
+                            + (exitDate == null ? "." : " on " + exitDate + "."));
+                    } else if (entry > 0) {
+                        r.put("return_note", "No price after the entry is available yet.");
+                    }
+                    r.put("return_pct", ret);
+                    r.put("return_state", state);
+                    r.put("return_basis", "SETTLED".equals(state) ? "entry_to_exit" : "entry_to_current");
+                    if (ret != null) {
+                        sum += ret; n++;
+                        if ("SETTLED".equals(state)) settledN++; else openN++;
+                    }
+                }
+
+                out.put("success", true);
+                out.put("as_of", day);
+                out.put("trade_date", day);
+                out.put("source", source);
+                out.put("top10", rows);
+                out.put("count", rows.size());
+                out.put("exit_trading_date", exitDate);
+                out.put("avg_return_pct", n == 0 ? null : Math.round((sum / n) * 100.0) / 100.0);
+                out.put("avg_count", n);
+                out.put("settled_count", settledN);
+                out.put("open_count", openN);
+                // SETTLED only when every priced row has settled; one open row keeps it moving.
+                out.put("avg_state", n == 0 ? null : (openN == 0 ? "SETTLED" : "OPEN"));
+                out.put("market_session_live", live);
+            }
+        } catch (Exception e) {
+            log.warn("[VolBreakout] Finalized list for {} failed: {}", day, safeError(e.getMessage()));
+            out.put("success", false);
+            out.put("top10", List.of());
+            out.put("message", "Could not read yesterday's qualified stocks: "
+                + safeError(e.getMessage()));
+        }
+        return out;
+    }
+
+    // ── Yesterday Qualified Stocks: entry at the next working day's 09:30 ─────────────────
+    //
+    // User's rule, 2026-12-08, for "RSI 45 Previous Close Less than Base Price with Volume":
+    // the five finalized at 15:15 are entered at 09:30 on the next working day (weekends and
+    // stored NSE holidays skipped) and exited at that day's close. Selection, ranking and the
+    // 15:15 freeze are untouched; the 15:15 price stays stored and is still sent as
+    // entry_price_1515.
+    //
+    // Only hourly candles are stored, so the 09:30 price is captured once per stock by
+    // Entry930Service (entry_price_930). When that capture is missed, the open of the entry day's
+    // 09:15 hourly candle stands in, flagged approx.
+
+    @org.springframework.beans.factory.annotation.Value("${volbreakout.entry930.strategies:VOLUME}")
+    private String entry930StrategiesCsv = "VOLUME";
+    @org.springframework.beans.factory.annotation.Value("${volbreakout.entry930.time:09:30}")
+    private String entry930TimeCfg = "09:30";
+    @org.springframework.beans.factory.annotation.Value("${volbreakout.entry930.window-minutes:5}")
+    private int entry930WindowMinutes = 5;
+
+    /** NSE equity close; the exit is taken at or after it. */
+    static final java.time.LocalTime MARKET_CLOSE_TIME = java.time.LocalTime.of(15, 30);
+
+    /** Strategy keys whose Yesterday list is priced at 09:30 (volbreakout.entry930.strategies). */
+    public List<String> entry930Strategies() {
+        List<String> out = new ArrayList<>();
+        for (String raw : String.valueOf(entry930StrategiesCsv).split(",")) {
+            if (raw == null || raw.isBlank()) continue;     // blank would normalize to STOCH
+            String k = normalizeStrategyKey(raw.trim());
+            if (!out.contains(k)) out.add(k);
+        }
+        return out;
+    }
+
+    public boolean entryAt930For(String strategyKey) {
+        return entry930Strategies().contains(normalizeStrategyKey(strategyKey));
+    }
+
+    public java.time.LocalTime entry930Time() {
+        try { return java.time.LocalTime.parse(String.valueOf(entry930TimeCfg).trim()); }
+        catch (Exception e) { return java.time.LocalTime.of(9, 30); }
+    }
+
+    /** End of the capture window: after it, a live price is no longer "the 09:30 price". */
+    public java.time.LocalTime entry930WindowEnd() {
+        return entry930Time().plusMinutes(Math.max(1, entry930WindowMinutes));
+    }
+
+    enum Entry930Phase {
+        /** Before 09:30 on the entry day (or the entry day has not come): no entry, no return. */
+        PENDING,
+        /** Inside the capture window: a captured price is used, no fallback yet. */
+        CAPTURING,
+        /** After the window: the captured price, else the 09:15 hourly open (approx). */
+        DUE
+    }
+
+    static Entry930Phase entry930Phase(String entryDay, String today, java.time.LocalTime now,
+                                       java.time.LocalTime at, java.time.LocalTime windowEnd) {
+        int c = entryDay.compareTo(today);
+        if (c > 0) return Entry930Phase.PENDING;
+        if (c < 0) return Entry930Phase.DUE;
+        if (now.isBefore(at)) return Entry930Phase.PENDING;
+        return now.isBefore(windowEnd) ? Entry930Phase.CAPTURING : Entry930Phase.DUE;
+    }
+
+    /** The exit day has closed: an earlier day, or today from 15:30. */
+    static boolean exitDue(String exitDay, String today, java.time.LocalTime now) {
+        int c = exitDay.compareTo(today);
+        return c < 0 || (c == 0 && !now.isBefore(MARKET_CLOSE_TIME));
+    }
+
+    record Entry930(double price, String at, String source, boolean approx) {}
+
+    record Exit930(double price, String source) {}
+
+    /**
+     * 09:30 entries for one finalized list: the stored capture first, then - only when
+     * {@code allowFallback} - the OPEN of {@code entryDay}'s 09:15 hourly candle, flagged approx.
+     * Keys are normalized symbols; a symbol with neither is absent, never zero.
+     */
+    @SuppressWarnings("unchecked")
+    Map<String, Entry930> entryPrices930(long uid, long inst, String strategy, String freezeDay,
+                                         String entryDay, List<String> syms,
+                                         boolean allowFallback) {
+        Map<String, Entry930> out = new HashMap<>();
+        if (syms == null || syms.isEmpty()) return out;
+        try {
+            List<Object[]> rows = em.createNativeQuery(
+                "SELECT UPPER(TRIM(symbol)), entry_price_930, entry_930_at, entry_930_source, "
+              + "entry_930_approx FROM volbreakout_shortlist WHERE user_id = :u "
+              + "AND institution_id = :i AND strategy_key = :s AND trade_date = :d "
+              + "AND entry_price_930 > 0 AND (entry_date_930 IS NULL OR entry_date_930 = :ed)")
+                .setParameter("u", uid).setParameter("i", inst).setParameter("s", strategy)
+                .setParameter("d", freezeDay).setParameter("ed", entryDay)
+                .getResultList();
+            for (Object[] r : rows) {
+                out.put(normalizeSymbol(asText(r[0])), new Entry930(getNumber(r[1]), asText(r[2]),
+                    asText(r[3]), Boolean.TRUE.equals(r[4])));
+            }
+        } catch (Exception e) {
+            log.debug("[Entry930] Stored entries for {} unreadable: {}", freezeDay, e.getMessage());
+        }
+        if (!allowFallback) return out;
+        List<String> missing = new ArrayList<>();
+        for (String sym : syms) if (!out.containsKey(normalizeSymbol(sym))) missing.add(sym);
+        if (missing.isEmpty()) return out;
+        for (Map.Entry<String, Object[]> e : hourlyBarOn(missing, entryDay, true).entrySet()) {
+            out.put(normalizeSymbol(e.getKey()), new Entry930((Double) e.getValue()[0],
+                istStamp((String) e.getValue()[1]), ENTRY930_SOURCE_APPROX, true));
+        }
+        return out;
+    }
+
+    /** The 09:30 entries of one basket as plain prices, for the trend bars. */
+    private Map<String, Double> entry930Buys(Long userId, Long institutionId, String strategy,
+                                             String freezeDay, String entryDay, List<String> syms,
+                                             Set<String> approxOut) {
+        Map<String, Double> out = new HashMap<>();
+        if (entryDay == null || syms == null || syms.isEmpty()) return out;
+        Entry930Phase ph = entry930Phase(entryDay, DateUtil.today(), java.time.LocalTime.now(IST),
+            entry930Time(), entry930WindowEnd());
+        if (ph == Entry930Phase.PENDING) return out;
+        for (Map.Entry<String, Entry930> e : entryPrices930(userId == null ? 1L : userId,
+                institutionId == null ? 1L : institutionId, strategy, freezeDay, entryDay, syms,
+                ph == Entry930Phase.DUE).entrySet()) {
+            out.put(e.getKey(), e.getValue().price());
+            if (e.getValue().approx()) approxOut.add(e.getKey());
+        }
+        return out;
+    }
+
+    static final String ENTRY930_SOURCE_LTP = "LTP_0930";
+    static final String ENTRY930_SOURCE_APPROX = "HOURLY_0915_OPEN";
+
+    /** "2026-12-08T09:15:00" -> "2026-12-08 09:15:00", the form every other server time takes. */
+    private static String istStamp(String candleTime) {
+        return candleTime == null ? null : candleTime.replace('T', ' ');
+    }
+
+    /**
+     * One hourly bar per symbol on {@code day}: the 09:15 bar's OPEN ({@code first}) or the day's
+     * last bar's CLOSE. Value is [price, candle_time]. Keys are UPPER symbols, as closesOn's.
+     */
+    @SuppressWarnings("unchecked")
+    Map<String, Object[]> hourlyBarOn(List<String> symbols, String day, boolean first) {
+        Map<String, Object[]> out = new HashMap<>();
+        if (symbols == null || symbols.isEmpty() || day == null) return out;
+        try {
+            List<Object[]> rows = em.createNativeQuery(
+                "SELECT DISTINCT ON (UPPER(symbol)) UPPER(symbol), "
+              + (first ? "open" : "close") + ", candle_time FROM broker_market_candles "
+              + "WHERE UPPER(COALESCE(candle_mode,'')) = 'INTRADAY' AND interval_minutes = 60 "
+              + "AND trade_date = :d AND UPPER(symbol) IN (:syms) "
+              + (first ? "AND open > 0 AND substr(replace(candle_time,' ','T'), 12, 5) = '09:15' "
+                       : "AND close > 0 ")
+              + "ORDER BY UPPER(symbol), candle_time " + (first ? "ASC" : "DESC") + ", id DESC")
+                .setParameter("d", day)
+                .setParameter("syms", symbols.stream().map(x -> String.valueOf(x).toUpperCase()).toList())
+                .getResultList();
+            for (Object[] r : rows) {
+                out.put(String.valueOf(r[0]), new Object[]{((Number) r[1]).doubleValue(), asText(r[2])});
+            }
+        } catch (Exception e) {
+            log.debug("[Entry930] Hourly bars for {} unreadable: {}", day, e.getMessage());
+        }
+        return out;
+    }
+
+    /**
+     * The exit close of one finalized list on {@code exitDay}: the official daily close, else the
+     * stored exit (written after 15:30 by Entry930Service), else the day's last hourly close.
+     */
+    @SuppressWarnings("unchecked")
+    Map<String, Exit930> exitPrices930(long uid, long inst, String strategy, String freezeDay,
+                                       String exitDay, List<String> syms) {
+        Map<String, Exit930> out = new HashMap<>();
+        if (syms == null || syms.isEmpty()) return out;
+        for (Map.Entry<String, Double> e : closesOn(syms, exitDay).entrySet()) {
+            out.put(normalizeSymbol(e.getKey()), new Exit930(e.getValue(), "DAILY_CLOSE:" + exitDay));
+        }
+        try {
+            List<Object[]> rows = em.createNativeQuery(
+                "SELECT UPPER(TRIM(symbol)), exit_price, exit_price_source FROM volbreakout_shortlist "
+              + "WHERE user_id = :u AND institution_id = :i AND strategy_key = :s "
+              + "AND trade_date = :d AND exit_date = :ed AND exit_price > 0")
+                .setParameter("u", uid).setParameter("i", inst).setParameter("s", strategy)
+                .setParameter("d", freezeDay).setParameter("ed", exitDay)
+                .getResultList();
+            for (Object[] r : rows) {
+                out.putIfAbsent(normalizeSymbol(asText(r[0])),
+                    new Exit930(getNumber(r[1]), asText(r[2])));
+            }
+        } catch (Exception e) {
+            log.debug("[Entry930] Stored exits for {} unreadable: {}", freezeDay, e.getMessage());
+        }
+        List<String> missing = new ArrayList<>();
+        for (String sym : syms) if (!out.containsKey(normalizeSymbol(sym))) missing.add(sym);
+        for (Map.Entry<String, Object[]> e : hourlyBarOn(missing, exitDay, false).entrySet()) {
+            out.put(normalizeSymbol(e.getKey()),
+                new Exit930((Double) e.getValue()[0], "HOURLY_LAST_CLOSE:" + exitDay));
+        }
+        return out;
+    }
+
+    /**
+     * Return % for Yesterday Qualified Stocks on the 09:30 basis.
+     *
+     * <ul>
+     *   <li>Entry: the next working day's 09:30 price. Before 09:30 it is PENDING - no entry, no
+     *       return, and the row stays out of the average.</li>
+     *   <li>Exit: that day's close (Day N close for a longer holding period). Before 15:30 there
+     *       is none and the return is marked to the current price; from 15:30 the stored close.</li>
+     *   <li>Average: the simple mean over rows that have a return; PENDING rows are left out.</li>
+     * </ul>
+     */
+    private void priceAtNextDay0930(Map<String, Object> out, List<Map<String, Object>> rows,
+                                    long uid, long inst, String strategy, String day, int hold) {
+        java.time.LocalTime nowT = java.time.LocalTime.now(IST);
+        String today = DateUtil.today();
+        String entryDay = nextTradingDayAfter(java.time.LocalDate.parse(day));
+        String exitDay = entryDay;
+        for (int k = 1; k < hold; k++) exitDay = nextTradingDayAfter(java.time.LocalDate.parse(exitDay));
+        Entry930Phase phase = entry930Phase(entryDay, today, nowT, entry930Time(), entry930WindowEnd());
+        boolean closed = exitDue(exitDay, today, nowT);
+        String at = entry930Time().toString();
+
+        List<String> syms = rows.stream().map(r -> String.valueOf(r.get("symbol"))).toList();
+        Map<String, Entry930> entries = phase == Entry930Phase.PENDING || syms.isEmpty()
+            ? Map.of() : entryPrices930(uid, inst, strategy, day, entryDay, syms,
+                                        phase == Entry930Phase.DUE);
+        Map<String, Exit930> exits = closed && !syms.isEmpty()
+            ? exitPrices930(uid, inst, strategy, day, exitDay, syms) : Map.of();
+        Map<String, Double> now = syms.isEmpty() ? Map.of() : resolveCurrentPricesBatch(syms, inst);
+        boolean live = isTradingSessionLive();
+
+        double sum = 0;
+        int n = 0, settledN = 0, openN = 0, pendingN = 0, approxN = 0;
+        for (Map<String, Object> r : rows) {
+            String key = normalizeSymbol(String.valueOf(r.get("symbol")));
+            Entry930 e = entries.get(key);
+            Exit930 x = exits.get(key);
+            Double cur = now.get(key);
+            boolean hasCur = cur != null && cur > 0;
+
+            // The 15:15 print stays on the row under its own name; "entry_price" is now 09:30.
+            r.put("entry_price_1515", r.get("entry_price"));
+            r.put("entry_time_1515", r.get("entry_time"));
+            r.put("entry_basis", "NEXT_DAY_0930");
+            r.put("entry_date", entryDay);
+            r.put("entry_time", at);
+            r.put("entry_price", e == null ? null : round2(e.price()));
+            r.put("entry_approx", e != null && e.approx());
+            r.put("entry_price_at", e == null ? null : e.at());
+            r.put("entry_930_source", e == null ? null : e.source());
+            String entryStatus = e != null ? (e.approx() ? "APPROX" : "CAPTURED")
+                : phase == Entry930Phase.DUE ? "UNAVAILABLE" : "PENDING";
+            r.put("entry_status", entryStatus);
+
+            r.put("holding_days", hold);
+            r.put("exit_date", exitDay);
+            r.put("exit_price", x == null ? null : round2(x.price()));
+            r.put("exit_price_source", x == null ? null : x.source());
+            r.put("exit_status", x != null ? "SETTLED" : closed ? "UNAVAILABLE" : "PENDING");
+            r.put("current_price", hasCur ? round2(cur) : null);
+            r.put("is_live", live && x == null && hasCur);
+
+            Double ret = null;
+            String state = "NONE";
+            if (e == null) {
+                if ("PENDING".equals(entryStatus)) pendingN++;
+                r.put("return_note", "PENDING".equals(entryStatus)
+                    ? "Entry is the " + entryDay + " " + at + " price - pending until then."
+                    : "No " + at + " price was captured on " + entryDay
+                      + " and no 09:15 hourly candle is stored for that day.");
+            } else if (x != null) {
+                ret = yesterdayReturnPct(e.price(), x.price());
+                state = "SETTLED";
+                r.put("return_note", "Settled: " + at + " entry " + round2(e.price())
+                    + (e.approx() ? " (approx: 09:15 hourly open)" : "") + " to the " + exitDay
+                    + " close " + round2(x.price()) + ".");
+            } else if (hasCur) {
+                ret = yesterdayReturnPct(e.price(), cur);
+                state = "OPEN";
+                r.put("return_note", "Open: " + at + " entry " + round2(e.price())
+                    + (e.approx() ? " (approx: 09:15 hourly open)" : "") + " to the current price "
+                    + round2(cur) + ". Settles at the " + exitDay + " close.");
+            } else {
+                r.put("return_note", "No current price yet.");
+            }
+            if (e != null && e.approx()) approxN++;
+            r.put("return_pct", ret);
+            r.put("return_state", state);
+            r.put("return_basis", "SETTLED".equals(state) ? "entry_to_exit" : "entry_to_current");
+            String holding = e == null ? ("PENDING".equals(entryStatus) ? "ENTRY_PENDING" : "ENTRY_PRICE_UNAVAILABLE")
+                : x != null ? "SETTLED" : closed ? "EXIT_PRICE_UNAVAILABLE" : "EXIT_PENDING";
+            r.put("holding_status", holding);
+            r.put("holding_status_label", "ENTRY_PENDING".equals(holding)
+                ? "Entry pending (" + at + " on " + entryDay + ")" : holdingStatusLabel(holding));
+            if (ret != null) {
+                sum += ret; n++;
+                if ("SETTLED".equals(state)) settledN++; else openN++;
+            }
+        }
+        out.put("entry_basis", "NEXT_DAY_0930");
+        out.put("entry_time", at);
+        out.put("entry_trading_date", entryDay);
+        out.put("entry_phase", phase.name());
+        out.put("entry_pending_count", pendingN);
+        out.put("entry_approx_count", approxN);
+        out.put("exit_trading_date", exitDay);
+        out.put("exit_due", closed);
+        out.put("avg_return_pct", n == 0 ? null : Math.round((sum / n) * 100.0) / 100.0);
+        out.put("avg_count", n);
+        out.put("settled_count", settledN);
+        out.put("open_count", openN);
+        out.put("avg_state", n == 0 ? null : (openN == 0 ? "SETTLED" : "OPEN"));
+        out.put("market_session_live", live);
+    }
+
+    /**
+     * Last traded price per symbol for the 09:30 capture, from the selected Market Data broker
+     * (Dhan's batch quote when Dhan serves it). Normalized keys; no price means absent.
+     */
+    public Map<String, Double> liveLtpForEntry(List<String> symbols, long userId, long institutionId) {
+        Map<String, Double> out = new LinkedHashMap<>();
+        if (symbols == null || symbols.isEmpty()) return out;
+        try {
+            Optional<DhanBrokerService.Credential> credential =
+                findVerifiedDhanCredential(userId, institutionId);
+            if (credential.isEmpty()) {
+                log.warn("[Entry930] No verified market-data broker login, so no 09:30 price can "
+                       + "be read. The 09:15 hourly open will stand in (approx).");
+                return out;
+            }
+            for (Map.Entry<String, double[]> e : fetchBatchQuoteData(symbols, credential.get()).entrySet()) {
+                double[] v = e.getValue();
+                if (v != null && v.length > 0 && v[0] > 0) out.put(normalizeSymbol(e.getKey()), v[0]);
+            }
+        } finally {
+            brokerUser.remove();
+        }
+        return out;
+    }
+
+    static Double yesterdayReturnPct(double entry, double price) {
+        if (entry <= 0 || price <= 0) return null;
+        return Math.round(((price - entry) / entry) * 10000.0) / 100.0;
+    }
+
+    /** Today's frozen five for ONE strategy - the list that will be held tomorrow. */
+    public Map<String, Object> getVolumeBreakoutToday(Long userId, Long institutionId,
+                                                      String strategyKey) {
+        String[] sessions = yesterdayAndProvisionalSessions();
+        String p = sessions[1];
+        String strategy = normalizeStrategyKey(strategyKey);
+        long uid = userId == null ? 1L : userId;
+        long inst = institutionId == null ? 1L : institutionId;
+        Map<String, Object> out;
+        if (p == null) {
+            out = new LinkedHashMap<>();
+            out.put("success", true);
+            out.put("top10", List.of());
+            out.put("message", "No trading session is stored yet.");
+        } else if (!p.equals(DateUtil.today())) {
+            // Before 09:00, or a weekend or holiday: the last session's finalized five stay here
+            // until 09:00 on the next trading day.
+            out = finalizedListFor(uid, inst, strategy, 1, p);
+            out.put("is_finalized", true);
+        } else if (countFinalizedRows(uid, inst, strategy, p) > 0) {
+            // Today, after the 15:15 freeze: only the finalized five remain.
+            out = finalizedListFor(uid, inst, strategy, 1, p);
+            out.put("is_finalized", true);
+        } else if (!sessionHasOpened(p)) {
+            // 09:00 to 09:15: yesterday's five have moved on and nothing can qualify yet.
+            out = new LinkedHashMap<>();
+            out.put("success", true);
+            out.put("top10", List.of());
+            out.put("awaiting_open", true);
+            out.put("message", "The " + p + " session opens at 09:15. Stocks appear here as soon "
+                + "as they qualify on live prices, and the top 5 are finalized at "
+                + getVolumeBreakoutFinalizeTime() + "."
+                + (sessions[0] == null ? "" : " The five finalized on " + sessions[0]
+                    + " moved to Yesterday Qualified Stocks at 09:00."));
+        } else if (!p.equals(newestStoredSession())) {
+            // The session is running (or closed but its daily candle is not stored yet) and was
+            // not frozen: the caller screens it live with /volbreakout/current.
+            out = new LinkedHashMap<>();
+            out.put("success", true);
+            out.put("top10", List.of());
+            out.put("live_screen", true);
+        } else {
+            // Today is stored and no freeze was made (the 15:15 job did not run): rebuilt at the
+            // cut-off with the freeze's own rules.
+            out = finalizedListFor(uid, inst, strategy, 1, p);
+            out.put("is_finalized", true);
+        }
+        out.put("provisional_session", p);
+        out.put("yesterday_session", sessions[0]);
+        return out;
+    }
+
+    /** True once {@code session}'s market has opened: it is today, a trading day, and 09:15 has passed. */
+    private boolean sessionHasOpened(String session) {
+        java.time.LocalDate today = java.time.LocalDate.now(IST);
+        if (!today.toString().equals(session)) return session.compareTo(today.toString()) < 0;
+        return isTradingDay(today)
+            && !java.time.LocalTime.now(IST).isBefore(java.time.LocalTime.of(9, 15));
+    }
+
     private Map<String, Object> getVolumeBreakoutShortlist(Long userId, Long institutionId,
                                                            String strategyKey,
                                                            boolean todayOnly) {
+        return getVolumeBreakoutShortlist(userId, institutionId, strategyKey, todayOnly, null);
+    }
+
+    /** @param exactDate read this session's frozen list rather than the newest one; null = newest */
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> getVolumeBreakoutShortlist(Long userId, Long institutionId,
+                                                           String strategyKey,
+                                                           boolean todayOnly,
+                                                           String exactDate) {
         Map<String, Object> out = new LinkedHashMap<>();
         long uid = userId == null ? 1L : userId;
         long inst = institutionId == null ? 1L : institutionId;
@@ -7958,15 +9070,18 @@ public class StockTrackerService {
             // different entry tests under one list, which is exactly what the strategy_key
             // column exists to prevent.
             String strategy = normalizeStrategyKey(strategyKey);
-            Object latest = em.createNativeQuery(
-                "SELECT MAX(trade_date) FROM volbreakout_shortlist "
-              + "WHERE user_id=? AND institution_id=? AND COALESCE(strategy_key,'STOCH')=? "
-              + "AND trade_date "
-              + shortlistDateComparison(todayOnly))
-                .setParameter(1, uid).setParameter(2, inst).setParameter(3, strategy)
-                .setParameter(4, DateUtil.today())
-                .getSingleResult();
-            String day = asText(latest);
+            String day = exactDate;
+            if (day == null) {
+                Object latest = em.createNativeQuery(
+                    "SELECT MAX(trade_date) FROM volbreakout_shortlist "
+                  + "WHERE user_id=? AND institution_id=? AND COALESCE(strategy_key,'STOCH')=? "
+                  + "AND trade_date "
+                  + shortlistDateComparison(todayOnly))
+                    .setParameter(1, uid).setParameter(2, inst).setParameter(3, strategy)
+                    .setParameter(4, DateUtil.today())
+                    .getSingleResult();
+                day = asText(latest);
+            }
             if (day == null || day.isBlank()) {
                 out.put("success", true);
                 out.put("top10", List.of());
@@ -8307,8 +9422,8 @@ public class StockTrackerService {
                         try {
                             // BOTH strategies. The cut-off belongs to the day, and freezing only
                             // one left the other section with no record to show the next morning.
-                            Map<String, Object> r = callInTransaction(
-                                () -> finalizeVolumeBreakoutAll(1L, 1L, null));
+                            // No outer transaction: each strategy commits in its own.
+                            Map<String, Object> r = finalizeVolumeBreakoutAll(1L, 1L, null);
                             log.info("[VolBreakout] Finalize tick: {}", r.get("message"));
                             // Verify what actually landed, by reading it back.
                             //
@@ -8730,7 +9845,34 @@ public class StockTrackerService {
         }
     }
 
+    /**
+     * {@link #computeTradingDaysWithUsableData}, cached.
+     *
+     * <p>That query counts distinct symbols and bar times over a month of the candle table - 3.7
+     * million rows, 2 GB - and measured 0.7 s on a desktop; every request of both RSI 45 sections
+     * ran it, most more than once. Its answer only changes when a session's candles land, so the
+     * key carries the newest stored daily session (an indexed MAX), a backfill clears it, and a
+     * short TTL covers the intraday-only fallback, whose coverage grows during the day.
+     */
+    private record UsableDays(long at, String newest, List<String> days) {}
+    private static final long USABLE_DAYS_TTL_MS = 5 * 60_000L;
+    private final Map<String, UsableDays> usableDaysCache = new ConcurrentHashMap<>();
+
     private List<String> tradingDaysWithUsableData(String from, String to) {
+        String newest = newestStoredSession();
+        String key = from + "|" + to;
+        long now = System.currentTimeMillis();
+        UsableDays hit = usableDaysCache.get(key);
+        if (hit != null && now - hit.at() < USABLE_DAYS_TTL_MS && Objects.equals(hit.newest(), newest)) {
+            return new ArrayList<>(hit.days());
+        }
+        List<String> days = computeTradingDaysWithUsableData(from, to);
+        if (usableDaysCache.size() > 500) usableDaysCache.clear();
+        usableDaysCache.put(key, new UsableDays(now, newest, List.copyOf(days)));
+        return new ArrayList<>(days);
+    }
+
+    private List<String> computeTradingDaysWithUsableData(String from, String to) {
         List<String> candidates = tradingDaysWithData(from, to);
         if (candidates.size() <= 1) return candidates;
         try {
@@ -8911,7 +10053,7 @@ public class StockTrackerService {
 
     /** Closing prices for a set of symbols on one date, keyed by upper-case symbol. */
     @SuppressWarnings("unchecked")
-    private Map<String, Double> closesOn(List<String> symbols, String date) {
+    Map<String, Double> closesOn(List<String> symbols, String date) {
         Map<String, Double> out = new HashMap<>();
         if (symbols == null || symbols.isEmpty()) return out;
         try {
@@ -9253,7 +10395,75 @@ public class StockTrackerService {
                                                      boolean requireRsiLevel,
                                                      double maxPctAboveBase,
                                                      int holdingDays) {
+        return getReconstructedTrend(userId, institutionId, from, to, maxPrice, buyTime, sellTime,
+            applyReturnBand, requireCrossing, capPerSector, applyRanking, requireVolume,
+            priceAtClose, screenLimit, requireFullVolumeWindow, sortByVolumeRatio,
+            requireStochCross, sellAtClose, requireRsiLevel, maxPctAboveBase, holdingDays, false);
+    }
+
+    /**
+     * @param rankByRs pick each day's {@code screenLimit} stocks by Relative Strength vs Nifty 500
+     *        over {@link #RS_SESSIONS} sessions ({@link #RS_ORDER}, volume ratio breaking ties)
+     *        instead of by volume ratio - the order the RSI 45 panels and their 15:15 freeze use,
+     *        so each bar averages the five that section actually finalized (user's choice,
+     *        2026-12-07). Every qualifier is screened first and the cut is taken after ordering.
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> getReconstructedTrend(Long userId, Long institutionId,
+                                                     String from, String to, Double maxPrice,
+                                                     String buyTime, String sellTime,
+                                                     boolean applyReturnBand,
+                                                     boolean requireCrossing,
+                                                     boolean capPerSector,
+                                                     boolean applyRanking,
+                                                     boolean requireVolume,
+                                                     boolean priceAtClose,
+                                                     int screenLimit,
+                                                     boolean requireFullVolumeWindow,
+                                                     boolean sortByVolumeRatio,
+                                                     boolean requireStochCross,
+                                                     boolean sellAtClose,
+                                                     boolean requireRsiLevel,
+                                                     double maxPctAboveBase,
+                                                     int holdingDays,
+                                                     boolean rankByRs) {
+        return getReconstructedTrend(userId, institutionId, from, to, maxPrice, buyTime, sellTime,
+            applyReturnBand, requireCrossing, capPerSector, applyRanking, requireVolume,
+            priceAtClose, screenLimit, requireFullVolumeWindow, sortByVolumeRatio,
+            requireStochCross, sellAtClose, requireRsiLevel, maxPctAboveBase, holdingDays,
+            rankByRs, null);
+    }
+
+    /**
+     * @param entry930Strategy when it names a strategy in volbreakout.entry930.strategies, each
+     *        day's basket is bought at the NEXT working day's 09:30 (the stored capture, else the
+     *        09:15 hourly open, approx) and sold at that day's close - the basis Yesterday
+     *        Qualified Stocks uses for it, so its bars and its panel are one calculation.
+     *        Null or any other value keeps the basis below.
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> getReconstructedTrend(Long userId, Long institutionId,
+                                                     String from, String to, Double maxPrice,
+                                                     String buyTime, String sellTime,
+                                                     boolean applyReturnBand,
+                                                     boolean requireCrossing,
+                                                     boolean capPerSector,
+                                                     boolean applyRanking,
+                                                     boolean requireVolume,
+                                                     boolean priceAtClose,
+                                                     int screenLimit,
+                                                     boolean requireFullVolumeWindow,
+                                                     boolean sortByVolumeRatio,
+                                                     boolean requireStochCross,
+                                                     boolean sellAtClose,
+                                                     boolean requireRsiLevel,
+                                                     double maxPctAboveBase,
+                                                     int holdingDays,
+                                                     boolean rankByRs,
+                                                     String entry930Strategy) {
         final int hold = holdingDays < 1 ? 1 : holdingDays;
+        final String e930 = entry930Strategy != null && !entry930Strategy.isBlank()
+            && entryAt930For(entry930Strategy) ? normalizeStrategyKey(entry930Strategy) : null;
         // The buy leg: the official close only when the whole trade is priced close-to-close.
         // With sellAtClose the buy stays intraday and defaults to the cut-off the shortlist is
         // frozen at, so the bars and the shortlist describe the same moment.
@@ -9365,15 +10575,36 @@ public class StockTrackerService {
                 // short-history stocks excluded - so a day cached for one basket would otherwise
                 // be served to the other and the chart would silently show the wrong strategy's
                 // returns under this section's heading.
-                + "|" + requireFullVolumeWindow + "|" + sortByVolumeRatio;
+                + "|" + requireFullVolumeWindow + "|" + sortByVolumeRatio
+                // RS order picks a different five from ratio order on the same day.
+                + "|rs=" + rankByRs
+                // The entry conditions themselves. Missing until 2026-12-07, so the two RSI 45
+                // sections - which differ ONLY by the stochastic cross - shared cached days:
+                // whichever section's bars loaded first, the other drew the same baskets.
+                + "|stoch=" + requireStochCross + "|rsi=" + requireRsiLevel
+                + "|above=" + maxPctAboveBase + "|sell=" + sellAtClose
+                // A 09:30 next-day entry is a different trade from the 15:15 one.
+                + "|e930=" + e930;
             Map<String, Object> cached = settledDayCache.get(dayKey);
             if (cached != null) { bars.add(cached); reused++; continue; }
 
+            boolean rsCut = rankByRs && screenLimit > 0;
             List<Map<String, Object>> top = reconstructTop10AsOf(
                 userId, institutionId, day, maxPrice, applyReturnBand, requireCrossing,
-                capPerSector, requireVolume, applyRanking, screenLimit,
+                capPerSector, requireVolume, applyRanking, rsCut ? 0 : screenLimit,
                 requireFullVolumeWindow, sortByVolumeRatio, requireStochCross, false,
                 requireRsiLevel, maxPctAboveBase);
+            if (rsCut && !top.isEmpty()) {
+                // The same measure and order as the panel: RS on the screened (15:15) price,
+                // ordered by RS_ORDER, then the cut. Copies, because the screen's rows can be
+                // shared with other callers.
+                List<Map<String, Object>> ordered = new ArrayList<>();
+                for (Map<String, Object> r : top) ordered.add(new LinkedHashMap<>(r));
+                attachRelativeStrength(ordered, day, "current_price");
+                ordered.sort(RS_ORDER);
+                top = ordered.size() > screenLimit
+                    ? new ArrayList<>(ordered.subList(0, screenLimit)) : ordered;
+            }
             Map<String, Object> bar = new LinkedHashMap<>();
             bar.put("date", day);
             bar.put("stocks_ranked", top.size());
@@ -9413,8 +10644,12 @@ public class StockTrackerService {
                 // An open position's entry uses the same basis as a settled one's, so a day
                 // that has not sold yet is not priced on a different footing from the days
                 // around it.
-                Map<String, Double> openBuys = priceAtClose
-                    ? entryPricesOn(syms, day) : intradayPricesAt(syms, day, bt);
+                Set<String> openApprox = new HashSet<>();
+                Map<String, Double> openBuys = e930 != null
+                    ? entry930Buys(userId, institutionId, e930, day,
+                        next != null ? next : nextTradingDayAfter(java.time.LocalDate.parse(day)),
+                        syms, openApprox)
+                    : priceAtClose ? entryPricesOn(syms, day) : intradayPricesAt(syms, day, bt);
                 double s2 = 0;
                 int m = 0, up = 0, down = 0;
                 // Per stock, so the holding panel can list the open day's stocks with their entry
@@ -9427,15 +10662,18 @@ public class StockTrackerService {
                     String key = normalizeSymbol(String.valueOf(s.get("symbol")));
                     Double buy = openBuys.get(key);
                     boolean atClose = priceAtClose;
-                    if (buy == null || buy <= 0) { buy = getD(s, "current_price"); atClose = true; }   // that day's close
+                    // On the 09:30 basis a missing entry is pending, never the freeze day's close.
+                    if ((buy == null || buy <= 0) && e930 == null) { buy = getD(s, "current_price"); atClose = true; }   // that day's close
                     Map<String, Object> orow = new LinkedHashMap<>();
                     orow.put("symbol", String.valueOf(s.get("symbol")));
                     orow.put("rank", openRows.size() + 1);
                     boolean ob = buy != null && buy > 0;
-                    orow.put("buy_date", day);
-                    orow.put("buy_time", bt);
+                    orow.put("buy_date", e930 != null ? next : day);
+                    orow.put("buy_time", e930 != null ? entry930Time().toString() : bt);
                     orow.put("buy_price", ob ? Math.round(buy * 100.0) / 100.0 : null);
-                    orow.put("entry_source", ob ? (atClose ? "close" : bt) : null);
+                    orow.put("entry_source", !ob ? null : e930 != null
+                        ? (openApprox.contains(key) ? "09:15 open (approx)" : entry930Time().toString())
+                        : (atClose ? "close" : bt));
                     putHoldingDayReturns(orow, String.valueOf(s.get("symbol")), day, ob ? buy : 0);
                     openRows.add(orow);
                     Double now = nowPrices.get(key);
@@ -9488,7 +10726,10 @@ public class StockTrackerService {
             // Falling back between the two would quietly measure a different trade from the one
             // the section says it is showing.
             Set<String> entryFellBack = new HashSet<>();
-            Map<String, Double> buyPrices  = new HashMap<>(priceAtClose
+            Set<String> approx930 = new HashSet<>();
+            Map<String, Double> buyPrices  = new HashMap<>(e930 != null
+                ? entry930Buys(userId, institutionId, e930, day, next, syms, approx930)
+                : priceAtClose
                 ? entryPricesOn(syms, day, entryFellBack)  : intradayPricesAt(syms, day,  bt));
 
             // Fall back to the session close when there is no intraday bar at the entry time.
@@ -9504,7 +10745,7 @@ public class StockTrackerService {
             // and a reader can tell a measured entry from a stood-in one.
             int fellBackToClose = 0;
             Set<String> closeEntries = new HashSet<>();
-            if (sellAtClose && !priceAtClose) {
+            if (sellAtClose && !priceAtClose && e930 == null) {
                 Map<String, Double> dayCloses = null;
                 for (String sym : syms) {
                     Double px = buyPrices.get(sym);
@@ -9550,10 +10791,15 @@ public class StockTrackerService {
                 // labelled "close" made the bar's tooltip contradict its own buy price.
                 String entrySource = (priceAtClose && !isCutoffBasisEnabled())
                         || entryFellBack.contains(key) || closeEntries.contains(key) ? "close" : bt;
+                if (e930 != null) {
+                    entrySource = approx930.contains(key) ? "09:15 open (approx)" : entry930Time().toString();
+                }
                 row.put("entry_source", hasBuy ? entrySource : null);
+                String buyDay = e930 != null ? next : day;
+                String buyAt = e930 != null ? entry930Time().toString() : bt;
                 if (!hasBuy || !hasSell) {
-                    row.put("buy_date",   day);
-                    row.put("buy_time",   bt);
+                    row.put("buy_date",   buyDay);
+                    row.put("buy_time",   buyAt);
                     row.put("buy_price",  hasBuy  ? buy  : null);
                     row.put("sell_price", hasSell ? sell : null);
                     // Day 1 missing does not make Day 2 or later missing. Still look them up, so
@@ -9568,8 +10814,8 @@ public class StockTrackerService {
                     continue;
                 }
                 double r = (sell - buy) / buy * 100.0;
-                row.put("buy_date",   day);
-                row.put("buy_time",   bt);
+                row.put("buy_date",   buyDay);
+                row.put("buy_time",   buyAt);
                 row.put("buy_price",  Math.round(buy  * 100.0) / 100.0);
                 row.put("sell_date",  next);
                 row.put("sell_time",  st);
@@ -10413,6 +11659,7 @@ public class StockTrackerService {
             ? Map.of() : latestVolumes(liteSymbols, aliasToSymbol(liteAliases));
 
         List<Map<String, Object>> lite = new ArrayList<>(rows.size());
+        boolean liteMarketOpen = isMarketOpen();
         for (Object[] r : rows) {
             Map<String, Object> m = new LinkedHashMap<>();
             double base = getNumber(r[4]);
@@ -10465,6 +11712,15 @@ public class StockTrackerService {
             m.put("today_return_pct", prevClose != null && prevClose > 0 && cur > 0
                 ? round2(((cur - prevClose) / prevClose) * 100.0) : null);
             m.put("last_refreshed", r[7]);
+            // "Last Update" - the column the table shows. The lite view never set it, so the
+            // column read "-" (or kept an old value) until Reload Table switched to the full view;
+            // that was the "only updates when I press Reload" report. Same meaning as the full
+            // view: in session, when this price was last fetched; out of session, the close of
+            // the session the price belongs to.
+            String lastRefreshed = r[7] == null ? null : String.valueOf(r[7]);
+            String priceSession = curDate != null && !curDate.isBlank() ? normalizeStoredDate(curDate) : closeDate;
+            m.put("last_update", liteMarketOpen ? lastRefreshed
+                : (priceSession != null && !priceSession.isBlank() ? priceSession + " 15:30:00" : lastRefreshed));
             m.put("is_active", r[8]);
             m.put("base_price_source", r[9]);
             m.put("current_price_source", r[10] != null ? String.valueOf(r[10]) : "STORED");
@@ -10699,9 +11955,13 @@ public class StockTrackerService {
                 String session = normalizeStoredDate(daily.tradeDate);
                 if (session != null && !session.isBlank()) closedUpdate = session + " 15:30:00";
             }
+            // In session without a live tick: when the stored price was last fetched
+            // (tracked_stocks.last_refreshed, written by the scheduled price refresh). It was
+            // DateUtil.now() - the time of THIS request - which presented the fetch of the page
+            // as the time of the price, and moved on every reload whether the price had or not.
             String lastUpdate = marketOpen
                 ? (live != null && live.lastTradeTime != null
-                    ? String.valueOf(live.lastTradeTime) : DateUtil.now())
+                    ? String.valueOf(live.lastTradeTime) : asText(r[7]))
                 : closedUpdate;
             m.put("last_update", lastUpdate);
             m.put("price_type", selectedPriceType.isBlank() ? "Stored" : selectedPriceType);

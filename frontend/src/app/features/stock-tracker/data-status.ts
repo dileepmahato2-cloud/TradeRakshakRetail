@@ -26,14 +26,14 @@ export interface DataStatus {
 /** The two different "behind" counts, and why both matter. */
 export function dataStatusOf(src: any, marketOpen: boolean): DataStatus {
   if (!src) {
-    return { label: 'PENDING', color: '#94a3b8', detail: 'Not loaded yet' };
+    return { label: 'PENDING', color: 'var(--tx-94a3b8, #94a3b8)', detail: 'Not loaded yet' };
   }
   if (src.success === false) {
-    return { label: 'FAILED', color: '#f87171',
+    return { label: 'FAILED', color: 'var(--tx-f87171, #f87171)',
              detail: src.message || 'The section could not be built' };
   }
   if (!src.as_of) {
-    return { label: 'UNAVAILABLE', color: '#f87171',
+    return { label: 'UNAVAILABLE', color: 'var(--tx-f87171, #f87171)',
              detail: 'No session with usable data' };
   }
 
@@ -42,7 +42,7 @@ export function dataStatusOf(src: any, marketOpen: boolean): DataStatus {
   // covers the tracked universe. When it does not, nothing the section shows - least of all
   // "0 qualified" - is a verdict on the market, and the badge must say so first.
   if (src.data_incomplete === true) {
-    return { label: 'DATA INCOMPLETE', color: '#f87171',
+    return { label: 'DATA INCOMPLETE', color: 'var(--tx-f87171, #f87171)',
              detail: src.data_incomplete_reason || 'Data Incomplete - Missing Daily Candle.' };
   }
 
@@ -64,7 +64,7 @@ export function dataStatusOf(src: any, marketOpen: boolean): DataStatus {
   // Stale beats everything else worth saying. A section one or more completed sessions behind
   // cannot show a stock that crossed since, whatever its other figures look like.
   if (behind > 0) {
-    return { label: 'SESSIONS BEHIND', color: '#fbbf24',
+    return { label: 'SESSIONS BEHIND', color: 'var(--tx-fbbf24, #fbbf24)',
              detail: behindToday > 0
                ? behindToday + ' trading session(s) have closed since ' + src.newest_stored_session
                  + ', the newest session in the database. Backfill to bring this current.'
@@ -74,13 +74,13 @@ export function dataStatusOf(src: any, marketOpen: boolean): DataStatus {
   // Judged on what is there, but not on everything. Distinct from SESSIONS BEHIND: the session is
   // current, some stocks within it could not be measured.
   if (pending > 0) {
-    return { label: 'PARTIALLY UPDATED', color: '#fbbf24',
+    return { label: 'PARTIALLY UPDATED', color: 'var(--tx-fbbf24, #fbbf24)',
              detail: pending + ' stock(s) could not be judged for want of data' };
   }
   if (marketOpen) {
-    return { label: 'LIVE', color: '#22c55e',
+    return { label: 'LIVE', color: 'var(--tx-22c55e, #22c55e)',
              detail: 'Market open - prices move and the list can change until the cut-off' };
   }
-  return { label: 'UP TO DATE', color: '#34d399',
+  return { label: 'UP TO DATE', color: 'var(--tx-34d399, #34d399)',
            detail: 'Screened on ' + src.as_of + ', the newest completed session' };
 }

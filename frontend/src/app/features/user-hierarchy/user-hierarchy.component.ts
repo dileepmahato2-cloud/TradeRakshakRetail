@@ -12,7 +12,7 @@ import { AuthService } from '../../core/services/auth.service';
   template: `
 <div class="p-6">
   <!-- Header -->
-  <div class="flex items-center justify-between mb-6">
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
     <div>
       <h1 class="section-title">👥 User Hierarchy Management</h1>
       <p class="text-slate-400 text-sm">
@@ -20,7 +20,7 @@ import { AuthService } from '../../core/services/auth.service';
         (Level {{ myLevel() }}) — Managing {{ manageable().length }} users
       </p>
     </div>
-    <div class="flex gap-2">
+    <div class="flex flex-wrap gap-2">
       <button (click)="openCreate()" class="btn-primary text-sm">+ Create User</button>
       <button (click)="activeTab.set('tree')" [class]="tab('tree')" class="text-sm px-3 py-2 rounded-lg">🌳 Tree</button>
       <button (click)="activeTab.set('list')" [class]="tab('list')" class="text-sm px-3 py-2 rounded-lg">📋 List</button>
@@ -209,7 +209,7 @@ import { AuthService } from '../../core/services/auth.service';
   <!-- ══ Create / Edit Modal ══ -->
   @if (showModal()) {
     <div class="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-      <div class="bg-[#112138] rounded-2xl border border-slate-700 w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6">
+      <div class="bg-[color:var(--surface)] rounded-2xl border border-slate-700 w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6">
         <div class="flex justify-between items-center mb-5">
           <h2 class="text-lg font-semibold text-white">
             {{ editingUser() ? '✏️ Edit User' : '+ Create User' }}
@@ -302,7 +302,7 @@ import { AuthService } from '../../core/services/auth.service';
   <!-- Reset Password Modal -->
   @if (showResetPw() && selectedUser()) {
     <div class="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-      <div class="bg-[#112138] rounded-xl border border-slate-700 w-full max-w-md p-6">
+      <div class="bg-[color:var(--surface)] rounded-xl border border-slate-700 w-full max-w-md p-6">
         <h2 class="text-lg font-semibold text-white mb-4">🔑 Reset Password — {{ selectedUser()?.name }}</h2>
         <label class="label">New Password (leave blank to auto-generate)</label>
         <input [(ngModel)]="newPassword" type="password" class="input text-sm mb-4" placeholder="Auto-generate if blank" />
@@ -322,7 +322,7 @@ import { AuthService } from '../../core/services/auth.service';
   <!-- Bulk Plan Modal -->
   @if (bulkPlanModal()) {
     <div class="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-      <div class="bg-[#112138] rounded-xl border border-slate-700 w-full max-w-sm p-6">
+      <div class="bg-[color:var(--surface)] rounded-xl border border-slate-700 w-full max-w-sm p-6">
         <h2 class="text-lg font-semibold text-white mb-4">Change Plan for {{ selectedIds().size }} users</h2>
         <select [(ngModel)]="bulkPlan" class="input text-sm mb-4">
           <option>Free Trial</option><option>Basic</option><option>Starter</option>

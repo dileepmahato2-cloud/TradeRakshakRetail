@@ -1,8 +1,10 @@
-import { Component, OnInit, OnDestroy, ElementRef, ViewChild } from '@angular/core';
+import { Component, OnInit, OnDestroy, ElementRef, ViewChild, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
 import { RealtimeService } from '../../core/services/realtime.service';
+import { ThemeService } from '../../core/services/theme.service';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
 import { Chart, registerables } from 'chart.js';
@@ -11,14 +13,9 @@ Chart.register(...registerables);
 @Component({
   selector: 'app-market-breadth',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   styles: [`
     :host { display:block; font-family:'Inter',sans-serif; }
-    .card { background:#1e2a3b; border:1px solid #2d3f55; border-radius:12px; }
-    .tbl-hdr { background:#1a3a5c; color:#fff; font-size:11px; font-weight:600; padding:8px 10px; text-align:left; border-bottom:1px solid #2d3f55; }
-    .tbl-row { border-bottom:1px solid #1e2a3b; transition:background 0.1s; }
-    .tbl-row:hover { background:#1a2535; }
-    .tbl-cell { font-size:11px; padding:7px 10px; color:#cbd5e1; }
     /* The ten market-status readings, on ONE line.
        grid-auto-flow:column rather than auto-fit: auto-fit wraps as soon as the cards stop
        fitting, which is what put these on two and three rows. Column flow never wraps, so the
@@ -31,14 +28,14 @@ Chart.register(...registerables);
        using minmax(0,1fr) lets the columns divide whatever width there is and shrink to fit, which
        is what was asked for. grid-auto-flow:column keeps it adaptive - add an eleventh card and it
        still fits, no count hard-coded anywhere. */
-    .regime-metrics-wrap { background:#1e2a3b; overflow:hidden; }
+    .regime-metrics-wrap { background:var(--surface); overflow:hidden; }
     .regime-metrics {
       display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr);
-      gap:1px; background:#1e2a3b;
+      gap:1px; background:var(--surface);
     }
-    .regime-metrics > div { background:#0d1829; padding:9px 7px; min-width:0; }
+    .regime-metrics > div { background:var(--surface-sunken); padding:9px 7px; min-width:0; }
     .regime-metrics .rm-label {
-      font-size:9px; color:#94a3b8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+      font-size:9px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
     }
     /* clamp(), so the figure shrinks with the column instead of forcing it wider. The floor is
        13px because below that a percentage stops being readable at a glance, which is the entire
@@ -48,7 +45,7 @@ Chart.register(...registerables);
       white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
     }
     .regime-metrics .rm-sub {
-      font-size:8.5px; color:#64748b; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+      font-size:8.5px; color:var(--text-faint); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
     }
     @media (max-width:1150px) {
       /* Ten columns of a 1150px window is about 110px each, and below that the labels become
@@ -59,34 +56,20 @@ Chart.register(...registerables);
         grid-auto-flow:row; grid-template-columns:repeat(auto-fit,minmax(118px,1fr));
       }
     }
-    .tbl-cell-num { font-size:11px; padding:7px 10px; color:#cbd5e1; text-align:right; font-family:monospace; }
-    .pos { color:#22c55e; font-weight:600; }
-    .neg { color:#ef4444; font-weight:600; }
-    .neutral-c { color:#f59e0b; font-weight:600; }
-    .badge-green { background:#14532d; color:#4ade80; border:1px solid #16a34a; border-radius:4px; padding:2px 7px; font-size:10px; font-weight:600; }
-    .badge-amber { background:#3a2608; color:#fde68a; border:1px solid #d97706; border-radius:4px; padding:2px 7px; font-size:10px; font-weight:600; }
-    .badge-red { background:#450a0a; color:#fca5a5; border:1px solid #dc2626; border-radius:4px; padding:2px 7px; font-size:10px; font-weight:600; }
-    .badge-blue { background:#1e3a5f; color:#93c5fd; border:1px solid #2563eb; border-radius:4px; padding:2px 7px; font-size:10px; font-weight:600; }
-    .btn-blue { background:#1d6adb; color:#fff; border:none; border-radius:6px; padding:8px 16px; font-size:12px; font-weight:600; cursor:pointer; }
-    .btn-blue:hover { background:#1a5fc7; }
-    .btn-outline { background:transparent; color:#60a5fa; border:1px solid #2563eb; border-radius:6px; padding:5px 12px; font-size:11px; cursor:pointer; }
-    .btn-outline:hover { background:#1e3a5f; }
-    .section-title { color:#fff; font-size:13px; font-weight:700; }
-    .select-sm { background:#1e2a3b; border:1px solid #2d3f55; border-radius:5px; color:#94a3b8; font-size:11px; padding:3px 8px; cursor:pointer; }
-    .spin { width:14px; height:14px; border:2px solid rgba(255,255,255,.3); border-top-color:#fff; border-radius:50%; animation:spin .7s linear infinite; display:inline-block; }
-    @keyframes spin { to { transform:rotate(360deg); } }
-    .meter-track { height:14px; background:linear-gradient(90deg,#dc2626 0%,#f59e0b 40%,#22c55e 60%,#16a34a 100%); border-radius:999px; position:relative; }
-    .meter-ptr { width:18px; height:18px; background:#fff; border:3px solid #0f172a; border-radius:50%; position:absolute; top:-2px; transform:translateX(-50%); box-shadow:0 2px 8px rgba(0,0,0,.4); }
+    .neutral-c { color:var(--tx-f59e0b, #f59e0b); font-weight:600; }
+    .section-title { color:var(--tx-ffffff, #fff); font-size:13px; font-weight:700; }
+    .meter-track { height:14px; background:linear-gradient(90deg,var(--bg-dc2626, #dc2626) 0%,var(--bg-f59e0b, #f59e0b) 40%,var(--bg-22c55e, #22c55e) 60%,var(--bg-16a34a, #16a34a) 100%); border-radius:999px; position:relative; }
+    .meter-ptr { width:18px; height:18px; background:var(--bg-ffffff, #fff); border:3px solid var(--surface-sunken); border-radius:50%; position:absolute; top:-2px; transform:translateX(-50%); box-shadow:0 2px 8px rgba(0,0,0,.4); }
     .chart-wrap { position:relative; }
     canvas { width:100%!important; }
   `],
   template: `
-<div style="background:#0d1829; min-height:100vh; padding:16px 20px;">
+<div style="min-height:100vh; padding:16px 20px;">
   <!-- Header -->
   <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; flex-wrap:wrap; gap:10px;">
     <div>
-      <span style="color:#fff; font-size:18px; font-weight:700;">Market Breadth Trend Dashboard</span>
-      <div style="font-size:11px; color:#94a3b8; margin-top:2px;">Track stock return distribution, positive/negative breadth, sentiment, and trend strength.</div>
+      <span style="color:var(--tx-ffffff, #fff); font-size:18px; font-weight:700;">Market Breadth Trend Dashboard</span>
+      <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Track stock return distribution, positive/negative breadth, sentiment, and trend strength.</div>
     </div>
     <div style="display:flex; gap:8px;">
       <!-- Forces a rescan rather than re-fetching the hourly cache. A Refresh that returns the
@@ -106,12 +89,12 @@ Chart.register(...registerables);
     <!-- A skeleton, not an empty space. The status band is the first thing on this page, so
          while it loads the reader needs to see that something is coming rather than a gap that
          silently fills in later. -->
-    <div class="card" style="padding:18px; margin-bottom:14px; border-left:5px solid #334155;">
+    <div class="card" style="padding:18px; margin-bottom:14px; border-left:5px solid var(--border-strong);">
       <div style="display:flex; align-items:center; gap:10px;">
         <span class="spin"></span>
         <div>
-          <div style="font-size:13px; font-weight:700; color:#cbd5e1;">Reading market breadth&hellip;</div>
-          <div style="font-size:11px; color:#94a3b8; margin-top:3px;">
+          <div style="font-size:13px; font-weight:700; color:var(--text-2);">Reading market breadth&hellip;</div>
+          <div style="font-size:11px; color:var(--text-muted); margin-top:3px;">
             Scoring every constituent against its 20, 50, 100 and 200 day averages.
           </div>
         </div>
@@ -120,7 +103,7 @@ Chart.register(...registerables);
   }
 
   @if (health?.success) {
-    <div class="card" style="padding:0; margin-bottom:14px; overflow:hidden; border:1px solid #1e2a3b;">
+    <div class="card" style="padding:0; margin-bottom:14px; overflow:hidden; border:1px solid var(--surface);">
 
       <!-- Status band. Colour carries the state, but never alone - the words say it too. -->
       <div style="display:flex; align-items:stretch; flex-wrap:wrap;"
@@ -128,18 +111,18 @@ Chart.register(...registerables);
            [style.borderLeft]="'5px solid ' + health.status_colour">
 
         <div style="flex:1 1 340px; padding:14px 18px;">
-          <div style="font-size:10px; color:#94a3b8; text-transform:uppercase; letter-spacing:.6px;">
+          <div style="font-size:10px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.6px;">
             Market Status
           </div>
           <div style="font-size:24px; font-weight:800; line-height:1.2; margin-top:2px;"
                [style.color]="health.status_colour">
             {{ health.market_status }}
           </div>
-          <div style="font-size:12px; color:#e2e8f0; margin-top:6px; font-weight:600;">
+          <div style="font-size:12px; color:var(--text); margin-top:6px; font-weight:600;">
             {{ health.recommended_action }}
           </div>
           @if (health.strong_buy_blocked_by?.length) {
-            <div style="font-size:10px; color:#facc15; margin-top:6px;">
+            <div style="font-size:10px; color:var(--tx-facc15, #facc15); margin-top:6px;">
               Score is 80+, but Strong Buy also needs: {{ health.strong_buy_blocked_by.join('; ') }}
             </div>
           }
@@ -162,7 +145,7 @@ Chart.register(...registerables);
                     title="Every stored daily reading as a CSV for Excel: status, score and each component, one row per trading session.">
               Download daily status
             </button>
-            <span style="font-size:9.5px; color:#64748b;">
+            <span style="font-size:9.5px; color:var(--text-faint);">
               @if (healthAge) { Computed {{ healthAge }} }
               @if (health.as_of) {
                 <span style="margin-left:6px;">&middot; from the {{ health.as_of }} session</span>
@@ -172,13 +155,13 @@ Chart.register(...registerables);
           </div>
 
           @if (healthMessage) {
-            <div style="font-size:10px; color:#9eb8dd; margin-top:5px;">{{ healthMessage }}</div>
+            <div style="font-size:10px; color:var(--text-muted); margin-top:5px;">{{ healthMessage }}</div>
           }
 
           @if (healthSessionStale) {
             <!-- Stated rather than left to be inferred from a date. Refreshing cannot fix this
                  one: the computation is current, the closes it reads are not. -->
-            <div style="font-size:10px; color:#fde68a; background:#3a2608; border:1px solid #d97706;
+            <div style="font-size:10px; color:var(--tx-fde68a, #fde68a); background:var(--bg-3a2608, #3a2608); border:1px solid var(--bd-d97706, #d97706);
                         border-radius:6px; padding:6px 9px; margin-top:7px; line-height:1.5;">
               <strong>Reading the {{ health.as_of }} session.</strong> Later daily closes have not
               been stored yet, so every figure here describes that day, not today. Refreshing will
@@ -188,16 +171,16 @@ Chart.register(...registerables);
         </div>
 
         <div style="flex:0 0 190px; padding:14px 18px; display:flex; flex-direction:column;
-                    justify-content:center; align-items:center; border-left:1px solid #1e2a3b;">
-          <div style="font-size:10px; color:#94a3b8; text-transform:uppercase; letter-spacing:.6px;">
+                    justify-content:center; align-items:center; border-left:1px solid var(--surface);">
+          <div style="font-size:10px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.6px;">
             Health Score
           </div>
           <div style="font-size:42px; font-weight:800; line-height:1.05;"
                [style.color]="health.status_colour">
             {{ health.market_health_score | number:'1.0-1' }}
           </div>
-          <div style="font-size:10px; color:#64748b;">out of 100</div>
-          <div style="width:100%; height:6px; background:#0f172a; border-radius:3px; margin-top:8px;">
+          <div style="font-size:10px; color:var(--text-faint);">out of 100</div>
+          <div style="width:100%; height:6px; background:var(--surface-sunken); border-radius:3px; margin-top:8px;">
             <div style="height:6px; border-radius:3px;"
                  [style.width]="health.market_health_score + '%'"
                  [style.background]="health.status_colour"></div>
@@ -210,19 +193,19 @@ Chart.register(...registerables);
         <div class="regime-metrics">
         <div>
           <div class="rm-label" title="% Above 20 DMA">% Above 20 DMA</div>
-          <div class="rm-value" style="color:#e2e8f0;">{{ health.pct_above_20dma | number:'1.1-1' }}%</div>
+          <div class="rm-value" style="color:var(--text);">{{ health.pct_above_20dma | number:'1.1-1' }}%</div>
         </div>
         <div>
           <div class="rm-label" title="% Above 50 DMA">% Above 50 DMA</div>
           <div class="rm-value"
-               [style.color]="health.pct_above_50dma >= 70 ? '#22c55e' : '#e2e8f0'">
+               [style.color]="health.pct_above_50dma >= 70 ? 'var(--tx-22c55e, #22c55e)' : 'var(--text)'">
             {{ health.pct_above_50dma | number:'1.1-1' }}%
           </div>
         </div>
         <div>
           <div class="rm-label" title="% Above 200 DMA">% Above 200 DMA</div>
           <div class="rm-value"
-               [style.color]="health.pct_above_200dma >= 60 ? '#22c55e' : '#e2e8f0'">
+               [style.color]="health.pct_above_200dma >= 60 ? 'var(--tx-22c55e, #22c55e)' : 'var(--text)'">
             {{ health.pct_above_200dma | number:'1.1-1' }}%
           </div>
         </div>
@@ -230,7 +213,7 @@ Chart.register(...registerables);
              [title]="health.advancing + ' advancing vs ' + health.declining + ' declining'">
           <div class="rm-label" title="Advance / Decline">Advance / Decline</div>
           <div class="rm-value"
-               [style.color]="(health.advance_decline_ratio || 0) > 1 ? '#22c55e' : '#ef4444'">
+               [style.color]="(health.advance_decline_ratio || 0) > 1 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)'">
             {{ health.advance_decline_ratio == null ? 'n/a' : (health.advance_decline_ratio | number:'1.2-2') }}
           </div>
           <div class="rm-sub">{{ health.advancing }} up &middot; {{ health.declining }} down</div>
@@ -239,7 +222,7 @@ Chart.register(...registerables);
              [title]="health.new_highs + ' at a 52-week high vs ' + health.new_lows + ' at a 52-week low'">
           <div class="rm-label" title="New High / New Low">New High / New Low</div>
           <div class="rm-value"
-               [style.color]="(health.nh_nl_ratio || 0) >= 1 ? '#22c55e' : '#ef4444'">
+               [style.color]="(health.nh_nl_ratio || 0) >= 1 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)'">
             {{ health.nh_nl_ratio == null ? 'n/a' : (health.nh_nl_ratio | number:'1.2-2') }}
           </div>
           <div class="rm-sub">{{ health.new_highs }} hi &middot; {{ health.new_lows }} lo</div>
@@ -247,13 +230,13 @@ Chart.register(...registerables);
 
         <div>
           <div class="rm-label" title="Volume Participation">Volume Participation</div>
-          <div class="rm-value" style="color:#e2e8f0;">{{ health.volume_participation_pct | number:'1.1-1' }}%</div>
+          <div class="rm-value" style="color:var(--text);">{{ health.volume_participation_pct | number:'1.1-1' }}%</div>
           <div class="rm-sub">{{ health.stocks_above_avg_volume }} above 20-day avg</div>
         </div>
         <div>
           <div class="rm-label" title="Composite RSI (14)">Composite RSI (14)</div>
           <div class="rm-value"
-               [style.color]="health.composite_rsi_state === 'BULLISH' ? '#22c55e' : health.composite_rsi_state === 'BEARISH' ? '#ef4444' : '#facc15'">
+               [style.color]="health.composite_rsi_state === 'BULLISH' ? 'var(--tx-22c55e, #22c55e)' : health.composite_rsi_state === 'BEARISH' ? 'var(--tx-ef4444, #ef4444)' : 'var(--tx-facc15, #facc15)'">
             {{ health.composite_rsi == null ? 'n/a' : (health.composite_rsi | number:'1.1-1') }}
           </div>
           <div class="rm-sub">{{ health.composite_rsi_state }}</div>
@@ -261,18 +244,18 @@ Chart.register(...registerables);
         <div [title]="health.composite_note">
           <div class="rm-label" title="Composite Trend">Composite Trend</div>
           <div class="rm-value"
-               [style.color]="health.composite_trend === 'BULLISH' ? '#22c55e' : health.composite_trend === 'BEARISH' ? '#ef4444' : '#facc15'">
+               [style.color]="health.composite_trend === 'BULLISH' ? 'var(--tx-22c55e, #22c55e)' : health.composite_trend === 'BEARISH' ? 'var(--tx-ef4444, #ef4444)' : 'var(--tx-facc15, #facc15)'">
             {{ health.composite_trend }}
           </div>
           <div class="rm-sub">close vs 50 vs 200 DMA</div>
         </div>
         <div>
           <div class="rm-label" title="% Above 100 DMA">% Above 100 DMA</div>
-          <div class="rm-value" style="color:#e2e8f0;">{{ health.pct_above_100dma | number:'1.1-1' }}%</div>
+          <div class="rm-value" style="color:var(--text);">{{ health.pct_above_100dma | number:'1.1-1' }}%</div>
         </div>
         <div>
           <div class="rm-label" title="Universe">Universe</div>
-          <div class="rm-value" style="color:#e2e8f0;">{{ health.total_stocks | number }}</div>
+          <div class="rm-value" style="color:var(--text);">{{ health.total_stocks | number }}</div>
           <div class="rm-sub">{{ health.universe }}</div>
         </div>
         </div>
@@ -280,36 +263,140 @@ Chart.register(...registerables);
 
       <!-- Where the score came from. A single number nobody can take apart is a number
            nobody can argue with, which is the opposite of useful. -->
-      <div style="padding:10px 16px; border-top:1px solid #1e2a3b;">
-        <div style="font-size:9.5px; color:#94a3b8; text-transform:uppercase; letter-spacing:.5px; margin-bottom:7px;">
+      <div style="padding:10px 16px; border-top:1px solid var(--surface);">
+        <div style="font-size:9.5px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.5px; margin-bottom:7px;">
           Score breakdown
         </div>
         <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:8px 16px;">
           @for (row of breakdownRows; track row.key) {
             <div>
               <div style="display:flex; justify-content:space-between; font-size:10px; margin-bottom:3px;">
-                <span style="color:#cbd5e1;">{{ row.label }}</span>
-                <span style="color:#94a3b8;">{{ row.earned | number:'1.0-1' }} / {{ row.max }}</span>
+                <span style="color:var(--text-2);">{{ row.label }}</span>
+                <span style="color:var(--text-muted);">{{ row.earned | number:'1.0-1' }} / {{ row.max }}</span>
               </div>
-              <div style="height:5px; background:#0f172a; border-radius:3px;">
-                <div style="height:5px; border-radius:3px; background:#1d6adb;"
+              <div style="height:5px; background:var(--surface-sunken); border-radius:3px;">
+                <div style="height:5px; border-radius:3px; background:var(--primary);"
                      [style.width]="barPct(row) + '%'"></div>
               </div>
             </div>
           }
         </div>
-        <div style="font-size:9.5px; color:#64748b; margin-top:9px; line-height:1.6;">
+        <div style="font-size:9.5px; color:var(--text-faint); margin-top:9px; line-height:1.6;">
           As of {{ health.as_of }} &middot; {{ health.composite_note }}
           @if (health.universe_warning) {
-            <div style="color:#facc15; margin-top:4px;">{{ health.universe_warning }}</div>
+            <div style="color:var(--tx-facc15, #facc15); margin-top:4px;">{{ health.universe_warning }}</div>
+          }
+          <!-- What data is missing, by stock. The score is defined on the Nifty 500; a constituent
+               without the history is named here rather than silently left out. -->
+          @if (health.universe_warning && health.data_coverage; as c) {
+            <div style="margin-top:10px; font-size:10.5px; color:var(--text-2); line-height:1.7;">
+              @if (!c.membership_loaded) {
+                <div><strong style="color:var(--tx-facc15, #facc15);">Nifty 500 membership not loaded.</strong>
+                  There is no list of constituents to measure.</div>
+              } @else {
+                <div style="display:flex; gap:14px; flex-wrap:wrap;">
+                  <span>Nifty 500 members <strong style="color:var(--text);">{{ c.members }}</strong></span>
+                  <span style="color:var(--tx-22c55e, #22c55e);">{{ c.required_sessions }}+ sessions: <strong>{{ c.full_history }}</strong> ({{ c.coverage_pct }}%)</span>
+                  <span style="color:var(--tx-fbbf24, #fbbf24);">Short history: <strong>{{ c.short_history_count }}</strong></span>
+                  <span style="color:var(--tx-f87171, #f87171);">No daily data: <strong>{{ c.no_data_count }}</strong></span>
+                  @if (c.stale_count) {
+                    <span style="color:var(--tx-fca5a5, #fca5a5);">Behind {{ c.newest_session }}: <strong>{{ c.stale_count }}</strong></span>
+                  }
+                  <span style="color:var(--text-faint);">needs {{ c.min_coverage_pct }}% with {{ c.required_sessions }}+ sessions</span>
+                </div>
+                @if (c.short_history_count || c.no_data_count || c.stale_count) {
+                  <button class="btn-outline" style="font-size:9.5px; padding:3px 10px; margin-top:6px;"
+                          (click)="coverageOpen = !coverageOpen">
+                    {{ coverageOpen ? 'Hide' : 'Show' }} which stocks
+                  </button>
+                }
+                @if (coverageOpen) {
+                  <div style="margin-top:6px; max-height:220px; overflow-y:auto; background:var(--surface-sunken);
+                              border-radius:6px; padding:8px 10px; font-family:monospace; font-size:10px;">
+                    @if (c.no_data?.length) {
+                      <div style="color:var(--tx-f87171, #f87171); margin-bottom:4px;">No daily data ({{ c.no_data.length }}):</div>
+                      <div style="color:var(--text-2); margin-bottom:8px;">{{ c.no_data.join(', ') }}</div>
+                    }
+                    @if (c.short_history?.length) {
+                      <div style="color:var(--tx-fbbf24, #fbbf24); margin-bottom:4px;">Fewer than {{ c.required_sessions }} sessions ({{ c.short_history.length }}):</div>
+                      <div style="color:var(--text-2); margin-bottom:8px;">
+                        @for (x of c.short_history; track x.symbol) { <span>{{ x.symbol }} ({{ x.sessions }})&nbsp; </span> }
+                      </div>
+                    }
+                    @if (c.stale?.length) {
+                      <div style="color:var(--tx-fca5a5, #fca5a5); margin-bottom:4px;">Newest candle older than {{ c.newest_session }} ({{ c.stale.length }}):</div>
+                      <div style="color:var(--text-2);">
+                        @for (x of c.stale; track x.symbol) { <span>{{ x.symbol }} ({{ x.last_session }})&nbsp; </span> }
+                      </div>
+                    }
+                  </div>
+                }
+              }
+              <a routerLink="/data" fragment="exchange" class="btn-outline"
+                 style="display:inline-block; font-size:10px; padding:5px 13px; margin-top:8px; text-decoration:none;">
+                Fetch missing data &rarr; Data Warehouse &middot; Exchange &amp; Market
+              </a>
+            </div>
           }
         </div>
       </div>
     </div>
   } @else if (health && !health.success) {
-    <div class="card" style="padding:14px 18px; margin-bottom:14px; border-left:4px solid #facc15;">
-      <div style="font-size:13px; font-weight:700; color:#facc15;">Market Health Score unavailable</div>
-      <div style="font-size:11px; color:#94a3b8; margin-top:4px;">{{ health.message }}</div>
+    <div class="card" style="padding:14px 18px; margin-bottom:14px; border-left:4px solid var(--bd-facc15, #facc15);">
+      <div style="font-size:13px; font-weight:700; color:var(--tx-facc15, #facc15);">Market Health Score unavailable</div>
+      <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">{{ health.message }}</div>
+      <!-- What data is missing, by stock. The score is defined on the Nifty 500; a constituent
+           without the history is named here rather than silently left out. -->
+      @if (health.data_coverage; as c) {
+        <div style="margin-top:10px; font-size:10.5px; color:var(--text-2); line-height:1.7;">
+          @if (!c.membership_loaded) {
+            <div><strong style="color:var(--tx-facc15, #facc15);">Nifty 500 membership not loaded.</strong>
+              There is no list of constituents to measure.</div>
+          } @else {
+            <div style="display:flex; gap:14px; flex-wrap:wrap;">
+              <span>Nifty 500 members <strong style="color:var(--text);">{{ c.members }}</strong></span>
+              <span style="color:var(--tx-22c55e, #22c55e);">{{ c.required_sessions }}+ sessions: <strong>{{ c.full_history }}</strong> ({{ c.coverage_pct }}%)</span>
+              <span style="color:var(--tx-fbbf24, #fbbf24);">Short history: <strong>{{ c.short_history_count }}</strong></span>
+              <span style="color:var(--tx-f87171, #f87171);">No daily data: <strong>{{ c.no_data_count }}</strong></span>
+              @if (c.stale_count) {
+                <span style="color:var(--tx-fca5a5, #fca5a5);">Behind {{ c.newest_session }}: <strong>{{ c.stale_count }}</strong></span>
+              }
+              <span style="color:var(--text-faint);">needs {{ c.min_coverage_pct }}% with {{ c.required_sessions }}+ sessions</span>
+            </div>
+            @if (c.short_history_count || c.no_data_count || c.stale_count) {
+              <button class="btn-outline" style="font-size:9.5px; padding:3px 10px; margin-top:6px;"
+                      (click)="coverageOpen = !coverageOpen">
+                {{ coverageOpen ? 'Hide' : 'Show' }} which stocks
+              </button>
+            }
+            @if (coverageOpen) {
+              <div style="margin-top:6px; max-height:220px; overflow-y:auto; background:var(--surface-sunken);
+                          border-radius:6px; padding:8px 10px; font-family:monospace; font-size:10px;">
+                @if (c.no_data?.length) {
+                  <div style="color:var(--tx-f87171, #f87171); margin-bottom:4px;">No daily data ({{ c.no_data.length }}):</div>
+                  <div style="color:var(--text-2); margin-bottom:8px;">{{ c.no_data.join(', ') }}</div>
+                }
+                @if (c.short_history?.length) {
+                  <div style="color:var(--tx-fbbf24, #fbbf24); margin-bottom:4px;">Fewer than {{ c.required_sessions }} sessions ({{ c.short_history.length }}):</div>
+                  <div style="color:var(--text-2); margin-bottom:8px;">
+                    @for (x of c.short_history; track x.symbol) { <span>{{ x.symbol }} ({{ x.sessions }})&nbsp; </span> }
+                  </div>
+                }
+                @if (c.stale?.length) {
+                  <div style="color:var(--tx-fca5a5, #fca5a5); margin-bottom:4px;">Newest candle older than {{ c.newest_session }} ({{ c.stale.length }}):</div>
+                  <div style="color:var(--text-2);">
+                    @for (x of c.stale; track x.symbol) { <span>{{ x.symbol }} ({{ x.last_session }})&nbsp; </span> }
+                  </div>
+                }
+              </div>
+            }
+          }
+          <a routerLink="/data" fragment="exchange" class="btn-outline"
+             style="display:inline-block; font-size:10px; padding:5px 13px; margin-top:8px; text-decoration:none;">
+            Fetch missing data &rarr; Data Warehouse &middot; Exchange &amp; Market
+          </a>
+        </div>
+      }
       <button class="btn-outline" style="font-size:10px; padding:5px 13px; margin-top:9px;"
               (click)="loadHealth(true)" [disabled]="healthRefreshing">
         @if (healthRefreshing) { <span class="spin"></span> Recomputing&hellip; } @else { Recompute now }
@@ -321,227 +408,300 @@ Chart.register(...registerables);
          matched none of them, so the whole section rendered as nothing: not an error, not a
          spinner, just absence. The first thing on this page silently disappearing is worse than
          any error it could have shown, so there is now always a fourth state. -->
-    <div class="card" style="padding:14px 18px; margin-bottom:14px; border-left:4px solid #ef4444;">
-      <div style="font-size:13px; font-weight:700; color:#fca5a5;">Market breadth could not be read</div>
-      <div style="font-size:11px; color:#94a3b8; margin-top:4px; line-height:1.6;">
-        The request did not come back. The server may still be starting, or the session may have
-        expired. Nothing is wrong with the market data itself &mdash; this panel simply has
-        nothing to show yet.
-      </div>
-      <button class="btn-outline" style="font-size:10px; padding:5px 13px; margin-top:9px;"
-              (click)="loadData(true)" [disabled]="loading">
-        @if (loading) { <span class="spin"></span> Retrying&hellip; } @else { Try again }
-      </button>
-    </div>
   }
 
   @if (loading && !data) {
-    <div style="text-align:center; padding:60px; color:#94a3b8; font-size:14px;">
+    <div style="text-align:center; padding:60px; color:var(--text-muted); font-size:14px;">
       <span class="spin" style="width:24px; height:24px; border-width:3px; margin-bottom:12px; display:block; margin:0 auto 12px;"></span>
       Loading market breadth data...
     </div>
   }
 
   @if (data) {
-    <!-- KPI Cards (6 columns) -->
-    <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; margin-bottom:14px;">
-      <div class="card" style="padding:12px 14px;">
-        <div style="font-size:10px; color:#94a3b8; margin-bottom:4px;">Total Stocks</div>
-        <div style="font-size:26px; font-weight:800; color:#fff;">{{ data.total_stocks | number }}</div>
-        <div style="font-size:9px; color:#64748b; margin-top:2px;">Universe tracked</div>
-      </div>
-      <div class="card" style="padding:12px 14px;">
-        <div style="font-size:10px; color:#94a3b8; margin-bottom:4px;">Positive Stocks</div>
-        <div class="pos" style="font-size:22px; font-weight:800;">{{ data.positive_stocks | number }}</div>
-        <div style="font-size:9px; color:#64748b; margin-top:2px;">{{ positivePct | number:'1.1-1' }}% of universe</div>
-      </div>
-      <div class="card" style="padding:12px 14px;">
-        <div style="font-size:10px; color:#94a3b8; margin-bottom:4px;">Negative Stocks</div>
-        <div class="neg" style="font-size:22px; font-weight:800;">{{ data.negative_stocks | number }}</div>
-        <div style="font-size:9px; color:#64748b; margin-top:2px;">{{ negativePct | number:'1.1-1' }}% of universe</div>
-      </div>
-      <div class="card" style="padding:12px 14px;">
-        <div style="font-size:10px; color:#94a3b8; margin-bottom:4px;">Advance / Decline Ratio</div>
-        <div [class]="data.ad_ratio >= 1 ? 'pos' : data.ad_ratio >= 0.8 ? 'neutral-c' : 'neg'" style="font-size:22px; font-weight:800;">{{ data.ad_ratio | number:'1.2-2' }}</div>
-        <div style="font-size:9px; color:#64748b; margin-top:2px;">Above 1 is bullish</div>
-      </div>
-      <div class="card" style="padding:12px 14px;">
-        <div style="font-size:10px; color:#94a3b8; margin-bottom:4px;">Breadth Momentum Score</div>
-        <div [class]="data.breadth_score >= 60 ? 'pos' : data.breadth_score >= 40 ? 'neutral-c' : 'neg'" style="font-size:22px; font-weight:800;">{{ data.breadth_score }}</div>
-        <div style="font-size:9px; color:#64748b; margin-top:2px;">0 bearish, 100 bullish</div>
-      </div>
-      <div class="card" style="padding:12px 14px;">
-        <div style="font-size:10px; color:#94a3b8; margin-bottom:4px;">Market Sentiment</div>
-        <div style="font-size:16px; font-weight:800;" [class]="sentimentClass">{{ data.sentiment }}</div>
-        <div style="display:flex; align-items:center; gap:6px; margin-top:4px;">
-          <span style="width:8px; height:8px; border-radius:50%; display:inline-block;"
-            [style.background]="data.market_status==='OPEN' ? '#22c55e' : '#ef4444'"></span>
-          <span style="font-size:10px; color:#94a3b8;">{{ data.market_status === 'OPEN' ? 'Market LIVE' : 'Market CLOSED' }}</span>
-        </div>
-      </div>
-    </div>
 
-    <!-- Row 1: Distribution Chart + Sentiment Meter -->
-    <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:14px; margin-bottom:14px;">
-      <!-- Distribution Curve -->
-      <div class="card" style="padding:14px;">
-        <div class="section-title" style="margin-bottom:10px;">Return Distribution Curve</div>
-        <div class="chart-wrap" style="height:280px;">
-          <canvas #distributionCanvas></canvas>
-        </div>
-        <div style="margin-top:8px; padding:8px; background:#0f172a; border-radius:6px; font-size:10px; color:#64748b;">
-          Distribution shows how your tracked stocks are spread across return ranges. Concentration at extremes indicates a polarized market.
-        </div>
-      </div>
-
-      <!-- Sentiment Meter -->
-      <div class="card" style="padding:14px;">
-        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px;">
-          <span class="section-title">Market Sentiment Meter</span>
-          <span [class]="sentimentBadge">{{ data.sentiment }}</span>
-        </div>
-        <div class="meter-track" style="margin:20px 0 14px;">
-          <div class="meter-ptr" [style.left]="data.breadth_score + '%'"></div>
-        </div>
-        <div style="display:flex; justify-content:space-between; font-size:8px; color:#64748b; margin-bottom:16px; padding:0 2px;">
-          <span>Extreme Bearish</span><span>Bearish</span><span>Neutral</span><span>Bullish</span><span>Extreme Bullish</span>
-        </div>
-        <div style="font-size:10px; color:#94a3b8; margin-bottom:12px;">
-          Score is calculated using positive stock percentage of your uploaded universe.
-        </div>
-        <table style="width:100%; border-collapse:collapse;">
-          <thead><tr>
-            <th class="tbl-hdr">Zone</th><th class="tbl-hdr">Score</th>
-          </tr></thead>
-          <tbody>
-            <tr class="tbl-row" [style.background]="data.breadth_score <= 20 ? '#1e1520' : ''"><td class="tbl-cell">Extreme Bearish</td><td class="tbl-cell">0 - 20</td></tr>
-            <tr class="tbl-row" [style.background]="data.breadth_score > 20 && data.breadth_score <= 40 ? '#1e1520' : ''"><td class="tbl-cell">Bearish</td><td class="tbl-cell">21 - 40</td></tr>
-            <tr class="tbl-row" [style.background]="data.breadth_score > 40 && data.breadth_score <= 60 ? '#1e1520' : ''"><td class="tbl-cell">Neutral</td><td class="tbl-cell">41 - 60</td></tr>
-            <tr class="tbl-row" [style.background]="data.breadth_score > 60 && data.breadth_score <= 80 ? '#1e1520' : ''"><td class="tbl-cell">Bullish</td><td class="tbl-cell">61 - 80</td></tr>
-            <tr class="tbl-row" [style.background]="data.breadth_score > 80 ? '#1e1520' : ''"><td class="tbl-cell">Extreme Bullish</td><td class="tbl-cell">81 - 100</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <!-- Row 2: Three charts -->
-    <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:14px; margin-bottom:14px;">
-      <!-- Positive vs Negative Breadth -->
-      <div class="card" style="padding:14px;">
-        <div class="section-title" style="margin-bottom:10px;">Positive vs Negative Breadth</div>
-        <div class="chart-wrap" style="height:240px;">
-          <canvas #breadthCanvas></canvas>
-        </div>
-      </div>
-
-      <!-- Rolling Breadth Trend -->
-      <div class="card" style="padding:14px;">
-        <div class="section-title" style="margin-bottom:10px;">Rolling Breadth Trend</div>
-        <div class="chart-wrap" style="height:240px;">
-          <canvas #rollingCanvas></canvas>
-        </div>
-      </div>
-
-      <!-- Sector-wise Breadth -->
-      <div class="card" style="padding:14px;">
-        <div class="section-title" style="margin-bottom:10px;">Sector-wise Breadth</div>
-        <div class="chart-wrap" style="height:240px;">
-          <canvas #sectorCanvas></canvas>
-        </div>
-      </div>
-    </div>
-
-    <!-- Row 3: Return Range Table + Sector Breadth Table -->
-    <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:14px; margin-bottom:14px;">
-      <!-- Return Range Data -->
-      <div class="card" style="overflow:hidden;">
-        <div style="background:#1a3a5c; padding:10px 12px;">
-          <span class="section-title">Return Range Data</span>
-        </div>
-        <div style="overflow-x:auto;">
-          <table style="width:100%; border-collapse:collapse;">
-            <thead><tr>
-              <th class="tbl-hdr">Return Range</th>
-              <th class="tbl-hdr" style="text-align:right;">Positive Stock Count</th>
-              <th class="tbl-hdr" style="text-align:right;">Negative Stock Count</th>
-              <th class="tbl-hdr" style="text-align:right;">Positive %</th>
-              <th class="tbl-hdr" style="text-align:right;">Negative %</th>
-            </tr></thead>
-            <tbody>
-              @for (d of distributionCurveRows(); track d.label) {
-                <tr class="tbl-row" [style.font-weight]="d.label === 'Total' ? '700' : ''"
-                  [style.background]="d.label === 'Total' ? '#0f172a' : ''">
-                  <td class="tbl-cell" style="font-weight:600;">{{ d.label }}</td>
-                  <td class="tbl-cell-num pos">{{ d.positive_stock_count | number }}</td>
-                  <td class="tbl-cell-num neg">{{ d.negative_stock_count | number }}</td>
-                  <td class="tbl-cell-num" style="color:#60a5fa;">{{ d.positive_pct | number:'1.2-2' }}%</td>
-                  <td class="tbl-cell-num" style="color:#f59e0b;">{{ d.negative_pct | number:'1.2-2' }}%</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <!-- Sector Breadth Table -->
-      <div class="card" style="overflow:hidden;">
-        <div style="background:#1a3a5c; padding:10px 12px; display:flex; align-items:center; justify-content:space-between;">
-          <span class="section-title">Sector Breadth Breakdown</span>
-          <span style="font-size:10px; color:#94a3b8;">{{ (data.sector_breadth || []).length }} sectors</span>
-        </div>
-        <div style="overflow-x:auto; max-height:340px; overflow-y:auto;">
-          <table style="width:100%; border-collapse:collapse;">
-            <thead><tr>
-              <th class="tbl-hdr">Sector</th>
-              <th class="tbl-hdr" style="text-align:right;">Total</th>
-              <th class="tbl-hdr" style="text-align:right;">Positive</th>
-              <th class="tbl-hdr" style="text-align:right;">Negative</th>
-              <th class="tbl-hdr" style="text-align:right;">Positive %</th>
-              <th class="tbl-hdr" style="text-align:right;">Avg Return</th>
-            </tr></thead>
-            <tbody>
-              @for (s of (data.sector_breadth || []); track s.sector) {
-                <tr class="tbl-row">
-                  <td class="tbl-cell" style="font-weight:600;">{{ s.sector }}</td>
-                  <td class="tbl-cell-num">{{ s.total }}</td>
-                  <td class="tbl-cell-num pos">{{ s.positive }}</td>
-                  <td class="tbl-cell-num neg">{{ s.negative }}</td>
-                  <td class="tbl-cell-num">
-                    <span [class]="s.positive_pct >= 50 ? 'badge-green' : 'badge-red'">{{ s.positive_pct | number:'1.1-1' }}%</span>
-                  </td>
-                  <td class="tbl-cell-num" [class]="s.avg_return >= 0 ? 'pos' : 'neg'">{{ s.avg_return | number:'1.2-2' }}%</td>
-                </tr>
-              }
-              @if (!(data.sector_breadth?.length)) {
-                <tr><td colspan="6" style="text-align:center; padding:18px; color:#64748b; font-size:11px;">No sector data available.</td></tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-
-    <!-- Export Section -->
-    <div class="card" style="padding:12px;">
-      <div class="section-title" style="margin-bottom:10px;">Download / Export</div>
-      <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:7px;">
-        <button class="btn-outline" style="padding:7px 10px; font-size:10.5px;" (click)="downloadCsv('/tracker/export/distribution','TradeRakshak_Distribution.csv')">Distribution Report</button>
-        <button class="btn-outline" style="padding:7px 10px; font-size:10.5px;" (click)="downloadCsv('/tracker/export/all-stocks','TradeRakshak_All_Stocks.csv')">All Stocks</button>
-        <button class="btn-outline" style="padding:7px 10px; font-size:10.5px;" (click)="downloadCsv('/tracker/export/eligible','TradeRakshak_Eligible.csv')">Eligible Stocks</button>
-      </div>
-    </div>
   }
 
   @if (!loading && !data) {
     <div class="card" style="padding:40px; text-align:center;">
-      <div style="color:#64748b; font-size:13px; margin-bottom:12px;">No data available. Upload stocks in the Stock Upload section and run the ranking engine to see market breadth data.</div>
+      <div style="color:var(--text-faint); font-size:13px; margin-bottom:12px;">No data available. Upload stocks in the Stock Upload section and run the ranking engine to see market breadth data.</div>
       <button class="btn-blue" (click)="loadData()">Try Loading</button>
     </div>
   }
+
+  <!-- ══ Sector & Price-Wise Opportunity Scanner ═══════════════════════════════
+       Its own section under the Market Health Checkup, reading its own endpoint. The
+       Checkup above is untouched: this consumes its market trend as context and computes
+       nothing of its own about overall market health. -->
+  <div class="card" style="padding:14px; margin-top:14px;">
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:10px;">
+      <span class="section-title">Sector &amp; Price-Wise Opportunity Scanner</span>
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        @if (scan?.market_trend) {
+          <span style="font-size:10px; color:var(--text-muted);">
+            Market <strong style="color:var(--text);">{{ scan.market_trend }}</strong>
+            @if (scan.market_health_score != null) { &middot; score {{ scan.market_health_score }} }
+          </span>
+        } @else if (scan?.success && scan.market_context_available === false) {
+          <span style="font-size:10px; color:var(--tx-facc15, #facc15);" [title]="scan.market_context_note || ''">
+            Market context unavailable
+          </span>
+        }
+        @if (scan?.universe) {
+          <span style="font-size:10px; color:var(--text-faint);"
+                title="Constituents from stock_index_membership (NIFTY_500). Relative strength is measured against the equal-weighted average of these constituents.">
+            Universe <strong style="color:var(--text-2);">{{ scan.universe }}</strong>
+            @if (scan.scanned_stocks) { &middot; {{ scan.scanned_stocks }} scanned }
+          </span>
+        }
+        <button class="btn-outline" style="font-size:10px; padding:3px 12px;"
+                (click)="loadScanner()" [disabled]="scanLoading">
+          {{ scanLoading ? 'Scanning...' : 'Refresh' }}
+        </button>
+      </div>
+    </div>
+
+    @if (scanError) {
+      <div class="note note-warn" style="font-size:11px; line-height:1.7;">{{ scanError }}</div>
+    } @else if (scan?.success) {
+      <!-- Headline counts. Early and confirmed are shown side by side but never merged:
+           the whole point of the screen is that they are different states. -->
+      <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
+        @for (k of scanHeadlines; track k.key) {
+          <div style="background:var(--surface-sunken); border-radius:6px; padding:6px 12px; min-width:132px;">
+            <div style="font-size:8.5px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.5px;">{{ k.label }}</div>
+            <div style="font-size:16px; font-weight:800;" [style.color]="k.colour">{{ scan[k.key] ?? 0 }}</div>
+          </div>
+        }
+      </div>
+
+      <!-- Sectors, weakest relative strength first: what is turning down is the point. -->
+      <div style="font-size:11px; font-weight:800; color:var(--text); margin-bottom:6px;">Sectors</div>
+      <div class="rwd-scroll" style="margin-bottom:14px;">
+        <table style="width:100%; border-collapse:collapse; min-width:860px;">
+          <thead><tr>
+            <th class="tbl-hdr">Sector</th>
+            <th class="tbl-hdr" style="text-align:right;">Health</th>
+            <th class="tbl-hdr">Trend</th>
+            <th class="tbl-hdr" style="text-align:right;">Rel Strength</th>
+            <th class="tbl-hdr" style="text-align:right;">% &gt; 20DMA</th>
+            <th class="tbl-hdr" style="text-align:right;">% &gt; 50DMA</th>
+            <th class="tbl-hdr" style="text-align:right;">Stocks</th>
+            <th class="tbl-hdr" style="text-align:right;">Buy / Hold / Sell</th>
+            <th class="tbl-hdr" style="text-align:right;">Early B / Early Br</th>
+            <th class="tbl-hdr" style="text-align:right;">Bearish %</th>
+          </tr></thead>
+          <tbody>
+            @for (r of scan.sectors; track r.sector) {
+              <tr>
+                <td class="tbl-cell" style="color:var(--tx-ffffff, #fff); font-weight:600;">{{ r.sector }}</td>
+                <td class="tbl-cell" style="text-align:right;">{{ r.sector_health_score }}</td>
+                <td class="tbl-cell"><span [style.color]="sectorColour(r.sector_trend)">{{ sectorLabel(r.sector_trend) }}</span></td>
+                <td class="tbl-cell" style="text-align:right;" [style.color]="r.relative_strength >= 0 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)'">{{ r.relative_strength }}%</td>
+                <td class="tbl-cell" style="text-align:right; color:var(--text-2);">{{ r.pct_above_dma20 }}%</td>
+                <td class="tbl-cell" style="text-align:right; color:var(--text-2);">{{ r.pct_above_dma50 }}%</td>
+                <td class="tbl-cell" style="text-align:right; color:var(--text-muted);">{{ r.stocks }}</td>
+                <td class="tbl-cell" style="text-align:right; color:var(--text-muted);">{{ r.buy }} / {{ r.hold }} / {{ r.sell }}</td>
+                <td class="tbl-cell" style="text-align:right; color:var(--text-muted);">{{ r.early_bullish }} / {{ r.early_bearish }}</td>
+                <td class="tbl-cell" style="text-align:right;" [style.color]="r.bearish_participation_pct > 50 ? 'var(--tx-ef4444, #ef4444)' : 'var(--text-muted)'">{{ r.bearish_participation_pct }}%</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Stocks in the chosen band and direction, with the reasons behind each verdict. -->
+      <div style="font-size:11px; font-weight:800; color:var(--text); margin-bottom:6px;">
+        Stocks &middot; {{ visibleStocks.length }}
+      </div>
+
+      <!-- Price band and signal filters, beside the table they filter. They sat above the
+           Sectors table, which they do not filter, so they read as belonging to it. -->
+      <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
+        @for (seg of scan.segments; track seg.segment) {
+          <button class="btn-outline" style="font-size:10px; padding:4px 10px;"
+                  [style.border-color]="activeSegment === seg.segment ? 'var(--primary)' : 'var(--border)'"
+                  [style.color]="activeSegment === seg.segment ? 'var(--text)' : 'var(--text-muted)'"
+                  (click)="activeSegment = seg.segment">
+            {{ seg.label }}
+            <span style="color:var(--text-faint);">&middot; {{ seg.total_stocks }}</span>
+          </button>
+        }
+        <span style="width:1px; height:20px; background:var(--border-strong); margin:0 4px;"></span>
+        @for (f of directionFilters; track f.key) {
+          <button class="btn-outline" style="font-size:10px; padding:4px 10px;"
+                  [style.border-color]="direction === f.key ? 'var(--primary)' : 'var(--border)'"
+                  [style.color]="direction === f.key ? 'var(--text)' : f.colour"
+                  [title]="f.title"
+                  (click)="direction = f.key">{{ f.label }}</button>
+        }
+      </div>
+
+      @if (activeSegmentRow) {
+        <div style="font-size:10.5px; color:var(--text-muted); margin-bottom:10px;">
+          {{ activeSegmentRow.label }} &middot;
+          <strong style="color:var(--text);">{{ activeSegmentRow.total_stocks }}</strong> stocks &middot;
+          <span style="color:var(--tx-22c55e, #22c55e);">Buy {{ activeSegmentRow.buy }}</span> &middot;
+          <span style="color:var(--tx-86efac, #86efac);">Early Bullish {{ activeSegmentRow.early_bullish }}</span> &middot;
+          <span style="color:var(--text-muted);">Hold {{ activeSegmentRow.hold }}</span> &middot;
+          <span style="color:var(--tx-fca5a5, #fca5a5);">Early Bearish {{ activeSegmentRow.early_bearish }}</span> &middot;
+          <span style="color:var(--tx-ef4444, #ef4444);">Sell {{ activeSegmentRow.sell }}</span>
+          @if (activeSegmentRow.avg_health_score != null) {
+            &middot; avg health <strong style="color:var(--text);">{{ activeSegmentRow.avg_health_score }}</strong>
+          }
+        </div>
+      }
+      <div class="rwd-scroll">
+        <table style="width:100%; border-collapse:collapse; min-width:1000px;">
+          <thead><tr>
+            <th class="tbl-hdr">Symbol</th>
+            <th class="tbl-hdr">Stock Name</th>
+            <th class="tbl-hdr">Sector</th>
+            <th class="tbl-hdr" style="text-align:right;">Price</th>
+            <th class="tbl-hdr" style="text-align:right;">Health</th>
+            <th class="tbl-hdr" style="text-align:right;">Rel Str</th>
+            <th class="tbl-hdr" style="text-align:right;">RSI</th>
+            <th class="tbl-hdr">Trend</th>
+            <th class="tbl-hdr" style="text-align:right;">Vol Ratio</th>
+            <th class="tbl-hdr">Signal</th>
+            <th class="tbl-hdr">Reason</th>
+            <th class="tbl-hdr">Updated</th>
+          </tr></thead>
+          <tbody>
+            @for (r of visibleStocks; track r.symbol) {
+              <tr>
+                <td class="tbl-cell" style="color:var(--tx-ffffff, #fff); font-weight:700;">{{ r.symbol }}</td>
+                <td class="tbl-cell" style="color:var(--text-muted); max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ r.stock_name }}</td>
+                <td class="tbl-cell" style="color:var(--text-2);">{{ r.sector }}</td>
+                <td class="tbl-cell" style="text-align:right; color:var(--tx-ffffff, #fff);">{{ r.current_price }}</td>
+                <td class="tbl-cell" style="text-align:right;">{{ r.stock_health_score }}</td>
+                <td class="tbl-cell" style="text-align:right;" [style.color]="r.relative_strength >= 0 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)'">{{ r.relative_strength }}%</td>
+                <td class="tbl-cell" style="text-align:right; color:var(--text-2);">{{ r.rsi }}</td>
+                <td class="tbl-cell" style="color:var(--text-muted);">{{ r.trend }}</td>
+                <td class="tbl-cell" style="text-align:right; color:var(--text-muted);">{{ r.volume_ratio ?? '-' }}</td>
+                <td class="tbl-cell"><span style="font-weight:800;" [style.color]="signalColour(r.signal)">{{ signalLabel(r.signal) }}</span></td>
+                <td class="tbl-cell" style="color:var(--text-faint); font-size:9.5px; max-width:300px;">{{ (r.signal_reasons || []).join('; ') }}</td>
+                <td class="tbl-cell" style="color:var(--text-faint); font-size:9.5px;">{{ r.last_updated || '-' }}</td>
+              </tr>
+            }
+            @if (!visibleStocks.length) {
+              <tr><td class="tbl-cell" colspan="12" style="text-align:center; color:var(--text-faint); padding:16px;">
+                No stock in this band matches the chosen direction.
+              </td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else if (!scanLoading) {
+      <div class="note" style="font-size:11px; line-height:1.7; color:var(--text-muted);">
+        {{ scan?.message || 'Press Refresh to run the scanner.' }}
+      </div>
+    }
+  </div>
 </div>
   `
 })
 export class MarketBreadthComponent implements OnInit, OnDestroy {
+
+  // ── Sector & Price-Wise Opportunity Scanner ──────────────────────────────
+  // Its own endpoint and its own state. Nothing here reads or writes the Market Health
+  // Checkup's data above; the market trend arrives inside the scanner payload, already
+  // taken from that module server-side.
+  scan: any = null;
+  scanLoading = false;
+  scanError = '';
+  activeSegment = 'S0_50';
+  direction: string = 'ALL';
+
+  readonly scanHeadlines = [
+    { key: 'early_bullish_sectors',     label: 'Early Bullish Sectors', colour: 'var(--tx-86efac, #86efac)' },
+    { key: 'early_bearish_sectors',     label: 'Early Bearish Sectors', colour: 'var(--tx-fca5a5, #fca5a5)' },
+    { key: 'confirmed_bearish_sectors', label: 'Bearish Confirmed',     colour: 'var(--tx-ef4444, #ef4444)' },
+    { key: 'early_bullish_stocks',      label: 'Early Bullish Stocks',  colour: 'var(--tx-86efac, #86efac)' },
+    { key: 'early_bearish_stocks',      label: 'Early Bearish Stocks',  colour: 'var(--tx-fca5a5, #fca5a5)' },
+    { key: 'confirmed_bullish_stocks',  label: 'Confirmed Buy',         colour: 'var(--tx-22c55e, #22c55e)' },
+    { key: 'confirmed_bearish_stocks',  label: 'Confirmed Sell',        colour: 'var(--tx-ef4444, #ef4444)' },
+  ];
+
+  get activeSegmentRow(): any {
+    return (this.scan?.segments || []).find((s: any) => s.segment === this.activeSegment) || null;
+  }
+
+  /**
+   * The signal filters. Bullish and Bearish are a whole side, early and confirmed together;
+   * Early Bullish and Early Bearish narrow that to the turns that have not been confirmed yet.
+   */
+  readonly directionFilters = [
+    { key: 'ALL',           label: 'All',           colour: 'var(--tx-94a3b8, #94a3b8)', title: 'Every stock in the band' },
+    { key: 'BULLISH',       label: 'Bullish',       colour: 'var(--tx-22c55e, #22c55e)', title: 'Buy and Early Bullish' },
+    { key: 'EARLY_BULLISH', label: 'Early Bullish', colour: 'var(--tx-86efac, #86efac)', title: 'Turning up, not yet confirmed' },
+    { key: 'EARLY_BEARISH', label: 'Early Bearish', colour: 'var(--tx-fca5a5, #fca5a5)', title: 'Turning down, not yet confirmed' },
+    { key: 'BEARISH',       label: 'Bearish',       colour: 'var(--tx-ef4444, #ef4444)', title: 'Sell and Early Bearish' },
+  ];
+
+  /** The chosen band, then the chosen direction. */
+  get visibleStocks(): any[] {
+    const rows = (this.scan?.stocks || []).filter((r: any) => r.price_segment === this.activeSegment);
+    switch (this.direction) {
+      case 'BULLISH':
+        return rows.filter((r: any) => r.signal === 'BUY' || r.signal === 'EARLY_BULLISH');
+      case 'BEARISH':
+        return rows.filter((r: any) => r.signal === 'SELL' || r.signal === 'EARLY_BEARISH');
+      case 'EARLY_BULLISH':
+      case 'EARLY_BEARISH':
+        return rows.filter((r: any) => r.signal === this.direction);
+      default:
+        return rows;
+    }
+  }
+
+  signalLabel(s: string): string {
+    switch (s) {
+      case 'EARLY_BULLISH': return 'Early Bullish';
+      case 'EARLY_BEARISH': return 'Early Bearish';
+      default: return s;
+    }
+  }
+
+  signalColour(s: string): string {
+    switch (s) {
+      case 'BUY': return 'var(--tx-22c55e, #22c55e)';
+      case 'EARLY_BULLISH': return 'var(--tx-86efac, #86efac)';
+      case 'SELL': return 'var(--tx-ef4444, #ef4444)';
+      case 'EARLY_BEARISH': return 'var(--tx-fca5a5, #fca5a5)';
+      default: return 'var(--tx-94a3b8, #94a3b8)';
+    }
+  }
+
+  sectorLabel(p: string): string {
+    switch (p) {
+      case 'EARLY_WEAKNESS': return 'Early Weakness';
+      case 'BEARISH_CONFIRMATION': return 'Bearish Confirmation';
+      case 'IMPROVING': return 'Improving';
+      default: return 'Neutral';
+    }
+  }
+
+  sectorColour(p: string): string {
+    switch (p) {
+      case 'EARLY_WEAKNESS': return 'var(--tx-fca5a5, #fca5a5)';
+      case 'BEARISH_CONFIRMATION': return 'var(--tx-ef4444, #ef4444)';
+      case 'IMPROVING': return 'var(--tx-22c55e, #22c55e)';
+      default: return 'var(--tx-94a3b8, #94a3b8)';
+    }
+  }
+
+  loadScanner(): void {
+    if (this.scanLoading) return;
+    this.scanLoading = true;
+    this.scanError = '';
+    this.api.get<any>('/tracker/opportunity-scanner').subscribe({
+      next: r => { this.scan = r?.data || null; this.scanLoading = false; },
+      error: e => {
+        this.scanLoading = false;
+        this.scanError = e?.error?.message || 'The scanner could not be run.';
+      }
+    });
+  }
   @ViewChild('distributionCanvas') distributionCanvas!: ElementRef<HTMLCanvasElement>;
   @ViewChild('breadthCanvas') breadthCanvas!: ElementRef<HTMLCanvasElement>;
   @ViewChild('rollingCanvas') rollingCanvas!: ElementRef<HTMLCanvasElement>;
@@ -553,7 +713,27 @@ export class MarketBreadthComponent implements OnInit, OnDestroy {
   private timer: any;
 
   private moduleSub?: { unsubscribe(): void };
-  constructor(private api: ApiService, private http: HttpClient, private realtime: RealtimeService) {}
+  constructor(private api: ApiService, private http: HttpClient, private realtime: RealtimeService,
+              private theme: ThemeService) {
+    // Charts draw on a canvas, which cannot follow CSS variables: redraw them on a theme change.
+    let first = true;
+    effect(() => {
+      this.theme.applied();
+      if (first) { first = false; return; }
+      if (this.charts.length) queueMicrotask(() => this.buildCharts());
+    });
+  }
+
+  /** Axis and legend text for the current theme. */
+  private chartInk(strong = false): string {
+    const light = this.theme.applied() === 'light';
+    return strong ? (light ? '#334155' : '#cbd5e1') : (light ? '#56657a' : '#94a3b8');
+  }
+
+  /** Grid lines for the current theme. */
+  private chartGrid(): string {
+    return this.theme.applied() === 'light' ? '#e6ebf2' : '#1e2a3b';
+  }
 
   /**
    * Last payloads, kept on the class rather than the instance.
@@ -573,6 +753,7 @@ export class MarketBreadthComponent implements OnInit, OnDestroy {
   private static cachedAt = 0;
 
   ngOnInit() {
+    this.loadScanner();
     // Paint first, fetch second.
     this.health = MarketBreadthComponent.cachedHealth;
     this.data = MarketBreadthComponent.cachedData;
@@ -591,6 +772,8 @@ export class MarketBreadthComponent implements OnInit, OnDestroy {
   /** Market Trend Identification Engine - the regime banner at the top of this page. */
   health: any = null;
   healthLoading = false;
+  /** Whether the per-stock list of missing Nifty 500 history is expanded. */
+  coverageOpen = false;
 
   /** True only while a forced recompute is running, so the two buttons spin independently. */
   healthRefreshing = false;
@@ -827,7 +1010,7 @@ export class MarketBreadthComponent implements OnInit, OnDestroy {
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
-          legend: { display: true, position: 'bottom', labels: { color: '#cbd5e1', boxWidth: 28, usePointStyle: true } },
+          legend: { display: true, position: 'bottom', labels: { color: this.chartInk(true), boxWidth: 28, usePointStyle: true } },
           tooltip: {
             callbacks: {
               label: (ctx: any) => `${ctx.parsed.y} stocks`
@@ -837,13 +1020,13 @@ export class MarketBreadthComponent implements OnInit, OnDestroy {
         scales: {
           y: {
             beginAtZero: true,
-            title: { display: true, text: 'Stock Count', color: '#94a3b8', font: { size: 10 } },
-            ticks: { color: '#94a3b8', font: { size: 9 } },
+            title: { display: true, text: 'Stock Count', color: this.chartInk(), font: { size: 10 } },
+            ticks: { color: this.chartInk(), font: { size: 9 } },
             grid: { color: '#d1d5db33' }
           },
           x: {
-            title: { display: true, text: 'Return Range', color: '#94a3b8', font: { size: 10 } },
-            ticks: { color: '#94a3b8', font: { size: 10 }, maxRotation: 0 },
+            title: { display: true, text: 'Return Range', color: this.chartInk(), font: { size: 10 } },
+            ticks: { color: this.chartInk(), font: { size: 10 }, maxRotation: 0 },
             grid: { display: false }
           }
         }
@@ -892,17 +1075,17 @@ export class MarketBreadthComponent implements OnInit, OnDestroy {
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
-          legend: { display: true, labels: { color: '#94a3b8', font: { size: 9 } } }
+          legend: { display: true, labels: { color: this.chartInk(), font: { size: 9 } } }
         },
         scales: {
           y: {
-            title: { display: true, text: 'Count from 0', color: '#94a3b8', font: { size: 9 } },
-            ticks: { color: '#94a3b8', font: { size: 8 } },
-            grid: { color: '#1e2a3b' }
+            title: { display: true, text: 'Count from 0', color: this.chartInk(), font: { size: 9 } },
+            ticks: { color: this.chartInk(), font: { size: 8 } },
+            grid: { color: this.chartGrid() }
           },
           x: {
-            ticks: { color: '#94a3b8', font: { size: 8 }, maxRotation: 45 },
-            grid: { color: '#1e2a3b' }
+            ticks: { color: this.chartInk(), font: { size: 8 }, maxRotation: 45 },
+            grid: { color: this.chartGrid() }
           }
         }
       }
@@ -944,13 +1127,13 @@ export class MarketBreadthComponent implements OnInit, OnDestroy {
           y: {
             min: 0,
             max: 100,
-            title: { display: true, text: 'Score', color: '#94a3b8', font: { size: 9 } },
-            ticks: { color: '#94a3b8', font: { size: 8 } },
-            grid: { color: '#1e2a3b' }
+            title: { display: true, text: 'Score', color: this.chartInk(), font: { size: 9 } },
+            ticks: { color: this.chartInk(), font: { size: 8 } },
+            grid: { color: this.chartGrid() }
           },
           x: {
-            ticks: { color: '#94a3b8', font: { size: 8 }, maxRotation: 45 },
-            grid: { color: '#1e2a3b' }
+            ticks: { color: this.chartInk(), font: { size: 8 }, maxRotation: 45 },
+            grid: { color: this.chartGrid() }
           }
         }
       }
@@ -988,12 +1171,12 @@ export class MarketBreadthComponent implements OnInit, OnDestroy {
           y: {
             beginAtZero: true,
             max: 100,
-            title: { display: true, text: 'Positive Stock %', color: '#94a3b8', font: { size: 9 } },
-            ticks: { color: '#94a3b8', font: { size: 8 } },
-            grid: { color: '#1e2a3b' }
+            title: { display: true, text: 'Positive Stock %', color: this.chartInk(), font: { size: 9 } },
+            ticks: { color: this.chartInk(), font: { size: 8 } },
+            grid: { color: this.chartGrid() }
           },
           x: {
-            ticks: { color: '#94a3b8', font: { size: 8 }, maxRotation: 45 },
+            ticks: { color: this.chartInk(), font: { size: 8 }, maxRotation: 45 },
             grid: { display: false }
           }
         }

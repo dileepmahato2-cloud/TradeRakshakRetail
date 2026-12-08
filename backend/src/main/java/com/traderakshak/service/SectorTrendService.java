@@ -197,6 +197,7 @@ public class SectorTrendService {
         result.put("advance",        adv);
         result.put("decline",        dec);
         result.put("total_stocks",   total);
+        result.put("data_available", total > 0);
         result.put("trend_score",    Math.round(score));
         result.put("trend_phase",    phase);
         result.put("signal",         signal);
@@ -222,20 +223,42 @@ public class SectorTrendService {
     }
 
     public Map<String, Object> marketScore(List<Map<String, Object>> sectorResults) {
-        if (sectorResults == null || sectorResults.isEmpty()) {
+        // Sectors that could not be measured take no part in a market score. getOrDefault is
+        // not enough here: these rows CARRY trend_score with a null value, so it returns the
+        // null rather than the default and the cast below would throw.
+        List<Map<String, Object>> scored = sectorResults == null ? List.of()
+            : sectorResults.stream()
+                .filter(s -> s.get("trend_score") instanceof Number)
+                .toList();
+
+        if (scored.isEmpty()) {
+            // No fabricated midpoint. A score of 50 in an AMBER zone is a reading, and there is
+            // no reading to give when nothing was measured - it would sit on screen looking
+            // exactly like a market genuinely balanced in the middle.
             Map<String, Object> m = new LinkedHashMap<>();
-            m.put("score", 50); m.put("zone", "AMBER"); m.put("bull_sectors", 0);
+            m.put("score", null);
+            m.put("zone", "NO_DATA");
+            m.put("bull_sectors", 0);
+            m.put("data_available", false);
+            m.put("message", "No sector could be measured, so there is no market score.");
             return m;
         }
-        long bull   = sectorResults.stream().filter(s -> ((Number) s.getOrDefault("trend_score", 0)).longValue() >= 55).count();
-        long strong = sectorResults.stream().filter(s -> ((Number) s.getOrDefault("trend_score", 0)).longValue() >= 70).count();
-        double avgS = sectorResults.stream().mapToLong(s -> ((Number) s.getOrDefault("trend_score", 50L)).longValue()).average().orElse(50);
-        int scoreVal = (int) Math.min(100, Math.max(0, Math.round(avgS * 0.6 + ((double) bull / sectorResults.size()) * 100 * 0.4)));
+        long bull   = scored.stream().filter(s -> ((Number) s.get("trend_score")).longValue() >= 55).count();
+        long strong = scored.stream().filter(s -> ((Number) s.get("trend_score")).longValue() >= 70).count();
+        double avgS = scored.stream()
+            .filter(s -> s.get("trend_score") instanceof Number)
+            .mapToLong(s -> ((Number) s.get("trend_score")).longValue())
+            .average().orElse(0);
+        int scoreVal = (int) Math.min(100, Math.max(0, Math.round(avgS * 0.6 + ((double) bull / scored.size()) * 100 * 0.4)));
         String zone = scoreVal >= 65 ? "GREEN" : scoreVal < 40 ? "RED" : "AMBER";
-        double avgRsi = sectorResults.stream().mapToDouble(s -> {
-            Object v = s.getOrDefault("sector_rsi", 50.0);
-            return v instanceof Number ? ((Number) v).doubleValue() : 50.0;
-        }).average().orElse(50);
+        // Skipped, not substituted. Standing a 50 in for a sector whose RSI was never measured
+        // pulls the average toward neutral by exactly as many points as there is missing data,
+        // and the result looks like a calm market rather than a thin one.
+        double avgRsi = scored.stream()
+            .map(s -> s.get("sector_rsi"))
+            .filter(Number.class::isInstance)
+            .mapToDouble(v -> ((Number) v).doubleValue())
+            .average().orElse(0);
 
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("score", scoreVal); m.put("zone", zone);
@@ -243,18 +266,35 @@ public class SectorTrendService {
         return m;
     }
 
+    /**
+     * What to answer when a sector could not be measured at all.
+     *
+     * <p>This used to return a full reading - RSI 50, score 50, NEUTRAL, HOLD - for a sector with
+     * zero stocks behind it. Those are not measurements; they are the midpoints of their own
+     * scales, and on screen they are indistinguishable from a sector genuinely sitting in the
+     * middle. Every real sector on the running server answered exactly that way, because the
+     * table this reads is empty, so the screen showed a complete set of neutral verdicts built
+     * from nothing.
+     *
+     * <p>A figure that was never measured is now null, and the row says so. A caller can render
+     * "no data" where it used to render a confident 50 - and nothing can average, rank or screen
+     * on a number the market never produced.
+     */
     private Map<String, Object> neutral(String sector) {
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("sector",       sector);
-        m.put("sector_rsi",   50.0);
-        m.put("trend_score",  50L);
-        m.put("trend_phase",  "NEUTRAL");
-        m.put("signal",       "HOLD");
-        m.put("decision",     "HOLD");
-        m.put("total_stocks", 0);
-        m.put("rsi_slope",    0.0);
-        m.put("conditions",   List.of());
-        m.put("computed_at",  DateUtil.now());
+        m.put("sector",         sector);
+        m.put("sector_rsi",     null);
+        m.put("trend_score",    null);
+        m.put("trend_phase",    "NO_DATA");
+        m.put("signal",         "NO_DATA");
+        m.put("decision",       "NO_DATA");
+        m.put("total_stocks",   0);
+        m.put("rsi_slope",      null);
+        m.put("conditions",     List.of());
+        m.put("data_available", false);
+        m.put("message",        "No stock data is stored for this sector, so nothing was "
+                              + "measured. This is not a neutral reading.");
+        m.put("computed_at",    DateUtil.now());
         return m;
     }
 

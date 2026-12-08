@@ -86,6 +86,29 @@ public class GlobalExceptionHandler {
         log.debug("Client disconnected before response completed: {}", ex.getMessage());
     }
 
+    /**
+     * A request with the wrong HTTP method (seen on the server: a POST to a path with no POST
+     * mapping, which fell through to static resources). That is the caller's mistake, not a
+     * server fault: 405, and the method and path logged so the caller can be found.
+     */
+    @ExceptionHandler(org.springframework.web.HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<Map<String, Object>> handleMethodNotSupported(
+            org.springframework.web.HttpRequestMethodNotSupportedException ex,
+            jakarta.servlet.http.HttpServletRequest req) {
+        log.warn("405 {} {} - method not supported here", req.getMethod(), req.getRequestURI());
+        return error(HttpStatus.METHOD_NOT_ALLOWED, "SYS-405",
+            "This action is not available at that address.");
+    }
+
+    /** A path that maps to nothing: 404 with the path logged, not a 500. */
+    @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
+    public ResponseEntity<Map<String, Object>> handleNoResource(
+            org.springframework.web.servlet.resource.NoResourceFoundException ex,
+            jakarta.servlet.http.HttpServletRequest req) {
+        log.warn("404 {} {} - no such resource", req.getMethod(), req.getRequestURI());
+        return error(HttpStatus.NOT_FOUND, "SYS-404", "Not found.");
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleGeneral(Exception ex) {
         // Broken-pipe / aborted-connection variants are benign client disconnects

@@ -13,44 +13,25 @@ import { Subscription } from 'rxjs';
   imports: [CommonModule, FormsModule],
   styles: [`
     :host { display:block; font-family:'Inter',sans-serif; }
-    .card { background:#1e2a3b; border:1px solid #2d3f55; border-radius:8px; }
-    .tbl-hdr { background:#1a3a5c; color:#fff; font-size:11px; font-weight:600; padding:8px 10px; text-align:left; border-bottom:1px solid #2d3f55; }
-    .tbl-row { border-bottom:1px solid #1e2a3b; transition:background 0.1s; }
-    .tbl-row:hover { background:#1a2535; }
-    .tbl-cell { font-size:11px; padding:7px 10px; color:#cbd5e1; }
-    .tbl-cell-num { font-size:11px; padding:7px 10px; color:#cbd5e1; text-align:right; font-family:monospace; }
-    .pos { color:#22c55e; font-weight:600; }
-    .neg { color:#ef4444; font-weight:600; }
-    .badge-green { background:#14532d; color:#4ade80; border:1px solid #16a34a; border-radius:4px; padding:2px 7px; font-size:10px; font-weight:600; }
-    .badge-amber { background:#3a2608; color:#fde68a; border:1px solid #d97706; border-radius:4px; padding:2px 7px; font-size:10px; font-weight:600; }
-    .badge-red { background:#450a0a; color:#fca5a5; border:1px solid #dc2626; border-radius:4px; padding:2px 7px; font-size:10px; font-weight:600; }
-    .btn-blue { background:#1d6adb; color:#fff; border:none; border-radius:6px; padding:8px 16px; font-size:12px; font-weight:600; cursor:pointer; }
-    .btn-blue:hover { background:#1a5fc7; }
-    .btn-green { background:#16a34a; color:#fff; border:none; border-radius:6px; padding:6px 12px; font-size:11px; font-weight:600; cursor:pointer; }
-    .btn-green:hover { background:#15803d; }
-    .btn-red { background:#dc2626; color:#fff; border:none; border-radius:6px; padding:6px 12px; font-size:11px; font-weight:600; cursor:pointer; }
-    .btn-red:hover { background:#b91c1c; }
-    .btn-outline { background:transparent; color:#60a5fa; border:1px solid #2563eb; border-radius:6px; padding:5px 12px; font-size:11px; cursor:pointer; }
-    .btn-outline:hover { background:#1e3a5f; }
-    .section-title { color:#fff; font-size:13px; font-weight:700; }
-    .metric-box { background:#0f172a; border-radius:6px; padding:10px 16px; text-align:center; }
+    .btn-green { padding:6px 12px; font-size:11px; }
+    .btn-red { background:var(--bg-dc2626, #dc2626); color:#fff; border:none; border-radius:6px; padding:6px 12px; font-size:11px; font-weight:600; cursor:pointer; }
+    .btn-red:hover { background:var(--bg-b91c1c, #b91c1c); }
+    .section-title { color:var(--tx-ffffff, #fff); font-size:13px; font-weight:700; }
+    .metric-box { background:var(--surface-sunken); border-radius:6px; padding:10px 16px; text-align:center; }
     .metric-val { font-size:22px; font-weight:800; line-height:1.1; }
-    .metric-lbl { font-size:10px; color:#94a3b8; margin-top:2px; }
-    .select-sm { background:#1e2a3b; border:1px solid #2d3f55; border-radius:5px; color:#94a3b8; font-size:11px; padding:3px 8px; cursor:pointer; }
-    .spin { width:14px; height:14px; border:2px solid rgba(255,255,255,.3); border-top-color:#fff; border-radius:50%; animation:spin .7s linear infinite; display:inline-block; }
-    @keyframes spin { to { transform:rotate(360deg); } }
+    .metric-lbl { font-size:10px; color:var(--text-muted); margin-top:2px; }
     .bar-chart-bar { border-radius:3px 3px 0 0; min-height:2px; width:28px; }
     .toast { position:fixed; top:20px; right:20px; padding:10px 18px; border-radius:8px; font-size:12px; font-weight:600; z-index:9999; animation:slideIn .3s ease; }
-    .toast-success { background:#14532d; color:#4ade80; border:1px solid #16a34a; }
-    .toast-error { background:#450a0a; color:#fca5a5; border:1px solid #dc2626; }
+    .toast-success { background:var(--bg-14532d, #14532d); color:var(--tx-4ade80, #4ade80); border:1px solid var(--bd-16a34a, #16a34a); }
+    .toast-error { background:var(--bg-450a0a, #450a0a); color:var(--tx-fca5a5, #fca5a5); border:1px solid var(--bd-dc2626, #dc2626); }
     @keyframes slideIn { from { transform:translateX(100%); opacity:0; } to { transform:translateX(0); opacity:1; } }
   `],
   template: `
-<div style="background:#0d1829; min-height:100vh; padding:16px 20px;">
+<div style="min-height:100vh; padding:16px 20px;">
   <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; flex-wrap:wrap; gap:10px;">
     <div>
-      <span style="color:#fff; font-size:18px; font-weight:700;">Stock Tracker Dashboard</span>
-      <div style="font-size:11px; color:#94a3b8; margin-top:2px;">Top 10 ranking, trends, and market performance overview</div>
+      <span style="color:var(--tx-ffffff, #fff); font-size:18px; font-weight:700;">Stock Tracker Dashboard</span>
+      <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Top 10 ranking, trends, and market performance overview</div>
     </div>
     <div style="display:flex; gap:8px;">
       <button class="btn-blue" (click)="runRanking()" [disabled]="ranking()">
@@ -63,59 +44,59 @@ import { Subscription } from 'rxjs';
   <!-- Stats Strip -->
   <div style="display:grid; grid-template-columns:repeat(6,1fr); gap:8px; margin-bottom:14px;">
     <div class="card" style="padding:12px 14px;">
-      <div style="font-size:10px; color:#94a3b8; margin-bottom:4px;">Total Stocks</div>
-      <div style="font-size:26px; font-weight:800; color:#fff;">{{ dash.total | number }}</div>
+      <div style="font-size:10px; color:var(--text-muted); margin-bottom:4px;">Total Stocks</div>
+      <div style="font-size:26px; font-weight:800; color:var(--tx-ffffff, #fff);">{{ dash.total | number }}</div>
     </div>
     <div class="card" style="padding:12px 14px;">
-      <div style="font-size:10px; color:#94a3b8; margin-bottom:4px;">Eligible (0-8%)</div>
-      <div style="font-size:20px; font-weight:800; color:#60a5fa;">{{ dash.eligible | number }}</div>
+      <div style="font-size:10px; color:var(--text-muted); margin-bottom:4px;">Eligible (0-8%)</div>
+      <div style="font-size:20px; font-weight:800; color:var(--tx-60a5fa, #60a5fa);">{{ dash.eligible | number }}</div>
     </div>
     <div class="card" style="padding:12px 14px;">
-      <div style="font-size:10px; color:#94a3b8; margin-bottom:4px;">Current Top 10 Avg Return</div>
+      <div style="font-size:10px; color:var(--text-muted); margin-bottom:4px;">Current Top 10 Avg Return</div>
       <div style="font-size:22px; font-weight:800;" [class]="(rd?.curr_avg_return||0) >= 0 ? 'pos' : 'neg'">
         {{ rd?.curr_avg_return != null ? (rd.curr_avg_return | number:'1.2-2') + '%' : '-' }}
       </div>
     </div>
     <div class="card" style="padding:12px 14px;">
-      <div style="font-size:10px; color:#94a3b8; margin-bottom:4px;">Previous Top 10 Avg Return</div>
+      <div style="font-size:10px; color:var(--text-muted); margin-bottom:4px;">Previous Top 10 Avg Return</div>
       <div style="font-size:22px; font-weight:800;" [class]="prevBatchAvgReturn >= 0 ? 'pos' : 'neg'">
         {{ prevActiveBatch?.active ? (prevBatchAvgReturn | number:'1.2-2') + '%' : (rd?.prev_avg_return != null ? (rd.prev_avg_return | number:'1.2-2') + '%' : '-') }}
       </div>
     </div>
     <div class="card" style="padding:12px 14px;">
-      <div style="font-size:10px; color:#94a3b8; margin-bottom:4px;">Last Refresh</div>
-      <div style="font-size:13px; font-weight:700; color:#fff;">{{ dash.last_refreshed ? (dash.last_refreshed | slice:0:16) : '-' }}</div>
+      <div style="font-size:10px; color:var(--text-muted); margin-bottom:4px;">Last Refresh</div>
+      <div style="font-size:13px; font-weight:700; color:var(--tx-ffffff, #fff);">{{ dash.last_refreshed ? (dash.last_refreshed | slice:0:16) : '-' }}</div>
     </div>
     <div class="card" style="padding:12px 14px;">
-      <div style="font-size:10px; color:#94a3b8; margin-bottom:4px;">Market Status</div>
+      <div style="font-size:10px; color:var(--text-muted); margin-bottom:4px;">Market Status</div>
       <div style="display:flex; align-items:center; gap:6px; margin-top:4px;">
         <span style="width:8px; height:8px; border-radius:50%; display:inline-block;"
-          [style.background]="dash.market_status==='OPEN' ? '#22c55e' : '#ef4444'"></span>
-        <span style="font-size:14px; font-weight:700; color:#fff;">{{ dash.market_status === 'OPEN' ? 'LIVE' : 'CLOSED' }}</span>
+          [style.background]="dash.market_status==='OPEN' ? 'var(--bg-22c55e, #22c55e)' : 'var(--bg-ef4444, #ef4444)'"></span>
+        <span style="font-size:14px; font-weight:700; color:var(--tx-ffffff, #fff);">{{ dash.market_status === 'OPEN' ? 'LIVE' : 'CLOSED' }}</span>
       </div>
     </div>
   </div>
 
   <!-- Ranking Quality Warning -->
   @if (rd?.ranking_warning) {
-    <div class="card" style="padding:10px 14px; margin-bottom:14px;" [style.border-color]="rd?.partial_ranking ? '#d97706' : '#16a34a'">
+    <div class="card" style="padding:10px 14px; margin-bottom:14px;" [style.border-color]="rd?.partial_ranking ? 'var(--bd-d97706, #d97706)' : 'var(--bd-16a34a, #16a34a)'">
       <div style="display:flex; align-items:flex-start; gap:12px;">
         <span [class]="rd?.partial_ranking ? 'badge-amber' : 'badge-green'">
           {{ rd?.partial_ranking ? 'Partial Ranking' : 'Full Ranking' }}
         </span>
         <div>
-          <div style="color:#cbd5e1; font-size:12px;">{{ rd?.ranking_warning }}</div>
+          <div style="color:var(--text-2); font-size:12px;">{{ rd?.ranking_warning }}</div>
           @if (rd?.skipped_components?.length) {
             <div style="margin-top:6px;">
               @for (skip of rd.skipped_components; track skip.key) {
-                <div style="color:#fbbf24; font-size:11px; margin-top:3px;">
+                <div style="color:var(--tx-fbbf24, #fbbf24); font-size:11px; margin-top:3px;">
                   {{ skip.label }}: {{ skip.reason }} ({{ skip.affected_stocks }} stocks affected)
                 </div>
               }
             </div>
           }
           @if (rd?.considered_components?.length) {
-            <div style="margin-top:6px; color:#94a3b8; font-size:10px;">
+            <div style="margin-top:6px; color:var(--text-muted); font-size:10px;">
               Considered: {{ rd.considered_components.join(', ') }}
             </div>
           }
@@ -127,11 +108,11 @@ import { Subscription } from 'rxjs';
   <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:14px;">
     <!-- Current Top 10 -->
     <div class="card" style="overflow:hidden;">
-      <div style="background:#1a3a5c; padding:10px 12px; display:flex; align-items:center; justify-content:space-between;">
+      <div style="background:var(--table-head); padding:10px 12px; display:flex; align-items:center; justify-content:space-between;">
         <span class="section-title">Today top 10 Ranking Stocks</span>
         <div style="display:flex; gap:12px; font-size:11px;">
           <span [class]="(rd?.curr_avg_return||0) >= 0 ? 'pos' : 'neg'">Avg: {{ rd?.curr_avg_return | number:'1.2-2' }}%</span>
-          <span style="color:#94a3b8;">Win: {{ rd?.curr_win_ratio | number:'1.0-0' }}%</span>
+          <span style="color:var(--text-muted);">Win: {{ rd?.curr_win_ratio | number:'1.0-0' }}%</span>
         </div>
       </div>
       <div style="overflow-x:auto;">
@@ -147,18 +128,18 @@ import { Subscription } from 'rxjs';
           <tbody>
             @for (s of (rd?.current_top10 || []); track s.symbol; let i = $index) {
               <tr class="tbl-row">
-                <td class="tbl-cell" style="font-weight:700; color:#60a5fa;">{{ i + 1 }}</td>
-                <td style="font-size:12px; padding:7px 10px; font-weight:700; color:#fff;">{{ s.symbol }}</td>
+                <td class="tbl-cell" style="font-weight:700; color:var(--tx-60a5fa, #60a5fa);">{{ i + 1 }}</td>
+                <td style="font-size:12px; padding:7px 10px; font-weight:700; color:var(--tx-ffffff, #fff);">{{ s.symbol }}</td>
                 <td class="tbl-cell">{{ s.sector || '-' }}</td>
-                <td class="tbl-cell-num" style="font-weight:700; color:#60a5fa;">{{ s.composite_score | number:'1.1-1' }}</td>
+                <td class="tbl-cell-num" style="font-weight:700; color:var(--tx-60a5fa, #60a5fa);">{{ s.composite_score | number:'1.1-1' }}</td>
                 <td class="tbl-cell-num">{{ s.base_price | number:'1.2-2' }}</td>
-                <td class="tbl-cell-num" style="color:#fff; font-weight:600;">{{ s.current_price | number:'1.2-2' }}</td>
+                <td class="tbl-cell-num" style="color:var(--tx-ffffff, #fff); font-weight:600;">{{ s.current_price | number:'1.2-2' }}</td>
                 <td class="tbl-cell-num" [class]="(s.return_pct || 0) >= 0 ? 'pos' : 'neg'" style="font-weight:700;">{{ s.return_pct | number:'1.2-2' }}%</td>
                 <td class="tbl-cell"><span [class]="(s.composite_score||0) >= 72 ? 'badge-green' : (s.composite_score||0) >= 55 ? 'badge-amber' : 'badge-red'">{{ s.signal || 'WATCH' }}</span></td>
               </tr>
             }
             @if (!(rd?.current_top10?.length)) {
-              <tr><td colspan="8" style="text-align:center; padding:18px; color:#64748b; font-size:12px;">No ranking data available. Run ranking to generate Top 10.</td></tr>
+              <tr><td colspan="8" style="text-align:center; padding:18px; color:var(--text-faint); font-size:12px;">No ranking data available. Run ranking to generate Top 10.</td></tr>
             }
           </tbody>
         </table>
@@ -167,7 +148,7 @@ import { Subscription } from 'rxjs';
 
     <!-- Previous Top 10 -->
     <div class="card" style="overflow:hidden;">
-      <div style="background:#1a3a5c; padding:10px 12px;">
+      <div style="background:var(--table-head); padding:10px 12px;">
         <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
           <span class="section-title">Previous top 10 Ranking Stocks</span>
           <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
@@ -193,8 +174,8 @@ import { Subscription } from 'rxjs';
         @if (prevActiveBatch?.active) {
           <div style="display:flex; gap:12px; font-size:11px; margin-top:6px;">
             <span [class]="prevBatchAvgReturn >= 0 ? 'pos' : 'neg'">Avg: {{ prevBatchAvgReturn | number:'1.2-2' }}%</span>
-            <span style="color:#94a3b8;">W: {{ prevActiveBatch.winners || 0 }} | L: {{ prevActiveBatch.losers || 0 }}</span>
-            <span style="color:#64748b; font-size:10px;">Batch: {{ prevActiveBatch.batch_id }}</span>
+            <span style="color:var(--text-muted);">W: {{ prevActiveBatch.winners || 0 }} | L: {{ prevActiveBatch.losers || 0 }}</span>
+            <span style="color:var(--text-faint); font-size:10px;">Batch: {{ prevActiveBatch.batch_id }}</span>
           </div>
         } @else {
           <div style="display:flex; gap:12px; font-size:11px; margin-top:6px;">
@@ -216,10 +197,10 @@ import { Subscription } from 'rxjs';
               @for (s of (prevActiveBatch.stocks || []); track s.symbol; let i = $index) {
                 <tr class="tbl-row">
                   <td class="tbl-cell">{{ i + 1 }}</td>
-                  <td style="font-size:12px; padding:7px 10px; font-weight:700; color:#fff;">{{ s.symbol }}</td>
+                  <td style="font-size:12px; padding:7px 10px; font-weight:700; color:var(--tx-ffffff, #fff);">{{ s.symbol }}</td>
                   <td class="tbl-cell">{{ s.sector || '-' }}</td>
                   <td class="tbl-cell-num">{{ s.buy_price | number:'1.2-2' }}</td>
-                  <td class="tbl-cell-num" style="color:#fff; font-weight:600;">{{ s.current_price | number:'1.2-2' }}</td>
+                  <td class="tbl-cell-num" style="color:var(--tx-ffffff, #fff); font-weight:600;">{{ s.current_price | number:'1.2-2' }}</td>
                   <td class="tbl-cell-num" [class]="(s.return_pct || 0) >= 0 ? 'pos' : 'neg'" style="font-weight:700;">{{ s.return_pct | number:'1.2-2' }}%</td>
                   <td class="tbl-cell"><span [class]="(s.return_pct||0) >= 0 ? 'badge-green' : 'badge-red'">{{ (s.return_pct||0) >= 0 ? 'GAIN' : 'LOSS' }}</span></td>
                 </tr>
@@ -238,15 +219,15 @@ import { Subscription } from 'rxjs';
               @for (s of (rd?.previous_top10 || []); track s.symbol; let i = $index) {
                 <tr class="tbl-row">
                   <td class="tbl-cell">{{ i + 1 }}</td>
-                  <td style="font-size:12px; padding:7px 10px; font-weight:700; color:#fff;">{{ s.symbol }}</td>
+                  <td style="font-size:12px; padding:7px 10px; font-weight:700; color:var(--tx-ffffff, #fff);">{{ s.symbol }}</td>
                   <td class="tbl-cell">{{ s.sector || '-' }}</td>
                   <td class="tbl-cell-num">{{ s.base_price | number:'1.2-2' }}</td>
-                  <td class="tbl-cell-num" style="color:#fff; font-weight:600;">{{ s.current_price | number:'1.2-2' }}</td>
+                  <td class="tbl-cell-num" style="color:var(--tx-ffffff, #fff); font-weight:600;">{{ s.current_price | number:'1.2-2' }}</td>
                   <td class="tbl-cell-num" [class]="(s.current_return || 0) >= 0 ? 'pos' : 'neg'" style="font-weight:700;">{{ s.current_return | number:'1.2-2' }}%</td>
                 </tr>
               }
               @if (!(rd?.previous_top10?.length)) {
-                <tr><td colspan="6" style="text-align:center; padding:18px; color:#64748b; font-size:12px;">No previous ranking data. Run ranking at least twice to see comparison.</td></tr>
+                <tr><td colspan="6" style="text-align:center; padding:18px; color:var(--text-faint); font-size:12px;">No previous ranking data. Run ranking at least twice to see comparison.</td></tr>
               }
             </tbody>
           </table>
@@ -259,10 +240,10 @@ import { Subscription } from 'rxjs';
   <div class="card" style="padding:12px; margin-bottom:14px;">
     <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:8px;">
       <div>
-        <span style="font-size:13px; font-weight:800; color:#60a5fa;">Previous Top 10 Avg Return Trend (%)</span>
-        <div style="font-size:10px; color:#94a3b8; margin-top:3px;">Based on actual trade performance only.</div>
+        <span style="font-size:13px; font-weight:800; color:var(--tx-60a5fa, #60a5fa);">Previous Top 10 Avg Return Trend (%)</span>
+        <div style="font-size:10px; color:var(--text-muted); margin-top:3px;">Based on actual trade performance only.</div>
       </div>
-      <div style="display:flex; align-items:center; gap:8px;">
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
         @if (!chartUseRange) {
           <select class="select-sm" [(ngModel)]="chartPeriod" (ngModelChange)="sliceChartData()">
             @for (p of chartPeriods; track p) {
@@ -271,7 +252,7 @@ import { Subscription } from 'rxjs';
           </select>
         } @else {
           <input type="date" class="select-sm" [(ngModel)]="chartFrom" (ngModelChange)="loadChartData()" title="First date to include">
-          <span style="font-size:10px; color:#64748b;">to</span>
+          <span style="font-size:10px; color:var(--text-faint);">to</span>
           <input type="date" class="select-sm" [(ngModel)]="chartTo" (ngModelChange)="loadChartData()" title="Last date to include">
         }
         <button class="btn-outline" style="padding:5px 9px; font-size:10px;"
@@ -284,59 +265,59 @@ import { Subscription } from 'rxjs';
                 [title]="chartUseRange ? 'Go back to a rolling window' : 'Pick an exact date range'">
           {{ chartUseRange ? 'Recent' : 'Date range' }}
         </button>
-        <div style="background:#0f172a; border-radius:6px; padding:6px 10px; display:flex; align-items:center; gap:6px;">
-          <span style="font-size:10px; color:#64748b;">Avg</span>
-          <span style="font-size:14px; font-weight:800;" [style.color]="chartAvg >= 0 ? '#22c55e' : '#ef4444'">{{ chartAvg | number:'1.2-2' }}%</span>
+        <div style="background:var(--surface-sunken); border-radius:6px; padding:6px 10px; display:flex; align-items:center; gap:6px;">
+          <span style="font-size:10px; color:var(--text-faint);">Avg</span>
+          <span style="font-size:14px; font-weight:800;" [style.color]="chartAvg >= 0 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)'">{{ chartAvg | number:'1.2-2' }}%</span>
         </div>
-        <div style="background:#0f172a; border-radius:6px; padding:6px 10px; font-size:10px; color:#94a3b8;">
+        <div style="background:var(--surface-sunken); border-radius:6px; padding:6px 10px; font-size:10px; color:var(--text-muted);">
           {{ chartActualCount }} data points
         </div>
       </div>
     </div>
     <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:4px;">
-      <span style="font-size:9px; color:#64748b;">%</span>
+      <span style="font-size:9px; color:var(--text-faint);">%</span>
       @if (chartActualCount) {
-        <span style="font-size:9.5px; color:#94a3b8;">
+        <span style="font-size:9.5px; color:var(--text-muted);">
           Average of {{ chartActualCount }} measured day{{ chartActualCount === 1 ? '' : 's' }}
-          @if (chartSkipped) { <span style="color:#f59e0b;">&middot; {{ chartSkipped }} day(s) not measurable</span> }
+          @if (chartSkipped) { <span style="color:var(--tx-f59e0b, #f59e0b);">&middot; {{ chartSkipped }} day(s) not measurable</span> }
           @if (chartStats) {
-            &middot; best <span style="color:#22c55e;">{{ chartStats.best_day | number:'1.2-2' }}%</span>
-            &middot; worst <span style="color:#ef4444;">{{ chartStats.worst_day | number:'1.2-2' }}%</span>
+            &middot; best <span style="color:var(--tx-22c55e, #22c55e);">{{ chartStats.best_day | number:'1.2-2' }}%</span>
+            &middot; worst <span style="color:var(--tx-ef4444, #ef4444);">{{ chartStats.worst_day | number:'1.2-2' }}%</span>
             &middot; {{ chartStats.positive_days }} of {{ chartStats.measured_days }} up
           }
         </span>
       }
     </div>
     <div style="display:flex; align-items:flex-end; gap:3px; height:120px; overflow-x:auto; padding-bottom:22px; position:relative;">
-      <div style="position:absolute; bottom:22px; left:0; right:0; height:1px; background:#1e2a3b;"></div>
+      <div style="position:absolute; bottom:22px; left:0; right:0; height:1px; background:var(--surface);"></div>
       @for (d of chartSliced; track d.date) {
         @if (d.trade_source !== 'no_data') {
           <div style="display:flex; flex-direction:column; align-items:center; gap:2px; min-width:26px;">
-            <div style="font-size:8px; font-weight:700;" [style.color]="dayAvg(d) >= 0 ? '#22c55e' : '#ef4444'">{{ dayAvg(d) | number:'1.1-1' }}</div>
+            <div style="font-size:8px; font-weight:700;" [style.color]="dayAvg(d) >= 0 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)'">{{ dayAvg(d) | number:'1.1-1' }}</div>
             <div class="bar-chart-bar" [style.height]="barH(dayAvg(d))+'px'"
-                 [style.background]="dayAvg(d) >= 0 ? '#1d6adb' : '#dc2626'"
+                 [style.background]="dayAvg(d) >= 0 ? 'var(--primary)' : 'var(--bg-dc2626, #dc2626)'"
                  [title]="barTooltip(d)"></div>
-            <div style="font-size:7px; color:#64748b; transform:rotate(-45deg); transform-origin:top left; white-space:nowrap; margin-top:6px; margin-left:4px;">{{ d.date | slice:5 }}</div>
+            <div style="font-size:7px; color:var(--text-faint); transform:rotate(-45deg); transform-origin:top left; white-space:nowrap; margin-top:6px; margin-left:4px;">{{ d.date | slice:5 }}</div>
           </div>
         }
       }
       @if (chartLoading()) {
-        <div style="color:#94a3b8; font-size:11px; padding:20px; text-align:center; width:100%;">
+        <div style="color:var(--text-muted); font-size:11px; padding:20px; text-align:center; width:100%;">
           Rebuilding each trading day from stored prices&hellip;
         </div>
       } @else if (!chartActualCount) {
-        <div style="color:#64748b; font-size:11px; padding:16px; text-align:center; width:100%; line-height:1.7;">
+        <div style="color:var(--text-faint); font-size:11px; padding:16px; text-align:center; width:100%; line-height:1.7;">
           @if (!chartData.length && chartUseRange) {
-            <div style="font-weight:700; color:#e2e8f0;">No trading days with stored prices in this range.</div>
+            <div style="font-weight:700; color:var(--text);">No trading days with stored prices in this range.</div>
             <div>Pick a range the daily candles cover, or fetch that period from Data Warehouse.</div>
           } @else if (!chartData.length) {
-            <div style="font-weight:700; color:#e2e8f0;">No rankings were recorded in this period.</div>
-            <div>Use <strong style="color:#cbd5e1;">Date range</strong> to rebuild past days
+            <div style="font-weight:700; color:var(--text);">No rankings were recorded in this period.</div>
+            <div>Use <strong style="color:var(--text-2);">Date range</strong> to rebuild past days
             directly from stored prices &mdash; that works for dates before ranking ever ran.</div>
           } @else {
-            <div style="font-weight:700; color:#e2e8f0;">{{ chartData.length }} ranking day(s) found, none measurable yet.</div>
+            <div style="font-weight:700; color:var(--text);">{{ chartData.length }} ranking day(s) found, none measurable yet.</div>
             <div>Each needs the next trading day&rsquo;s price to close the trade. Press
-            <strong style="color:#cbd5e1;">Fill past days</strong> once that day exists.</div>
+            <strong style="color:var(--text-2);">Fill past days</strong> once that day exists.</div>
           }
         </div>
       }

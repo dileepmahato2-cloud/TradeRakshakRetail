@@ -9,14 +9,20 @@ import { AuthService } from '../../../core/services/auth.service';
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink],
   template: `
-<div class="min-h-screen bg-navy flex items-center justify-center px-4 py-8">
+<div class="min-h-screen flex items-center justify-center px-4 py-10">
   <div class="w-full max-w-md">
     <div class="text-center mb-8">
+      <div class="flex justify-center mb-4"><span class="brand-mark !w-10 !h-10 !rounded-xl" aria-hidden="true">
+          <svg viewBox="0 0 24 24" class="w-[22px] h-[22px]">
+            <path d="M12 2.5l7.5 2.8v5.6c0 4.7-3.2 8.8-7.5 10.3-4.3-1.5-7.5-5.6-7.5-10.3V5.3z" fill="rgba(7,11,21,.22)" stroke="#1a1204" stroke-width="1.6" stroke-linejoin="round"/>
+            <path d="M8 13.6l2.7-2.7 1.9 1.9 3.5-4" fill="none" stroke="#1a1204" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span></div>
       <h1 class="text-3xl font-bold text-gold">TradeRakshak™</h1>
       <p class="text-slate-400 text-sm mt-1">Free Trial — PAN Registration</p>
     </div>
 
-    <div class="bg-card rounded-2xl border border-slate-700 p-8 shadow-xl">
+    <div class="auth-card p-6 sm:p-8">
       <h2 class="text-xl font-semibold text-white mb-6">Create Account</h2>
 
       @if (error()) {
@@ -31,28 +37,28 @@ import { AuthService } from '../../../core/services/auth.service';
           <div class="col-span-2">
             <label class="block text-sm text-slate-400 mb-1">Full Name *</label>
             <input type="text" [(ngModel)]="form.name" name="name" required
-              class="w-full bg-navy border border-slate-600 rounded-lg px-4 py-2.5 text-white focus:outline-none focus:border-blue-500" />
+              class="input auth-input" />
           </div>
           <div class="col-span-2">
             <label class="block text-sm text-slate-400 mb-1">Email *</label>
             <input type="email" [(ngModel)]="form.email" name="email" required
-              class="w-full bg-navy border border-slate-600 rounded-lg px-4 py-2.5 text-white focus:outline-none focus:border-blue-500" />
+              class="input auth-input" />
           </div>
           <div>
             <label class="block text-sm text-slate-400 mb-1">Mobile</label>
             <input type="tel" [(ngModel)]="form.mobile" name="mobile"
-              class="w-full bg-navy border border-slate-600 rounded-lg px-4 py-2.5 text-white focus:outline-none focus:border-blue-500" />
+              class="input auth-input" />
           </div>
           <div>
             <label class="block text-sm text-slate-400 mb-1">PAN *</label>
             <input type="text" [(ngModel)]="form.pan" name="pan" required maxlength="10"
-              class="w-full bg-navy border border-slate-600 rounded-lg px-4 py-2.5 text-white focus:outline-none focus:border-blue-500 uppercase"
+              class="input auth-input uppercase"
               placeholder="ABCDE1234F" />
           </div>
           <div class="col-span-2">
             <label class="block text-sm text-slate-400 mb-1">Password *</label>
             <input type="password" [(ngModel)]="form.password" name="password" required minlength="8"
-              class="w-full bg-navy border border-slate-600 rounded-lg px-4 py-2.5 text-white focus:outline-none focus:border-blue-500" />
+              class="input auth-input" />
           </div>
         </div>
 
@@ -67,8 +73,7 @@ import { AuthService } from '../../../core/services/auth.service';
         </div>
 
         <button type="submit" [disabled]="loading() || !form.consent"
-          class="w-full bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed
-                 text-white font-semibold rounded-lg py-2.5 transition-colors">
+          class="btn-primary w-full py-2.5 text-[15px]">
           @if (loading()) { Registering… } @else { Register Free }
         </button>
       </form>

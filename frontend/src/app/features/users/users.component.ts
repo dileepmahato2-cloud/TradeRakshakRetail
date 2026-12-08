@@ -10,58 +10,58 @@ import { environment } from '../../../environments/environment';
   standalone: true,
   imports: [CommonModule, FormsModule],
   styles: [`
-    :host{display:block;min-height:100vh;background:#0b1e3d;color:#e2e8f0}
+    :host{display:block;min-height:100vh;background:var(--bg);color:var(--text)}
     .page{padding:20px;max-width:100%}
-    .hero{background:linear-gradient(120deg,#102447,#0d2e37);border:1px solid #284466;border-top:3px solid #16d6a4;border-radius:8px;padding:18px;margin-bottom:14px}
-    .title{font-size:24px;font-weight:900;color:#fff}
-    .subtle{color:#94a3b8;font-size:12px}
+    .hero{background:linear-gradient(120deg,var(--surface-raised),var(--bg-0d2e37, #0d2e37));border:1px solid var(--border-strong);border-top:3px solid var(--bd-16d6a4, #16d6a4);border-radius:8px;padding:18px;margin-bottom:14px}
+    .title{font-size:24px;font-weight:900;color:var(--tx-ffffff, #fff)}
+    .subtle{color:var(--text-muted);font-size:12px}
     .layout{display:grid;grid-template-columns:220px 1fr;gap:0;min-height:calc(100vh - 140px)}
-    .sidebar{background:#10233d;border:1px solid #223a56;border-radius:8px 0 0 8px;padding:8px 0}
-    .sidebar-item{display:flex;align-items:center;gap:8px;padding:10px 16px;font-size:12px;font-weight:700;color:#94a3b8;cursor:pointer;border-left:3px solid transparent;transition:all .15s}
-    .sidebar-item:hover{color:#e2e8f0;background:#132942}
-    .sidebar-item.active{color:#60a5fa;border-left-color:#60a5fa;background:#0d2148}
+    .sidebar{background:var(--surface);border:1px solid var(--border);border-radius:8px 0 0 8px;padding:8px 0}
+    .sidebar-item{display:flex;align-items:center;gap:8px;padding:10px 16px;font-size:12px;font-weight:700;color:var(--text-muted);cursor:pointer;border-left:3px solid transparent;transition:all .15s}
+    .sidebar-item:hover{color:var(--text);background:var(--surface-raised)}
+    .sidebar-item.active{color:var(--tx-60a5fa, #60a5fa);border-left-color:var(--bd-60a5fa, #60a5fa);background:var(--surface-raised)}
     .sidebar-icon{width:18px;text-align:center;font-size:14px}
-    .content{background:#10233d;border:1px solid #223a56;border-left:0;border-radius:0 8px 8px 0;padding:20px;overflow-y:auto}
-    .panel{background:#0b1a2d;border:1px solid #203650;border-radius:8px;padding:16px;margin-bottom:14px}
-    .panel-title{font-size:16px;font-weight:800;color:#fff;margin-bottom:12px}
+    .content{background:var(--surface);border:1px solid var(--border);border-left:0;border-radius:0 8px 8px 0;padding:20px;overflow-y:auto}
+    .panel{background:var(--surface-sunken);border:1px solid var(--border);border-radius:8px;padding:16px;margin-bottom:14px}
+    .panel-title{font-size:16px;font-weight:800;color:var(--tx-ffffff, #fff);margin-bottom:12px}
     .form-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
-    label{display:block;color:#94a3b8;font-size:11px;margin-bottom:4px}
-    .input,.select{width:100%;background:#071426;border:1px solid #31506f;border-radius:6px;color:#fff;padding:8px 10px;font-size:12px}
+    label{display:block;color:var(--text-muted);font-size:11px;margin-bottom:4px}
+    .input,.select{width:100%;background:var(--surface-sunken);border:1px solid var(--border-strong);border-radius:6px;color:var(--tx-ffffff, #fff);padding:8px 10px;font-size:12px}
     .btn{border:0;border-radius:6px;padding:8px 14px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
-    .btn-primary{background:#1d6adb;color:#fff}.btn-primary:hover{background:#1a5fc7}
-    .btn-secondary{background:#1f334c;color:#cbd5e1;border:1px solid #355274}
-    .btn-danger{background:#dc2626;color:#fff}
+    .btn-primary{background:var(--primary);color:#fff}.btn-primary:hover{background:var(--primary-hover)}
+    .btn-secondary{background:var(--border);color:var(--text-2);border:1px solid var(--border-strong)}
+    .btn-danger{background:var(--bg-dc2626, #dc2626);color:#fff}
     .btn:disabled{opacity:.45;cursor:not-allowed}
     .btn-sm{padding:5px 10px;font-size:11px}
-    .table-wrap{overflow-x:auto;border:1px solid #203650;border-radius:6px}
+    .table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:6px}
     table{width:100%;border-collapse:collapse;min-width:700px}
-    th{background:#173456;color:#fff;font-size:11px;text-align:left;padding:8px 10px;border-bottom:1px solid #2a4668;text-transform:uppercase;letter-spacing:.3px}
-    td{padding:8px 10px;border-bottom:1px solid #203650;font-size:12px}
-    tr:hover td{background:#132942}
+    th{background:var(--primary-soft);color:#fff;font-size:11px;text-align:left;padding:8px 10px;border-bottom:1px solid var(--border-strong);text-transform:uppercase;letter-spacing:.3px}
+    td{padding:8px 10px;border-bottom:1px solid var(--border);font-size:12px}
+    tr:hover td{background:var(--surface-raised)}
     .badge{display:inline-flex;align-items:center;border-radius:999px;padding:3px 10px;font-size:10px;font-weight:700;text-transform:uppercase}
-    .badge-green{color:#bbf7d0;background:rgba(22,163,74,.18);border:1px solid #16a34a}
-    .badge-red{color:#fecaca;background:rgba(220,38,38,.18);border:1px solid #dc2626}
-    .badge-yellow{color:#fde68a;background:rgba(217,119,6,.14);border:1px solid #d97706}
-    .badge-blue{color:#bfdbfe;background:rgba(37,99,235,.16);border:1px solid #2563eb}
-    .badge-slate{color:#cbd5e1;background:rgba(100,116,139,.14);border:1px solid #64748b}
-    .badge-purple{color:#d8b4fe;background:rgba(147,51,234,.14);border:1px solid #9333ea}
+    .badge-green{color:var(--tx-bbf7d0, #bbf7d0);background:rgba(22,163,74,.18);border:1px solid var(--bd-16a34a, #16a34a)}
+    .badge-red{color:var(--tx-fecaca, #fecaca);background:rgba(220,38,38,.18);border:1px solid var(--bd-dc2626, #dc2626)}
+    .badge-yellow{color:var(--tx-fde68a, #fde68a);background:rgba(217,119,6,.14);border:1px solid var(--bd-d97706, #d97706)}
+    .badge-blue{color:var(--tx-bfdbfe, #bfdbfe);background:rgba(37,99,235,.16);border:1px solid var(--bd-2563eb, #2563eb)}
+    .badge-slate{color:var(--text-2);background:rgba(100,116,139,.14);border:1px solid var(--text-faint)}
+    .badge-purple{color:var(--tx-d8b4fe, #d8b4fe);background:rgba(147,51,234,.14);border:1px solid var(--bd-9333ea, #9333ea)}
     .stat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:14px}
-    .stat{background:#0b1a2d;border:1px solid #203650;border-radius:8px;padding:14px;text-align:center}
-    .stat-val{font-size:22px;font-weight:900;color:#fff}
-    .stat-label{color:#94a3b8;font-size:10px;margin-top:2px;text-transform:uppercase;letter-spacing:.4px}
+    .stat{background:var(--surface-sunken);border:1px solid var(--border);border-radius:8px;padding:14px;text-align:center}
+    .stat-val{font-size:22px;font-weight:900;color:var(--tx-ffffff, #fff)}
+    .stat-label{color:var(--text-muted);font-size:10px;margin-top:2px;text-transform:uppercase;letter-spacing:.4px}
     .search-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
     .search-bar .input,.search-bar .select{width:auto;min-width:150px}
-    .empty{text-align:center;padding:40px 20px;color:#64748b}
-    .pager{display:flex;align-items:center;justify-content:space-between;padding:10px 0;font-size:11px;color:#94a3b8}
-    .pager button{background:#1f334c;color:#cbd5e1;border:1px solid #355274;border-radius:4px;padding:4px 10px;font-size:11px;cursor:pointer}
+    .empty{text-align:center;padding:40px 20px;color:var(--text-faint)}
+    .pager{display:flex;align-items:center;justify-content:space-between;padding:10px 0;font-size:11px;color:var(--text-muted)}
+    .pager button{background:var(--border);color:var(--text-2);border:1px solid var(--border-strong);border-radius:4px;padding:4px 10px;font-size:11px;cursor:pointer}
     .pager button:disabled{opacity:.4;cursor:not-allowed}
     .actions{display:flex;gap:8px;flex-wrap:wrap}
-    .text-blue{color:#60a5fa}.text-green{color:#34d399}.text-red{color:#f87171}.text-amber{color:#fbbf24}.text-purple{color:#a78bfa}
-    .gw-toggle{display:flex;gap:0;border:1px solid #355274;border-radius:6px;overflow:hidden}
-    .gw-toggle button{border:0;padding:8px 16px;font-size:11px;font-weight:700;cursor:pointer;color:#94a3b8;background:#0b1a2d}
-    .gw-toggle button.active{color:#fff;background:#1d6adb}
+    .text-blue{color:var(--tx-60a5fa, #60a5fa)}.text-green{color:var(--tx-34d399, #34d399)}.text-red{color:var(--tx-f87171, #f87171)}.text-amber{color:var(--tx-fbbf24, #fbbf24)}.text-purple{color:var(--tx-a78bfa, #a78bfa)}
+    .gw-toggle{display:flex;gap:0;border:1px solid var(--border-strong);border-radius:6px;overflow:hidden}
+    .gw-toggle button{border:0;padding:8px 16px;font-size:11px;font-weight:700;cursor:pointer;color:var(--text-muted);background:var(--surface-sunken)}
+    .gw-toggle button.active{color:#fff;background:var(--primary)}
     .file{display:none}
-    @media(max-width:900px){.layout{grid-template-columns:1fr}.sidebar{display:flex;flex-wrap:wrap;gap:0;border-radius:8px;margin-bottom:8px}.sidebar-item{border-left:0;border-bottom:2px solid transparent;padding:8px 12px}.sidebar-item.active{border-bottom-color:#60a5fa}.content{border-radius:8px;border:1px solid #223a56}}
+    @media(max-width:900px){.layout{grid-template-columns:1fr}.sidebar{display:flex;flex-wrap:wrap;gap:0;border-radius:8px;margin-bottom:8px}.sidebar-item{border-left:0;border-bottom:2px solid transparent;padding:8px 12px}.sidebar-item.active{border-bottom-color:var(--bd-60a5fa, #60a5fa)}.content{border-radius:8px;border:1px solid var(--border)}}
   `],
   template: `
 <div class="page">
@@ -114,7 +114,7 @@ import { environment } from '../../../environments/environment';
                 <tbody>
                   @for (p of plans; track p.id) {
                     <tr>
-                      <td style="color:#fff;font-weight:700">{{ p.planName }}</td>
+                      <td style="color:var(--tx-ffffff, #fff);font-weight:700">{{ p.planName }}</td>
                       <td><span [class]="categoryBadge(p.planCategory)">{{ p.planCategory }}</span></td>
                       <td>{{ formatMoney(p.monthlyPrice) }}</td>
                       <td>{{ formatMoney(p.quarterlyPrice) }}</td>
@@ -135,12 +135,12 @@ import { environment } from '../../../environments/environment';
         @if (activeMenu === 'free' || activeMenu === 'basic' || activeMenu === 'pro' || activeMenu === 'elite') {
           <div class="panel-title">{{ planLabel() }} User Management</div>
           @if (activeMenu === 'elite') {
-            <div style="padding:8px 12px;background:#3a260830;border:1px solid #78350f60;border-radius:6px;font-size:12px;color:#fde68a;margin-bottom:12px">
+            <div style="padding:8px 12px;background:#3a260830;border:1px solid #78350f60;border-radius:6px;font-size:12px;color:var(--tx-fde68a, #fde68a);margin-bottom:12px">
               Elite users have access to all Pro features + Stock Upload, Advanced Dashboard, Data Warehouse, and Advanced Reports.
             </div>
           }
           @if (activeMenu === 'free') {
-            <div style="padding:8px 12px;background:#1e3a5f40;border:1px solid #2563eb60;border-radius:6px;font-size:12px;color:#93c5fd;margin-bottom:12px">
+            <div style="padding:8px 12px;background:#1e3a5f40;border:1px solid #2563eb60;border-radius:6px;font-size:12px;color:var(--tx-93c5fd, #93c5fd);margin-bottom:12px">
               Free users have limited dashboard access, limited strategy view, limited data preview. No stock upload or advanced reports.
             </div>
           }
@@ -151,7 +151,7 @@ import { environment } from '../../../environments/environment';
           </div>
           @if (showUserForm) {
             <div class="panel">
-              <div style="font-weight:700;color:#fff;margin-bottom:10px">{{ userForm.id ? 'Edit' : 'Create' }} {{ planLabel() }} User</div>
+              <div style="font-weight:700;color:var(--tx-ffffff, #fff);margin-bottom:10px">{{ userForm.id ? 'Edit' : 'Create' }} {{ planLabel() }} User</div>
               <div class="form-grid">
                 <div><label>Name *</label><input class="input" [(ngModel)]="userForm.name"></div>
                 <div><label>Email *</label><input class="input" [(ngModel)]="userForm.email"></div>
@@ -173,7 +173,7 @@ import { environment } from '../../../environments/environment';
                 @for (u of planUsers; track u.id) {
                   <tr>
                     <td class="text-blue" style="font-size:11px;font-family:monospace">{{ u.trUserId }}</td>
-                    <td style="color:#fff;font-weight:700">{{ u.name }}</td>
+                    <td style="color:var(--tx-ffffff, #fff);font-weight:700">{{ u.name }}</td>
                     <td>{{ u.email }}</td>
                     <td><span [class]="categoryBadge(u.plan)">{{ u.plan }}</span></td>
                     <td>{{ u.planExpiry || '-' }}</td>
@@ -220,7 +220,7 @@ import { environment } from '../../../environments/environment';
           </div>
           @if (showPlanForm) {
             <div class="panel">
-              <div style="font-weight:700;color:#fff;margin-bottom:10px">{{ planForm.id ? 'Edit' : 'Create' }} Subscription Plan</div>
+              <div style="font-weight:700;color:var(--tx-ffffff, #fff);margin-bottom:10px">{{ planForm.id ? 'Edit' : 'Create' }} Subscription Plan</div>
               <div class="form-grid">
                 <div><label>Plan Name *</label><input class="input" [(ngModel)]="planForm.planName"></div>
                 <div><label>Category *</label>
@@ -250,7 +250,7 @@ import { environment } from '../../../environments/environment';
                   <tbody>
                     @for (p of plans; track p.id) {
                       <tr>
-                        <td style="color:#fff;font-weight:700">{{ p.planName }}</td>
+                        <td style="color:var(--tx-ffffff, #fff);font-weight:700">{{ p.planName }}</td>
                         <td><span [class]="categoryBadge(p.planCategory)">{{ p.planCategory }}</span></td>
                         <td>{{ formatMoney(p.monthlyPrice) }}</td>
                         <td>{{ formatMoney(p.quarterlyPrice) }}</td>
@@ -276,7 +276,7 @@ import { environment } from '../../../environments/environment';
               <tbody>
                 @for (s of subscriptions; track s.id) {
                   <tr>
-                    <td><strong style="color:#fff">{{ s.userName }}</strong><div class="subtle">{{ s.userEmail }}</div></td>
+                    <td><strong style="color:var(--tx-ffffff, #fff)">{{ s.userName }}</strong><div class="subtle">{{ s.userEmail }}</div></td>
                     <td>{{ s.planName || '-' }}</td>
                     <td>{{ s.billingCycle }}</td>
                     <td>{{ formatMoney(s.price) }}</td>
@@ -304,14 +304,14 @@ import { environment } from '../../../environments/environment';
           <div class="panel-title">Payment Management</div>
           <div class="panel" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
             <div>
-              <div style="font-weight:700;color:#fff;font-size:13px;margin-bottom:4px">Payment Gateway Mode</div>
+              <div style="font-weight:700;color:var(--tx-ffffff, #fff);font-size:13px;margin-bottom:4px">Payment Gateway Mode</div>
               <div class="gw-toggle">
                 <button [class.active]="gatewayMode === 'test'" (click)="gatewayMode = 'test'">Test / Sandbox</button>
                 <button [class.active]="gatewayMode === 'live'" (click)="gatewayMode = 'live'">Live / Production</button>
               </div>
             </div>
             <div>
-              <div style="font-weight:700;color:#fff;font-size:13px;margin-bottom:4px">Gateway</div>
+              <div style="font-weight:700;color:var(--tx-ffffff, #fff);font-size:13px;margin-bottom:4px">Gateway</div>
               <div class="gw-toggle">
                 <button [class.active]="selectedGateway === 'razorpay'" (click)="selectedGateway = 'razorpay'">Razorpay</button>
                 <button [class.active]="selectedGateway === 'billdesk'" (click)="selectedGateway = 'billdesk'">BillDesk</button>
@@ -344,12 +344,12 @@ import { environment } from '../../../environments/environment';
               <tbody>
                 @for (p of payments; track p.id) {
                   <tr>
-                    <td><strong style="color:#fff">{{ p.userName }}</strong></td>
+                    <td><strong style="color:var(--tx-ffffff, #fff)">{{ p.userName }}</strong></td>
                     <td>{{ p.billingCycle }}</td>
                     <td>{{ formatMoney(p.amount) }}</td>
                     <td>{{ formatMoney(p.gst) }}</td>
                     <td>{{ formatMoney(p.discount) }}</td>
-                    <td style="color:#60a5fa;font-weight:700">{{ formatMoney(p.netAmount) }}</td>
+                    <td style="color:var(--tx-60a5fa, #60a5fa);font-weight:700">{{ formatMoney(p.netAmount) }}</td>
                     <td>{{ p.gatewayName || '-' }}</td>
                     <td><span [class]="p.gatewayMode === 'live' ? 'badge badge-green' : 'badge badge-yellow'">{{ p.gatewayMode }}</span></td>
                     <td style="font-size:10px;font-family:monospace">{{ p.transactionId || '-' }}</td>
@@ -375,7 +375,7 @@ import { environment } from '../../../environments/environment';
         <!-- 8. Role & Permission Mapping -->
         @if (activeMenu === 'permissions') {
           <div class="panel-title">Role & Permission Mapping</div>
-          <div style="padding:8px 12px;background:#1e3a5f40;border:1px solid #2563eb60;border-radius:6px;font-size:12px;color:#93c5fd;margin-bottom:12px">
+          <div style="padding:8px 12px;background:#1e3a5f40;border:1px solid #2563eb60;border-radius:6px;font-size:12px;color:var(--tx-93c5fd, #93c5fd);margin-bottom:12px">
             Rules: Expired subscription restricts paid features. Failed payment keeps user pending. Successful payment auto-activates. Cancelled subscription disables paid access. Elite active = Stock Upload + Dashboard access.
           </div>
           <div class="search-bar">
@@ -388,7 +388,7 @@ import { environment } from '../../../environments/environment';
             </select>
           </div>
           <div class="panel">
-            <div style="font-weight:700;color:#fff;margin-bottom:10px">Add / Update Permission</div>
+            <div style="font-weight:700;color:var(--tx-ffffff, #fff);margin-bottom:10px">Add / Update Permission</div>
             <div class="form-grid">
               <div><label>Plan Category *</label>
                 <select class="select" [(ngModel)]="permForm.planCategory">
@@ -432,7 +432,7 @@ import { environment } from '../../../environments/environment';
                   <tr>
                     <td><span [class]="categoryBadge(p.planCategory)">{{ p.planCategory }}</span></td>
                     <td>{{ p.billingCycle || 'Any' }}</td>
-                    <td style="color:#fff;font-weight:700">{{ p.menuKey }}</td>
+                    <td style="color:var(--tx-ffffff, #fff);font-weight:700">{{ p.menuKey }}</td>
                     <td>{{ p.actionKey || '-' }}</td>
                     <td><span [class]="p.allowed == 1 || p.allowed === true ? 'badge badge-green' : 'badge badge-red'">{{ p.allowed == 1 || p.allowed === true ? 'Yes' : 'No' }}</span></td>
                   </tr>

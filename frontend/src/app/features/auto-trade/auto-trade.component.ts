@@ -21,81 +21,81 @@ import { ApiService } from '../../core/services/api.service';
   imports: [CommonModule, FormsModule],
   styles: [`
     :host { display:block; }
-    .wrap { background:#0a1422; min-height:100vh; padding:16px 20px 28px; color:#e2e8f0;
+    .wrap { background:var(--surface-sunken); min-height:100vh; padding:16px 20px 28px; color:var(--text);
             font-family:'Segoe UI',system-ui,-apple-system,sans-serif; }
 
     .hdr { display:flex; align-items:center; gap:13px; flex-wrap:wrap; margin-bottom:15px; }
     .hdr-mark { width:42px; height:42px; border-radius:11px; display:flex; align-items:center;
                 justify-content:center; font-size:20px; flex:0 0 auto;
-                background:linear-gradient(135deg,#0f766e,#1d4ed8); }
-    .hdr-t { font-size:22px; font-weight:800; color:#fff; line-height:1.15; }
-    .hdr-s { font-size:11.5px; color:#8fa3bd; margin-top:2px; }
+                background:linear-gradient(135deg,var(--bg-0f766e, #0f766e),var(--bg-1d4ed8, #1d4ed8)); }
+    .hdr-t { font-size:22px; font-weight:800; color:var(--tx-ffffff, #fff); line-height:1.15; }
+    .hdr-s { font-size:11.5px; color:var(--text-muted); margin-top:2px; }
 
-    .card { background:#0f1b2d; border:1px solid #1d2c42; border-radius:12px; margin-bottom:13px; }
+    .card { background:var(--card-bg); border:1px solid var(--border); border-radius:var(--radius-lg); box-shadow:var(--shadow-card); margin-bottom:13px; }
     .card-hd { display:flex; align-items:center; gap:9px; padding:12px 14px; flex-wrap:wrap;
-               border-bottom:1px solid #1d2c42; }
-    .card-t { font-size:14px; font-weight:800; color:#fff; }
+               border-bottom:1px solid var(--surface-raised); }
+    .card-t { font-size:14px; font-weight:800; color:var(--tx-ffffff, #fff); }
     .card-b { padding:13px 14px; }
 
     .btn { border-radius:8px; font-size:11.5px; font-weight:700; padding:7px 14px; cursor:pointer;
-           border:1px solid #223449; background:#132033; color:#cbd5e1; white-space:nowrap; }
-    .btn:hover:not([disabled]) { background:#1b2c44; }
+           border:1px solid var(--border); background:var(--surface); color:var(--text-2); white-space:nowrap; }
+    .btn:hover:not([disabled]) { background:var(--surface-raised); }
     .btn[disabled] { opacity:.5; cursor:not-allowed; }
-    .btn-buy  { background:#0b3b37; border-color:#16d6a4; color:#5ff5cd; font-weight:800; }
-    .btn-buy:hover:not([disabled])  { background:#11564f; }
-    .btn-sell { background:#3b1116; border-color:#ef4444; color:#fecaca; font-weight:800; }
-    .btn-sell:hover:not([disabled]) { background:#58181f; }
+    .btn-buy  { background:var(--bg-0b3b37, #0b3b37); border-color:var(--bd-16d6a4, #16d6a4); color:var(--tx-5ff5cd, #5ff5cd); font-weight:800; }
+    .btn-buy:hover:not([disabled])  { background:var(--bg-11564f, #11564f); }
+    .btn-sell { background:var(--bg-3b1116, #3b1116); border-color:var(--bd-ef4444, #ef4444); color:var(--tx-fecaca, #fecaca); font-weight:800; }
+    .btn-sell:hover:not([disabled]) { background:var(--bg-58181f, #58181f); }
 
-    .sel, .num { background:#0e1d31; border:1px solid #2a3f58; border-radius:8px; color:#e2e8f0;
+    .sel, .num { background:var(--surface); border:1px solid var(--border); border-radius:8px; color:var(--text);
                  font-size:11.5px; padding:7px 9px; min-height:34px; }
-    .sel:focus, .num:focus { outline:none; border-color:#3b82f6; }
+    .sel:focus, .num:focus { outline:none; border-color:var(--bd-3b82f6, #3b82f6); }
 
-    .seg { display:inline-flex; background:#132033; border:1px solid #223449; border-radius:9px;
+    .seg { display:inline-flex; background:var(--surface); border:1px solid var(--border); border-radius:9px;
            padding:3px; gap:3px; }
-    .seg button { background:transparent; border:none; color:#8fa3bd; font-size:11.5px;
+    .seg button { background:transparent; border:none; color:var(--text-muted); font-size:11.5px;
                   font-weight:700; padding:6px 15px; border-radius:7px; cursor:pointer; }
-    .seg button.on { background:#1d4ed8; color:#fff; }
-    .seg button.on.real { background:#b91c1c; }
+    .seg button.on { background:var(--bg-1d4ed8, #1d4ed8); color:#fff; }
+    .seg button.on.real { background:var(--bg-b91c1c, #b91c1c); }
 
     .pill { font-size:10px; font-weight:800; border-radius:999px; padding:3px 11px; }
-    .pill-on  { background:#0b3b37; color:#5ff5cd; }
-    .pill-off { background:#241b06; color:#fde68a; }
-    .pill-real{ background:#4c1118; color:#fca5a5; }
+    .pill-on  { background:var(--bg-0b3b37, #0b3b37); color:var(--tx-5ff5cd, #5ff5cd); }
+    .pill-off { background:var(--bg-241b06, #241b06); color:var(--tx-fde68a, #fde68a); }
+    .pill-real{ background:var(--bg-4c1118, #4c1118); color:var(--tx-fca5a5, #fca5a5); }
 
 
-    .fld { display:flex; flex-direction:column; gap:4px; background:#0b1626;
-           border:1px solid #223449; border-radius:9px; padding:9px 11px; }
-    .fld-l { font-size:9px; color:#8fa3bd; text-transform:uppercase; letter-spacing:.5px;
+    .fld { display:flex; flex-direction:column; gap:4px; background:var(--surface-sunken);
+           border:1px solid var(--border); border-radius:9px; padding:9px 11px; }
+    .fld-l { font-size:9px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.5px;
              font-weight:700; }
-    .fld-h { font-size:9px; color:#64748b; line-height:1.5; }
+    .fld-h { font-size:9px; color:var(--text-faint); line-height:1.5; }
     .fld .num, .fld .sel { width:100%; }
     .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(215px,1fr)); gap:9px; }
 
     table { width:100%; border-collapse:collapse; }
-    th { font-size:10px; text-transform:uppercase; letter-spacing:.5px; color:#8fa3bd;
-         text-align:left; padding:6px 8px; border-bottom:1px solid #223449; font-weight:700; }
-    td { font-size:11.5px; color:#cbd5e1; padding:6px 8px; border-bottom:1px solid #16263d; }
+    th { font-size:10px; text-transform:uppercase; letter-spacing:.5px; color:var(--text-muted);
+         text-align:left; padding:6px 8px; border-bottom:1px solid var(--border); font-weight:700; }
+    td { font-size:11.5px; color:var(--text-2); padding:6px 8px; border-bottom:1px solid var(--surface-raised); }
     .r { text-align:right; }
     .scroll-x { width:100%; overflow-x:auto; }
 
     .note { font-size:10.5px; line-height:1.6; border-radius:8px; padding:8px 11px;
             overflow-wrap:anywhere; }
-    .note-ok   { background:#0b3b37; border:1px solid #16d6a4; color:#bbf7d0; }
-    .note-warn { background:#3a2608; border:1px solid #d97706; color:#fde68a; }
-    .note-err  { background:#3b1116; border:1px solid #7f1d1d; color:#fca5a5; }
-    .note-dim  { background:#0b1626; border:1px solid #223449; color:#9eb8dd; }
+    .note-ok   { background:var(--bg-0b3b37, #0b3b37); border:1px solid var(--bd-16d6a4, #16d6a4); color:var(--tx-bbf7d0, #bbf7d0); }
+    .note-warn { background:var(--bg-3a2608, #3a2608); border:1px solid var(--bd-d97706, #d97706); color:var(--tx-fde68a, #fde68a); }
+    .note-err  { background:var(--bg-3b1116, #3b1116); border:1px solid var(--bd-7f1d1d, #7f1d1d); color:var(--tx-fca5a5, #fca5a5); }
+    .note-dim  { background:var(--surface-sunken); border:1px solid var(--border); color:var(--text-muted); }
 
-    .alloc-v { font-size:14px; font-weight:800; color:#e2e8f0; }
+    .alloc-v { font-size:14px; font-weight:800; color:var(--text); }
     /* The nine Automation settings, in at most two horizontal rows. flex-wrap keeps them to two
        on a desktop and stacks them on a phone rather than forcing a sideways scroll. */
     .autoRow { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-bottom:10px; }
     .autoRow > .fld { flex:1 1 150px; min-width:140px; margin:0; }
     @media (max-width:640px) { .autoRow > .fld { flex:1 1 100%; } }
-    .empty { font-size:11.5px; color:#8fa3bd; line-height:1.7; padding:10px 2px; }
-    .spin { width:12px; height:12px; border:2px solid rgba(255,255,255,.25); border-top-color:#fff;
+    .empty { font-size:11.5px; color:var(--text-muted); line-height:1.7; padding:10px 2px; }
+    .spin { width:12px; height:12px; border:2px solid rgba(255,255,255,.25); border-top-color:var(--bd-ffffff, #fff);
             border-radius:50%; animation:sp .7s linear infinite; display:inline-block; }
     @keyframes sp { to { transform:rotate(360deg); } }
-    pre.out { font-size:10px; line-height:1.6; color:#cbd5e1; white-space:pre-wrap;
+    pre.out { font-size:10px; line-height:1.6; color:var(--text-2); white-space:pre-wrap;
               overflow-wrap:anywhere; margin:0; }
 
     .cols { display:grid; grid-template-columns:minmax(0,1fr); gap:13px; align-items:start; }
@@ -105,7 +105,7 @@ import { ApiService } from '../../core/services/api.service';
     .filters { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:9px;
                align-items:end; }
     .fil { display:flex; flex-direction:column; gap:4px; min-width:0; }
-    .fil-l { font-size:9px; color:#8fa3bd; text-transform:uppercase; letter-spacing:.5px;
+    .fil-l { font-size:9px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.5px;
              font-weight:700; }
     .fil .sel, .fil .num, .fil .btn { width:100%; }
     @media (max-width:720px) {
@@ -137,7 +137,7 @@ import { ApiService } from '../../core/services/api.service';
     <!-- ── filters ─────────────────────────────────────────────────────── -->
     <div class="card" style="grid-column:1 / -1;">
       <div class="card-hd"><span class="card-t">Filters</span>
-        <span style="margin-left:auto; font-size:10px; color:#64748b;">
+        <span style="margin-left:auto; font-size:10px; color:var(--text-faint);">
           {{ sources.length }} strategy(ies) available</span>
       </div>
       <div class="card-b">
@@ -185,7 +185,7 @@ import { ApiService } from '../../core/services/api.service';
                    title="The capital to split across the stocks selected below. This is the same figure automation deploys, so the manual and automatic paths cannot disagree about it.">
             <span class="fld-h">
               @if (investmentIssue(); as issue) {
-                <span style="color:#fca5a5;">{{ issue }}</span>
+                <span style="color:var(--tx-fca5a5, #fca5a5);">{{ issue }}</span>
               } @else {
                 Unallocated {{ RUPEE }}{{ unallocated() | number:'1.0-2' }}
               }
@@ -215,23 +215,23 @@ import { ApiService } from '../../core/services/api.service';
              them, and a reading that could not be refreshed says so with its timestamp rather
              than showing a stale number as though it were current. -->
         <div style="display:flex; gap:16px; flex-wrap:wrap; align-items:flex-start;
-                    border-top:1px solid #1d2c42; padding-top:10px; margin-top:10px;">
+                    border-top:1px solid var(--surface-raised); padding-top:10px; margin-top:10px;">
           <div>
             <div class="fld-l">Selected Account</div>
-            <div class="alloc-v" [style.color]="mode === 'REAL' ? '#fbbf24' : '#5ff5cd'">
+            <div class="alloc-v" [style.color]="mode === 'REAL' ? 'var(--tx-fbbf24, #fbbf24)' : 'var(--tx-5ff5cd, #5ff5cd)'">
               {{ acctSummary.label || (mode === 'REAL' ? 'Real Account' : 'Demo Account') }}
             </div>
             @if (mode === 'REAL') {
-              <div style="font-size:9.5px; color:#8fa3bd; margin-top:2px;">
+              <div style="font-size:9.5px; color:var(--text-muted); margin-top:2px;">
                 @if (acctSummary.connected) {
                   {{ acctSummary.brokerName || 'Broker' }}
                   @if (acctSummary.clientId) { &middot; {{ acctSummary.clientId }} }
                 } @else {
-                  <span style="color:#fca5a5;">No broker connected</span>
+                  <span style="color:var(--tx-fca5a5, #fca5a5);">No broker connected</span>
                 }
               </div>
             } @else {
-              <div style="font-size:9.5px; color:#8fa3bd; margin-top:2px;">
+              <div style="font-size:9.5px; color:var(--text-muted); margin-top:2px;">
                 Virtual ledger &middot; nothing reaches the broker
               </div>
             }
@@ -241,10 +241,10 @@ import { ApiService } from '../../core/services/api.service';
             <div class="fld-l">Available Balance</div>
             <div class="alloc-v">
               @if (balance !== null) { {{ RUPEE }}{{ balance | number:'1.0-2' }} }
-              @else { <span style="font-size:11px; color:#fca5a5;">Not available</span> }
+              @else { <span style="font-size:11px; color:var(--tx-fca5a5, #fca5a5);">Not available</span> }
             </div>
             @if (balanceStale && balanceAsOf) {
-              <div style="font-size:9.5px; color:#fca5a5; margin-top:2px;">
+              <div style="font-size:9.5px; color:var(--tx-fca5a5, #fca5a5); margin-top:2px;">
                 Could not be refreshed &middot; as at {{ balanceAsOf }}
               </div>
             }
@@ -255,31 +255,31 @@ import { ApiService } from '../../core/services/api.service';
           @if (mode === 'REAL' && acctSummary.connected) {
             <div>
               <div class="fld-l">Used Margin</div>
-              <div class="alloc-v" style="color:#94a3b8;">
+              <div class="alloc-v" style="color:var(--text-muted);">
                 @if (acctSummary.usedMargin !== null) { {{ RUPEE }}{{ acctSummary.usedMargin | number:'1.0-2' }} }
-                @else { <span style="font-size:11px; color:#64748b;">Not reported</span> }
+                @else { <span style="font-size:11px; color:var(--text-faint);">Not reported</span> }
               </div>
             </div>
           }
 
           <div>
             <div class="fld-l">Buying Power</div>
-            <div class="alloc-v" style="color:#e2e8f0;">
+            <div class="alloc-v" style="color:var(--text);">
               @if (buyingPower !== null) { {{ RUPEE }}{{ buyingPower | number:'1.0-2' }} }
-              @else { <span style="font-size:11px; color:#64748b;">Unknown</span> }
+              @else { <span style="font-size:11px; color:var(--text-faint);">Unknown</span> }
             </div>
           </div>
 
           <div>
             <div class="fld-l">Investment Amount</div>
-            <div class="alloc-v" style="color:#fbbf24;">
+            <div class="alloc-v" style="color:var(--tx-fbbf24, #fbbf24);">
               {{ RUPEE }}{{ (form.investmentAmount || 0) | number:'1.0-2' }}
             </div>
           </div>
 
           <div>
             <div class="fld-l">Remaining Unallocated</div>
-            <div class="alloc-v" style="color:#94a3b8;">
+            <div class="alloc-v" style="color:var(--text-muted);">
               {{ RUPEE }}{{ unallocated() | number:'1.0-2' }}
             </div>
           </div>
@@ -303,11 +303,11 @@ import { ApiService } from '../../core/services/api.service';
           <!-- What the chosen strategy actually is. In a dropdown the description is hidden
                until after the choice is made, which is the one moment it is needed - so it is
                restated here under the filter. -->
-          <div style="font-size:10px; color:#8fa3bd; line-height:1.6; margin-top:9px;
-                      border-top:1px solid #1d2c42; padding-top:9px;">
-            <strong style="color:#cbd5e1;">{{ src.name }}</strong>
+          <div style="font-size:10px; color:var(--text-muted); line-height:1.6; margin-top:9px;
+                      border-top:1px solid var(--surface-raised); padding-top:9px;">
+            <strong style="color:var(--text-2);">{{ src.name }}</strong>
             &mdash; {{ src.description }}
-            <span style="color:#64748b;">({{ src.basis }}{{ src.universe ? ' · ' + src.universe : '' }})</span>
+            <span style="color:var(--text-faint);">({{ src.basis }}{{ src.universe ? ' · ' + src.universe : '' }})</span>
           </div>
         }
       </div>
@@ -380,13 +380,13 @@ import { ApiService } from '../../core/services/api.service';
                       <tr>
                         <td><input type="checkbox" [checked]="picked.has(r.symbol)"
                                    (change)="toggle(r.symbol)"></td>
-                        <td style="color:#fff; font-weight:700;">{{ r.symbol }}</td>
+                        <td style="color:var(--tx-ffffff, #fff); font-weight:700;">{{ r.symbol }}</td>
                         <td class="r">{{ r.current_price | number:'1.2-2' }}</td>
-                        <td class="r" [style.color]="(r.return_pct || 0) >= 0 ? '#22c55e' : '#ef4444'">
+                        <td class="r" [style.color]="(r.return_pct || 0) >= 0 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)'">
                           {{ r.return_pct == null ? '—'
                              : ((r.return_pct > 0 ? '+' : '') + (r.return_pct | number:'1.2-2') + '%') }}</td>
-                        <td class="r" style="color:#94a3b8;">{{ volFmt(r.volume) }}</td>
-                        <td class="r" style="font-weight:700; color:#fbbf24;">
+                        <td class="r" style="color:var(--text-muted);">{{ volFmt(r.volume) }}</td>
+                        <td class="r" style="font-weight:700; color:var(--tx-fbbf24, #fbbf24);">
                           {{ r.volume_ratio ? (r.volume_ratio | number:'1.2-2') + 'x' : '—' }}</td>
                         <!-- Allocation, on the row it belongs to. It used to be a second table
                              below this one, which meant reading a stock's quantity in one place
@@ -394,27 +394,27 @@ import { ApiService } from '../../core/services/api.service';
                         @if (legFor(r.symbol); as l) {
                           <td class="r">{{ RUPEE }}{{ l.allocated | number:'1.0-2' }}</td>
                           <td class="r" style="font-weight:800;"
-                              [style.color]="l.quantity > 0 ? '#fff' : '#f87171'">{{ l.quantity }}</td>
+                              [style.color]="l.quantity > 0 ? 'var(--tx-ffffff, #fff)' : 'var(--tx-f87171, #f87171)'">{{ l.quantity }}</td>
                           <td class="r">
                             @if (legCost(r.symbol); as c) { {{ RUPEE }}{{ c | number:'1.0-2' }} }
                             @else { — }
                           </td>
-                          <td style="color:#94a3b8; font-size:10px;">{{ l.note || '—' }}</td>
+                          <td style="color:var(--text-muted); font-size:10px;">{{ l.note || '—' }}</td>
                         } @else {
                           <!-- Nothing sized yet. Dashes rather than zeros: a zero quantity is a
                                decision, and no allocation having been run is not one. -->
-                          <td class="r" style="color:#64748b;">—</td>
-                          <td class="r" style="color:#64748b;">—</td>
-                          <td class="r" style="color:#64748b;">—</td>
-                          <td style="color:#64748b; font-size:10px;">Not sized</td>
+                          <td class="r" style="color:var(--text-faint);">—</td>
+                          <td class="r" style="color:var(--text-faint);">—</td>
+                          <td class="r" style="color:var(--text-faint);">—</td>
+                          <td style="color:var(--text-faint); font-size:10px;">Not sized</td>
                         }
-                        <td style="color:#94a3b8;">{{ r.status || r.signal || '—' }}</td>
+                        <td style="color:var(--text-muted);">{{ r.status || r.signal || '—' }}</td>
                       </tr>
                     }
                   </tbody>
                 </table>
               </div>
-              <div style="font-size:10px; color:#64748b; margin-top:7px;">
+              <div style="font-size:10px; color:var(--text-faint); margin-top:7px;">
                 {{ picked.size }} of {{ visibleRows().length }} shown selected.
                 @if (visibleRows().length !== rows().length) {
                   <span>({{ rows().length }} before filters.)</span>
@@ -471,9 +471,9 @@ import { ApiService } from '../../core/services/api.service';
                 </select>
                 <span class="fld-h">
                   @if (form.armed) {
-                    <span style="color:#86efac;">Automation may act in this account.</span>
+                    <span style="color:var(--tx-86efac, #86efac);">Automation may act in this account.</span>
                   } @else {
-                    <span style="color:#fca5a5;">No automatic order will be placed.</span>
+                    <span style="color:var(--tx-fca5a5, #fca5a5);">No automatic order will be placed.</span>
                   }
                 </span>
               </label>
@@ -530,7 +530,7 @@ import { ApiService } from '../../core/services/api.service';
                 <!-- One method exists. Shown as a fixed value rather than a dropdown, because a
                      list with a single option implies there are others to pick. -->
                 <input class="num" type="text" [value]="allocationMethodLabel" readonly
-                       style="cursor:default; color:#94a3b8;">
+                       style="cursor:default; color:var(--text-muted);">
                 <span class="fld-h">Whole shares; the remainder stays unallocated.</span>
               </label>
 
@@ -547,7 +547,7 @@ import { ApiService } from '../../core/services/api.service';
                 <span class="fld-h">
                   Ceiling as a share of the balance.
                   @if (utilizationCeiling() !== null) {
-                    <span style="color:#8fa3bd;">Caps at &#8377;{{ utilizationCeiling() | number:'1.0-0' }}.</span>
+                    <span style="color:var(--text-muted);">Caps at &#8377;{{ utilizationCeiling() | number:'1.0-0' }}.</span>
                   }
                 </span>
               </label>
@@ -565,7 +565,7 @@ import { ApiService } from '../../core/services/api.service';
                  bounds on an individual order, and keeping them here means one place to read the
                  whole configuration. -->
             <details style="margin-bottom:11px;">
-              <summary style="font-size:11px; font-weight:700; color:#fbbf24; cursor:pointer;
+              <summary style="font-size:11px; font-weight:700; color:var(--tx-fbbf24, #fbbf24); cursor:pointer;
                               padding:5px 0;">
                 Risk limits and trading window
               </summary>
@@ -618,10 +618,10 @@ import { ApiService } from '../../core/services/api.service';
                  is actually committed. The amount it splits is the Capital to deploy above, so
                  the figure that governs automation and the figure a manual Buy uses are one
                  number instead of two that can disagree. -->
-            <div style="border-top:1px solid #1d2c42; padding-top:11px; margin-bottom:11px;">
+            <div style="border-top:1px solid var(--surface-raised); padding-top:11px; margin-bottom:11px;">
               <div style="display:flex; align-items:center; gap:9px; flex-wrap:wrap; margin-bottom:9px;">
-                <span style="font-size:11px; font-weight:800; color:#fbbf24;">Capital Allocation</span>
-                <span style="font-size:10px; color:#8fa3bd;">
+                <span style="font-size:11px; font-weight:800; color:var(--tx-fbbf24, #fbbf24);">Capital Allocation</span>
+                <span style="font-size:10px; color:var(--text-muted);">
                   &#8377;{{ form.investmentAmount | number:'1.0-0' }} split equally across the
                   {{ actOn().length }} stock(s) selected above, in whole shares.
                 </span>
@@ -647,17 +647,17 @@ import { ApiService } from '../../core/services/api.service';
                   <div><div class="fld-l">Available</div>
                        <div class="alloc-v">&#8377;{{ alloc.availableBalance | number:'1.0-0' }}</div></div>
                   <div><div class="fld-l">Deployed</div>
-                       <div class="alloc-v" [style.color]="alloc.success === false ? '#f87171' : '#22c55e'">
+                       <div class="alloc-v" [style.color]="alloc.success === false ? 'var(--tx-f87171, #f87171)' : 'var(--tx-22c55e, #22c55e)'">
                          &#8377;{{ alloc.deployedCapital | number:'1.0-0' }}</div></div>
                   <div><div class="fld-l">Residual</div>
-                       <div class="alloc-v" style="color:#94a3b8;">&#8377;{{ alloc.residualCash | number:'1.0-2' }}</div></div>
+                       <div class="alloc-v" style="color:var(--text-muted);">&#8377;{{ alloc.residualCash | number:'1.0-2' }}</div></div>
                   <!-- The hurdle, before the order rather than after it. A one-session hold pays
                        this twice, in and out, so it has to clear it before it earns anything. -->
                   <div><div class="fld-l"
                             title="Brokerage, STT, exchange and SEBI charges, stamp duty, GST and the per-ISIN depository fee, for the round trip, at the broker's published rates.">Round-trip cost</div>
-                       <div class="alloc-v" style="color:#fbbf24;">
+                       <div class="alloc-v" style="color:var(--tx-fbbf24, #fbbf24);">
                          &#8377;{{ alloc.estimatedRoundTripCharges | number:'1.0-2' }}
-                         <span style="font-size:10px; font-weight:600; color:#94a3b8;">
+                         <span style="font-size:10px; font-weight:600; color:var(--text-muted);">
                            ({{ alloc.estimatedChargesPct | number:'1.2-2' }}%)</span></div></div>
                 </div>
 
@@ -687,7 +687,7 @@ import { ApiService } from '../../core/services/api.service';
               <button class="btn" (click)="loadSettings()" [disabled]="saving">Discard changes</button>
               @if (saveMsg) {
                 <span style="font-size:10.5px; line-height:1.5;"
-                      [style.color]="saveOk ? '#86efac' : '#fca5a5'">{{ saveMsg }}</span>
+                      [style.color]="saveOk ? 'var(--tx-86efac, #86efac)' : 'var(--tx-fca5a5, #fca5a5)'">{{ saveMsg }}</span>
               }
             </div>
           </div>
