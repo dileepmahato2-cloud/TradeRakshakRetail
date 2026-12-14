@@ -7,7 +7,7 @@ package com.traderakshak.controller;
 
 import com.traderakshak.dto.response.ApiResponse;
 import com.traderakshak.entity.User;
-import com.traderakshak.repository.UserRepository;
+import com.traderakshak.service.UserAccessService;
 import com.traderakshak.service.UserHierarchyService;
 import com.traderakshak.service.UserHierarchyService.CreateUserRequest;
 import io.swagger.v3.oas.annotations.Operation;
@@ -27,7 +27,7 @@ import java.util.*;
 public class UserHierarchyController {
 
     private final UserHierarchyService hierarchyService;
-    private final UserRepository userRepo;
+    private final UserAccessService access;
 
     // ── Query ──────────────────────────────────────────────────────────────────
 
@@ -63,9 +63,8 @@ public class UserHierarchyController {
             @AuthenticationPrincipal User actor,
             @RequestParam(required = false) String userType,
             @RequestParam(required = false) String status) {
-        List<User> all = userRepo.findAll().stream()
+        List<User> all = access.visibleTo(actor).stream()
             .filter(u -> !u.getId().equals(actor.getId()))
-            .filter(u -> actor.canManageUserType(u.getUserType()))
             .filter(u -> userType == null || userType.equals(u.getUserType()))
             .filter(u -> status  == null || status.equals(u.getStatus()))
             .toList();
@@ -76,11 +75,7 @@ public class UserHierarchyController {
     @Operation(summary = "Get single user if in my scope")
     public ResponseEntity<ApiResponse<User>> getUser(@PathVariable Long id,
             @AuthenticationPrincipal User actor) {
-        User target = userRepo.findById(id)
-            .filter(u -> actor.canManageUserType(u.getUserType()) || actor.getId().equals(id))
-            .orElseThrow(() -> new com.traderakshak.exception.TradeRakshakException(
-                "USR-404", "User not found or outside your scope."));
-        return ResponseEntity.ok(ApiResponse.ok(target));
+        return ResponseEntity.ok(ApiResponse.ok(actor.getId().equals(id) ? actor : access.require(actor, id)));
     }
 
     @GetMapping("/my-permissions")
@@ -97,9 +92,11 @@ public class UserHierarchyController {
     public ResponseEntity<ApiResponse<User>> createUser(
             @RequestBody CreateUserRequest req,
             @AuthenticationPrincipal User actor) {
+        boolean typed = req.getPassword() != null && !req.getPassword().isBlank();
+        if (!typed) req.setPassword(UserAccessService.temporaryPassword());
         User created = hierarchyService.createUser(actor, req);
-        return ResponseEntity.ok(ApiResponse.ok(
-            "User created. TR ID: " + created.getTrUserId(), created));
+        return ResponseEntity.ok(ApiResponse.ok("User created. TR ID: " + created.getTrUserId()
+            + (typed ? "" : ". Temporary password (shown once): " + req.getPassword()), created));
     }
 
     @PostMapping("/users/bulk")

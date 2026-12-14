@@ -56,6 +56,7 @@ import java.util.stream.Collectors;
 public class StockTrackerController {
 
     private final StockTrackerService trackerService;
+    private final com.traderakshak.security.RecordOwner owner;
     private final com.traderakshak.service.DeadSymbolService deadSymbols;
     /** Owns the upload pipeline (stage-by-stage progress) that the upload screen polls. */
     private final com.traderakshak.service.StockProcessingService processingService;
@@ -65,6 +66,8 @@ public class StockTrackerController {
     private final com.traderakshak.service.MarketCapFetchService marketCapFetch;
     private final com.traderakshak.service.EligibleStockQualificationService eligibleQualification;
     private final com.traderakshak.service.SectorOpportunityService sectorOpportunity;
+    private final com.traderakshak.service.FnoSellEnrichmentService fnoSellLayer;
+    private final com.traderakshak.service.FnoStochSellService fnoStochSell;
     // Allocation is an annotation on the qualified list, so the controller owns the join between
     // the screen's rows and the capital behind them; neither service needs to know the other.
     private final com.traderakshak.service.CapitalAllocationService allocation;
@@ -246,7 +249,7 @@ public class StockTrackerController {
      */
     @GetMapping("/eligible/qualified")
     @Operation(summary = "Eligible Stocks 0-5%: crossing, 0-5% return, volume > 20-session average, "
-                       + "RSI 45-65, month return 0-10%, stochastic 28,3,3 cross; ranked by RS")
+                       + "RSI 45-65, month return 0-10%, Stochastic RSI (RSI 14) 28,3,3 cross; ranked by RS")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getEligibleQualified(
             @RequestParam(required = false) String date,
             @RequestParam(defaultValue = "false") boolean includeFailed,
@@ -1121,6 +1124,46 @@ public class StockTrackerController {
         return ResponseEntity.ok(ApiResponse.ok(sectorOpportunity.scan()));
     }
 
+    /**
+     * F&O Volume Sell Signals: the F&O stocks meeting all five conditions. {@code date} picks an earlier
+     * trading day; without it, today once the market has opened, else the last trading day with a list.
+     */
+    @GetMapping("/fno-volume-sell")
+    @Operation(summary = "F&O Volume Sell: F&O stocks meeting all five conditions, by day and Stoch RSI candle width")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> fnoVolumeSell(
+            @RequestParam(required = false) String date,
+            @RequestParam(defaultValue = "60") String timeframe,
+            @RequestParam(defaultValue = "false") boolean strict,
+            @RequestParam(required = false) String filters,
+            @RequestParam(required = false) Integer minScore) {
+        java.time.LocalDate d = null;
+        if (date != null && !date.isBlank()) {
+            try {
+                d = java.time.LocalDate.parse(date.trim());
+            } catch (Exception e) {
+                return ResponseEntity.badRequest().body(ApiResponse.error("FNO-DATE", "Date must be YYYY-MM-DD."));
+            }
+        }
+        java.util.Set<String> f = new java.util.LinkedHashSet<>();
+        if (filters != null) for (String x : filters.split(",")) if (!x.isBlank()) f.add(x.trim().toUpperCase(java.util.Locale.ROOT));
+        return ResponseEntity.ok(ApiResponse.ok(fnoStochSell.view(d, timeframe, strict, f, strict ? minScore : null)));
+    }
+
+    /** Win rate and expectancy of the stored signals: all of them vs each score band, buildup and check. */
+    @GetMapping("/fno-volume-sell/stats")
+    @Operation(summary = "F&O Volume Sell: win rate and expectancy by score band, buildup and filter")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> fnoVolumeSellStats(@RequestParam(defaultValue = "60") String timeframe) {
+        return ResponseEntity.ok(ApiResponse.ok(fnoSellLayer.stats(timeframe)));
+    }
+
+    /** All five conditions replayed on daily candles over the last N sessions, split the same way. Nothing is stored. */
+    @GetMapping("/fno-volume-sell/backtest")
+    @Operation(summary = "F&O Volume Sell: backtest over the last N sessions on daily candles")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> fnoVolumeSellBacktest(
+            @RequestParam(defaultValue = "60") int days) {
+        return ResponseEntity.ok(ApiResponse.ok(fnoSellLayer.backtest(days)));
+    }
+
     @GetMapping("/market-health")
     @Operation(summary = "Market Health Score 0-100 and the Strong Buy / Buy / No Trade / Sell / "
                        + "Strong Sell state, from Nifty 500 breadth")
@@ -1406,6 +1449,7 @@ public class StockTrackerController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> deleteTradeBatch(
             @PathVariable String batchId,
             @AuthenticationPrincipal User user) {
+        owner.requireMine(user, com.traderakshak.security.RecordOwner.Kind.TRADE_BATCH, batchId);
         return ResponseEntity.ok(ApiResponse.ok(
             trackerService.deleteTradeBatch(batchId, user.getInstitutionId())));
     }
@@ -1548,7 +1592,7 @@ public class StockTrackerController {
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> listJobs(
             @AuthenticationPrincipal User user) {
         return ResponseEntity.ok(ApiResponse.ok(
-            trackerService.getBackgroundJobs(user.getInstitutionId())));
+            trackerService.getBackgroundJobs(user)));
     }
 
     @GetMapping("/jobs/{jobId}")
@@ -1556,7 +1600,7 @@ public class StockTrackerController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> getJob(
             @PathVariable String jobId,
             @AuthenticationPrincipal User user) {
-        Map<String, Object> job = trackerService.getBackgroundJob(jobId);
+        Map<String, Object> job = trackerService.mayUseJob(user, jobId) ? trackerService.getBackgroundJob(jobId) : null;
         if (job == null) return ResponseEntity.ok(ApiResponse.ok(Map.of("status", "NOT_FOUND", "job_id", jobId)));
         return ResponseEntity.ok(ApiResponse.ok(job));
     }
@@ -1566,6 +1610,7 @@ public class StockTrackerController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> jobPipeline(
             @PathVariable String jobId,
             @AuthenticationPrincipal User user) {
+        owner.requireMine(user, com.traderakshak.security.RecordOwner.Kind.UPLOAD_JOB, jobId);
         return ResponseEntity.ok(ApiResponse.ok(processingService.getPipelineStatus(jobId)));
     }
 
@@ -1574,7 +1619,7 @@ public class StockTrackerController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> pauseJob(
             @PathVariable String jobId,
             @AuthenticationPrincipal User user) {
-        boolean paused = trackerService.pauseBackgroundJob(jobId);
+        boolean paused = trackerService.mayUseJob(user, jobId) && trackerService.pauseBackgroundJob(jobId);
         return ResponseEntity.ok(ApiResponse.ok(Map.of(
             "job_id", jobId, "paused", paused,
             "message", paused ? "Upload paused. Press Resume to carry on."
@@ -1586,7 +1631,7 @@ public class StockTrackerController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> resumeJob(
             @PathVariable String jobId,
             @AuthenticationPrincipal User user) {
-        boolean resumed = trackerService.resumeBackgroundJob(jobId);
+        boolean resumed = trackerService.mayUseJob(user, jobId) && trackerService.resumeBackgroundJob(jobId);
         return ResponseEntity.ok(ApiResponse.ok(Map.of(
             "job_id", jobId, "resumed", resumed,
             "message", resumed ? "Upload resumed." : "That upload is not paused.")));
@@ -1597,7 +1642,7 @@ public class StockTrackerController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> cancelJob(
             @PathVariable String jobId,
             @AuthenticationPrincipal User user) {
-        boolean cancelled = trackerService.cancelBackgroundJob(jobId);
+        boolean cancelled = trackerService.mayUseJob(user, jobId) && trackerService.cancelBackgroundJob(jobId);
         return ResponseEntity.ok(ApiResponse.ok(Map.of(
             "job_id", jobId, "cancelled", cancelled,
             "message", cancelled ? "Job cancellation requested" : "Job not found or not running")));

@@ -782,7 +782,7 @@ interface IndexSR {
     .stat-card .label { @apply text-xs text-slate-400 mb-1; }
     .stat-card .value { @apply text-2xl font-bold text-white; }
     .btn-primary   { @apply bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg font-medium transition-colors; }
-    .btn-secondary { @apply bg-slate-700 hover:bg-slate-600 text-white px-4 py-2 rounded-lg font-medium transition-colors; }
+    .btn-secondary { @apply bg-slate-700 hover:bg-[color:var(--surface-hover)] text-[color:var(--text)] px-4 py-2 rounded-lg font-medium transition-colors; }
   `]
 })
 export class DashboardComponent implements OnInit, OnDestroy {

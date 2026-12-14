@@ -39,7 +39,7 @@ interface Condition {
     .pill{background:var(--bg-f8fbff, #f8fbff);border:1px solid var(--bd-d9e5f2, #d9e5f2);border-radius:7px;padding:9px 10px;color:var(--border-strong);font-size:12px}.operator{color:var(--tx-b620ff, #b620ff);font-weight:900;font-size:12px;text-align:center}.num{background:var(--surface-raised);color:var(--tx-ffffff, #fff);border-radius:6px;padding:9px 10px;font-weight:900;font-size:12px}
     .meta-grid,.risk-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}.label{display:block;color:var(--tx-667085, #667085);font-size:11px;font-weight:800;margin-bottom:4px}
     .results-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:26px 0 10px}.table-wrap{background:var(--bg-ffffff, #fff);border:1px solid var(--bd-e4eaf2, #e4eaf2);border-radius:12px;overflow:hidden}.toolbar{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;background:var(--bg-ffffff, #fff)}.tool{background:var(--bg-6495f9, #6495f9);color:var(--tx-ffffff, #fff);padding:9px 12px;border-radius:8px;font-weight:900;font-size:12px}
-    table{width:100%;border-collapse:collapse}th{background:var(--bg-eaf2ff, #eaf2ff);text-align:left;padding:13px;font-size:13px;color:var(--surface)}td{padding:13px;border-top:1px solid var(--bd-edf2f7, #edf2f7);font-size:13px}tr:nth-child(even){background:var(--bg-f7fbff, #f7fbff)}.green{color:var(--tx-16a34a, #16a34a);font-weight:900}.link{color:var(--tx-2176ff, #2176ff);font-weight:900}
+    table{width:100%;border-collapse:collapse}th{background:var(--bg-eaf2ff, #eaf2ff);text-align:left;padding:13px;font-size:13px;color:var(--surface);white-space:nowrap}td{padding:13px;border-top:1px solid var(--bd-edf2f7, #edf2f7);font-size:13px;white-space:nowrap}tr:nth-child(even){background:var(--bg-f7fbff, #f7fbff)}.green{color:var(--tx-16a34a, #16a34a);font-weight:900}.link{color:var(--tx-2176ff, #2176ff);font-weight:900}
     .preview{background:var(--surface-sunken);color:var(--tx-86efac, #86efac);border-radius:9px;padding:14px;font-family:Consolas,monospace;font-size:12px;white-space:pre-wrap}
     @media(max-width:900px){.topbar{padding:0 12px}.nav{display:none}.search{width:180px}.condition{grid-template-columns:1fr}.operator{text-align:left}.results-head{flex-direction:column;align-items:stretch}}
   `],
@@ -163,6 +163,7 @@ interface Condition {
       <div style="display:flex;gap:8px;flex-wrap:wrap;"><span class="tool">Customize columns</span><span class="tool">Copy</span><span class="tool">CSV</span><span class="tool">Excel</span></div>
       <button class="btn">Settings</button>
     </div>
+    <div style="overflow-x:auto;">
     <table>
       <thead><tr><th>Sr.</th><th>Stock Name</th><th>Symbol</th><th>Close</th><th>% Change</th><th>Volume</th></tr></thead>
       <tbody>
@@ -171,6 +172,7 @@ interface Condition {
         }
       </tbody>
     </table>
+    </div>
   </section>
 </main>
   `

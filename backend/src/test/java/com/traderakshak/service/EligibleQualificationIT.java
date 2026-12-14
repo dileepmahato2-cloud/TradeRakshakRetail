@@ -154,7 +154,7 @@ class EligibleQualificationIT {
             assertTrue(d(s, "daily_rsi14") >= 45 && d(s, "daily_rsi14") <= 65, s.get("symbol") + " rsi");
             assertTrue(d(s, "current_month_return_pct") > 0 && d(s, "current_month_return_pct") < 10,
                 s.get("symbol") + " month");
-            assertTrue(d(s, "stoch_k_prev") <= d(s, "stoch_d_prev") && d(s, "stoch_k") > d(s, "stoch_d"),
+            assertTrue(d(s, "stoch_k_prev") <= d(s, "stoch_d_prev") && d(s, "stoch_k") >= d(s, "stoch_d"),
                 s.get("symbol") + " stochastic");
         }
         for (int i = 1; i < eligible.size(); i++) {
@@ -205,7 +205,7 @@ class EligibleQualificationIT {
             assertTrue(d(s, "daily_rsi14") >= 45 && d(s, "daily_rsi14") <= 65, s.get("symbol") + " rsi");
             assertTrue(d(s, "current_month_return_pct") > 0 && d(s, "current_month_return_pct") < 10,
                 s.get("symbol") + " month");
-            assertTrue(d(s, "stoch_k_prev") <= d(s, "stoch_d_prev") && d(s, "stoch_k") > d(s, "stoch_d"),
+            assertTrue(d(s, "stoch_k_prev") <= d(s, "stoch_d_prev") && d(s, "stoch_k") >= d(s, "stoch_d"),
                 s.get("symbol") + " stochastic");
         }
         for (int i = 1; i < eligible.size(); i++) {

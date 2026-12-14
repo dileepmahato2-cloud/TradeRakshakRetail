@@ -2,6 +2,7 @@ package com.traderakshak.controller;
 import com.traderakshak.dto.response.ApiResponse;
 import com.traderakshak.entity.*;
 import com.traderakshak.repository.*;
+import com.traderakshak.security.AccessGuard;
 import com.traderakshak.util.DateUtil;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.persistence.EntityManager;
@@ -19,7 +20,9 @@ public class StrategyController {
 
     @GetMapping
     public ResponseEntity<ApiResponse<List<Strategy>>> list(@AuthenticationPrincipal User u) {
-        return ResponseEntity.ok(ApiResponse.ok(repo.findByStatusOrderByIdDesc("active")));
+        // Your own and the shared ones. This listed everybody's strategies with their rules.
+        return ResponseEntity.ok(ApiResponse.ok(repo.findByStatusOrderByIdDesc("active").stream()
+            .filter(s -> Integer.valueOf(1).equals(s.getIsPublic()) || AccessGuard.mayUse(u, s.getUserId())).toList()));
     }
     @PostMapping
     public ResponseEntity<ApiResponse<Strategy>> save(@RequestBody Strategy req, @AuthenticationPrincipal User u) {
@@ -36,7 +39,8 @@ public class StrategyController {
     }
     @PutMapping("/{id}")
     public ResponseEntity<ApiResponse<Strategy>> update(@PathVariable Long id, @RequestBody Strategy req, @AuthenticationPrincipal User u) {
-        Strategy existing = repo.findById(id).orElseThrow();
+        Strategy existing = repo.findById(id).orElseThrow(AccessGuard::denied);
+        AccessGuard.requireOwner(u, existing.getUserId());
         existing.setName(req.getName()); existing.setDescription(req.getDescription());
         existing.setLogic(req.getLogic()); existing.setEntryLogic(req.getEntryLogic());
         existing.setExitLogic(req.getExitLogic()); existing.setStopLossPct(req.getStopLossPct());
@@ -48,6 +52,7 @@ public class StrategyController {
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Long id, @AuthenticationPrincipal User u) {
         // R2: soft-delete — disable not delete
+        AccessGuard.requireOwner(u, repo.findById(id).orElseThrow(AccessGuard::denied).getUserId());
         repo.findById(id).ifPresent(s -> { s.setStatus("disabled"); s.setDisabledReason("User deleted"); repo.save(s); });
         return ResponseEntity.ok(ApiResponse.ok("Strategy disabled.", null));
     }

@@ -15,6 +15,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -141,6 +142,7 @@ public class BrokerTradeImportService {
         for (JsonNode t : book) {
             String orderId = text(t, "orderId");
             String symbol = text(t, "tradingSymbol").toUpperCase(Locale.ROOT);
+            Contract contract = contractOf(t);
             String side = text(t, "transactionType").toUpperCase(Locale.ROOT);
             int qty = intOf(t, "tradedQuantity");
             double price = dblOf(t, "tradedPrice");
@@ -155,16 +157,18 @@ public class BrokerTradeImportService {
             // carry them, and a journal row with zero charges reports a net P&L nobody received.
             var product0 = "INTRADAY".equalsIgnoreCase(product)
                 ? BrokerageCalculator.Product.INTRADAY : BrokerageCalculator.Product.DELIVERY;
-            double chargeTotal = qty > 0 && price > 0
-                ? charges.charges(product0,
+            double chargeTotal = !(qty > 0 && price > 0) ? 0 : contract != null
+                ? charges.derivativeCharges(!"FUT".equals(contract.type()),
+                    "SELL".equals(side) ? BrokerageCalculator.Side.SELL : BrokerageCalculator.Side.BUY, price, qty).total()
+                : charges.charges(product0,
                     "SELL".equals(side) ? BrokerageCalculator.Side.SELL : BrokerageCalculator.Side.BUY,
-                    "NSE", price, qty, "SELL".equals(side)).total()
-                : 0;
+                    "NSE", price, qty, "SELL".equals(side)).total();
 
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("brokerOrderId", orderId);
             m.put("exchangeTradeId", text(t, "exchangeTradeId"));
             m.put("symbol", symbol);
+            m.put("segment", contract == null ? "EQUITY" : contract.segment());
             m.put("side", side);
             m.put("quantity", qty);
             m.put("price", price);
@@ -179,7 +183,7 @@ public class BrokerTradeImportService {
             m.put("selectedForImport", picked);
             if (!dryRun && picked && !known && qty > 0 && price > 0 && !symbol.isBlank()) {
                 if (writeImported(user, symbol, side, qty, price, product0.name(),
-                                  orderId, when, chargeTotal, text(t, "exchangeTradeId"))) {
+                                  orderId, when, chargeTotal, text(t, "exchangeTradeId"), contract)) {
                     imported++;
                 }
             }
@@ -228,9 +232,16 @@ public class BrokerTradeImportService {
      * distinguishable. The idempotency key is derived from the broker's own order id, so the
      * unique index refuses a second import of the same trade even if the known-id lookup failed.
      */
-    private boolean writeImported(User user, String symbol, String side, int qty, double price,
+    private boolean writeImported(User user, String tradingSymbol, String side, int qty, double price,
                                   String product, String orderId, String when, double chargeTotal,
-                                  String exchangeTradeId) {
+                                  String exchangeTradeId, Contract contract) {
+        // A contract is stored the way a typed one is: the underlying as the symbol, with its
+        // expiry, strike and lot size. It used to be filed as an equity trade in a share called
+        // "NIFTY-Dec2026-26000-CE", so the Futures and Options views never saw it.
+        String symbol = contract == null ? tradingSymbol : contract.underlying();
+        String label = contract == null ? tradingSymbol
+            : JournalPnl.label(contract.underlying(), contract.type(), contract.expiry(), contract.strike());
+        int lotSize = contract == null ? 1 : Math.max(1, contract.lotSize());
         try {
             String ref = "TJB-" + user.getId() + "-" + (orderId.isBlank()
                 ? Math.abs((symbol + qty + price).hashCode()) : orderId);
@@ -246,14 +257,16 @@ public class BrokerTradeImportService {
               // Section 6 items 9 and 4: when this was reconciled, and that it came from the
               // broker's own trade book rather than from anything this application placed. The
               // trade book is the primary source for an executed trade, so it owns the reference.
-              + "reconciled_at,reconciliation_source,source_reference) "
+              + "reconciled_at,reconciliation_source,source_reference,"
+              + "segment,instrument_type,position_side,expiry_date,strike,lot_size,lots,instrument_label) "
               + "VALUES(?,?,?,?,'broker_import','Broker Import','REAL',?,?,?,?,?,?,?,0,0,?,?,?,?,"
-              + "'FILLED',?,0,?,1,?,?,?,?,?,now(),'DHAN_TRADE_BOOK',?) "
+              + "'FILLED',?,0,?,1,?,?,?,?,?,now(),'DHAN_TRADE_BOOK',?,"
+              + "?,?,?,CAST(? AS TEXT),CAST(? AS DOUBLE PRECISION),?,?,?) "
               + "ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING")
                 .setParameter(1, ref).setParameter(2, user.getId())
                 .setParameter(3, user.getInstitutionId()).setParameter(4, user.getName())
                 .setParameter(5, side)
-                .setParameter(6, symbol).setParameter(7, symbol)
+                .setParameter(6, label).setParameter(7, symbol)
                 .setParameter(8, qty)
                 .setParameter(9, "SELL".equals(side) ? 0 : price)
                 .setParameter(10, "SELL".equals(side) ? price : 0)
@@ -274,12 +287,67 @@ public class BrokerTradeImportService {
                 .setParameter(23, exchangeTradeId != null && !exchangeTradeId.isBlank()
                     ? "TRADE:" + exchangeTradeId
                     : (orderId.isBlank() ? null : "ORDER:" + orderId))
+                .setParameter(24, contract == null ? "EQUITY" : contract.segment())
+                .setParameter(25, contract == null ? "EQ" : contract.type())
+                .setParameter(26, "SELL".equals(side) && contract != null ? "SHORT" : "LONG")
+                .setParameter(27, contract == null ? null : contract.expiry().toString())
+                .setParameter(28, contract == null || contract.strike() == null ? null : String.valueOf(contract.strike()))
+                .setParameter(29, lotSize)
+                .setParameter(30, qty / lotSize)
+                .setParameter(31, label)
                 .executeUpdate());
             return n[0] > 0;
         } catch (Exception e) {
             log.warn("[TradeImport] Could not import {} {}: {}", side, symbol, e.getMessage());
             return false;
         }
+    }
+
+    /** A futures or options contract in the trade book. type is FUT, CE or PE. */
+    record Contract(String segment, String underlying, String type, LocalDate expiry, Double strike, int lotSize) {}
+
+    /**
+     * The contract a trade-book line is for, or null for a share. Looked up in the contract list by
+     * the broker's own id, then by trading symbol; failing both, read from the contract fields the
+     * trade book carries. Quantity stays as the broker reports it: units, already lots x lot size.
+     */
+    @SuppressWarnings("unchecked")
+    Contract contractOf(JsonNode t) {
+        String seg = text(t, "exchangeSegment").toUpperCase(Locale.ROOT);
+        String symbol = text(t, "tradingSymbol");
+        boolean fno = seg.endsWith("_FNO");
+        if (!fno && !(seg.isBlank() && symbol.contains("-") && dateOrNull(text(t, "drvExpiryDate")) != null)) return null;
+        try {
+            List<Object[]> rows = em.createNativeQuery(
+                "SELECT UPPER(TRIM(underlying_symbol)), UPPER(COALESCE(instrument,'')), UPPER(COALESCE(option_type,'')), "
+              + "expiry_date, strike_price, lot_size FROM dhan_instruments WHERE exchange_segment IN ('NSE_FNO','BSE_FNO') "
+              + "AND ((security_id = ?1 AND exchange_segment = ?2) OR UPPER(trading_symbol) = ?3) "
+              + "ORDER BY (security_id = ?1 AND exchange_segment = ?2) DESC LIMIT 1")
+                .setParameter(1, text(t, "securityId")).setParameter(2, fno ? seg : "NSE_FNO")
+                .setParameter(3, symbol.toUpperCase(Locale.ROOT)).getResultList();
+            if (!rows.isEmpty()) {
+                Object[] r = rows.get(0);
+                LocalDate expiry = dateOrNull(String.valueOf(r[3]));
+                boolean fut = String.valueOf(r[1]).startsWith("FUT");
+                if (expiry != null) return new Contract(fut ? "FUTURES" : "OPTIONS", String.valueOf(r[0]),
+                    fut ? "FUT" : String.valueOf(r[2]), expiry, fut || r[4] == null ? null : round(((Number) r[4]).doubleValue()),
+                    r[5] == null ? 1 : (int) Math.round(((Number) r[5]).doubleValue()));
+            }
+        } catch (Exception e) {
+            log.debug("[TradeImport] Contract lookup for {} skipped: {}", symbol, e.getMessage());
+        }
+        LocalDate expiry = dateOrNull(text(t, "drvExpiryDate"));
+        if (expiry == null) return null;
+        String opt = text(t, "drvOptionType").toUpperCase(Locale.ROOT);
+        String type = opt.startsWith("C") ? "CE" : opt.startsWith("P") ? "PE" : "FUT";
+        int dash = symbol.indexOf('-');
+        return new Contract("FUT".equals(type) ? "FUTURES" : "OPTIONS",
+            (dash > 0 ? symbol.substring(0, dash) : symbol).toUpperCase(Locale.ROOT), type, expiry,
+            "FUT".equals(type) ? null : round(dblOf(t, "drvStrikePrice")), 1);
+    }
+
+    private static LocalDate dateOrNull(String s) {
+        try { return LocalDate.parse(s.substring(0, 10)); } catch (Exception e) { return null; }
     }
 
     private static String text(JsonNode n, String f) {

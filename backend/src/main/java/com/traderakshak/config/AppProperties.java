@@ -11,6 +11,9 @@ public class AppProperties {
     private String version = "11.4";
     private String sebiDisclaimer;
     private int dataRetentionYears = 5;
+    private boolean seedDemoUsers;            // sample logins with published passwords; development only
+    private boolean deactivateDemoAccounts;   // one start with this on switches those logins off
+    private String firstAdminPassword;        // for the super admin of a brand-new database
 
     private Jwt jwt = new Jwt();
     private Cors cors = new Cors();
@@ -47,6 +50,8 @@ public class AppProperties {
         private int maxFailedLogins = 5;
         private int lockoutMinutes = 30;
         private String fernetKey;         // PAN encryption key (BRD §17 L4)
+        private String credentialKey;     // encrypts stored broker logins; empty = a key file in keyDir
+        private String keyDir;            // where LocalKeys keeps the secrets it creates
     }
 
     @Data

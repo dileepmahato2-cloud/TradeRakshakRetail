@@ -142,12 +142,12 @@ const ALL_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
         </div>
 
         <!-- Master Toggle -->
-        <div class="flex items-center justify-between bg-slate-800 rounded-xl p-4 mb-4">
-          <div>
+        <div class="flex items-center justify-between gap-3 bg-slate-800 rounded-xl p-4 mb-4">
+          <div class="min-w-0">
             <div class="font-medium text-white">Feature Enabled</div>
             <div class="text-xs text-slate-400">Master ON/OFF switch. Disabled = all users blocked.</div>
           </div>
-          <label class="flex items-center gap-2 cursor-pointer">
+          <label class="flex items-center gap-2 cursor-pointer flex-shrink-0">
             <input type="checkbox" [(ngModel)]="editForm.isEnabled" class="sr-only" />
             <div class="relative w-12 h-6 rounded-full transition-colors"
               [class]="editForm.isEnabled ? 'bg-green-600' : 'bg-slate-600'"
@@ -192,7 +192,7 @@ const ALL_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
                 <label class="label">Allowed Days</label>
                 <div class="flex flex-wrap gap-2">
                   @for (day of allDays; track day) {
-                    <label class="flex items-center gap-1.5 cursor-pointer bg-slate-700 px-3 py-1.5 rounded-lg hover:bg-slate-600">
+                    <label class="flex items-center gap-1.5 cursor-pointer bg-slate-700 px-3 py-1.5 rounded-lg hover:bg-[color:var(--surface-hover)]">
                       <input type="checkbox"
                         [checked]="isDaySelected(day)"
                         (change)="toggleDay(day, $event)"
@@ -235,7 +235,7 @@ const ALL_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
         <!-- HTTP Status -->
         <div class="mb-5">
           <label class="label">HTTP Status Code When Blocked</label>
-          <select [(ngModel)]="editForm.httpStatus" class="input text-sm w-48">
+          <select [(ngModel)]="editForm.httpStatus" class="input text-sm w-auto max-w-full">
             <option [value]="423">423 — Schedule Lock (market hours)</option>
             <option [value]="403">403 — Forbidden (role/plan)</option>
             <option [value]="503">503 — Service Unavailable (maintenance)</option>

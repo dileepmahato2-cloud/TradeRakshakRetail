@@ -94,7 +94,7 @@ public class DataController {
     public ResponseEntity<ApiResponse<Map<String,Object>>> overview(@AuthenticationPrincipal User u) {
         return ResponseEntity.ok(ApiResponse.ok(Map.of(
             "dataTypes", DATA_TYPES,
-            "backendTables", discoverBackendTables(),
+            "backendTables", browsableTables(),
             "activeActivity", activityFor(u),
             "dependentSections", dependentSections(),
             "manualUploadRules", Map.of(
@@ -1321,7 +1321,7 @@ public class DataController {
 
     @GetMapping("/backend-tables")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> backendTables(@AuthenticationPrincipal User u) {
-        return ResponseEntity.ok(ApiResponse.ok(discoverBackendTables()));
+        return ResponseEntity.ok(ApiResponse.ok(browsableTables()));
     }
 
     @GetMapping("/backend-tables/{key}/download")
@@ -2059,9 +2059,31 @@ public class DataController {
         return Map.of("key", key, "label", label, "tableName", tableName, "description", description);
     }
     private Optional<Map<String, Object>> findBackendTable(String key) {
-        return discoverBackendTables().stream()
+        return browsableTables().stream()
             .filter(t -> key.equalsIgnoreCase(String.valueOf(t.get("key"))))
             .findFirst();
+    }
+
+    /**
+     * Tables that hold passwords, broker logins or keys, or decide who may do what. They are never
+     * listed, downloaded, filled or emptied here, whoever asks: one uploaded row in "users" would
+     * be a new super admin. Backups still include them.
+     */
+    private static final Set<String> PRIVATE_TABLES = Set.of(
+        "users", "institutions", "broker_credentials", "broker_sessions", "password_reset_tokens",
+        "mfa_settings", "api_usage_log", "event_sources", "agent_kyc", "permissions", "role_permissions",
+        "institution_role_permissions", "user_trading_permissions", "user_management_audit",
+        "login_activity", "audit_log",
+        "qualified_lists", "qualified_runs", "qualified_stocks");
+
+    static boolean isPrivateTable(String tableName) {
+        return tableName == null || tableName.toLowerCase(Locale.ROOT).startsWith("acl_")
+            || PRIVATE_TABLES.contains(tableName.toLowerCase(Locale.ROOT));
+    }
+
+    private List<Map<String, Object>> browsableTables() {
+        return discoverBackendTables().stream()
+            .filter(t -> !isPrivateTable(String.valueOf(t.get("tableName")))).toList();
     }
     @SuppressWarnings("unchecked")
     private List<String> getColumns(String tableName) {

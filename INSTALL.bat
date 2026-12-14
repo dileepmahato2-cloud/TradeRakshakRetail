@@ -32,14 +32,13 @@ if not exist "logs"    mkdir logs    2>nul
 :: ── CREATE .env IF MISSING ─────────────────────────────────────────
 if exist ".env" goto :env_done
 echo  [..] Creating settings file...
-set "RAND=%RANDOM%%RANDOM%"
 (
 echo SPRING_PROFILE=dev
 echo DATABASE_URL=jdbc:postgresql://localhost:5432/traderakshak
 echo DB_DRIVER=org.postgresql.Driver
 echo POSTGRES_USER=postgres
 echo POSTGRES_PASSWORD=123456
-echo JWT_SECRET=TR2026-%RAND%-SecureKey-TradeRakshak
+echo JWT_SECRET=
 echo FERNET_KEY=
 echo SMTP_HOST=smtp.gmail.com
 echo SMTP_PORT=587
@@ -281,7 +280,9 @@ echo.
 :launch
 echo  [4/5] Reading settings...
 set "APP_PORT=8080"
-set "JWT_SECRET=TR2026-DefaultKey"
+:: Empty on purpose: the application then creates its own sign-in key in data\keys. A default
+:: written here would be the same on every machine, and anyone could forge a login with it.
+set "JWT_SECRET="
 set "LOG_LEVEL=INFO"
 set "DATABASE_URL=jdbc:postgresql://localhost:5432/traderakshak"
 set "DB_DRIVER=org.postgresql.Driver"
@@ -296,6 +297,11 @@ for /f "usebackq tokens=1,* delims==" %%a in (".env") do (
     if "%%a"=="POSTGRES_USER" set "POSTGRES_USER=%%b"
     if "%%a"=="POSTGRES_PASSWORD" set "POSTGRES_PASSWORD=%%b"
     if "%%a"=="JAVA_HEAP_OPTS" set "JAVA_HEAP_OPTS=%%b"
+    if "%%a"=="CREDENTIAL_KEY" set "CREDENTIAL_KEY=%%b"
+    if "%%a"=="KEY_DIR" set "KEY_DIR=%%b"
+    if "%%a"=="SEED_DEMO_USERS" set "SEED_DEMO_USERS=%%b"
+    if "%%a"=="DEACTIVATE_DEMO_ACCOUNTS" set "DEACTIVATE_DEMO_ACCOUNTS=%%b"
+    if "%%a"=="FIRST_ADMIN_PASSWORD" set "FIRST_ADMIN_PASSWORD=%%b"
 )
 :: Same default as START.bat, and the same .env override, so the two launch alike.
 if not defined JAVA_HEAP_OPTS set "JAVA_HEAP_OPTS=-Xms512m -Xmx2048m"
@@ -366,7 +372,9 @@ echo    open manually at:  http://localhost:%APP_PORT%
 echo.
 echo    Login:
 echo      Email    : superadmin@traderakshak.local
-echo      Password : Admin@123
+echo      Password : your own. On a new database the first password is
+echo                 written to data\FIRST-LOGIN.txt - change it, then
+echo                 delete that file.
 echo.
 echo    DO NOT close this window while using the application.
 echo    To stop the app: press Ctrl+C  or  run STOP.bat

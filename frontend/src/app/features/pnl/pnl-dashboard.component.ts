@@ -20,7 +20,7 @@ import { ApiService } from '../../core/services/api.service';
   imports: [CommonModule, FormsModule],
   styles: [`
     :host{display:block}
-    .btn{border:1px solid var(--border-strong);border-radius:7px;padding:8px 13px;font-size:12px;font-weight:800;cursor:pointer;color:var(--text);background:var(--surface-raised)}
+    .btn{border:1px solid var(--border-strong);border-radius:7px;padding:8px 13px;font-size:12px;font-weight:800;cursor:pointer;color:var(--text);background:var(--surface-raised);white-space:nowrap}
     .btn:disabled{opacity:.5;cursor:default}
     .primary{background:var(--bg-2563eb, #2563eb);border-color:var(--bd-2563eb, #2563eb);color:#fff}
     .input{background:var(--bg-deep);border:1px solid var(--border-strong);border-radius:6px;color:var(--tx-ffffff, #fff);padding:9px 10px;font-size:12px;width:100%}
@@ -28,7 +28,7 @@ import { ApiService } from '../../core/services/api.service';
     .card{background:var(--surface-sunken);border:1px solid var(--border);border-radius:10px}
     .good{color:var(--tx-5ff5cd, #5ff5cd)}.danger{color:var(--tx-ff6b6b, #ff6b6b)}
     th,td{padding:8px 10px;border-bottom:1px solid var(--border);text-align:left;font-size:11.5px;white-space:nowrap}
-    th{color:var(--tx-c8d8ef, #c8d8ef);background:var(--surface);font-size:10px;text-transform:uppercase;letter-spacing:.4px}
+    th{color:var(--tx-c8d8ef, #c8d8ef);background:var(--surface);font-size:10px;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap}
     .kpi{background:var(--surface-sunken);border:1px solid var(--border);border-radius:8px;padding:9px 11px;min-width:0}
     .kpi-l{font-size:9px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .kpi-v{font-size:clamp(14px,1.3vw,19px);font-weight:800;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -248,7 +248,7 @@ import { ApiService } from '../../core/services/api.service';
               title="Runs the stop-loss, trailing-stop, target and time-exit rules now instead of waiting for the next minute.">
         {{ sweeping() ? 'Running...' : 'Run Exit Sweep' }}</button>
     </div>
-    <table style="width:100%;border-collapse:collapse;min-width:1100px;">
+    <table style="width:100%;border-collapse:collapse;">
       <thead><tr>
         <th>Symbol</th><th>Strategy</th><th style="text-align:right">Qty</th>
         <th style="text-align:right">Entry</th><th style="text-align:right">Current</th>
@@ -309,7 +309,7 @@ import { ApiService } from '../../core/services/api.service';
       </select>
       <button class="btn" style="font-size:10px;padding:5px 10px;" (click)="loadAudit()">Refresh</button>
     </div>
-    <table style="width:100%;border-collapse:collapse;min-width:980px;">
+    <table style="width:100%;border-collapse:collapse;">
       <thead><tr>
         <th>When</th><th>Event</th><th>Strategy</th><th>Mode</th>
         <th>Symbol(s)</th><th>Status</th><th>Detail</th>

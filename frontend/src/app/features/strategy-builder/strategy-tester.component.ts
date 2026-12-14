@@ -199,8 +199,8 @@ import { ApiService } from '../../core/services/api.service';
     .tile { background:var(--surface-sunken); border:1px solid var(--border); border-radius:8px; padding:8px 10px; }
     .tile-lbl { font-size:9px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.5px; }
     .tile-val { font-size:16px; font-weight:800; margin-top:2px; }
-    .th { font-size:9px; text-transform:uppercase; letter-spacing:.5px; padding:6px 9px; text-align:left; }
-    .td { padding:6px 9px; color:var(--text); }
+    .th { font-size:9px; text-transform:uppercase; letter-spacing:.5px; padding:6px 9px; text-align:left; white-space:nowrap; }
+    .td { padding:6px 9px; color:var(--text); white-space:nowrap; }
     .tr { text-align:right; }
   `]
 })

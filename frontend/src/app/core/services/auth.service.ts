@@ -2,14 +2,16 @@ import { Injectable, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { map, tap } from 'rxjs/operators';
-import { Observable, shareReplay, throwError } from 'rxjs';
+import { Observable, of, shareReplay, throwError } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { environment } from '../../../environments/environment';
 import { ScreenCacheService } from './screen-cache.service';
 
 export interface AuthUser {
   token: string; refreshToken: string;
-  trUserId: string; name: string; email: string;
+  trUserId: string; name: string; email: string; username?: string;
+  /** Set while somebody else knows the password: the server refuses everything but changing it. */
+  mustChangePassword?: boolean;
   role: string; userType: string;
   plan: string; planExpiry: string; planStatus: string;
   sebiDisclaimer: string;
@@ -31,10 +33,31 @@ export class AuthService {
   constructor(private http: HttpClient, private router: Router,
               private screenCache: ScreenCacheService) {}
 
-  login(email: string, password: string, consent: boolean) {
+  login(email: string, password: string, consent: boolean, loginType: string) {
     return this.http.post<ApiResponse<AuthUser>>(`${this.API}/auth/login`,
-      { email, password, consent }).pipe(
+      { email, password, consent, loginType }).pipe(
       tap(res => { if (res.success && res.data) { this.screenCache.clear(); this.storeUser(res.data); } }));
+  }
+
+  /** Every other session of this login ends; this one goes on with the new tokens. */
+  changePassword(currentPassword: string, newPassword: string) {
+    return this.http.post<ApiResponse<AuthUser>>(`${this.API}/auth/change-password`, { currentPassword, newPassword }).pipe(
+      tap(res => { if (res.success && res.data) { this.screenCache.clear(); this.storeUser(res.data); } }));
+  }
+
+  passwordDue(): boolean { return !!this.currentUser()?.mustChangePassword; }
+
+  /** The server said so before this browser knew: the password was reset while it was open. */
+  markPasswordDue() {
+    const u = this.currentUser();
+    if (u && !u.mustChangePassword) { u.mustChangePassword = true; localStorage.setItem(this.USER_KEY, JSON.stringify(u)); this.currentUser.set({ ...u }); }
+    this.router.navigate(['/change-password']);
+  }
+
+  /** Whether the site lets people create their own login. Closed when the answer is unknown. */
+  registrationOpen(): Observable<boolean> {
+    return this.http.get<ApiResponse<{ selfRegistration: boolean }>>(`${this.API}/auth/options`).pipe(
+      map(res => !!res.data?.selfRegistration), catchError(() => of(false)));
   }
 
   register(payload: any) {
@@ -43,7 +66,8 @@ export class AuthService {
   }
 
   logout() {
-    this.http.post(`${this.API}/auth/logout`, {}).subscribe();
+    // Sent with the token still in place: the server ends this session. Nothing to end without one.
+    if (this.getToken()) this.http.post(`${this.API}/auth/logout`, {}).pipe(catchError(() => of(null))).subscribe();
     localStorage.removeItem(this.TOKEN_KEY);
     localStorage.removeItem(this.REFRESH_KEY);
     localStorage.removeItem(this.USER_KEY);
@@ -92,6 +116,10 @@ export class AuthService {
   isAdmin(): boolean {
     const t = this.getUserType().toLowerCase();
     return ['super_admin','platform_admin','institution_admin','admin'].includes(t);
+  }
+  /** Runs the whole platform. An institute admin does not: the server refuses them these screens. */
+  isOperator(): boolean {
+    return ['super_admin','platform_admin','admin'].includes(this.getUserType().toLowerCase());
   }
   isSuperAdmin(): boolean {
     const t = this.getUserType();

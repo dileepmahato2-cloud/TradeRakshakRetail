@@ -3,13 +3,10 @@ import { CommonModule } from '@angular/common';
 import { RouterLink, RouterLinkActive, RouterOutlet, Router, NavigationEnd } from '@angular/router';
 import { Subscription, filter } from 'rxjs';
 import { AuthService } from './core/services/auth.service';
+import { AccessService, NavGroup, NavItem } from './core/services/access.service';
 import { LivePriceService } from './core/services/live-price.service';
 import { SyncBannerComponent } from './shared/sync-banner.component';
 import { ThemeService, ThemeChoice } from './core/services/theme.service';
-
-/** One sidebar entry. The icon is the d attribute of a 24x24 stroked path. */
-interface NavItem { route: string; label: string; icon: string; }
-interface NavGroup { label: string; adminOnly?: boolean; items: NavItem[]; }
 
 @Component({
   selector: 'app-root',
@@ -64,21 +61,43 @@ interface NavGroup { label: string; adminOnly?: boolean; items: NavItem[]; }
 
       <!-- Tapping any link closes the drawer; the click bubbles up to here. -->
       <nav class="flex-1 overflow-y-auto px-3 pb-3 pt-1" (click)="onNavClick($event)">
-        @for (group of navGroups; track group.label) {
-          @if (!group.adminOnly || auth.isAdmin()) {
+        @for (group of navGroups(); track group.label) {
             <div class="nav-group">{{ group.label }}</div>
             <div class="space-y-0.5">
               @for (item of group.items; track item.route) {
-                <a [routerLink]="item.route" routerLinkActive="active" class="nav-link">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-                       stroke-linecap="round" stroke-linejoin="round" class="nav-ico" aria-hidden="true">
-                    <path [attr.d]="item.icon"/>
-                  </svg>
-                  <span class="truncate">{{ item.label }}</span>
-                </a>
+                @if (item.children; as children) {
+                  <button type="button" class="nav-link w-full" [class.nav-parent-on]="inSection(item)"
+                          (click)="toggleMenu(item.route)" [attr.aria-expanded]="openMenus.has(item.route)"
+                          [attr.aria-controls]="'nav-sub' + item.route">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                         stroke-linecap="round" stroke-linejoin="round" class="nav-ico" aria-hidden="true">
+                      <path [attr.d]="item.icon"/>
+                    </svg>
+                    <span class="truncate flex-1 text-left">{{ item.label }}</span>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                         stroke-linejoin="round" class="w-3.5 h-3.5 flex-shrink-0 transition-transform"
+                         [style.transform]="openMenus.has(item.route) ? 'rotate(90deg)' : 'none'" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+                  </button>
+                  @if (openMenus.has(item.route)) {
+                    <div class="nav-sub space-y-0.5" [id]="'nav-sub' + item.route">
+                      @for (child of children; track child.route) {
+                        <a [routerLink]="child.route" routerLinkActive="active" class="nav-link nav-child">
+                          <span class="truncate">{{ child.label }}</span>
+                        </a>
+                      }
+                    </div>
+                  }
+                } @else {
+                  <a [routerLink]="item.route" routerLinkActive="active" class="nav-link">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                         stroke-linecap="round" stroke-linejoin="round" class="nav-ico" aria-hidden="true">
+                      <path [attr.d]="item.icon"/>
+                    </svg>
+                    <span class="truncate">{{ item.label }}</span>
+                  </a>
+                }
               }
             </div>
-          }
         }
       </nav>
 
@@ -88,7 +107,7 @@ interface NavGroup { label: string; adminOnly?: boolean; items: NavItem[]; }
             <span class="avatar flex-shrink-0">{{ initials() }}</span>
             <span class="min-w-0 leading-tight">
               <span class="block text-[13px] font-medium text-[color:var(--text)] truncate">{{ u.name }}</span>
-              <span class="block text-[11px] text-slate-500 truncate">{{ u.role }}@if (u.plan) { · {{ u.plan }} }</span>
+              <span class="block text-[11px] text-slate-500 truncate">{{ access.info()?.roleLabel || u.role }}@if (u.plan) { · {{ u.plan }} }</span>
             </span>
           </div>
         }
@@ -161,13 +180,13 @@ interface NavGroup { label: string; adminOnly?: boolean; items: NavItem[]; }
             <span class="status-dot"></span>
             <span class="hidden sm:inline">{{ feedLabel() }}</span>
           </span>
-          <span class="hidden md:inline-flex items-center text-[12px] font-medium text-slate-400 tabular" [title]="'India Standard Time'">{{ istNow() }}</span>
+          <span class="hidden md:inline-flex items-center whitespace-nowrap text-[12px] font-medium text-slate-400 tabular" [title]="'India Standard Time'">{{ istNow() }}</span>
         </div>
         @if (auth.currentUser(); as u) {
           <div class="hidden md:flex items-center gap-2.5 pl-3 ml-1 border-l border-[color:var(--border)]">
-            <span class="text-right leading-tight">
+            <span class="text-right leading-tight whitespace-nowrap">
               <span class="block text-[12.5px] font-medium text-[color:var(--text-2)]">{{ u.name }}</span>
-              <span class="block text-[11px] text-slate-500">{{ u.role }}</span>
+              <span class="block text-[11px] text-slate-500">{{ access.info()?.roleLabel || u.role }}</span>
             </span>
             <span class="avatar">{{ initials() }}</span>
           </div>
@@ -193,41 +212,8 @@ interface NavGroup { label: string; adminOnly?: boolean; items: NavItem[]; }
   `
 })
 export class AppComponent implements OnDestroy {
-  /**
-   * The sidebar, in display order. Same links, labels and admin gating the hand-written
-   * list had; kept as data so the top bar can name the page the user is on.
-   */
-  readonly navGroups: NavGroup[] = [
-    { label: 'Market Analytics', items: [
-      { route: '/market-breadth', label: 'Stock Tracker Dashboard', icon: 'M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z' },
-      { route: '/stock-tracker',  label: 'Stock Upload',            icon: 'M12 15V4m0 0L8 8m4-4l4 4M4 15v4a1 1 0 001 1h14a1 1 0 001-1v-4' },
-      { route: '/trading',        label: 'Trading',                 icon: 'M3 17l6-6 4 4 8-8M15 7h6v6' },
-      { route: '/journal',        label: 'Trade Journal',           icon: 'M5 4a1 1 0 011-1h13v18H6a1 1 0 01-1-1zM9 7h6M9 11h6M5 17h14' },
-      { route: '/pnl',            label: 'Profit & Loss',           icon: 'M4 20V10M10 20V4M16 20v-7M22 20H2' },
-      { route: '/data',           label: 'Data Warehouse',          icon: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3' },
-      { route: '/events',         label: 'Events Calendar',         icon: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4' },
-      { route: '/broker',         label: 'Broker',                  icon: 'M3 21h18M5 21V10l7-5 7 5v11M10 21v-5h4v5' },
-      { route: '/reports',        label: 'Reports',                 icon: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6' },
-    ]},
-    { label: 'Strategy', items: [
-      { route: '/auto-trade',       label: 'Auto Buy & Sell',  icon: 'M13 3L4 14h7l-1 7 9-11h-7z' },
-      { route: '/strategy-builder', label: 'Strategy Builder', icon: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14v6M14 17h6' },
-      { route: '/strategy-tester',  label: 'Strategy Tester',  icon: 'M9 3h6M10 3v6l-5 9a2 2 0 002 3h10a2 2 0 002-3l-5-9V3' },
-    ]},
-    { label: 'User Management', items: [
-      { route: '/user-hierarchy', label: 'User Hierarchy', icon: 'M12 3v5M5 13v-2.5h14V13M10 3h4v5h-4zM3 13h4v5H3zM17 13h4v5h-4z' },
-    ]},
-    { label: 'Administration', adminOnly: true, items: [
-      { route: '/users',                label: 'Users',          icon: 'M16 19v-1a4 4 0 00-4-4H6a4 4 0 00-4 4v1M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM22 19v-1a4 4 0 00-3-3.9M16 4.1a3.5 3.5 0 010 6.8' },
-      { route: '/admin/unusual-alerts', label: 'Unusual Alerts', icon: 'M6 16v-5a6 6 0 1112 0v5l2 2H4zM10 21h4' },
-    ]},
-    { label: 'Settings', items: [
-      { route: '/indicator-settings', label: 'Indicator Engine', icon: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4' },
-      { route: '/profile',            label: 'Profile',          icon: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0' },
-      { route: '/issues',             label: 'Issues',           icon: 'M12 8v5M12 16.5v.5M10.3 3.9L2.6 17a2 2 0 001.7 3h15.4a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z' },
-      { route: '/feedback',           label: 'Feedback',         icon: 'M4 5h16v11H9l-5 4z' },
-    ]},
-  ];
+  /** The sidebar: the server sends the entries this login may open, in display order. */
+  navGroups(): NavGroup[] { return this.access.info()?.menu || []; }
 
   /** Label of the nav entry the current URL falls under, shown in the top bar; '' off the nav. */
   pageTitle = '';
@@ -257,21 +243,38 @@ export class AppComponent implements OnDestroy {
   @HostListener('document:click')
   closeThemeMenu(): void { this.themeMenuOpen = false; }
 
-  constructor(public auth: AuthService, private router: Router, public livePrices: LivePriceService,
+  constructor(public auth: AuthService, public access: AccessService, private router: Router, public livePrices: LivePriceService,
               public theme: ThemeService) {
     // A drawer left open across a route change would cover the page the user just asked for.
     // Closing on NavigationEnd also covers navigation that did not come from a nav tap -
     // a redirect, a back gesture, or a link inside the page content.
     this.routerSub = this.router.events
       .pipe(filter(e => e instanceof NavigationEnd))
-      .subscribe(() => { this.navOpen = false; this.pageTitle = this.titleFor(this.router.url); });
+      .subscribe(() => {
+        this.navOpen = false;
+        this.pageTitle = this.titleFor(this.router.url);
+        // Arriving on a page under a parent entry opens that entry, however the page was reached.
+        for (const g of this.navGroups()) for (const i of g.items) if (i.children && this.inSection(i)) this.openMenus.add(i.route);
+      });
+  }
+
+  /** Parent entries whose pages are showing in the sidebar. */
+  readonly openMenus = new Set<string>();
+
+  toggleMenu(route: string): void {
+    if (!this.openMenus.delete(route)) this.openMenus.add(route);
+  }
+
+  inSection(item: NavItem): boolean {
+    const path = this.router.url.split(/[?#]/)[0];
+    return path === item.route || path.startsWith(item.route + '/');
   }
 
   /** The longest nav route that prefixes the path, so /strategy-builder/classic still names its section. */
   private titleFor(url: string): string {
     const path = url.split(/[?#]/)[0];
-    let best: NavItem | null = null;
-    for (const g of this.navGroups) for (const i of g.items) {
+    let best: { route: string; label: string } | null = null;
+    for (const g of this.navGroups()) for (const i of g.items.flatMap((x): { route: string; label: string }[] => [x, ...(x.children || [])])) {
       if ((path === i.route || path.startsWith(i.route + '/')) && (!best || i.route.length > best.route.length)) best = i;
     }
     return best ? best.label : '';
@@ -330,6 +333,6 @@ export class AppComponent implements OnDestroy {
 
   isAuthPage(): boolean {
     const url = this.router.url;
-    return url.startsWith('/login') || url.startsWith('/register');
+    return /^\/(login|register)([/?#]|$)/.test(url) || (url.startsWith('/change-password') && this.auth.passwordDue());
   }
 }

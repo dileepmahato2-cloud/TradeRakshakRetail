@@ -53,11 +53,11 @@ type MatchRow = {
     .input, .select, .textarea { width:100%; background:var(--field); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:9px 10px; font-size:12px; outline:none; }
     .textarea { min-height:190px; resize:vertical; line-height:1.55; font-family:inherit; }
     .btn { border:0; border-radius:6px; padding:8px 11px; font-size:12px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px; white-space:nowrap; }
-    .btn-primary { background:var(--accent); color:var(--tx-05201d, #05201d); }
+    .btn-primary { background:var(--accent); color:#05201d; }
     .btn-secondary { background:var(--panel2); color:var(--text); border:1px solid var(--line); }
     .btn-warn { background:var(--accent2); color:var(--tx-1f1300, #1f1300); }
     .btn-danger { background:var(--danger); color:#fff; }
-    .chip { display:inline-flex; align-items:center; gap:5px; padding:4px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); font-size:11px; font-weight:700; }
+    .chip { display:inline-flex; align-items:center; gap:5px; padding:4px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); font-size:11px; font-weight:700; white-space:nowrap; }
     .metric { background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:10px; min-height:70px; }
     .metric .label { color:var(--muted); font-size:10px; text-transform:uppercase; font-weight:800; }
     .metric .value { color:var(--text); font-size:20px; font-weight:900; margin-top:4px; }
@@ -106,7 +106,7 @@ type MatchRow = {
     .btn-tiny { padding:5px 9px; font-size:11px; white-space:nowrap; }
     /* Fields laid across the full page width, wrapping only when they genuinely cannot fit. */
     .field-row { display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(128px,1fr)); }
-    .metric-row { display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); }
+    .metric-row { display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); }
     .table-wrap { overflow-x:auto; }
     table { width:100%; border-collapse:collapse; min-width:1120px; }
     th { background:var(--panel2); color:var(--text); text-align:left; padding:9px 10px; border-bottom:1px solid var(--line); font-size:11px; white-space:nowrap; }

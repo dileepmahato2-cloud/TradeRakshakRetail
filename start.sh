@@ -26,7 +26,11 @@ fi
 set -a; source "$APP_DIR/.env" 2>/dev/null || true; set +a
 APP_PORT="${PORT:-8080}"
 
-if pgrep -f "traderakshak-backend" >/dev/null 2>&1; then
+# The running app, whatever the jar is called: backend/target/traderakshak-backend-*.jar from a
+# build, or a traderakshak.jar copied in by hand (start-server.sh's default). Matching only
+# "traderakshak-backend" missed the second, so stop.sh said "Not running" while it ran.
+APP_PAT='traderakshak[^/ ]*\.jar'
+if pgrep -f "$APP_PAT" >/dev/null 2>&1; then
     echo ""
     echo "  TradeRakshak is ALREADY RUNNING - open http://localhost:${APP_PORT}"
     echo "  To restart: ./stop.sh, then ./start.sh"
@@ -84,6 +88,22 @@ if [ -n "$BUILD" ]; then
         echo "       changes are NOT running until the build succeeds. Ctrl+C to cancel."
         echo ""
         sleep 10
+    fi
+fi
+
+# Back up before Flyway can change the schema - and ONLY then. PREDEPLOY-BACKUP.sh --if-pending
+# compares the migration files with flyway_schema_history: no pending migration, no backup, so
+# an ordinary restart is not slowed by a dump. When it does back up and the backup fails, the
+# app does not start: applying a schema change with no backup is how data gets lost.
+if [ -f "$APP_DIR/PREDEPLOY-BACKUP.sh" ] && [ "${SKIP_MIGRATION_BACKUP:-0}" != "1" ]; then
+    echo ""
+    echo "  [..] Checking for database migrations in this build..."
+    if ! bash "$APP_DIR/PREDEPLOY-BACKUP.sh" --if-pending < /dev/null; then
+        echo "" >&2
+        echo "  [!!] Not starting: this build changes the database and the backup before it failed." >&2
+        echo "       Fix the problem shown above and run ./start.sh again." >&2
+        echo "       To start WITHOUT a backup (not recommended):  SKIP_MIGRATION_BACKUP=1 ./start.sh" >&2
+        exit 1
     fi
 fi
 

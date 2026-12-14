@@ -164,7 +164,7 @@ const EXAMPLE_PROMPTS = [
                   <div class="bg-slate-800 rounded-lg p-3 text-xs">
                     <div class="flex items-center justify-between gap-2">
                       <span class="font-semibold text-white">{{ rule.factor }}</span>
-                      <span class="text-blue-300">{{ rule.points }}</span>
+                      <span class="text-blue-300 whitespace-nowrap flex-shrink-0">{{ rule.points }}</span>
                     </div>
                     <div class="text-slate-400 mt-1">{{ rule.rule }}</div>
                   </div>
@@ -177,7 +177,7 @@ const EXAMPLE_PROMPTS = [
                 @for (rule of result.nextDayPredictionModel.stockScoring; track rule.factor) {
                   <div class="bg-slate-800 rounded-lg p-3 text-xs flex items-center justify-between gap-2">
                     <span class="font-semibold text-white">{{ rule.factor }}</span>
-                    <span class="text-blue-300">{{ rule.points }}</span>
+                    <span class="text-blue-300 whitespace-nowrap flex-shrink-0">{{ rule.points }}</span>
                   </div>
                 }
               </div>

@@ -137,6 +137,10 @@
   --shadow-card: 0 1px 2px rgba(15, 23, 42, .04), 0 6px 18px -10px rgba(15, 23, 42, .14);
   --primary-glow: 0 6px 16px -8px rgba(37, 99, 235, .45);
 }
+:root[data-theme="light"] .nav-link.active { color: var(--primary-text); }
+:root[data-theme="light"] .text-gold { color: var(--tx-a86c00, #a86c00); }
+:root[data-theme="light"] .btn-green { background: linear-gradient(180deg, var(--bg-16a34a, #16a34a) 0%, var(--bg-15803d, #15803d) 100%); }
+:root[data-theme="light"] .app-sidebar { background: var(--bg-deep); box-shadow: none; }
 :root[data-theme="light"] body {
   background-image:
     radial-gradient(1100px 560px at 18% -12%, rgba(37, 99, 235, .05), transparent 62%),
@@ -160,7 +164,7 @@
     accent-color: var(--primary);
   }
   * { box-sizing: border-box; }
-  ::selection { background: rgba(var(--primary-rgb) / .45); color: #fff; }
+  ::selection { background: rgba(var(--primary-rgb) / .45); color: var(--tx-ffffff, #fff); }
 
   /* Figures line up in columns without every table having to ask for it. */
   td, .tabular { font-variant-numeric: tabular-nums; }
@@ -250,9 +254,18 @@
     border-radius: var(--radius-lg); padding: 1.25rem; box-shadow: var(--shadow-card);
   }
   .card-header {
-    display: flex; align-items: center; justify-content: space-between; gap: .75rem;
+    display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap;
     font-size: 1rem; font-weight: 600; color: var(--text); margin-bottom: 1rem;
   }
+
+  /* ── Label / value rows ──────────────────────────────────────────────
+     "Name   John" on one line: the label keeps its width, the value takes the rest and wraps
+     only when it genuinely cannot fit. Add .kv-trunc to cut a long value with an ellipsis
+     where losing its end is acceptable (ids, paths). */
+  .kv { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; min-width: 0; }
+  .kv > :first-child { flex-shrink: 0; max-width: 65%; }   /* the cap keeps a long label from pushing the value off a phone screen */
+  .kv > :last-child { flex: 1 1 auto; min-width: 0; text-align: right; overflow-wrap: anywhere; }
+  .kv-trunc > :last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   /* ── Tables ──────────────────────────────────────────────────────────── */
   .table-base { width: 100%; font-size: .875rem; border-collapse: collapse; }
@@ -269,13 +282,14 @@
   .tbl-hdr, .tbl-hdr-sort {
     background: var(--table-head); color: var(--text-2); font-size: 11px; font-weight: 600;
     letter-spacing: .01em; padding: 9px 10px; text-align: left; border-bottom: 1px solid var(--border-strong);
+    white-space: nowrap;   /* a header on two lines doubles the row height; the table scrolls sideways instead */
   }
   .tbl-hdr-sort { cursor: pointer; user-select: none; white-space: nowrap; transition: background-color .1s, color .1s; }
   .tbl-hdr-sort:hover { background: var(--surface-hover); color: var(--tx-ffffff, #fff); }
   .tbl-row { border-bottom: 1px solid var(--border); transition: background-color .1s; }
   .tbl-row:hover { background: rgb(var(--surface-hover-rgb) / .55); }
   .tbl-cell { font-size: 11px; padding: 8px 10px; color: var(--text-2); }
-  .tbl-cell-num { font-size: 11px; padding: 8px 10px; color: var(--text-2); text-align: right;
+  .tbl-cell-num { font-size: 11px; padding: 8px 10px; color: var(--text-2); text-align: right; white-space: nowrap;
     font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 
   .pager { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
@@ -320,13 +334,18 @@
     transition: background-color .15s, color .15s;
   }
   .nav-link:hover { color: var(--text); background: rgb(var(--surface-hover-rgb) / .7); }
-  .nav-link.active { color: #fff; border-color: rgb(var(--primary-rgb) / .32);
+  .nav-link.active { color: var(--tx-ffffff, #fff); border-color: rgb(var(--primary-rgb) / .32);
     background: linear-gradient(90deg, rgb(var(--primary-rgb) / .24) 0%, rgb(var(--primary-rgb) / .07) 100%);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04); }
   .nav-link.active::before {
     content: ''; position: absolute; left: -.5rem; top: .375rem; bottom: .375rem; width: 3px;
     border-radius: 0 3px 3px 0; background: var(--primary-text);
   }
+  /* Pages under a parent entry: indented behind a hairline. The parent is marked, not filled, while
+     one of its pages is open - the page itself carries the active style. */
+  .nav-sub { margin-left: 1.05rem; padding-left: .5rem; border-left: 1px solid var(--border); }
+  .nav-child { min-height: 32px; font-size: .8125rem; }
+  .nav-parent-on { color: var(--text); }
   .nav-link .nav-ico { width: 1rem; height: 1rem; flex-shrink: 0; opacity: .8; }
   .nav-link.active .nav-ico { opacity: 1; color: var(--primary-text); }
   .nav-group { padding: .875rem .625rem .375rem; font-size: .6875rem; font-weight: 600;
@@ -351,7 +370,7 @@
   }
   .avatar {
     width: 2rem; height: 2rem; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center;
-    font-size: 12px; font-weight: 700; letter-spacing: .02em; color: var(--tx-e0ecff, #e0ecff);
+    font-size: 12px; font-weight: 700; letter-spacing: .02em; color: #e0ecff;
     background: linear-gradient(135deg, var(--bg-2f5fe6, #2f5fe6) 0%, var(--bg-1b3a8f, #1b3a8f) 100%);
     box-shadow: 0 0 0 2px var(--bg-deep), 0 0 0 3px rgb(var(--primary-rgb) / .45);
   }

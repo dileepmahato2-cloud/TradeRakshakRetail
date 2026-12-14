@@ -13,13 +13,13 @@ import { Subscription } from 'rxjs';
   standalone: true,
   imports: [CommonModule, FormsModule],
   styles: [`
-    :host{display:block;min-height:100vh;background:var(--bg);color:var(--text)}.page{padding:20px}.hero{background:linear-gradient(120deg,var(--surface-raised),var(--bg-0d2e37, #0d2e37));border:1px solid var(--border-strong);border-top:3px solid var(--bd-16d6a4, #16d6a4);border-radius:8px;padding:20px;margin-bottom:14px}.title{font-size:28px;font-weight:900;color:var(--tx-ffffff, #fff)}.subtle{color:var(--tx-93b4d8, #93b4d8);font-size:12px}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.tabs button{border:1px solid var(--border-strong);background:var(--surface-sunken);color:var(--tx-bcd2ea, #bcd2ea);border-radius:7px;padding:10px 14px;font-weight:900;cursor:pointer}.tabs button.active{background:var(--bg-1d7be8, #1d7be8);color:#fff}.grid{display:grid;gap:14px}.widgets{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-bottom:14px}.widget,.panel{background:var(--surface);border:1px solid var(--border);border-radius:8px}.widget{padding:12px}.widget .value{font-size:21px;font-weight:900;color:var(--tx-ffffff, #fff);margin-top:6px}.panel{padding:16px}.panel-title{font-size:18px;font-weight:900;color:var(--tx-ffffff, #fff);margin-bottom:12px}.trade-layout{display:grid;grid-template-columns:minmax(340px,1.05fr) minmax(320px,.95fr);gap:14px}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}label{display:block;color:var(--tx-93b4d8, #93b4d8);font-size:12px;margin-bottom:5px}.input,.select,.textarea{width:100%;background:var(--surface-sunken);border:1px solid var(--border-strong);border-radius:6px;color:var(--tx-ffffff, #fff);padding:9px 10px;min-height:38px}.textarea{min-height:90px;resize:vertical}.seg{display:flex;background:var(--surface-sunken);border:1px solid var(--border-strong);border-radius:7px;overflow:hidden}.seg button{flex:1;border:0;background:transparent;color:var(--tx-bcd2ea, #bcd2ea);padding:10px;font-weight:800;cursor:pointer}.seg button.active{background:var(--primary);color:#fff}.seg button.sell.active{background:var(--bg-dc2626, #dc2626)}.btn{border:1px solid var(--border-strong);border-radius:7px;padding:10px 14px;font-size:12px;font-weight:900;cursor:pointer;color:var(--text);background:var(--surface-raised)}.btn.primary{background:var(--bg-2563eb, #2563eb);border-color:var(--bd-2563eb, #2563eb)}.btn.green{background:var(--bg-16803f, #16803f);border-color:var(--bd-22c55e, #22c55e)}.btn.red{background:var(--bg-b91c1c, #b91c1c);border-color:var(--bd-ef4444, #ef4444)}.btn.warn{background:var(--bg-f59e0b, #f59e0b);border-color:var(--bd-f59e0b, #f59e0b);color:var(--surface-sunken)}.btn:disabled{opacity:.5;cursor:not-allowed}.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.calc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.calc div{border:1px solid var(--border);background:var(--surface-sunken);border-radius:7px;padding:9px}.calc strong{display:block;color:var(--tx-ffffff, #fff);font-size:16px;margin-top:3px}.table-wrap{overflow:auto;border:1px solid var(--border);border-radius:7px}table{width:100%;border-collapse:collapse;min-width:820px}th,td{padding:9px 10px;border-bottom:1px solid var(--border);text-align:left;font-size:12px;white-space:nowrap}th{background:var(--primary-soft);color:#fff;text-transform:uppercase;font-size:11px}.chip{display:inline-flex;border:1px solid var(--border-strong);border-radius:999px;padding:4px 8px;font-size:11px;color:var(--text-2)}.ok{border-color:var(--bd-15803d, #15803d);color:var(--tx-86efac, #86efac);background:var(--bg-0d2b1d, #0d2b1d)}.warnchip{border-color:var(--bd-a16207, #a16207);color:var(--tx-facc15, #facc15);background:var(--bg-2a210b, #2a210b)}.bad{border-color:var(--bd-b91c1c, #b91c1c);color:var(--tx-fecaca, #fecaca);background:var(--bg-2b1111, #2b1111)}.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}.confirm{position:fixed;inset:0;background:rgba(0,0,0,.58);display:flex;align-items:center;justify-content:center;z-index:80;padding:16px}.dialog{width:min(560px,100%);background:var(--surface);border:1px solid var(--border-strong);border-radius:8px;padding:20px;box-shadow:0 18px 50px rgba(0,0,0,.4)}.check-row{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;border:1px solid var(--border);border-radius:7px;padding:8px;margin-bottom:8px}.mini{border:1px solid var(--border);border-radius:8px;padding:12px;background:var(--surface-sunken)}@media(max-width:1000px){.trade-layout,.two,.form-grid{grid-template-columns:1fr}}
+    :host{display:block;min-height:100vh;background:var(--bg);color:var(--text)}.page{padding:20px}.hero{background:linear-gradient(120deg,var(--surface-raised),var(--bg-0d2e37, #0d2e37));border:1px solid var(--border-strong);border-top:3px solid var(--bd-16d6a4, #16d6a4);border-radius:8px;padding:20px;margin-bottom:14px}.title{font-size:28px;font-weight:900;color:var(--tx-ffffff, #fff)}.subtle{color:var(--tx-93b4d8, #93b4d8);font-size:12px}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.tabs button{border:1px solid var(--border-strong);background:var(--surface-sunken);color:var(--tx-bcd2ea, #bcd2ea);border-radius:7px;padding:10px 14px;font-weight:900;cursor:pointer}.tabs button.active{background:var(--bg-1d7be8, #1d7be8);color:#fff}.grid{display:grid;gap:14px}.widgets{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-bottom:14px}.widget,.panel{background:var(--surface);border:1px solid var(--border);border-radius:8px}.widget{padding:12px}.widget .value{font-size:21px;font-weight:900;color:var(--tx-ffffff, #fff);margin-top:6px}.panel{padding:16px}.panel-title{font-size:18px;font-weight:900;color:var(--tx-ffffff, #fff);margin-bottom:12px}.trade-layout{display:grid;grid-template-columns:minmax(340px,1.05fr) minmax(320px,.95fr);gap:14px}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}label{display:block;color:var(--tx-93b4d8, #93b4d8);font-size:12px;margin-bottom:5px}.input,.select,.textarea{width:100%;background:var(--surface-sunken);border:1px solid var(--border-strong);border-radius:6px;color:var(--tx-ffffff, #fff);padding:9px 10px;min-height:38px}.textarea{min-height:90px;resize:vertical}.seg{display:flex;background:var(--surface-sunken);border:1px solid var(--border-strong);border-radius:7px;overflow:hidden}.seg button{flex:1;border:0;background:transparent;color:var(--tx-bcd2ea, #bcd2ea);padding:10px;font-weight:800;cursor:pointer}.seg button.active{background:var(--primary);color:#fff}.seg button.sell.active{background:var(--bg-dc2626, #dc2626)}.btn{border:1px solid var(--border-strong);border-radius:7px;padding:10px 14px;font-size:12px;font-weight:900;cursor:pointer;color:var(--text);background:var(--surface-raised);white-space:nowrap}.btn.primary{background:var(--bg-2563eb, #2563eb);border-color:var(--bd-2563eb, #2563eb)}.btn.green{background:var(--bg-16803f, #16803f);border-color:var(--bd-22c55e, #22c55e)}.btn.red{background:var(--bg-b91c1c, #b91c1c);border-color:var(--bd-ef4444, #ef4444)}.btn.warn{background:var(--bg-f59e0b, #f59e0b);border-color:var(--bd-f59e0b, #f59e0b);color:var(--surface-sunken)}.btn:disabled{opacity:.5;cursor:not-allowed}.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.calc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.calc div{border:1px solid var(--border);background:var(--surface-sunken);border-radius:7px;padding:9px}.calc strong{display:block;color:var(--tx-ffffff, #fff);font-size:16px;margin-top:3px}.table-wrap{overflow:auto;border:1px solid var(--border);border-radius:7px}table{width:100%;border-collapse:collapse}th,td{padding:9px 10px;border-bottom:1px solid var(--border);text-align:left;font-size:12px;white-space:nowrap}th{background:var(--primary-soft);color:var(--tx-ffffff, #fff);text-transform:uppercase;font-size:11px}.chip{display:inline-flex;border:1px solid var(--border-strong);border-radius:999px;padding:4px 8px;font-size:11px;color:var(--text-2);white-space:nowrap}.ok{border-color:var(--bd-15803d, #15803d);color:var(--tx-86efac, #86efac);background:var(--bg-0d2b1d, #0d2b1d)}.warnchip{border-color:var(--bd-a16207, #a16207);color:var(--tx-facc15, #facc15);background:var(--bg-2a210b, #2a210b)}.bad{border-color:var(--bd-b91c1c, #b91c1c);color:var(--tx-fecaca, #fecaca);background:var(--bg-2b1111, #2b1111)}.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}.confirm{position:fixed;inset:0;background:rgba(0,0,0,.58);display:flex;align-items:center;justify-content:center;z-index:80;padding:16px}.dialog{width:min(560px,100%);background:var(--surface);border:1px solid var(--border-strong);border-radius:8px;padding:20px;box-shadow:0 18px 50px rgba(0,0,0,.4)}.check-row{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;border:1px solid var(--border);border-radius:7px;padding:8px;margin-bottom:8px}.mini{border:1px solid var(--border);border-radius:8px;padding:12px;background:var(--surface-sunken)}@media(max-width:1000px){.trade-layout,.two,.form-grid{grid-template-columns:1fr}}
   `],
   template: `
 <div class="page">
   <section class="hero">
     <div class="title">Trading</div>
-    <div class="subtle">Trade execution, strategy automation and pre-trade checklist validation. Trades are recorded in Trade Journal.</div>
+    <div class="subtle">{{ automation ? 'Trade execution, strategy automation and pre-trade checklist validation.' : 'Paper trading with virtual money, and your own pre-trade checklist.' }} Trades are recorded in Trade Journal.</div>
   </section>
 
   <div class="tabs">
@@ -33,9 +33,9 @@ import { Subscription } from 'rxjs';
     @if (activeTab==='desk') {
       <div class="grid widgets">
         <div class="widget"><div class="subtle">Today's P&L</div><div class="value" [style.color]="summary.todayPnl >= 0 ? 'var(--tx-5eead4, #5eead4)' : 'var(--tx-ff6b6b, #ff6b6b)'">{{ money(summary.todayPnl) }}</div></div>
-        <div class="widget"><div class="subtle">Active Strategies</div><div class="value">{{ summary.activeStrategies || 0 }}</div></div>
+        @if (automation) { <div class="widget"><div class="subtle">Active Strategies</div><div class="value">{{ summary.activeStrategies || 0 }}</div></div> }
         <div class="widget"><div class="subtle">Open Positions</div><div class="value">{{ summary.openPositions || 0 }}</div></div>
-        <div class="widget"><div class="subtle">Auto Trade Status</div><div class="value">{{ summary.autoTradeStatus || 'Inactive' }}</div></div>
+        @if (automation) { <div class="widget"><div class="subtle">Auto Trade Status</div><div class="value">{{ summary.autoTradeStatus || 'Inactive' }}</div></div> }
         <div class="widget"><div class="subtle">Available Margin</div><div class="value">{{ money(summary.availableMargin) }}</div></div>
         <div class="widget"><div class="subtle">Risk Utilization</div><div class="value">{{ summary.riskUtilizationPct || 0 }}%</div></div>
       </div>
@@ -44,10 +44,10 @@ import { Subscription } from 'rxjs';
         <section class="panel">
           <div class="panel-title">Trade Execution</div>
           <div class="form-grid">
-            <div><label>Trading Mode</label><select class="select" [(ngModel)]="order.mode" (change)="preview()"><option value="PAPER">Paper Trading</option><option value="REAL">Real Trading</option></select></div>
+            <div><label>Trading Mode</label><select class="select" [(ngModel)]="order.mode" (change)="preview()"><option value="PAPER">Paper Trading</option>@if (realOrders) { <option value="REAL">Real Trading</option> }</select></div>
             <div><label>Buy / Sell</label><div class="seg"><button [class.active]="order.side==='BUY'" (click)="order.side='BUY'; preview(); loadAssignedChecklist()">Buy</button><button class="sell" [class.active]="order.side==='SELL'" (click)="order.side='SELL'; preview(); loadAssignedChecklist()">Sell</button></div></div>
-            <div><label>Strategy</label><select class="select" [(ngModel)]="selectedStrategyKey" (change)="selectStrategy()">@for (s of strategies; track s.key) { <option [ngValue]="s.key">{{ s.name }}</option> }</select></div>
-            <div><label>Broker for Real Trading</label><select class="select" [(ngModel)]="order.brokerId" [disabled]="order.mode==='PAPER'"><option [ngValue]="null">Select broker</option>@for (b of brokers; track b.id) { <option [ngValue]="b.id">{{ b.brokerLabel }} {{ b.readOnly ? '(Read Only)' : '' }}</option> }</select></div>
+            @if (automation) { <div><label>Strategy</label><select class="select" [(ngModel)]="selectedStrategyKey" (change)="selectStrategy()">@for (s of strategies; track s.key) { <option [ngValue]="s.key">{{ s.name }}</option> }</select></div> }
+            @if (realOrders) { <div><label>Broker for Real Trading</label><select class="select" [(ngModel)]="order.brokerId" [disabled]="order.mode==='PAPER'"><option [ngValue]="null">Select broker</option>@for (b of brokers; track b.id) { <option [ngValue]="b.id">{{ b.brokerLabel }} {{ b.readOnly ? '(Read Only)' : '' }}</option> }</select></div> }
             <div><label>Order Type</label><select class="select" [(ngModel)]="order.orderType" (change)="preview()"><option value="MARKET">Market Order</option><option value="LIMIT">Limit Order</option><option value="STOP_LOSS">Stop Loss Order</option></select></div>
             <div><label>Exchange</label><select class="select" [(ngModel)]="order.exchange"><option>NSE</option><option>BSE</option></select></div>
             <div><label>Symbol</label><input class="input" [(ngModel)]="order.symbol" (input)="preview()" placeholder="RELIANCE"></div>
@@ -55,7 +55,7 @@ import { Subscription } from 'rxjs';
             <div><label>Price</label><input class="input" type="number" [(ngModel)]="order.price" (input)="preview()"></div>
             <div><label>Investment Amount</label><input class="input" type="number" [(ngModel)]="order.investmentAmount" (input)="preview()"></div>
             <div><label>Quantity</label><input class="input" type="number" [(ngModel)]="order.quantity" (input)="preview()"></div>
-            <div><label>Dhan Security ID</label><input class="input" [(ngModel)]="order.securityId" placeholder="Required for real Dhan orders"></div>
+            @if (realOrders) { <div><label>Dhan Security ID</label><input class="input" [(ngModel)]="order.securityId" placeholder="Required for real Dhan orders"></div> }
             <div><label>Stop Loss %</label><input class="input" type="number" [(ngModel)]="order.stopLossPct" (input)="preview()"></div>
             <div><label>Trailing Stop Loss %</label><input class="input" type="number" [(ngModel)]="order.trailingStopLossPct" (input)="preview()"></div>
             <div><label>Target %</label><input class="input" type="number" [(ngModel)]="order.targetPct" (input)="preview()"></div>
@@ -100,6 +100,7 @@ import { Subscription } from 'rxjs';
           }
         </section>
 
+        @if (automation) {
         <section class="panel">
           <div class="panel-title">Strategy Trading Engine</div>
           <div class="form-grid">
@@ -124,8 +125,10 @@ import { Subscription } from 'rxjs';
             <button class="btn primary" (click)="saveAuto()">Save Strategy Settings</button>
           </div>
         </section>
+        }
       </div>
 
+      @if (automation) {
       <section class="panel" style="margin-top:14px">
         <div class="panel-title">Today top 10 Ranking Stocks</div>
         <div class="table-wrap"><table><thead><tr><th>Rank</th><th>Symbol</th><th>Sector</th><th>Price</th><th>Return</th><th>Action</th></tr></thead><tbody>
@@ -133,6 +136,7 @@ import { Subscription } from 'rxjs';
           @if (!top10.length) { <tr><td colspan="6" style="text-align:center;color:var(--text-muted)">No Top 10 data available yet.</td></tr> }
         </tbody></table></div>
       </section>
+      }
     }
 
     @if (activeTab==='checklist') {
@@ -166,7 +170,7 @@ import { Subscription } from 'rxjs';
           <div class="panel-title">Checklist Templates</div>
           <div class="table-wrap"><table><thead><tr><th>Name</th><th>Strategy</th><th>Type</th><th>Items</th><th>Status</th><th>Actions</th></tr></thead><tbody>
             @for (t of checklists; track t.id) {
-              <tr><td>{{ t.templateName }}</td><td>{{ t.strategyName }}</td><td>{{ t.tradeType }}</td><td>{{ t.items?.length || 0 }}</td><td><span [class]="t.enabled ? 'chip ok' : 'chip bad'">{{ t.enabled ? 'Enabled' : 'Disabled' }}</span></td><td class="actions"><button class="btn" (click)="editChecklist(t)">Edit</button><button class="btn" (click)="toggleChecklist(t)">{{ t.enabled ? 'Disable' : 'Enable' }}</button><button class="btn red" (click)="deleteChecklist(t)">Delete</button></td></tr>
+              <tr><td>{{ t.templateName }}</td><td>{{ t.strategyName }}</td><td>{{ t.tradeType }}</td><td>{{ t.items?.length || 0 }}</td><td><span [class]="t.enabled ? 'chip ok' : 'chip bad'">{{ t.enabled ? 'Enabled' : 'Disabled' }}</span></td><td><div class="actions" style="flex-wrap:nowrap"><button class="btn" (click)="editChecklist(t)">Edit</button><button class="btn" (click)="toggleChecklist(t)">{{ t.enabled ? 'Disable' : 'Enable' }}</button><button class="btn red" (click)="deleteChecklist(t)">Delete</button></div></td></tr>
             }
             @if (!checklists.length) { <tr><td colspan="6" style="text-align:center;color:var(--text-muted)">No checklist templates yet.</td></tr> }
           </tbody></table></div>
@@ -208,6 +212,9 @@ export class TradingComponent implements OnInit, OnDestroy {
   activeTab = 'desk';
   summary: any = {};
   strategies: any[] = [];
+  /** The platform's ranking and auto trading, and real orders: what this login may use, from the server. */
+  automation = false;
+  realOrders = false;
   brokers: any[] = [];
   top10: any[] = [];
   openPositions: any[] = [];
@@ -255,6 +262,12 @@ export class TradingComponent implements OnInit, OnDestroy {
         const d = r.data || {};
         this.summary = d.summary || {};
         this.strategies = d.strategies || [];
+        this.automation = !!d.automation;
+        this.realOrders = !!d.realOrders;
+        if (!this.strategies.some(s => s.key === this.selectedStrategyKey) && this.strategies.length) {
+          this.selectedStrategyKey = this.strategies[0].key;
+          this.resetChecklistForm();
+        }
         this.brokers = d.brokers || [];
         this.top10 = d.top10 || [];
         this.openPositions = d.openPositions || [];
@@ -333,7 +346,7 @@ export class TradingComponent implements OnInit, OnDestroy {
 
   resetChecklistForm() {
     this.checklistForm = {
-      templateName: '', strategyKey: 'stock_tracker', strategyName: 'Stock Tracker', tradeType: 'ALL', appliesTo: 'ALL',
+      templateName: '', strategyKey: this.selectedStrategyKey, strategyName: this.strategies.find(s => s.key === this.selectedStrategyKey)?.name || 'Stock Tracker', tradeType: 'ALL', appliesTo: 'ALL',
       enabled: true, overrideAllowed: false,
       items: [
         { itemText: 'Trend Confirmation', mandatory: true },

@@ -47,6 +47,7 @@ import java.util.stream.Collectors;
 public class StockRankingController {
 
     private final StockRankingService rankingService;
+    private final com.traderakshak.security.RecordOwner owner;
 
     @PersistenceContext
     private EntityManager em;
@@ -61,6 +62,7 @@ public class StockRankingController {
             @RequestBody(required = false) Map<String, Object> filters,
             @AuthenticationPrincipal User user) {
 
+        owner.requireVisible(user, com.traderakshak.security.RecordOwner.Kind.STRATEGY, strategyId);
         if (filters == null) filters = new HashMap<>();
 
         // Inject user context into filters
@@ -84,6 +86,7 @@ public class StockRankingController {
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getHistory(
             @PathVariable Long strategyId,
             @AuthenticationPrincipal User user) {
+        owner.requireMine(user, com.traderakshak.security.RecordOwner.Kind.STRATEGY, strategyId);
         return ResponseEntity.ok(
             ApiResponse.ok(rankingService.getRankingHistory(strategyId, user.getId())));
     }
@@ -94,6 +97,7 @@ public class StockRankingController {
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getResults(
             @PathVariable String runId,
             @AuthenticationPrincipal User user) {
+        owner.requireMine(user, com.traderakshak.security.RecordOwner.Kind.RANKING_RUN, runId);
         return ResponseEntity.ok(
             ApiResponse.ok(rankingService.getRankingRunResults(runId)));
     }
@@ -149,6 +153,7 @@ public class StockRankingController {
             @PathVariable String runId,
             @AuthenticationPrincipal User user) {
 
+        owner.requireMine(user, com.traderakshak.security.RecordOwner.Kind.RANKING_RUN, runId);
         List<Map<String, Object>> results = rankingService.getRankingRunResults(runId);
 
         StringBuilder csv = new StringBuilder();

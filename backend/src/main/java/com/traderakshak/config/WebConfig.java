@@ -12,12 +12,15 @@ package com.traderakshak.config;
 // This replaces the Nginx reverse proxy used in the Docker edition.
 // =============================================================================
 
+import com.traderakshak.security.PermissionInterceptor;
+import lombok.RequiredArgsConstructor;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.PathMatchConfigurer;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -30,7 +33,13 @@ import java.io.IOException;
 import java.util.concurrent.TimeUnit;
 
 @Configuration
+@RequiredArgsConstructor
 public class WebConfig implements WebMvcConfigurer {
+
+    private final PermissionInterceptor permissions;
+
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) { registry.addInterceptor(permissions); }
 
     @Override
     public void configurePathMatch(PathMatchConfigurer configurer) {

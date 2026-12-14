@@ -6,6 +6,8 @@ package com.traderakshak.controller;
 // versioning, health monitoring — far beyond Chartink
 // =============================================================================
 
+import com.traderakshak.security.RecordOwner;
+import com.traderakshak.security.RecordOwner.Kind;
 import com.traderakshak.service.BacktestOptimizerService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.traderakshak.dto.response.ApiResponse;
@@ -49,6 +51,7 @@ public class StrategyBuilderController {
     private final AstParser               astParser;
     private final AstValidator            astValidator;
     private final TimeframeCatalogue      timeframeCatalogue;
+    private final RecordOwner             owner;
 
     @PersistenceContext private EntityManager em;
 
@@ -134,7 +137,9 @@ public class StrategyBuilderController {
             @RequestParam(defaultValue = "0") double targetPct,
             @RequestParam(defaultValue = "0") double brokeragePct,
             @RequestParam(required = false) String universe,
-            @RequestParam String axes) {
+            @RequestParam String axes,
+            @AuthenticationPrincipal User user) {
+        owner.requireMine(user, Kind.STRATEGY, strategyId);
         List<BacktestOptimizerService.Axis> parsed = new ArrayList<>();
         for (String part : axes.split(";")) {
             String[] kv = part.split(":", 2);
@@ -286,6 +291,7 @@ public class StrategyBuilderController {
     @Operation(summary = "Get strategy detail with conditions and versions")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getStrategy(
             @PathVariable Long id, @AuthenticationPrincipal User user) {
+        owner.requireVisible(user, Kind.STRATEGY, id);
         Strategy s = stratRepo.findById(id).orElseThrow();
         List<?> versions = em.createNativeQuery(
             "SELECT * FROM strategy_versions WHERE strategy_id=:id ORDER BY version DESC LIMIT 10")
@@ -320,6 +326,7 @@ public class StrategyBuilderController {
     @Operation(summary = "Soft-disable strategy (R2: no delete)")
     public ResponseEntity<ApiResponse<Void>> deleteStrategy(@PathVariable Long id,
             @AuthenticationPrincipal User user) {
+        owner.requireMine(user, Kind.STRATEGY, id);
         stratRepo.findById(id).ifPresent(s -> {
             s.setStatus("disabled"); s.setDisabledReason("Disabled by user");
             s.setUpdatedAt(DateUtil.now()); stratRepo.save(s);
@@ -332,6 +339,7 @@ public class StrategyBuilderController {
     public ResponseEntity<ApiResponse<Strategy>> advanceWorkflow(
             @PathVariable Long id, @RequestBody WorkflowRequest req,
             @AuthenticationPrincipal User user) {
+        owner.requireMine(user, Kind.STRATEGY, id);
         Strategy s = stratRepo.findById(id).orElseThrow();
         s.setWorkflowStatus(req.getStatus()); s.setUpdatedAt(DateUtil.now());
         return ResponseEntity.ok(ApiResponse.ok("Workflow status updated.", stratRepo.save(s)));
@@ -345,6 +353,7 @@ public class StrategyBuilderController {
             @PathVariable Long id,
             @RequestParam(defaultValue = "50") int maxResults,
             @AuthenticationPrincipal User user) {
+        owner.requireMine(user, Kind.STRATEGY, id);
         Strategy s = stratRepo.findById(id).orElseThrow();
         Map<String, Object> result = builderSvc.runScreener(s, maxResults);
         return ResponseEntity.ok(ApiResponse.ok("Scan complete.", result));
@@ -354,6 +363,7 @@ public class StrategyBuilderController {
     @Operation(summary = "Get last scan results for a strategy")
     public ResponseEntity<ApiResponse<List<?>>> lastScan(@PathVariable Long id,
             @AuthenticationPrincipal User user) {
+        owner.requireVisible(user, Kind.STRATEGY, id);
         List<?> results = em.createNativeQuery(
             "SELECT sr.symbol, sr.cmp, sr.change_pct, sr.volume, sr.delivery_pct, " +
             "sr.stop_loss_price, sr.target_price, sr.rr_ratio, sr.trade_score, sr.scan_date " +
@@ -369,6 +379,7 @@ public class StrategyBuilderController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> runBacktest(
             @PathVariable Long id, @RequestBody BacktestRequest req,
             @AuthenticationPrincipal User user) {
+        owner.requireMine(user, Kind.STRATEGY, id);
         Strategy s = stratRepo.findById(id).orElseThrow();
         Map<String, Object> result = builderSvc.backtest(
             s, req.getFromDate(), req.getToDate(),
@@ -380,6 +391,7 @@ public class StrategyBuilderController {
     @Operation(summary = "List all backtest runs for a strategy")
     public ResponseEntity<ApiResponse<List<?>>> listBacktests(@PathVariable Long id,
             @AuthenticationPrincipal User user) {
+        owner.requireVisible(user, Kind.STRATEGY, id);
         List<?> rows = em.createNativeQuery(
             "SELECT id,backtest_name,from_date,to_date,win_rate,net_pnl,cagr,max_drawdown," +
             "sharpe_ratio,sortino_ratio,calmar_ratio,profit_factor,total_trades,created_at " +
@@ -392,6 +404,7 @@ public class StrategyBuilderController {
     @Operation(summary = "Get full backtest report with trade details and equity curve")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getBacktest(@PathVariable Long id,
             @AuthenticationPrincipal User user) {
+        owner.requireMine(user, Kind.BACKTEST, id);
         Object[] row = (Object[]) em.createNativeQuery("SELECT * FROM backtests WHERE id=:id")
             .setParameter("id", id).getSingleResult();
         return ResponseEntity.ok(ApiResponse.ok(Map.of("backtest", row)));
@@ -404,6 +417,7 @@ public class StrategyBuilderController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> monteCarlo(
             @PathVariable Long id, @RequestBody MonteCarloRequest req,
             @AuthenticationPrincipal User user) {
+        owner.requireMine(user, Kind.BACKTEST, id);
         // Get trade returns from backtest
         Map<String, Object> mc = backtestEngine.monteCarlo(id, req.getSimulations() > 0 ? req.getSimulations() : 1000);
         return ResponseEntity.ok(ApiResponse.ok("Monte Carlo complete.", mc));
@@ -416,6 +430,7 @@ public class StrategyBuilderController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> walkForward(
             @PathVariable Long id, @RequestBody WalkForwardRequest req,
             @AuthenticationPrincipal User user) {
+        owner.requireMine(user, Kind.STRATEGY, id);
         Strategy s = stratRepo.findById(id).orElseThrow();
         // Simplified walk-forward: split period into windows and backtest each
         List<Map<String, Object>> windows = new ArrayList<>();
@@ -498,6 +513,7 @@ public class StrategyBuilderController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> createAlert(
             @PathVariable Long id, @RequestBody Map<String, Object> req,
             @AuthenticationPrincipal User user) {
+        owner.requireMine(user, Kind.STRATEGY, id);
         return ResponseEntity.ok(ApiResponse.ok("Alert created.", builderSvc.createAlert(user, id, req)));
     }
 
@@ -515,6 +531,7 @@ public class StrategyBuilderController {
     @Operation(summary = "Alert trigger history")
     public ResponseEntity<ApiResponse<List<?>>> alertHistory(@PathVariable Long id,
             @AuthenticationPrincipal User user) {
+        owner.requireMine(user, Kind.LIVE_ALERT, id);
         List<?> history = em.createNativeQuery(
             "SELECT * FROM alert_history WHERE alert_id=:id ORDER BY triggered_at DESC LIMIT 50")
             .setParameter("id", id).getResultList();
@@ -534,10 +551,11 @@ public class StrategyBuilderController {
                      "FROM marketplace_listings ml JOIN strategies s ON s.id=ml.strategy_id " +
                      "JOIN users u ON u.id=ml.seller_user_id WHERE ml.status='approved'" +
                      (freeOnly ? " AND ml.is_free=1" : "") +
-                     (category != null ? " AND ml.category='" + category + "'" : "") +
+                     (category != null ? " AND ml.category=:category" : "") +
                      " ORDER BY ml.total_copies DESC, ml.rating DESC LIMIT 50";
-        List<?> listings = em.createNativeQuery(sql).getResultList();
-        return ResponseEntity.ok(ApiResponse.ok(listings));
+        var query = em.createNativeQuery(sql);
+        if (category != null) query.setParameter("category", category);
+        return ResponseEntity.ok(ApiResponse.ok(query.getResultList()));
     }
 
     @PostMapping("/strategies/{id}/marketplace/publish")
@@ -579,6 +597,7 @@ public class StrategyBuilderController {
     @Operation(summary = "Strategy health monitoring — degradation vs backtest")
     public ResponseEntity<ApiResponse<Map<String, Object>>> strategyHealth(
             @PathVariable Long id, @AuthenticationPrincipal User user) {
+        owner.requireVisible(user, Kind.STRATEGY, id);
         return ResponseEntity.ok(ApiResponse.ok(builderSvc.getStrategyHealth(id)));
     }
 
@@ -586,6 +605,7 @@ public class StrategyBuilderController {
     @Operation(summary = "Monthly performance breakdown")
     public ResponseEntity<ApiResponse<List<?>>> strategyPerformance(
             @PathVariable Long id, @AuthenticationPrincipal User user) {
+        owner.requireVisible(user, Kind.STRATEGY, id);
         List<?> perfs = em.createNativeQuery(
             "SELECT * FROM strategy_performance WHERE strategy_id=:id ORDER BY period DESC LIMIT 24")
             .setParameter("id", id).getResultList();
@@ -596,6 +616,7 @@ public class StrategyBuilderController {
     @Operation(summary = "Strategy version history")
     public ResponseEntity<ApiResponse<List<?>>> versions(@PathVariable Long id,
             @AuthenticationPrincipal User user) {
+        owner.requireMine(user, Kind.STRATEGY, id);
         List<?> versions = em.createNativeQuery(
             "SELECT * FROM strategy_versions WHERE strategy_id=:id ORDER BY version DESC")
             .setParameter("id", id).getResultList();
@@ -607,6 +628,7 @@ public class StrategyBuilderController {
     public ResponseEntity<ApiResponse<Void>> restoreVersion(
             @PathVariable Long id, @PathVariable int version,
             @AuthenticationPrincipal User user) {
+        owner.requireMine(user, Kind.STRATEGY, id);
         Object[] row = (Object[]) em.createNativeQuery(
             "SELECT conditions_json, risk_json FROM strategy_versions WHERE strategy_id=:id AND version=:v")
             .setParameter("id",id).setParameter("v",version).getSingleResult();

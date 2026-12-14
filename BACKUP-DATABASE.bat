@@ -156,4 +156,5 @@ powershell -NoProfile -Command "Get-ChildItem '%BACKUP_ROOT%\%DB_NAME%-*.dump' -
 
 for /f %%C in ('powershell -NoProfile -Command "@(Get-ChildItem '%BACKUP_ROOT%\%DB_NAME%-*.dump' -ErrorAction SilentlyContinue).Count"') do set "BKCOUNT=%%C"
 echo  [OK] %BKCOUNT% backup(s) now held in %BACKUP_ROOT%
+echo       Not included: data\keys, which opens the stored broker logins. Keep one copy of it safe.
 exit /b 0

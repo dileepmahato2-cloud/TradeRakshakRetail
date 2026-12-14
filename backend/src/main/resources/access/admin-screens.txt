@@ -1,0 +1,37 @@
+# Screens only administrators can open, by component name. Their script files are not sent to anyone
+# else (AdminScreenFiles). AdminScreenFilesTest fails when a route in app.routes.ts is missing here.
+app-admin-feature-config
+app-agents
+app-auto-trade
+app-backtesting
+app-billing
+app-checklist
+app-communication
+app-competitions
+app-data-management
+app-fno-volume-sell
+app-indicator-settings
+app-institutes
+app-market-breadth
+app-ml-engine
+app-notification-settings
+app-options
+app-permissions
+app-portfolio
+app-pricing
+app-project-health
+app-screener
+app-sector-intelligence
+app-stock-ranking
+app-stock-tracker
+app-stocks
+app-strategy
+app-strategy-canvas
+app-strategy-hub
+app-strategy-tester
+app-subscription
+app-system-settings
+app-tracker-dashboard
+app-unusual-alerts
+app-users
+app-watchlist

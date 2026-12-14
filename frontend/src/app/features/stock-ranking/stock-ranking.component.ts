@@ -692,7 +692,7 @@ interface WeightConfig {
     .stat-card .label { @apply text-xs text-slate-400 mb-1; }
     .stat-card .value { @apply text-xl font-bold text-white; }
     .btn-primary   { @apply bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg font-medium transition-colors; }
-    .btn-secondary { @apply bg-slate-700 hover:bg-slate-600 text-white px-3 py-2 rounded-lg font-medium transition-colors text-sm; }
+    .btn-secondary { @apply bg-slate-700 hover:bg-[color:var(--surface-hover)] text-[color:var(--text)] px-3 py-2 rounded-lg font-medium transition-colors text-sm; }
     .select-input  { @apply bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500; }
   `]
 })

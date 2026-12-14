@@ -1,6 +1,8 @@
 package com.traderakshak.controller;
 
 import com.traderakshak.dto.response.ApiResponse;
+import com.traderakshak.entity.User;
+import com.traderakshak.security.AccessGuard;
 import com.traderakshak.service.EventCalendarService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -8,6 +10,7 @@ import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,8 +47,11 @@ public class EventCalendarController {
                                                                    @RequestParam(defaultValue = "") String from,
                                                                    @RequestParam(defaultValue = "") String to,
                                                                    @RequestParam(defaultValue = "") String impact,
-                                                                   @RequestParam(defaultValue = "") String search) {
-        return ResponseEntity.ok(ApiResponse.ok(service.dashboard(country, eventType, stock, sector, from, to, impact, search)));
+                                                                   @RequestParam(defaultValue = "") String search,
+                                                                   @AuthenticationPrincipal User u) {
+        Map<String, Object> d = new LinkedHashMap<>(service.dashboard(country, eventType, stock, sector, from, to, impact, search));
+        if (d.get("sources") instanceof List<?> l) d.put("sources", withoutKeys(u, l));
+        return ResponseEntity.ok(ApiResponse.ok(d));
     }
 
     @PostMapping
@@ -87,8 +94,21 @@ public class EventCalendarController {
     }
 
     @GetMapping("/sources")
-    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> sources() {
-        return ResponseEntity.ok(ApiResponse.ok(service.sources()));
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> sources(@AuthenticationPrincipal User u) {
+        return ResponseEntity.ok(ApiResponse.ok(withoutKeys(u, service.sources())));
+    }
+
+    /** The provider's API key is for the people who run the platform; everyone else sees the source only. */
+    static List<Map<String, Object>> withoutKeys(User u, List<?> sources) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Object o : sources) {
+            if (!(o instanceof Map<?, ?> m)) continue;
+            Map<String, Object> row = new LinkedHashMap<>();
+            m.forEach((k, v) -> row.put(String.valueOf(k), v));
+            if (!AccessGuard.operator(u)) row.remove("apiKey");
+            out.add(row);
+        }
+        return out;
     }
 
     @PostMapping("/sources")

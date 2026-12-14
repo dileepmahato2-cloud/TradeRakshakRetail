@@ -30,8 +30,9 @@ public class UserHierarchyService {
 
     private final UserRepository userRepo;
     private final PasswordEncoder encoder;
-    private final AuditService auditService;
     private final AppProperties props;
+    private final UserAccessService access;
+    private final AuditLog audit;
 
     @PersistenceContext
     private EntityManager em;
@@ -65,6 +66,12 @@ public class UserHierarchyService {
         }
 
         // 2. Email uniqueness
+        if (req.getEmail() == null || req.getEmail().isBlank())
+            throw new TradeRakshakException("USR-011", "Email is required.");
+        req.setUserType(User.normalizeRole(req.getUserType()));
+        UserAccessService.checkPassword(req.getPassword());
+        if (req.getParentUserId() != null && !req.getParentUserId().equals(actor.getId()))
+            access.require(actor, req.getParentUserId());
         if (userRepo.existsByEmail(req.getEmail().toLowerCase())) {
             throw new TradeRakshakException("USR-002",
                 "Email already registered: " + req.getEmail());
@@ -100,10 +107,10 @@ public class UserHierarchyService {
 
         User user = User.builder()
             .trUserId(trUserId)
-            .institutionId(req.getInstitutionId() != null ? req.getInstitutionId() : actor.getInstitutionId())
+            .institutionId(access.instituteFor(actor, req.getInstitutionId(), null))
             .name(req.getName())
             .email(req.getEmail().toLowerCase())
-            .password(encoder.encode(req.getPassword() != null ? req.getPassword() : "User@123"))
+            .password(encoder.encode(req.getPassword())).mustChangePassword(true)
             .role(req.getUserType())          // backward compat
             .userType(req.getUserType())
             .level(req.getLevel() != null ? req.getLevel() : req.getUserType())
@@ -130,8 +137,7 @@ public class UserHierarchyService {
             trackReferral(req.getReferredByCode(), user.getId());
         }
 
-        auditService.logActivity(actor.getId(), "UserManagement", "CreateUser", "success",
-            "Created " + req.getUserType() + " : " + trUserId, "", "");
+        audit.user(actor, "USER_CREATED", user, Map.of("type", req.getUserType(), "id", trUserId));
 
         log.info("User created: {} ({}) by {}", trUserId, req.getUserType(), actor.getTrUserId());
         return user;
@@ -142,12 +148,12 @@ public class UserHierarchyService {
     @Transactional
     public void suspendUser(User actor, Long targetId, String reason) {
         User target = getAndAuthorize(actor, targetId, "suspend");
+        access.requireSafeChange(actor, target, null, "suspended");
         target.setStatus("suspended");
         target.setSuspendedReason(reason);
         target.setUpdatedAt(DateUtil.now());
         userRepo.save(target);
-        auditService.logActivity(actor.getId(), "UserManagement", "SuspendUser", "success",
-            "Suspended: " + target.getTrUserId() + " reason: " + reason, "", "");
+        audit.user(actor, "USER_STATUS_SUSPENDED", target, Map.of("reason", String.valueOf(reason)));
     }
 
     @Transactional
@@ -157,33 +163,32 @@ public class UserHierarchyService {
         target.setSuspendedReason(null);
         target.setUpdatedAt(DateUtil.now());
         userRepo.save(target);
-        auditService.logActivity(actor.getId(), "UserManagement", "ActivateUser", "success",
-            "Activated: " + target.getTrUserId(), "", "");
+        audit.user(actor, "USER_STATUS_ACTIVE", target, null);
     }
 
     @Transactional
     public void blockUser(User actor, Long targetId, String reason) {
         User target = getAndAuthorize(actor, targetId, "block");
+        access.requireSafeChange(actor, target, null, "blocked");
         target.setStatus("blocked");
         target.setSuspendedReason(reason);
         target.setUpdatedAt(DateUtil.now());
         userRepo.save(target);
-        auditService.logActivity(actor.getId(), "UserManagement", "BlockUser", "success",
-            "Blocked: " + target.getTrUserId(), "", "");
+        audit.user(actor, "USER_STATUS_BLOCKED", target, Map.of("reason", String.valueOf(reason)));
     }
 
     @Transactional
     public String resetPassword(User actor, Long targetId, String newPassword) {
         User target = getAndAuthorize(actor, targetId, "reset_password");
-        String generated = newPassword != null ? newPassword
-            : "Tr@" + (int)(Math.random() * 90000 + 10000);
+        String generated = newPassword != null && !newPassword.isBlank()
+            ? UserAccessService.checkPassword(newPassword) : UserAccessService.temporaryPassword();
         target.setPassword(encoder.encode(generated));
+        target.setMustChangePassword(!target.getId().equals(actor.getId()));
         target.setFailedLoginCount(0);
         target.setLockoutUntil(null);
         target.setUpdatedAt(DateUtil.now());
         userRepo.save(target);
-        auditService.logActivity(actor.getId(), "UserManagement", "ResetPassword", "success",
-            "Reset PW for: " + target.getTrUserId(), "", "");
+        audit.user(actor, "PASSWORD_RESET", target, null);
         return generated;
     }
 
@@ -194,6 +199,7 @@ public class UserHierarchyService {
         target.setLockoutUntil(null);
         target.setUpdatedAt(DateUtil.now());
         userRepo.save(target);
+        audit.user(actor, "USER_UNLOCKED", target, null);
     }
 
     @Transactional
@@ -204,8 +210,7 @@ public class UserHierarchyService {
         target.setStatus("active");
         target.setUpdatedAt(DateUtil.now());
         userRepo.save(target);
-        auditService.logActivity(actor.getId(), "UserManagement", "ApproveUser", "success",
-            "Approved: " + target.getTrUserId(), "", "");
+        audit.user(actor, "USER_APPROVED", target, null);
     }
 
     @Transactional
@@ -215,25 +220,23 @@ public class UserHierarchyService {
                 "Cannot assign type " + newType + " — exceeds your hierarchy level.");
         }
         User target = getAndAuthorize(actor, targetId, "change_type");
-        target.setUserType(newType);
-        target.setRole(newType);
+        access.requireSafeChange(actor, target, newType, null);
+        String before = String.valueOf(target.getUserType());
+        target.setUserType(User.normalizeRole(newType));
+        target.setRole(User.normalizeRole(newType));
         target.setUpdatedAt(DateUtil.now());
         userRepo.save(target);
-        auditService.logActivity(actor.getId(), "UserManagement", "ChangeUserType", "success",
-            target.getTrUserId() + " → " + newType, "", "");
+        audit.user(actor, "USER_ROLE_CHANGED", target, Map.of("from", before, "to", newType));
     }
 
     @Transactional
     public void transferUser(User actor, Long targetId, Long newParentId) {
         User target = getAndAuthorize(actor, targetId, "transfer");
-        User newParent = userRepo.findById(newParentId)
-            .orElseThrow(() -> new TradeRakshakException("USR-005", "New parent user not found."));
-        if (!actor.canManageUserType(newParent.getUserType())) {
-            throw new TradeRakshakException("USR-006", "Cannot transfer to specified parent.");
-        }
+        if (!actor.getId().equals(newParentId)) access.require(actor, newParentId);
         target.setParentUserId(newParentId);
         target.setUpdatedAt(DateUtil.now());
         userRepo.save(target);
+        audit.user(actor, "USER_TRANSFERRED", target, Map.of("to", newParentId));
     }
 
     @Transactional
@@ -243,6 +246,7 @@ public class UserHierarchyService {
         target.setApiKey(apiKey);
         target.setUpdatedAt(DateUtil.now());
         userRepo.save(target);
+        audit.user(actor, "ACCESS_KEY_CREATED", target, null);
     }
 
     // ── Bulk operations ────────────────────────────────────────────────────────
@@ -269,9 +273,11 @@ public class UserHierarchyService {
         for (Long uid : userIds) {
             try {
                 User target = getAndAuthorize(actor, uid, "bulk_plan");
+                String before = String.valueOf(target.getPlan());
                 target.setPlan(newPlan);
                 target.setUpdatedAt(DateUtil.now());
                 userRepo.save(target);
+                audit.user(actor, "USER_PLAN_CHANGED", target, Map.of("from", before, "to", String.valueOf(newPlan)));
                 count++;
             } catch (Exception ignored) {}
         }
@@ -292,9 +298,8 @@ public class UserHierarchyService {
 
     public Map<String, Object> getUserTree(User actor) {
         // Returns hierarchical tree of users the actor can manage
-        List<User> manageable = userRepo.findAll().stream()
+        List<User> manageable = access.visibleTo(actor).stream()
             .filter(u -> !u.getId().equals(actor.getId()))
-            .filter(u -> actor.canManageUserType(u.getUserType()))
             .toList();
 
         // Group by parent
@@ -310,9 +315,10 @@ public class UserHierarchyService {
 
     public Map<String, Long> getHierarchySummary(User actor) {
         Map<String, Long> summary = new LinkedHashMap<>();
+        List<User> mine = access.visibleTo(actor);
         for (String type : ALL_USER_TYPES) {
             if (actor.canManageUserType(type)) {
-                long count = userRepo.findAll().stream()
+                long count = mine.stream()
                     .filter(u -> type.equals(u.getUserType())).count();
                 summary.put(type, count);
             }
@@ -359,14 +365,14 @@ public class UserHierarchyService {
 
     // ── Private helpers ────────────────────────────────────────────────────────
 
+    private static final Set<String> SELF_ACTIONS = Set.of("reset_password", "api_key", "unlock");
+
     private User getAndAuthorize(User actor, Long targetId, String action) {
-        User target = userRepo.findById(targetId)
-            .orElseThrow(() -> new TradeRakshakException("USR-404", "User not found: " + targetId));
-        if (!actor.canManageUserType(target.getUserType()) && !actor.getId().equals(targetId)) {
-            throw new TradeRakshakException("USR-403",
-                "Insufficient hierarchy level to " + action + " this user.");
-        }
-        return target;
+        // On yourself: a new password or API key only. Anything else used to be allowed too, so
+        // anyone could move their own account to a paid plan.
+        if (actor.getId().equals(targetId) && SELF_ACTIONS.contains(action))
+            return userRepo.findById(targetId).orElseThrow(() -> new TradeRakshakException("USR-404", "User not found."));
+        return access.require(actor, targetId);
     }
 
     private String generateReferralCode(String trUserId) {

@@ -62,6 +62,11 @@ public class Entry930Service {
     private boolean enabled = true;
 
     private volatile long lastSettleMs = 0;
+    /** The trading day whose missed-freeze check is done; and when it last failed. */
+    private volatile String freezeCheckedFor = null;
+    private volatile long lastFreezeRepairMs = 0;
+    private static final long FREEZE_REPAIR_RETRY_MS = 5 * 60_000L;
+    private static final LocalTime YESTERDAY_SWITCH = LocalTime.of(9, 0);
 
     public Entry930Service(StockTrackerService tracker, PlatformTransactionManager tm) {
         this.tracker = tracker;
@@ -73,6 +78,15 @@ public class Entry930Service {
         if (!enabled) return;
         LocalDate today = LocalDate.now(IST);
         LocalTime now = LocalTime.now(IST);
+        // From 09:00 - when the previous session's five become "Yesterday Qualified Stocks" - make
+        // sure that list is STORED. On 2026-12-08 the 15:15 freeze failed, the panel showed the
+        // rebuilt list on 12-09, and this job found no stored row to price: Entry (9:30) stayed
+        // empty all day. Once per day; retried every 5 minutes only while the rebuild fails.
+        try {
+            repairMissedFreeze(today, now);
+        } catch (Exception e) {
+            log.warn("[Entry930] Missed-freeze check failed: {}", e.getMessage());
+        }
         try {
             if (tracker.isTradingDay(today) && !now.isBefore(tracker.entry930Time())
                     && now.isBefore(tracker.entry930WindowEnd())) {
@@ -88,6 +102,20 @@ public class Entry930Service {
             } catch (Exception e) {
                 log.warn("[Entry930] Fallback/exit pass failed: {}", e.getMessage());
             }
+        }
+    }
+
+    void repairMissedFreeze(LocalDate today, LocalTime now) {
+        String key = today.toString();
+        if (key.equals(freezeCheckedFor) || now.isBefore(YESTERDAY_SWITCH)) return;
+        if (!tracker.isTradingDay(today)) { freezeCheckedFor = key; return; }
+        if (System.currentTimeMillis() - lastFreezeRepairMs < FREEZE_REPAIR_RETRY_MS) return;
+        lastFreezeRepairMs = System.currentTimeMillis();
+        LocalDate prev = tracker.tradingDayBefore(today);
+        int n = tracker.storeMissedFreezes(1L, 1L, prev.toString());
+        if (n >= 0) {
+            freezeCheckedFor = key;
+            lastFreezeRepairMs = 0;
         }
     }
 

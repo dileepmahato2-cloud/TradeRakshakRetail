@@ -9,7 +9,13 @@ public class TechnicalIndicatorEngine {
 
     // ── RSI (Wilder's Smoothing) ──────────────────────────────────────────────
     public double rsi(List<Double> closes, int period) {
-        if (closes == null || closes.size() < period + 1) return 50.0;
+        Double v = rsiExact(closes, period);
+        return v == null ? 50.0 : round1(v);
+    }
+
+    /** As {@link #rsi}, unrounded, and null when there are too few closes: for a rule with a limit, where 65.01 is not 65. */
+    public Double rsiExact(List<Double> closes, int period) {
+        if (closes == null || closes.size() < period + 1) return null;
         double gain = 0, loss = 0;
         for (int i = 1; i <= period; i++) {
             double d = closes.get(i) - closes.get(i - 1);
@@ -22,7 +28,7 @@ public class TechnicalIndicatorEngine {
             al = (al * (period - 1) + Math.max(-d, 0)) / period;
         }
         if (al == 0) return 100.0;
-        return round1(100.0 - 100.0 / (1 + ag / al));
+        return 100.0 - 100.0 / (1 + ag / al);
     }
 
     public List<Double> rsiSeries(List<Double> closes, int period) {
@@ -328,6 +334,68 @@ public class TechnicalIndicatorEngine {
         double lastRsi = last(rsiS);
         double k = maxRsi == minRsi ? 50 : (lastRsi - minRsi) / (maxRsi - minRsi) * 100;
         return new double[]{round1(k), round1(k)};
+    }
+
+    /**
+     * Stochastic RSI with %K smoothing and a real %D, e.g. RSI 14 with 28, 3, 3: the stochastic
+     * formula applied to the RSI line instead of to price.
+     *
+     * <p>Raw = 100 x (RSI - lowest RSI) / (highest RSI - lowest RSI) over {@code stochPeriod}
+     * sessions; %K is the {@code smoothK} average of raw; %D the {@code dPeriod} average of %K.
+     *
+     * <p>Nothing is rounded: {@link #rsiSeries} rounds to one decimal, and a cross judged on
+     * rounded lines is missed or invented whenever they run close together.
+     *
+     * @param closes oldest first
+     * @return {%K, %D, previous %K, previous %D}, or null when it cannot be measured: too little
+     *         history, or an RSI that did not move at all over a look-back (division by zero)
+     */
+    public double[] stochasticRsi(List<Double> closes, int rsiPeriod, int stochPeriod,
+                                  int smoothK, int dPeriod) {
+        if (closes == null || closes.size() < stochasticRsiBars(rsiPeriod, stochPeriod, smoothK, dPeriod)) {
+            return null;
+        }
+        double[] rsi = new double[closes.size() - rsiPeriod];
+        double ag = 0, al = 0;
+        for (int i = 1; i < closes.size(); i++) {
+            double ch = closes.get(i) - closes.get(i - 1);
+            double up = Math.max(ch, 0), down = Math.max(-ch, 0);
+            if (i <= rsiPeriod) {
+                ag += up / rsiPeriod;
+                al += down / rsiPeriod;
+                if (i < rsiPeriod) continue;
+            } else {
+                ag = (ag * (rsiPeriod - 1) + up) / rsiPeriod;
+                al = (al * (rsiPeriod - 1) + down) / rsiPeriod;
+            }
+            rsi[i - rsiPeriod] = al == 0 ? 100.0 : 100.0 - 100.0 / (1 + ag / al);
+        }
+        // Only the newest sessions are needed: today's %D and the previous session's.
+        double[] raw = new double[smoothK + dPeriod];
+        for (int n = 0; n < raw.length; n++) {
+            int end = rsi.length - raw.length + n;
+            double hi = Double.NEGATIVE_INFINITY, lo = Double.POSITIVE_INFINITY;
+            for (int j = end - stochPeriod + 1; j <= end; j++) {
+                hi = Math.max(hi, rsi[j]);
+                lo = Math.min(lo, rsi[j]);
+            }
+            if (hi == lo) return null;
+            raw[n] = (rsi[end] - lo) / (hi - lo) * 100;
+        }
+        double[] k = new double[dPeriod + 1];
+        for (int n = 0; n < k.length; n++) k[n] = mean(raw, n, smoothK);
+        return new double[]{k[dPeriod], mean(k, 1, dPeriod), k[dPeriod - 1], mean(k, 0, dPeriod)};
+    }
+
+    /** Closes needed to read {@link #stochasticRsi(List, int, int, int, int)} on two sessions. */
+    public static int stochasticRsiBars(int rsiPeriod, int stochPeriod, int smoothK, int dPeriod) {
+        return rsiPeriod + stochPeriod + smoothK + dPeriod - 1;
+    }
+
+    private static double mean(double[] v, int from, int n) {
+        double s = 0;
+        for (int i = from; i < from + n; i++) s += v[i];
+        return s / n;
     }
 
     // ── ROC (Rate of Change) ──────────────────────────────────────────────────

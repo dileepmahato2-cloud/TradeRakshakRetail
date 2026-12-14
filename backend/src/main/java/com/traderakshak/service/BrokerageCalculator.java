@@ -92,6 +92,35 @@ public class BrokerageCalculator {
                            gst + dpGst, dp, total);
     }
 
+    /**
+     * Charges on one leg of a futures or options trade.
+     *
+     * <p>For options every percentage is of the PREMIUM turnover (premium x quantity), which is how
+     * the exchange and the tax are levied. STT is on the sell leg only, stamp duty on the buy leg
+     * only, and there is no depository fee on a derivative. Brokerage is Dhan's flat Rs 20 per
+     * executed order, capped at 0.03% of turnover on futures, as on Dhan's F&amp;O pricing.
+     *
+     * <p>The rates are configuration keys (charges.fno.*) like the equity ones, so a change in the
+     * statutory rate is a setting, not a release.
+     */
+    public Charges derivativeCharges(boolean option, Side side, double price, int quantity) {
+        double turnover = round2(Math.max(0, price) * Math.max(0, quantity));
+        if (turnover <= 0) return Charges.zero();
+        double flat = appConfig.getDouble("charges.fno.brokerage.per.order", 20);
+        double brokerage = option ? round2(flat)
+            : round2(Math.min(flat, turnover * pct("charges.fno.futures.brokerage.pct")));
+        double txn   = round2(turnover * pct(option ? "charges.txn.nse.options.pct" : "charges.txn.nse.futures.pct"));
+        double sebi  = round2(turnover * pct("charges.sebi.pct"));
+        double ipft  = round2(turnover * pct("charges.ipft.pct"));
+        double stt   = side == Side.SELL
+            ? roundRupee(turnover * pct(option ? "charges.stt.options.sell.pct" : "charges.stt.futures.sell.pct")) : 0;
+        double stamp = side == Side.BUY
+            ? roundRupee(turnover * pct(option ? "charges.stampduty.options.buy.pct" : "charges.stampduty.futures.buy.pct")) : 0;
+        double gst   = round2((brokerage + txn + sebi + ipft) * pct("charges.gst.pct"));
+        double total = round2(brokerage + txn + sebi + ipft + stt + stamp + gst);
+        return new Charges(turnover, turnover, brokerage, txn, stt, sebi, ipft, stamp, gst, 0, total);
+    }
+
     /** Both legs of a round trip. The DP charge lands once, on the sell. */
     public Charges roundTrip(Product product, String exchange,
                              double buyPrice, double sellPrice, int quantity) {
@@ -164,7 +193,15 @@ public class BrokerageCalculator {
         Map.entry("charges.stampduty.intraday.buy.pct",    0.003),
         Map.entry("charges.ipft.pct",                      0.0000001),
         Map.entry("charges.gst.pct",                       18.0),
-        Map.entry("charges.dp.per.isin",                   12.50)
+        Map.entry("charges.dp.per.isin",                   12.50),
+        // Futures and options (percentages; options on premium turnover).
+        Map.entry("charges.fno.futures.brokerage.pct",     0.03),
+        Map.entry("charges.txn.nse.futures.pct",           0.00173),
+        Map.entry("charges.txn.nse.options.pct",           0.03503),
+        Map.entry("charges.stt.futures.sell.pct",          0.05),
+        Map.entry("charges.stt.options.sell.pct",          0.15),
+        Map.entry("charges.stampduty.futures.buy.pct",     0.002),
+        Map.entry("charges.stampduty.options.buy.pct",     0.003)
     );
 
     /**

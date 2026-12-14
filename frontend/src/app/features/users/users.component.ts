@@ -35,8 +35,8 @@ import { environment } from '../../../environments/environment';
     .btn-sm{padding:5px 10px;font-size:11px}
     .table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:6px}
     table{width:100%;border-collapse:collapse;min-width:700px}
-    th{background:var(--primary-soft);color:#fff;font-size:11px;text-align:left;padding:8px 10px;border-bottom:1px solid var(--border-strong);text-transform:uppercase;letter-spacing:.3px}
-    td{padding:8px 10px;border-bottom:1px solid var(--border);font-size:12px}
+    th{background:var(--primary-soft);color:var(--tx-ffffff, #fff);font-size:11px;text-align:left;padding:8px 10px;border-bottom:1px solid var(--border-strong);text-transform:uppercase;letter-spacing:.3px;white-space:nowrap}
+    td{padding:8px 10px;border-bottom:1px solid var(--border);font-size:12px;white-space:nowrap}
     tr:hover td{background:var(--surface-raised)}
     .badge{display:inline-flex;align-items:center;border-radius:999px;padding:3px 10px;font-size:10px;font-weight:700;text-transform:uppercase}
     .badge-green{color:var(--tx-bbf7d0, #bbf7d0);background:rgba(22,163,74,.18);border:1px solid var(--bd-16a34a, #16a34a)}
@@ -608,7 +608,8 @@ export class UsersComponent implements OnInit {
 
   saveUser() {
     if (!this.userForm.name?.trim() || !this.userForm.email?.trim()) { alert('Name and email are required.'); return; }
-    this.userForm.role = 'user';
+    // Editing must not turn a trainer or an institute admin into an ordinary user.
+    if (!this.userForm.id) this.userForm.role = 'user';
     this.userForm.plan = this.planForUser();
     this.api.post<any>('/admin/management/users', this.userForm).subscribe({
       next: r => { alert(r.message || 'Saved.'); this.resetUserForm(); this.showUserForm = false; this.loadPlanUsers(); },

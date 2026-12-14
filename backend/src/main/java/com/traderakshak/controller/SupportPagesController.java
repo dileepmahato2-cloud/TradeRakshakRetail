@@ -49,31 +49,20 @@ public class SupportPagesController {
             return ResponseEntity.badRequest().body(ApiResponse.error("PROFILE-USER", "Please login again."));
         }
         String name = text(req.get("name"));
-        String email = text(req.get("email"));
+        // Sign-in looks the address up in small letters; a capital kept here would lock its owner out.
+        String email = text(req.get("email")).toLowerCase(java.util.Locale.ROOT);
         String mobile = text(req.get("mobile"));
-        String password = text(req.get("password"));
         if (name.isBlank() || email.isBlank()) {
             return ResponseEntity.badRequest().body(ApiResponse.error("PROFILE-REQUIRED", "Full name and email are required."));
         }
         try {
-            if (password.isBlank()) {
-                em.createNativeQuery("UPDATE users SET name=?, email=?, mobile=?, updated_at=? WHERE id=?")
-                    .setParameter(1, name)
-                    .setParameter(2, email)
-                    .setParameter(3, mobile)
-                    .setParameter(4, DateUtil.now())
-                    .setParameter(5, userId)
-                    .executeUpdate();
-            } else {
-                em.createNativeQuery("UPDATE users SET name=?, email=?, mobile=?, password=?, updated_at=? WHERE id=?")
-                    .setParameter(1, name)
-                    .setParameter(2, email)
-                    .setParameter(3, mobile)
-                    .setParameter(4, passwordEncoder.encode(password))
-                    .setParameter(5, DateUtil.now())
-                    .setParameter(6, userId)
-                    .executeUpdate();
-            }
+            em.createNativeQuery("UPDATE users SET name=?, email=?, mobile=?, updated_at=? WHERE id=?")
+                .setParameter(1, name)
+                .setParameter(2, email)
+                .setParameter(3, mobile)
+                .setParameter(4, DateUtil.now())
+                .setParameter(5, userId)
+                .executeUpdate();
             return ResponseEntity.ok(ApiResponse.ok("Profile updated.", loadProfile(user)));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(ApiResponse.error("PROFILE-SAVE", "Profile could not be updated. Check email is not already used."));

@@ -26,6 +26,8 @@ public class TradeJournalController {
     private final TradeJournalRepository journalRepo;
     private final AuditService auditService;
     private final com.traderakshak.service.TradeJournalService tradeJournal;
+    private final com.traderakshak.service.JournalUploadService journalUpload;
+    private final com.traderakshak.service.EquityCurveService equityCurve;
 
     @GetMapping
     @Operation(summary = "List journal entries. Admin sees all; user sees own.")
@@ -106,6 +108,8 @@ public class TradeJournalController {
     public ResponseEntity<ApiResponse<Void>> delete(
             @PathVariable Long id,
             @AuthenticationPrincipal User user) {
+        com.traderakshak.security.AccessGuard.requireOwner(user, journalRepo.findById(id)
+            .orElseThrow(com.traderakshak.security.AccessGuard::denied).getUserId());
         journalRepo.deleteById(id);
         return ResponseEntity.ok(ApiResponse.ok("Deleted.", null));
     }
@@ -134,10 +138,45 @@ public class TradeJournalController {
             // from system-generated ones.
             @RequestParam(required = false) String source,
             @RequestParam(required = false) String status,
+            // EQUITY, FUTURES or OPTIONS; and OPEN, CLOSED or EXPIRED for the position.
+            @RequestParam(required = false) String segment,
+            @RequestParam(required = false) String position,
             @RequestParam(defaultValue = "500") int limit,
             @AuthenticationPrincipal User user) {
         return ResponseEntity.ok(ApiResponse.ok(tradeJournal.list(
-            user.getId(), from, to, symbol, strategy, mode, source, status, limit)));
+            user.getId(), from, to, symbol, strategy, mode, source, status, segment, position, limit)));
+    }
+
+    @PostMapping("/v2/preview")
+    @Operation(summary = "The record form's live preview: quantity, money in, charges and P&L, "
+                       + "with an error per field. Nothing is saved.")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> previewV2(@RequestBody Map<String, Object> req) {
+        return ResponseEntity.ok(ApiResponse.ok(tradeJournal.preview(req)));
+    }
+
+    @GetMapping("/v2/fno/meta")
+    @Operation(summary = "Lot size and listed expiries of an F&O underlying, from the instrument master")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> fnoMetaV2(@RequestParam String underlying) {
+        return ResponseEntity.ok(ApiResponse.ok(tradeJournal.fnoMeta(underlying)));
+    }
+
+    @GetMapping("/v2/fno/strikes")
+    @Operation(summary = "Strikes listed for an underlying's option expiry")
+    public ResponseEntity<ApiResponse<java.util.List<Double>>> fnoStrikesV2(
+            @RequestParam String underlying, @RequestParam String expiry) {
+        return ResponseEntity.ok(ApiResponse.ok(tradeJournal.fnoStrikes(underlying, expiry)));
+    }
+
+    @GetMapping("/v2/equity-curve")
+    @Operation(summary = "getEquityCurve({types, segments, metric, range}) for the signed-in user only")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> equityCurveV2(
+            @RequestParam(defaultValue = "ALL") String types,
+            @RequestParam(defaultValue = "EQUITY,FUTURES,OPTIONS") String segments,
+            @RequestParam(defaultValue = "TOTAL") String metric,
+            @RequestParam(defaultValue = "ALL") String range,
+            @AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(ApiResponse.ok(equityCurve.getEquityCurve(user.getId(),
+            java.util.List.of(types), java.util.List.of(segments), metric, range)));
     }
 
     @PostMapping("/v2/manual")
@@ -168,12 +207,25 @@ public class TradeJournalController {
             : ResponseEntity.ok(ApiResponse.ok(result));
     }
 
+    @PutMapping("/v2/{id}")
+    @Operation(summary = "Correct a manual trade - open or closed, any segment. Charges and P&L are recomputed.")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> updateManualV2(
+            @PathVariable Long id, @RequestBody Map<String, Object> req,
+            @AuthenticationPrincipal User user) {
+        Map<String, Object> result = tradeJournal.updateManual(user.getId(), id, req);
+        return Boolean.FALSE.equals(result.get("success"))
+            ? ResponseEntity.badRequest().body(
+                ApiResponse.error("JOURNAL-UPDATE", String.valueOf(result.get("message"))))
+            : ResponseEntity.ok(ApiResponse.ok(result));
+    }
+
     @GetMapping("/v2/symbols")
     @Operation(summary = "Symbol suggestions for the manual-entry box, prefix matches first")
     public ResponseEntity<ApiResponse<java.util.List<Map<String, Object>>>> symbolSearch(
             @RequestParam(name = "q", defaultValue = "") String q,
-            @RequestParam(defaultValue = "12") int limit) {
-        return ResponseEntity.ok(ApiResponse.ok(tradeJournal.searchSymbols(q, limit)));
+            @RequestParam(defaultValue = "12") int limit,
+            @RequestParam(required = false) String segment) {
+        return ResponseEntity.ok(ApiResponse.ok(tradeJournal.searchSymbols(q, limit, segment)));
     }
 
     @GetMapping("/v2/open")
@@ -207,6 +259,36 @@ public class TradeJournalController {
         h.setContentDisposition(org.springframework.http.ContentDisposition.attachment()
             .filename("TradeRakshak_Trade_Journal_" + DateUtil.today() + ".csv").build());
         return ResponseEntity.ok().headers(h).body(csv);
+    }
+
+    @GetMapping("/v2/upload-template")
+    @Operation(summary = "The Excel template for uploading trades to All Trades")
+    public ResponseEntity<byte[]> uploadTemplateV2() {
+        org.springframework.http.HttpHeaders h = new org.springframework.http.HttpHeaders();
+        h.setContentType(org.springframework.http.MediaType.parseMediaType(
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+        h.setContentDisposition(org.springframework.http.ContentDisposition.attachment()
+            .filename("TradeRakshak_Trade_Upload_Template.xlsx").build());
+        return ResponseEntity.ok().headers(h).body(journalUpload.template());
+    }
+
+    @PostMapping(value = "/v2/upload", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Record trades from an Excel or CSV file in the template's format. "
+                       + "dryRun=true checks every row and records nothing. No broker order is placed.")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> uploadV2(
+            @RequestParam("file") org.springframework.web.multipart.MultipartFile file,
+            @RequestParam(defaultValue = "true") boolean dryRun,
+            @AuthenticationPrincipal User user) throws java.io.IOException {
+        String name = file.getOriginalFilename() == null ? "" : file.getOriginalFilename().toLowerCase(Locale.ROOT);
+        if (file.isEmpty() || !(name.endsWith(".xlsx") || name.endsWith(".xls") || name.endsWith(".csv"))) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("JOURNAL-UPLOAD",
+                "Choose an Excel (.xlsx) or CSV file made from the template."));
+        }
+        Map<String, Object> result = journalUpload.upload(user.getId(), user.getInstitutionId(), user.getName(),
+            name, file.getBytes(), dryRun);
+        return Boolean.FALSE.equals(result.get("success"))
+            ? ResponseEntity.badRequest().body(ApiResponse.error("JOURNAL-UPLOAD", String.valueOf(result.get("message"))))
+            : ResponseEntity.ok(ApiResponse.ok(result));
     }
 
     private static String str(Object o) { return o == null ? "" : String.valueOf(o).trim(); }

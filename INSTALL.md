@@ -32,9 +32,44 @@
 
 ### Login
 - Email: `superadmin@traderakshak.local`
-- Password: `Admin@123`
+- Password: your own. On a new database the first password is written to
+  `data/FIRST-LOGIN.txt`; sign in, change it, then delete that file.
+- Choose the card that fits the login: **Admin**, **Retail** or **Training Institute** (institutes,
+  their facilitators and students). With the wrong card the login is refused.
+- Email or username both work. A login created or reset by someone else, and any login still using a
+  sample password, must choose its own password at the next sign-in.
+
+### Keep `data/keys` with your backups
+Stored broker logins are encrypted with a key in `data/keys`, which is not part of the database
+backup. Copy that folder once to a safe place. If it is lost, only the broker login has to be
+entered again.
 
 ---
+
+### Roles and permissions
+Each login has a role, worked out from its user type and institute. The menu and the server both
+follow the role.
+
+1. **Before the first deploy of this version on a live server**, run `bash PREVIEW-ROLES.sh` in the
+   application folder. It only reads, and lists every login with the role it will get.
+2. After the deploy, sign in as the super admin and open **Access Control > Permissions**. A site
+   already in use starts as *Watching only*: menus follow the roles, but the server only writes down
+   what it would refuse.
+3. After a day or two, look at **Refused requests** there. If nobody lost something they need,
+   press **Start enforcing**. A new installation enforces from the start. Until you press it, a user
+   who knows the server addresses can still read the pages meant for administrators.
+
+### Training institutes
+1. **Access Control > Institutes**: add the institute, set how many facilitators and students it may
+   have, then press **Add manager**. The password is shown once.
+2. The manager signs in with **Training Institute**, adds facilitators and students one by one or
+   from a CSV or Excel file, and decides under **Mapping** who looks after whom.
+
+### Two settings in `.env` you normally leave alone
+- `API_DOCS=true` shows the list of all server addresses at `/api/swagger-ui.html`, without a login.
+  For a developer's PC only.
+- `FORWARD_HEADERS=none` if people reach the application directly and not through a web server such as
+  nginx. Login Activity then shows the address of the connection itself.
 
 ## Day-to-Day Use (After First Install)
 

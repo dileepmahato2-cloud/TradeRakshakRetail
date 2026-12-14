@@ -29,7 +29,13 @@ class WebConfigCachingTest {
     @Configuration
     @EnableWebMvc
     @Import(WebConfig.class)
-    static class Mvc { }
+    static class Mvc {
+        // Only static files are served here, so the permission check has nothing to ask.
+        @org.springframework.context.annotation.Bean
+        com.traderakshak.security.PermissionInterceptor permissions() {
+            return new com.traderakshak.security.PermissionInterceptor(new com.traderakshak.security.EndpointRules(), null);
+        }
+    }
 
     private MockMvc mvc;
 

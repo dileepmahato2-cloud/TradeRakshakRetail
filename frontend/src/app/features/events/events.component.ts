@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { ApiService } from '../../core/services/api.service';
+import { AccessService } from '../../core/services/access.service';
 import { environment } from '../../../environments/environment';
 
 @Component({
@@ -10,7 +11,7 @@ import { environment } from '../../../environments/environment';
   standalone: true,
   imports: [CommonModule, FormsModule],
   styles: [`
-    :host{display:block;min-height:100vh;background:var(--bg);color:var(--text)}.page{padding:20px}.hero{background:linear-gradient(120deg,var(--surface-raised),var(--bg-0d2e37, #0d2e37));border:1px solid var(--border-strong);border-top:3px solid var(--bd-16d6a4, #16d6a4);border-radius:8px;padding:18px;margin-bottom:14px}.title{font-size:28px;font-weight:900;color:var(--tx-ffffff, #fff)}.subtle{color:var(--tx-93b4d8, #93b4d8);font-size:12px}.grid{display:grid;gap:14px}.widgets{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-bottom:14px}.widget,.panel{background:var(--surface);border:1px solid var(--border);border-radius:8px}.widget{padding:12px}.widget .value{font-size:22px;font-weight:900;color:var(--tx-ffffff, #fff)}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.tabs button{border:1px solid var(--border-strong);background:var(--surface-sunken);color:var(--tx-bcd2ea, #bcd2ea);border-radius:7px;padding:9px 12px;font-weight:900;cursor:pointer}.tabs button.active{background:var(--bg-1d7be8, #1d7be8);color:#fff}.panel{padding:16px}.panel-title{font-size:18px;font-weight:900;color:var(--tx-ffffff, #fff);margin-bottom:12px}.form-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.edit-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}label{display:block;color:var(--tx-93b4d8, #93b4d8);font-size:12px;margin-bottom:5px}.input,.select,.textarea{width:100%;background:var(--surface-sunken);border:1px solid var(--border-strong);border-radius:6px;color:var(--tx-ffffff, #fff);padding:9px 10px;min-height:38px}.textarea{min-height:90px;resize:vertical}.btn{border:1px solid var(--border-strong);border-radius:7px;padding:9px 13px;font-size:12px;font-weight:900;cursor:pointer;color:var(--text);background:var(--surface-raised)}.btn.primary{background:var(--bg-2563eb, #2563eb);border-color:var(--bd-2563eb, #2563eb)}.btn.green{background:var(--bg-16803f, #16803f);border-color:var(--bd-22c55e, #22c55e)}.btn.red{background:var(--bg-b91c1c, #b91c1c);border-color:var(--bd-ef4444, #ef4444)}.btn.warn{background:var(--bg-f59e0b, #f59e0b);border-color:var(--bd-f59e0b, #f59e0b);color:var(--surface-sunken)}.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.impact{display:inline-flex;border-radius:999px;padding:4px 9px;font-size:11px;font-weight:900}.impact.high{background:var(--bg-3b1212, #3b1212);color:var(--tx-fecaca, #fecaca);border:1px solid var(--bd-ef4444, #ef4444)}.impact.medium{background:var(--bg-35270a, #35270a);color:var(--tx-fde68a, #fde68a);border:1px solid var(--bd-f59e0b, #f59e0b)}.impact.low{background:var(--bg-0d2b1d, #0d2b1d);color:var(--tx-86efac, #86efac);border:1px solid var(--bd-22c55e, #22c55e)}.status{border:1px solid var(--border-strong);border-radius:7px;background:var(--surface-sunken);padding:10px;margin-bottom:14px}.calendar{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}.card{background:var(--surface-sunken);border:1px solid var(--border);border-radius:8px;padding:12px;border-left:4px solid var(--text-faint)}.card.high{border-left-color:var(--bd-ef4444, #ef4444)}.card.medium{border-left-color:var(--bd-f59e0b, #f59e0b)}.card.low{border-left-color:var(--bd-22c55e, #22c55e)}.card-title{font-weight:900;color:var(--tx-ffffff, #fff);margin-bottom:6px}.meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.chip{display:inline-flex;border:1px solid var(--border-strong);border-radius:999px;padding:4px 8px;font-size:11px;color:var(--text-2)}.table-wrap{overflow:auto;border:1px solid var(--border);border-radius:7px}table{width:100%;border-collapse:collapse;min-width:1100px}th,td{padding:9px 10px;border-bottom:1px solid var(--border);text-align:left;font-size:12px;white-space:nowrap}th{background:var(--primary-soft);color:#fff;text-transform:uppercase;font-size:11px}.split{display:grid;grid-template-columns:minmax(360px,.8fr) minmax(520px,1.2fr);gap:14px}.log{max-height:260px;overflow:auto}.empty{text-align:center;color:var(--text-muted);padding:24px}@media(max-width:1100px){.form-grid,.edit-grid,.split{grid-template-columns:1fr}}
+    :host{display:block;min-height:100vh;background:var(--bg);color:var(--text)}.page{padding:20px}.hero{background:linear-gradient(120deg,var(--surface-raised),var(--bg-0d2e37, #0d2e37));border:1px solid var(--border-strong);border-top:3px solid var(--bd-16d6a4, #16d6a4);border-radius:8px;padding:18px;margin-bottom:14px}.title{font-size:28px;font-weight:900;color:var(--tx-ffffff, #fff)}.subtle{color:var(--tx-93b4d8, #93b4d8);font-size:12px}.grid{display:grid;gap:14px}.widgets{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-bottom:14px}.widget,.panel{background:var(--surface);border:1px solid var(--border);border-radius:8px}.widget{padding:12px}.widget .value{font-size:22px;font-weight:900;color:var(--tx-ffffff, #fff)}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.tabs button{border:1px solid var(--border-strong);background:var(--surface-sunken);color:var(--tx-bcd2ea, #bcd2ea);border-radius:7px;padding:9px 12px;font-weight:900;cursor:pointer}.tabs button.active{background:var(--bg-1d7be8, #1d7be8);color:#fff}.panel{padding:16px}.panel-title{font-size:18px;font-weight:900;color:var(--tx-ffffff, #fff);margin-bottom:12px}.form-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.edit-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}label{display:block;color:var(--tx-93b4d8, #93b4d8);font-size:12px;margin-bottom:5px}.input,.select,.textarea{width:100%;background:var(--surface-sunken);border:1px solid var(--border-strong);border-radius:6px;color:var(--tx-ffffff, #fff);padding:9px 10px;min-height:38px}.textarea{min-height:90px;resize:vertical}.btn{border:1px solid var(--border-strong);border-radius:7px;padding:9px 13px;font-size:12px;font-weight:900;cursor:pointer;color:var(--text);background:var(--surface-raised)}.btn.primary{background:var(--bg-2563eb, #2563eb);border-color:var(--bd-2563eb, #2563eb)}.btn.green{background:var(--bg-16803f, #16803f);border-color:var(--bd-22c55e, #22c55e)}.btn.red{background:var(--bg-b91c1c, #b91c1c);border-color:var(--bd-ef4444, #ef4444)}.btn.warn{background:var(--bg-f59e0b, #f59e0b);border-color:var(--bd-f59e0b, #f59e0b);color:var(--surface-sunken)}.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.impact{display:inline-flex;border-radius:999px;padding:4px 9px;font-size:11px;font-weight:900}.impact.high{background:var(--bg-3b1212, #3b1212);color:var(--tx-fecaca, #fecaca);border:1px solid var(--bd-ef4444, #ef4444)}.impact.medium{background:var(--bg-35270a, #35270a);color:var(--tx-fde68a, #fde68a);border:1px solid var(--bd-f59e0b, #f59e0b)}.impact.low{background:var(--bg-0d2b1d, #0d2b1d);color:var(--tx-86efac, #86efac);border:1px solid var(--bd-22c55e, #22c55e)}.status{border:1px solid var(--border-strong);border-radius:7px;background:var(--surface-sunken);padding:10px;margin-bottom:14px}.calendar{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}.card{background:var(--surface-sunken);border:1px solid var(--border);border-radius:8px;padding:12px;border-left:4px solid var(--text-faint)}.card.high{border-left-color:var(--bd-ef4444, #ef4444)}.card.medium{border-left-color:var(--bd-f59e0b, #f59e0b)}.card.low{border-left-color:var(--bd-22c55e, #22c55e)}.card-title{font-weight:900;color:var(--tx-ffffff, #fff);margin-bottom:6px}.meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.chip{display:inline-flex;border:1px solid var(--border-strong);border-radius:999px;padding:4px 8px;font-size:11px;color:var(--text-2)}.table-wrap{overflow:auto;border:1px solid var(--border);border-radius:7px}table{width:100%;border-collapse:collapse}th,td{padding:9px 10px;border-bottom:1px solid var(--border);text-align:left;font-size:12px;white-space:nowrap}th{background:var(--primary-soft);color:var(--tx-ffffff, #fff);text-transform:uppercase;font-size:11px}.split{display:grid;grid-template-columns:minmax(360px,.8fr) minmax(520px,1.2fr);gap:14px}.log{max-height:260px;overflow:auto}.empty{text-align:center;color:var(--text-muted);padding:24px}@media(max-width:1100px){.form-grid,.edit-grid,.split{grid-template-columns:1fr}}
   `],
   template: `
 <div class="page">
@@ -21,7 +22,7 @@ import { environment } from '../../../environments/environment';
         <div class="subtle">Automated finance and stock market event calendar for India, global macro events, and stock-specific events.</div>
       </div>
       <div class="actions">
-        <button class="btn primary" (click)="fetchLatest()">Fetch Latest</button>
+        @if (manage()) { <button class="btn primary" (click)="fetchLatest()">Fetch Latest</button> }
         <button class="btn" (click)="exportEvents()">Export Excel CSV</button>
         <button class="btn" (click)="printPage()">Print / PDF</button>
       </div>
@@ -49,7 +50,7 @@ import { environment } from '../../../environments/environment';
     <button [class.active]="tab==='economic'" (click)="tab='economic'">Economic Calendar</button>
     <button [class.active]="tab==='today'" (click)="tab='today'">Today's Important Events</button>
     <button [class.active]="tab==='alerts'" (click)="tab='alerts'">Event Alerts</button>
-    <button [class.active]="tab==='sources'" (click)="tab='sources'">Event Source Settings</button>
+    @if (manage()) { <button [class.active]="tab==='sources'" (click)="tab='sources'">Event Source Settings</button> }
   </div>
 
   <section class="panel" style="margin-bottom:14px">
@@ -91,7 +92,7 @@ import { environment } from '../../../environments/environment';
                   <span class="chip">{{ displaySymbol(e) }}</span>
                   @if (e.sector) { <span class="chip">{{ e.sector }}</span> }
                 </div>
-                <div class="actions" style="margin-top:10px"><button class="btn" (click)="editEvent(e)">Edit</button><button class="btn red" (click)="deleteEvent(e)">Delete</button></div>
+                @if (manage()) { <div class="actions" style="margin-top:10px"><button class="btn" (click)="editEvent(e)">Edit</button><button class="btn red" (click)="deleteEvent(e)">Delete</button></div> }
               </article>
             }
           </div>
@@ -118,7 +119,8 @@ import { environment } from '../../../environments/environment';
     }
 
     @if (tab==='alerts') {
-      <div class="split">
+      <div [class.split]="manage()">
+        @if (manage()) {
         <section class="panel">
           <div class="panel-title">{{ eventForm.id ? 'Edit Event' : 'Manual Event Add' }}</div>
           <div class="edit-grid">
@@ -141,6 +143,7 @@ import { environment } from '../../../environments/environment';
           </div>
           <div class="actions" style="justify-content:flex-end;margin-top:12px"><button class="btn" (click)="resetEventForm()">Clear</button><button class="btn primary" (click)="saveEvent()">Save Event</button></div>
         </section>
+        }
         <section class="panel">
           <div class="panel-title">High Impact Alert Queue</div>
           <div class="calendar">
@@ -209,7 +212,10 @@ export class EventsComponent implements OnInit {
   sourceForm: any = {};
   eventTypes = ['RBI Policy Meeting','SEBI Circular','Market Holiday','F&O Expiry','IPO','Corporate Results','Corporate Action','Budget / Election / Policy','US Fed Meeting','Economic Data','Crude Oil Inventory','Dollar Index','Geopolitical News','Board Meeting','Bulk / Block Deal','Credit Rating Update','Important Announcement'];
 
-  constructor(private api: ApiService, private http: HttpClient) {}
+  constructor(public access: AccessService, private api: ApiService, private http: HttpClient) {}
+  /** Everyone reads the calendar; only administrators change it. */
+  manage(): boolean { return this.access.can('events_manage.edit'); }
+
   ngOnInit() { this.resetFilters(); this.resetEventForm(); this.resetSourceForm(); this.load(); }
 
   load() {

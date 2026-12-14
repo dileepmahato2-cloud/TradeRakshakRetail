@@ -121,7 +121,8 @@ if not defined JAR_FILE (
 
 :: Load settings from .env
 set "APP_PORT=8080"
-set "JWT_SECRET=TR2026-DefaultKey-ChangeMe"
+:: Empty on purpose: without a JWT_SECRET in .env the application uses its own key in data\keys.
+set "JWT_SECRET="
 set "LOG_LEVEL=INFO"
 set "DATABASE_URL=jdbc:postgresql://localhost:5432/traderakshak"
 set "DB_DRIVER=org.postgresql.Driver"
@@ -265,7 +266,27 @@ if "%NEED_BACKUP%"=="YES" (
 :: does not look like one in the log: the bars loader catches Exception, so only an
 :: Error escapes to print a stack, and the preceding GC thrash shows up as the same
 :: query taking 11 seconds one hour and 33 the next.
-if not defined JAVA_HEAP_OPTS set "JAVA_HEAP_OPTS=-Xms512m -Xmx2048m"
+::
+:: Sized to THIS machine at every start (RAM and CPUs), unless .env pins a value:
+::   under 3 GB RAM   heap 768m  Serial  DB pool 6   web threads 25
+::   under 6 GB       heap 1536m G1      DB pool 10  web threads 40
+::   larger           heap = 25% of RAM (max 4 GB), G1, DB pool 15, web threads 60
+:: A desktop shares its memory with the browser and PostgreSQL, hence a quarter, not more.
+set "TR_RAM_MB=" & set "TR_HEAP=" & set "TR_GC=" & set "TR_POOL=" & set "TR_THREADS=" & set "TR_CPUS="
+for /f "tokens=1-6" %%a in ('powershell -NoProfile -Command "$r=[int]((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory/1MB); $c=[Environment]::ProcessorCount; if($r -lt 3072){$h=768;$g='serial';$p=6;$t=25}elseif($r -lt 6144){$h=1536;$g='g1';$p=10;$t=40}else{$h=[Math]::Min(4096,[int]($r*0.25));$g='g1';$p=15;$t=60}; if($c -le 1){$g='serial'}; $p=[Math]::Max(4,[Math]::Min($p,$c*4)); @($r,$c,$h,$g,$p,$t) -join ' '"') do (
+    set "TR_RAM_MB=%%a" & set "TR_CPUS=%%b" & set "TR_HEAP=%%c" & set "TR_GC=%%d" & set "TR_POOL=%%e" & set "TR_THREADS=%%f"
+)
+if not defined TR_HEAP (set "TR_HEAP=2048" & set "TR_GC=g1" & set "TR_POOL=8" & set "TR_THREADS=25")
+if "%TR_GC%"=="serial" (set "TR_GC_OPT=-XX:+UseSerialGC") else (set "TR_GC_OPT=-XX:+UseG1GC")
+set /a TR_XMS=%TR_HEAP%/3
+if %TR_XMS% LSS 256 set "TR_XMS=256"
+if not defined JAVA_HEAP_OPTS set "JAVA_HEAP_OPTS=-Xms%TR_XMS%m -Xmx%TR_HEAP%m %TR_GC_OPT% -XX:MaxMetaspaceSize=256m -Xss512k"
+if not defined DB_POOL_MAX set "DB_POOL_MAX=%TR_POOL%"
+if not defined DB_POOL_MIN set "DB_POOL_MIN=2"
+if not defined SERVER_THREADS_MAX set "SERVER_THREADS_MAX=%TR_THREADS%"
+echo  Machine:    %TR_RAM_MB% MB RAM, %TR_CPUS% CPU(s)
+echo  JVM:        %JAVA_HEAP_OPTS%
+echo  DB pool:    max %DB_POOL_MAX%   web threads: max %SERVER_THREADS_MAX%
 
 if not exist "%APP_DIR%logs" mkdir "%APP_DIR%logs"
 if not exist "%APP_DIR%runtime-tmp" mkdir "%APP_DIR%runtime-tmp"
@@ -282,7 +303,7 @@ start "" /b powershell -NoProfile -WindowStyle Hidden -Command "Start-Sleep -Sec
 :: Launch ??? Java runs in foreground so closing this window stops the app
 echo.
 echo  Open browser at:  http://localhost:%APP_PORT%
-echo  Login: superadmin@traderakshak.local / Admin@123
+echo  Login: superadmin@traderakshak.local ^(new database: first password is in data\FIRST-LOGIN.txt^)
 echo  Startup log: %APP_DIR%logs\startup.log
 echo.
 echo  Candles:    1 hour, bars start 09:15 10:15 11:15 12:15 13:15 14:15 15:15 ^(livecandle.interval.minutes^)

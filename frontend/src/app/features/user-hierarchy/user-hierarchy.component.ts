@@ -87,7 +87,7 @@ import { AuthService } from '../../core/services/auth.service';
 
     <!-- Users Table -->
     <div class="card overflow-x-auto">
-      <table class="table-base w-full">
+      <table class="table-base w-full whitespace-nowrap">
         <thead>
           <tr>
             <th class="w-8"><input type="checkbox" (change)="toggleAll($event)" class="accent-blue-500" /></th>
@@ -139,7 +139,7 @@ import { AuthService } from '../../core/services/auth.service';
                       class="text-xs px-2 py-1 bg-green-800/50 hover:bg-green-700/50 rounded text-green-300">▶</button>
                   }
                   <button (click)="selectedUser.set(u); showResetPw.set(true)" title="Reset PW"
-                    class="text-xs px-2 py-1 bg-slate-700 hover:bg-slate-600 rounded text-slate-300">🔑</button>
+                    class="text-xs px-2 py-1 bg-slate-700 hover:bg-[color:var(--surface-hover)] rounded text-slate-300">🔑</button>
                   @if (u.status !== 'blocked') {
                     <button (click)="blockUser(u)" title="Block"
                       class="text-xs px-2 py-1 bg-red-800/50 hover:bg-red-700/50 rounded text-red-300">🚫</button>

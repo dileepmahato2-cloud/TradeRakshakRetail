@@ -10,6 +10,7 @@ package com.traderakshak.config;
 //   • SPA fallback: any unknown URL → index.html (Angular router handles it)
 // =============================================================================
 
+import com.traderakshak.security.AccessGuard;
 import com.traderakshak.security.JwtAuthenticationFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
@@ -122,8 +123,37 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/live-prices/stream", "/live-prices/stream").permitAll()
                 // ── API protected endpoints ─────────────────────────────────────
                 .requestMatchers("/api/super/**").hasAnyRole("SUPER_ADMIN","PLATFORM_ADMIN")
-                .requestMatchers("/api/admin/**").hasAnyRole(
-                    "SUPER_ADMIN","PLATFORM_ADMIN","ADMIN","INSTITUTION_ADMIN")
+                // An institute admin manages people (the controller limits that to their own
+                // institute); everything else under /admin runs the whole platform.
+                .requestMatchers("/api/admin/management/**").hasAnyRole(AccessGuard.ADMINS)
+                .requestMatchers("/api/admin/**").hasAnyRole(AccessGuard.OPERATORS)
+                // Which role may open which screen is in access/endpoints.txt. These rules stay as a
+                // second lock: they hold while the permission check is only watching.
+                .requestMatchers("/api/access/me").authenticated()
+                .requestMatchers("/api/access/**").hasAnyRole(AccessGuard.OPERATORS)
+                // Controllers mapped with their own "/api" are served under /api/api, outside the
+                // rule above, so any login could change platform settings there.
+                .requestMatchers(HttpMethod.GET, "/api/api/admin/config/public",
+                    "/api/api/admin/config/my-features").authenticated()
+                .requestMatchers("/api/api/admin/**").hasAnyRole(AccessGuard.OPERATORS)
+                .requestMatchers(HttpMethod.POST, "/api/api/indicators/settings", "/api/indicators/settings").hasAnyRole(AccessGuard.OPERATORS)
+                .requestMatchers(HttpMethod.DELETE, "/api/api/indicators/**", "/api/indicators/**").hasAnyRole(AccessGuard.OPERATORS)
+                // The data warehouse reads, fills and empties shared tables.
+                .requestMatchers("/api/data/database/**").hasRole("SUPER_ADMIN")
+                .requestMatchers("/api/data", "/api/data/**").hasAnyRole(AccessGuard.OPERATORS)
+                // Switches that change what every user sees, or what the platform trades with.
+                .requestMatchers(HttpMethod.POST,
+                    "/api/sync/run", "/api/live-prices/restart",
+                    "/api/trading/volbreakout/settings", "/api/trading/volbreakout/mode",
+                    "/api/trading/auto/strategies/settings",
+                    "/api/tracker/volbreakout/finalize", "/api/tracker/volbreakout/attach-prices",
+                    "/api/tracker/dead-symbols/*", "/api/tracker/market-cap/refresh",
+                    "/api/tracker/history/backfill-base-prices").hasAnyRole(AccessGuard.OPERATORS)
+                .requestMatchers(HttpMethod.PUT, "/api/tracker/automation/config", "/api/tracker/config")
+                    .hasAnyRole(AccessGuard.OPERATORS)
+                .requestMatchers(HttpMethod.GET, "/api/events", "/api/events/**").authenticated()
+                .requestMatchers("/api/events", "/api/events/**").hasAnyRole(AccessGuard.OPERATORS)
+                .requestMatchers("/api/actuator/**").hasAnyRole(AccessGuard.OPERATORS)
                 .requestMatchers("/api/**").authenticated()
                 // All other requests — permit (covers Angular hash/history routing)
                 .anyRequest().permitAll())

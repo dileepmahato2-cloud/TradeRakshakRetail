@@ -59,18 +59,21 @@ public class EligibleStockQualificationService {
     static final double RETURN_MAX = 5.0;
     /** Completed sessions the volume average is taken over (the current session excluded). */
     static final int VOLUME_SESSIONS = 20;
-    /** Stochastic length 28, %K smoothing 3, %D 3. */
-    static final int STOCH_LEN = StockTrackerService.RSI45_STOCH_K;
-    static final int STOCH_K = StockTrackerService.RSI45_STOCH_SMOOTH;
-    static final int STOCH_D = StockTrackerService.RSI45_STOCH_D;
-    /** RSI(14) is read over at most this many closes, so Wilder smoothing has settled. */
-    static final int RSI_DEPTH = 60;
     /**
-     * Calendar days of completed history loaded per candidate: about 75 sessions, enough for the
-     * RSI depth, the 35 bars the stochastic cross needs, the 20-session volume window and the
-     * previous month's last session.
+     * Stochastic RSI (user's rule of 2026-12-13, replacing the price stochastic): RSI 14, length
+     * 28, %K smoothing 3, %D 3. Its own constants - the RSI 45 sections keep the price
+     * stochastic, and changing one must not move the other.
      */
-    static final int HISTORY_CALENDAR_DAYS = 110;
+    static final int STOCH_RSI_PERIOD = 14;
+    static final int STOCH_LEN = 28;
+    static final int STOCH_K = 3;
+    static final int STOCH_D = 3;
+    /**
+     * Calendar days of completed history loaded per candidate: about 175 sessions. The Stochastic
+     * RSI reads the RSI line 33 sessions back, and Wilder smoothing needs about 100 sessions
+     * before that to settle on the value a chart with full history shows.
+     */
+    static final int HISTORY_CALENDAR_DAYS = 260;
 
     private final EntityManager em;
     private final StockTrackerService tracker;
@@ -148,10 +151,17 @@ public class EligibleStockQualificationService {
               + "COALESCE(NULLIF(TRIM(t.company_name),''), NULLIF(TRIM(d.display_name),''), "
               + "         NULLIF(TRIM(d.symbol_name),''), NULLIF(TRIM(d.trading_symbol),''), '') "
               + "FROM tracked_stocks t "
-              + "LEFT JOIN (SELECT UPPER(TRIM(underlying_symbol)) sym, "
-              + "                  MIN(display_name) display_name, MIN(symbol_name) symbol_name, "
-              + "                  MIN(trading_symbol) trading_symbol "
-              + "           FROM dhan_instruments GROUP BY UPPER(TRIM(underlying_symbol))) d "
+              // Equity rows only. Grouped over EVERY instrument of the underlying, MIN(display_name)
+              // picked an option contract whenever one sorted first - "PIDILITIND 23 FEB 1040 CALL"
+              // sorts before "Pidilite Industries" - and that contract name was shown and stored as
+              // the stock's name (2026-12-10). NSE first, BSE when NSE has no row.
+              + "LEFT JOIN (SELECT DISTINCT ON (UPPER(TRIM(underlying_symbol))) UPPER(TRIM(underlying_symbol)) sym, "
+              + "                  display_name, symbol_name, trading_symbol "
+              + "           FROM dhan_instruments "
+              + "           WHERE UPPER(COALESCE(exchange_segment,'')) IN ('NSE_EQ','BSE_EQ') "
+              + "             AND UPPER(COALESCE(instrument,'')) = 'EQUITY' "
+              + "           ORDER BY UPPER(TRIM(underlying_symbol)), "
+              + "                    CASE WHEN UPPER(exchange_segment) = 'NSE_EQ' THEN 0 ELSE 1 END) d "
               + "  ON d.sym = UPPER(TRIM(t.symbol)) "
               + "WHERE UPPER(TRIM(t.symbol)) IN (:syms)")
                 .setParameter("syms", symbols).getResultList();
@@ -164,6 +174,40 @@ public class EligibleStockQualificationService {
             log.debug("[Eligible] Stock name lookup failed: {}", e.getMessage());
         }
         return out;
+    }
+
+    /**
+     * The symbols that trade in F&amp;O: an NSE stock future exists for them in the instrument
+     * master. Shown as "F&amp;O Stock", every other symbol as "Equity Stock".
+     */
+    @SuppressWarnings("unchecked")
+    static java.util.Set<String> fnoSymbols(EntityManager em, Collection<String> symbols) {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        if (symbols == null || symbols.isEmpty()) return out;
+        try {
+            List<Object> rows = em.createNativeQuery(
+                "SELECT DISTINCT UPPER(TRIM(underlying_symbol)) FROM dhan_instruments "
+              + "WHERE UPPER(COALESCE(exchange_segment,'')) = 'NSE_FNO' "
+              + "  AND UPPER(COALESCE(instrument,'')) = 'FUTSTK' "
+              + "  AND UPPER(TRIM(underlying_symbol)) IN (:syms)")
+                .setParameter("syms", symbols.stream().map(x -> String.valueOf(x).trim().toUpperCase(java.util.Locale.ROOT)).toList())
+                .getResultList();
+            for (Object r : rows) if (r != null) out.add(String.valueOf(r));
+        } catch (Exception e) {
+            log.debug("[Eligible] F&O lookup failed: {}", e.getMessage());
+        }
+        return out;
+    }
+
+    /** Adds stock_type ("F&amp;O Stock" / "Equity Stock") and fno_stock to each row. */
+    static void markStockType(EntityManager em, List<Map<String, Object>> rows) {
+        if (rows == null || rows.isEmpty()) return;
+        java.util.Set<String> fno = fnoSymbols(em, rows.stream().map(r -> String.valueOf(r.get("symbol"))).toList());
+        for (Map<String, Object> r : rows) {
+            boolean f = fno.contains(String.valueOf(r.get("symbol")).trim().toUpperCase(java.util.Locale.ROOT));
+            r.put("fno_stock", f);
+            r.put("stock_type", f ? "F&O Stock" : "Equity Stock");
+        }
     }
 
     /** The session before {@code date}, taken from sessions that exist. */
@@ -294,11 +338,11 @@ public class EligibleStockQualificationService {
      *       measured and does not qualify - nothing is waved through as "not measurable".</li>
      *   <li>Daily RSI(14) 45.0 to 65.0 inclusive, AND current-month return above 0% and below
      *       10%, from the previous month's last trading session close to the live price</li>
-     *   <li>Stochastic (28, 3, 3): %K crossed above %D on the current session</li>
+     *   <li>Stochastic RSI (RSI 14; 28, 3, 3): %K crossed above %D on the current session</li>
      * </ol>
      *
      * <p>While the market is open every figure is live: the price and cumulative volume are the
-     * feed's, and RSI and the stochastic are computed with today's running bar as the newest one.
+     * feed's, and RSI and the Stochastic RSI are computed with today's running bar as the newest one.
      * Qualifiers are then ordered by RS vs Nifty 500 over 55 sessions, volume ratio breaking
      * ties. RS never rejects a stock.
      *
@@ -331,7 +375,8 @@ public class EligibleStockQualificationService {
         out.put("return_band", RETURN_MIN + "% to " + RETURN_MAX + "% inclusive");
         out.put("rsi_band", RSI_MIN + " to " + RSI_MAX + " inclusive");
         out.put("month_return_band", "above " + MONTH_RETURN_MIN + "% and below " + MONTH_RETURN_MAX + "%");
-        out.put("stochastic", STOCH_LEN + "," + STOCH_K + "," + STOCH_D + " - %K crossed above %D");
+        out.put("stochastic", "Stochastic RSI (RSI " + STOCH_RSI_PERIOD + ") " + STOCH_LEN + "," + STOCH_K
+            + "," + STOCH_D + " - %K crossed above %D");
 
         if (session == null) {
             out.put("tested", 0);
@@ -339,6 +384,15 @@ public class EligibleStockQualificationService {
             out.put("stocks", List.of());
             out.put("message", "No trading session is stored, so there is nothing to qualify.");
             return out;
+        }
+
+        // Nobody asked for this day: it is simply the newest one with prices. Left unsaid, a list of
+        // 4 December looked on the 13th like the list of the 11th, and stocks of the 11th "missing".
+        if (!asked && !live) {
+            String expected = String.valueOf(tracker.lastMarketDay());
+            if (session.compareTo(expected) < 0)
+                out.put("behind", "These are the prices of " + session + ". Daily prices up to the last market day, " + expected
+                    + ", are not stored yet, so stocks that qualified after " + session + " cannot appear. Fetch the missing days on the Data page.");
         }
 
         // ── 1-3: price conditions, across the whole universe ─────────────────────────────
@@ -415,6 +469,7 @@ public class EligibleStockQualificationService {
             r.put("stock_name", nm != null ? nm : (String.valueOf(x[3]).isBlank() ? null : x[3]));
             r.put("sector", x[2]);
         }
+        markStockType(em, rows);
 
         int failVol = 0, failRsi = 0, failMonth = 0, failStoch = 0;
         List<Map<String, Object>> finals = new ArrayList<>();
@@ -466,8 +521,8 @@ public class EligibleStockQualificationService {
             "Daily RSI(14) 45.0 to 65.0 inclusive"));
         funnel.add(step("Passed Month Return Condition", passRsi, passMonth, failMonth, 0,
             "Above 0% and below 10% from the previous month's last session close"));
-        funnel.add(step("Passed Stochastic Condition", passMonth, passStoch, failStoch, 0,
-            "%K crossed above %D (28,3,3) on the current session"));
+        funnel.add(step("Passed Stochastic RSI Condition", passMonth, passStoch, failStoch, 0,
+            "Stochastic RSI (RSI 14) 28,3,3: %K crossed above %D on the current session"));
         funnel.add(step("Final Eligible Stocks", passStoch, finals.size(), 0, 0,
             "Ordered by RS vs Nifty 500, volume ratio breaking ties"));
         out.put("diagnostics", funnel);
@@ -550,14 +605,15 @@ public class EligibleStockQualificationService {
         r.put("volume_condition_status", volOk ? "PASS"
             : (!vol.full() || vol.todayVolume() <= 0) ? "NOT_MEASURABLE" : "FAIL");
 
-        // 5a. RSI(14), the session bar included.
-        Double rsi = null;
-        int depth = Math.min(bars.size(), RSI_DEPTH);
-        if (depth >= 15) {
-            List<Double> cs = new ArrayList<>(depth);
-            for (int i = depth - 1; i >= 0; i--) cs.add(bars.get(i).close());
-            rsi = Math.round(indicator.rsi(cs, 14) * 100.0) / 100.0;
-        }
+        List<Double> closes = new ArrayList<>(bars.size());
+        for (int i = bars.size() - 1; i >= 0; i--) closes.add(bars.get(i).close());
+
+        // 5a. RSI(14), the session bar included, over all the history loaded. Over the last 60 closes
+        // only, as until 2026-12-14, Wilder's average had not settled: up to 3.9 points off a chart,
+        // and J&KBANK was refused on 19 October at 44.4 when its RSI was 45.04. Nor is it rounded to
+        // one decimal any more, which let 65.04 through as 65.0.
+        Double rsi = indicator.rsiExact(closes, 14);
+        if (rsi != null) rsi = Math.round(rsi * 100.0) / 100.0;
         boolean rsiOk = rsiQualifies(rsi);
         r.put("daily_rsi14", rsi);
         r.put("rsi14", rsi);
@@ -581,19 +637,13 @@ public class EligibleStockQualificationService {
         r.put("month_return_condition_status",
             ref == null ? "NO_REFERENCE_PRICE" : monthOk ? "PASS" : "FAIL");
 
-        // 6. Stochastic 28,3,3: %K crossed above %D on this session.
+        // 6. Stochastic RSI (RSI 14) 28,3,3: %K crossed above %D on this session.
         boolean stochOk = false;
         Double k = null, d = null, kPrev = null, dPrev = null;
-        if (bars.size() >= STOCH_LEN + STOCH_K + STOCH_D + 1) {
-            List<Double> h = new ArrayList<>(), l = new ArrayList<>(), c = new ArrayList<>();
-            for (int i = bars.size() - 1; i >= 0; i--) {
-                h.add(bars.get(i).high()); l.add(bars.get(i).low()); c.add(bars.get(i).close());
-            }
-            double[] now = indicator.stochastic(h, l, c, STOCH_LEN, STOCH_K, STOCH_D);
-            double[] before = indicator.stochastic(h.subList(0, h.size() - 1),
-                l.subList(0, l.size() - 1), c.subList(0, c.size() - 1), STOCH_LEN, STOCH_K, STOCH_D);
-            k = round2(now[0]); d = round2(now[1]); kPrev = round2(before[0]); dPrev = round2(before[1]);
-            stochOk = before[0] <= before[1] && now[0] > now[1];
+        double[] sr = indicator.stochasticRsi(closes, STOCH_RSI_PERIOD, STOCH_LEN, STOCH_K, STOCH_D);
+        if (sr != null) {
+            k = round2(sr[0]); d = round2(sr[1]); kPrev = round2(sr[2]); dPrev = round2(sr[3]);
+            stochOk = sr[2] <= sr[3] && sr[0] > sr[1];
         }
         r.put("stoch_k", k);
         r.put("stoch_d", d);
@@ -620,8 +670,8 @@ public class EligibleStockQualificationService {
                 case "MONTH_RETURN" -> ref == null
                     ? "No close stored for the previous month's last session."
                     : "Month return " + monthRet + "% is not above 0% and below 10%.";
-                default -> k == null ? "Stochastic could not be measured (too little history)."
-                    : "Stochastic %K " + k + " did not cross above %D " + d + " (previous " + kPrev
+                default -> k == null ? "Stochastic RSI could not be measured (too little history)."
+                    : "Stochastic RSI %K " + k + " did not cross above %D " + d + " (previous " + kPrev
                       + " / " + dPrev + ").";
             });
         return r;
@@ -753,6 +803,7 @@ public class EligibleStockQualificationService {
                 m.put("qualification_date", r[15]);
                 out.add(m);
             }
+            markStockType(em, out);
             return out;
         } catch (Exception e) {
             log.debug("[Eligible] Stored qualification read failed for {}: {}", date, e.getMessage());
@@ -827,25 +878,25 @@ public class EligibleStockQualificationService {
         csv.append("Conditions: Previous Close < Base Price, AND Live Price >= Base Price, AND "
                  + "Eligibility Return 0%-5% inclusive, AND cumulative volume > average of the "
                  + "previous 20 completed sessions, AND daily RSI(14) 45-65 inclusive, AND current "
-                 + "month return above 0% and below 10%, AND stochastic (28,3,3) %K crossed above "
-                 + "%D. Qualified rows are ordered by RS vs Nifty 500 (55 sessions), volume ratio "
+                 + "month return above 0% and below 10%, AND Stochastic RSI (RSI 14; 28,3,3) %K "
+                 + "crossed above %D. Qualified rows are ordered by RS vs Nifty 500 (55 sessions), volume ratio "
                  + "breaking ties.\n");
         csv.append("Rows: ").append(rows.size())
            .append(includeFailed ? " (qualified and failed)" : " (qualified only)").append("\n");
         csv.append("Generated: ").append(DateUtil.now()).append("\n");
         csv.append("DISCLAIMER: For educational purposes only. Not SEBI investment advice.\n\n");
 
-        csv.append("Rank,Qualification Date,Symbol,Stock Name,Sector,Base Price,Previous Close,"
+        csv.append("Rank,Qualification Date,Symbol,Stock Type,Sector,Base Price,Previous Close,"
                  + "Current Price,Eligibility Return %,Volume,20D Avg Volume,Volume Ratio,"
-                 + "Daily RSI(14),Previous Month End Close,Current Month Return %,Stoch %K,"
-                 + "Stoch %D,RS 55D,Volume Condition,RSI Condition,Month Return Condition,"
-                 + "Stochastic Condition,Final Status,Qualification Reason\n");
+                 + "Daily RSI(14),Previous Month End Close,Current Month Return %,Stoch RSI %K,"
+                 + "Stoch RSI %D,RS 55D,Volume Condition,RSI Condition,Month Return Condition,"
+                 + "Stochastic RSI Condition,Final Status,Qualification Reason\n");
 
         for (Map<String, Object> r : rows) {
             csv.append(csvCell(r.get("rank"))).append(',')
                .append(csvCell(r.get("qualification_date"))).append(',')
                .append(csvCell(r.get("symbol"))).append(',')
-               .append(csvCell(r.get("stock_name"))).append(',')
+               .append(csvCell(r.get("stock_type"))).append(',')
                .append(csvCell(r.get("sector"))).append(',')
                .append(csvCell(r.get("base_price"))).append(',')
                .append(csvCell(r.get("previous_close"))).append(',')

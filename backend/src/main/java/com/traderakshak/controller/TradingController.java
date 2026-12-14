@@ -70,6 +70,9 @@ public class TradingController {
     private EntityManager em;
     private final DemoAccountService demoAccount;
     private final BrokerFundsService brokerFunds;
+    private final com.traderakshak.security.SecretCipher secretCipher;
+    private final com.traderakshak.security.RecordOwner owner;
+    private final com.traderakshak.security.PermissionService permissions;
     private final BlockingHttpService http;
     private final ObjectMapper mapper;
     private final TradingGateClient tradingGate;
@@ -100,7 +103,13 @@ public class TradingController {
                              BrokerTradeImportService tradeImport,
                              StrategyAuditService strategyAudit,
                              BrokerRegistry brokerRegistry,
-                             BrokerAccounts brokerAccounts) {
+                             BrokerAccounts brokerAccounts,
+                             com.traderakshak.security.SecretCipher secretCipher,
+                             com.traderakshak.security.RecordOwner owner,
+                             com.traderakshak.security.PermissionService permissions) {
+        this.secretCipher = secretCipher;
+        this.owner = owner;
+        this.permissions = permissions;
         this.tradeImport = tradeImport;
         this.strategyAudit = strategyAudit;
         this.pnl = pnl;
@@ -238,10 +247,15 @@ public class TradingController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> dashboard(@AuthenticationPrincipal User user) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("summary", portfolioSummary(user));
-        data.put("strategies", strategies(user));
-        data.put("autoSettings", autoSettings(user));
+        // The ranking and the automation are the platform's own; other logins trade what they choose.
+        boolean automation = permissions.can(user, "auto_trade.view");
+        data.put("automation", automation);
+        data.put("realOrders", permissions.can(user, "real_trading.create"));
+        data.put("strategies", automation ? strategies(user)
+            : List.of(Map.of("id", -1, "key", "manual", "name", "Manual", "status", "active")));
+        data.put("autoSettings", automation ? autoSettings(user) : Map.of());
         data.put("brokers", brokers(user));
-        data.put("top10", currentTop10(user));
+        data.put("top10", automation ? currentTop10(user) : List.of());
         data.put("openPositions", paperTrades(user, "open", 20));
         data.put("closedPositions", paperTrades(user, "closed", 20));
         data.put("auditLogs", auditLogs(user, 25));
@@ -275,6 +289,7 @@ public class TradingController {
                 .setParameter(10, DateUtil.now()).setParameter(11, DateUtil.now()).executeUpdate();
             id = lng(em.createNativeQuery("SELECT id FROM trading_checklist_templates WHERE user_id=? ORDER BY id DESC LIMIT 1").setParameter(1, user.getId()).getSingleResult());
         } else {
+            owner.requireMine(user, com.traderakshak.security.RecordOwner.Kind.CHECKLIST, id);
             em.createNativeQuery("UPDATE trading_checklist_templates SET template_name=?,strategy_key=?,strategy_name=?,trade_type=?,applies_to=?,enabled=?,override_allowed=?,updated_at=? WHERE id=? AND institution_id=?")
                 .setParameter(1, name).setParameter(2, textOr(req.get("strategyKey"), "stock_tracker")).setParameter(3, textOr(req.get("strategyName"), "Stock Tracker"))
                 .setParameter(4, upper(req.get("tradeType"), "ALL")).setParameter(5, textOr(req.get("appliesTo"), "ALL"))
@@ -299,6 +314,7 @@ public class TradingController {
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> toggleChecklist(@PathVariable Long id,
                                                                                   @RequestBody Map<String, Object> req,
                                                                                   @AuthenticationPrincipal User user) {
+        owner.requireMine(user, com.traderakshak.security.RecordOwner.Kind.CHECKLIST, id);
         em.createNativeQuery("UPDATE trading_checklist_templates SET enabled=?,updated_at=? WHERE id=? AND institution_id=?")
             .setParameter(1, bool(req.get("enabled")) ? 1 : 0).setParameter(2, DateUtil.now()).setParameter(3, id).setParameter(4, user.getInstitutionId()).executeUpdate();
         return ResponseEntity.ok(ApiResponse.ok("Checklist status updated.", checklistTemplates(user)));
@@ -308,6 +324,7 @@ public class TradingController {
     @Transactional
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> deleteChecklist(@PathVariable Long id,
                                                                                   @AuthenticationPrincipal User user) {
+        owner.requireMine(user, com.traderakshak.security.RecordOwner.Kind.CHECKLIST, id);
         em.createNativeQuery("DELETE FROM trading_checklist_templates WHERE id=? AND institution_id=?")
             .setParameter(1, id).setParameter(2, user.getInstitutionId()).executeUpdate();
         return ResponseEntity.ok(ApiResponse.ok("Checklist deleted.", checklistTemplates(user)));
@@ -930,6 +947,7 @@ public class TradingController {
             return ResponseEntity.badRequest().body(ApiResponse.error("TRADING-CHECKLIST", "Please complete mandatory checklist items before placing this order."));
         }
         if ("REAL".equals(mode)) {
+            permissions.require(user, "real_trading.create", "POST", "/api/trading/order/submit (real order)");
             return submitRealOrder(req, user, side, symbol, authHeader);
         }
         return submitPaperOrder(req, user, side, symbol);
@@ -1733,7 +1751,7 @@ public class TradingController {
 
 
     private String decode(String value) {
-        try { return new String(Base64.getDecoder().decode(value), StandardCharsets.UTF_8); } catch (Exception e) { return value == null ? "" : value; }
+        return secretCipher.decrypt(value);
     }
     private String textOr(Object v, String fallback) { String s = text(v); return s.isBlank() ? fallback : s; }
     private String csv(Object value) { String s = value == null ? "" : String.valueOf(value); return "\"" + s.replace("\"", "\"\"") + "\""; }

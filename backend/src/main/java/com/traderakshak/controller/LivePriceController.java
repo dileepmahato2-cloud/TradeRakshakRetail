@@ -31,6 +31,7 @@ public class LivePriceController {
     private final DhanLivePriceService livePriceService;
     private final LivePriceBroadcaster broadcaster;
     private final JwtService jwtService;
+    private final com.traderakshak.security.SessionService sessions;
     private final UserDetailsService userDetailsService;
 
     @GetMapping("/status")
@@ -64,7 +65,8 @@ public class LivePriceController {
         try {
             String username = jwtService.extractUsername(token);
             var userDetails = userDetailsService.loadUserByUsername(username);
-            return jwtService.isTokenValid(token, userDetails);
+            return sessions.accepts(token, userDetails)
+                && !(userDetails instanceof com.traderakshak.entity.User u && u.isMustChangePassword());
         } catch (Exception e) {
             log.debug("Live price stream token rejected: {}", UserMessage.of(e));
             return false;

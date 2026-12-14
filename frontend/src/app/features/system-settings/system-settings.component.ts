@@ -253,7 +253,7 @@ interface AuditEntry {
     :host { display: block; }
     .btn-sm { @apply px-3 py-1.5 rounded text-xs font-medium text-white transition-colors; }
     .tab-btn { @apply px-3 py-1.5 rounded-t text-xs text-slate-400 hover:text-white transition-colors; }
-    .tab-btn.active-tab { @apply text-white bg-[color:var(--primary-soft)] border-b-2 border-blue-400; }
+    .tab-btn.active-tab { @apply text-[color:var(--text)] bg-[color:var(--primary-soft)] border-b-2 border-blue-400; }
     .cat-btn { @apply px-2 py-1 rounded text-[10px] text-slate-400 hover:text-white bg-[color:var(--surface)] border border-slate-700 transition-colors; }
     .cat-btn.active-cat { @apply text-white bg-blue-600 border-blue-500; }
     .panel { @apply bg-[color:var(--surface)] border border-[color:var(--border)] rounded-lg overflow-hidden; }

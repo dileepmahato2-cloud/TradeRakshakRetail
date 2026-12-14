@@ -223,9 +223,11 @@ def rewrite_block(block: str) -> str:
         role = role_of(prop)
         if not role or not (HEX_RE.search(value) or (role == "bg" and RGBA_RE.search(value))):
             return m.group(0)
-        if role == 'tx' and fill and re.fullmatch(r'\s*#(?:fff|ffffff)\b\s*(!important)?\s*', value, re.I):
+        if role == 'tx' and fill:
+            # Text on a filled control was chosen against that fill, which keeps its colour in
+            # both themes - so the text keeps its colour too (undoing any earlier wrap).
             stats['kept_white_on_fill'] += 1
-            return m.group(0)
+            return prop + sep + re.sub(r'var\(--tx-[0-9a-f]{6},\s*(' + HEX + r')\)', r'\1', value)
         return prop + sep + wrap_value(role, value)
     return DECL_RE.sub(rep, block)
 

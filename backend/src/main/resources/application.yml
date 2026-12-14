@@ -85,6 +85,9 @@ institution:
 
 server:
   port: ${PORT:8080}
+  # Behind nginx or a load balancer the login history should show the visitor, not the proxy. Tomcat
+  # only believes the forwarded address when the request comes from a private (proxy) address.
+  forward-headers-strategy: ${FORWARD_HEADERS:native}
   tomcat:
     threads:
       # Spring's default is 200 worker threads, each reserving ~1MB of stack whether or not
@@ -138,6 +141,19 @@ app:
     lockout-minutes: 30
     # Fernet key for PAN encryption (BRD §17 L4)
     fernet-key: ${FERNET_KEY:}
+    # Encrypts stored broker tokens, PINs and TOTP secrets. Left empty, a key is created once in
+    # key-dir. It is not in the database: keep a copy of that folder with your backups.
+    credential-key: ${CREDENTIAL_KEY:}
+    key-dir: ${KEY_DIR:${DATA_DIR:./data}/keys}
+
+  # Sample logins with published passwords. For a development machine only.
+  seed-demo-users: ${SEED_DEMO_USERS:false}
+  # Set to true for one start to switch off every sample login whose password is still the
+  # published one. Never switches off the only active super admin.
+  deactivate-demo-accounts: ${DEACTIVATE_DEMO_ACCOUNTS:false}
+  # First password for the super admin of a brand-new database. Empty = a random one, written to
+  # data/FIRST-LOGIN.txt.
+  first-admin-password: ${FIRST_ADMIN_PASSWORD:}
 
   storage:
     upload-dir: ${UPLOAD_DIR:./uploads}
@@ -205,10 +221,13 @@ logging:
     console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
 
 # ── SpringDoc / Swagger ──────────────────────────────────────────────────────────
+# Lists every server address with its description, without a login. Set API_DOCS=true to see it on a developer's PC.
 springdoc:
   api-docs:
+    enabled: ${API_DOCS:false}
     path: /api/v3/api-docs
   swagger-ui:
+    enabled: ${API_DOCS:false}
     path: /api/swagger-ui.html
     operations-sorter: alpha
 

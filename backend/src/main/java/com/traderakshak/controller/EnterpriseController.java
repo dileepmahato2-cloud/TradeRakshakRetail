@@ -30,6 +30,8 @@ import java.util.*;
 @Tag(name = "Enterprise Modules", description = "Portfolio, Scanner, Alerts, Competitions, Reports, Compliance")
 public class EnterpriseController {
 
+    private final com.traderakshak.security.RecordOwner owner;
+
     private final PortfolioService portfolioService;
     @PersistenceContext private EntityManager em;
 
@@ -118,7 +120,7 @@ public class EnterpriseController {
     @Operation(summary = "Execute scanner — returns matching symbols")
     public ResponseEntity<ApiResponse<Map<String, Object>>> runScanner(
             @PathVariable Long id, @AuthenticationPrincipal User user) {
-        // Get scanner
+        owner.requireVisible(user, com.traderakshak.security.RecordOwner.Kind.SCANNER, id);
         Object[] scanner = (Object[]) em.createNativeQuery("SELECT * FROM scanners WHERE id=:id")
             .setParameter("id", id).getSingleResult();
         // Get latest scan results from scanner_results table
@@ -277,17 +279,26 @@ public class EnterpriseController {
             @RequestParam(required = false) String action,
             @RequestParam(required = false) String userId,
             @AuthenticationPrincipal User actor) {
+        size = Math.min(Math.max(size, 1), 500);
+        page = Math.max(page, 0);
         String where = "1=1";
-        if (module != null && !module.isBlank()) where += " AND module='" + module + "'";
-        if (action != null && !action.isBlank()) where += " AND action='" + action + "'";
-        if (userId != null && !userId.isBlank()) where += " AND user_id=" + userId;
-        List<?> logs = em.createNativeQuery(
+        Map<String, Object> params = new LinkedHashMap<>();
+        if (module != null && !module.isBlank()) { where += " AND a.module=:module"; params.put("module", module); }
+        if (action != null && !action.isBlank()) { where += " AND a.action=:action"; params.put("action", action); }
+        if (userId != null && !userId.isBlank()) {
+            if (!userId.trim().matches("\\d{1,18}"))
+                return ResponseEntity.badRequest().body(ApiResponse.error("AUDIT-USER", "User must be a number."));
+            where += " AND a.user_id=:userId";
+            params.put("userId", Long.parseLong(userId.trim()));
+        }
+        var logQuery = em.createNativeQuery(
             "SELECT a.*, u.name user_name, u.email FROM activity_logs a " +
             "LEFT JOIN users u ON u.id=a.user_id WHERE " + where +
-            " ORDER BY a.created_at DESC LIMIT " + size + " OFFSET " + (page * size))
-            .getResultList();
-        long total = ((Number) em.createNativeQuery(
-            "SELECT COUNT(*) FROM activity_logs WHERE " + where).getSingleResult()).longValue();
+            " ORDER BY a.created_at DESC LIMIT " + size + " OFFSET " + ((long) page * size));
+        var totalQuery = em.createNativeQuery("SELECT COUNT(*) FROM activity_logs a WHERE " + where);
+        params.forEach((k, v) -> { logQuery.setParameter(k, v); totalQuery.setParameter(k, v); });
+        List<?> logs = logQuery.getResultList();
+        long total = ((Number) totalQuery.getSingleResult()).longValue();
         return ResponseEntity.ok(ApiResponse.ok(Map.of("logs", logs, "total", total, "page", page)));
     }
 
@@ -343,11 +354,12 @@ public class EnterpriseController {
     // ════════════════════════════════════════════════════════════════
 
     @GetMapping("/reports/dashboard")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN','PLATFORM_ADMIN','ADMIN','INSTITUTION_ADMIN')")
-    @Operation(summary = "Reports dashboard — summary counts per report type")
+    @Operation(summary = "Reports dashboard: the platform, one institute, or the login's own figures")
     public ResponseEntity<ApiResponse<Map<String, Object>>> reportsDashboard(
             @AuthenticationPrincipal User actor) {
         java.util.Map<String,Object> _dash = new java.util.LinkedHashMap<>();
+        if (!actor.isAdmin()) return ResponseEntity.ok(ApiResponse.ok(ownReport(actor, _dash)));
+        _dash.put("scope", "platform");
         _dash.put("totalUsers", safeCount("SELECT COUNT(*) FROM users"));
         _dash.put("activeUsers", safeCount("SELECT COUNT(*) FROM users WHERE status='active'"));
         _dash.put("totalSubscriptions", safeCount("SELECT COUNT(*) FROM subscriptions WHERE status='active'"));
@@ -361,6 +373,26 @@ public class EnterpriseController {
         return ResponseEntity.ok(ApiResponse.ok(_dash));
     }
 
+    /** An institute admin gets the figures of their institute; anyone else their own. */
+    private Map<String, Object> ownReport(User actor, Map<String, Object> out) {
+        long institute = actor.getInstitutionId() == null ? -1 : actor.getInstitutionId();
+        String who = "user_id=" + actor.getId();
+        if (actor.isInstitutionAdmin()) {
+            who = "user_id IN (SELECT id FROM users WHERE institution_id=" + institute + ")";
+            out.put("scope", "institute");
+            out.put("totalUsers", safeCount("SELECT COUNT(*) FROM users WHERE institution_id=" + institute));
+            out.put("activeUsers", safeCount("SELECT COUNT(*) FROM users WHERE status='active' AND institution_id=" + institute));
+        } else {
+            out.put("scope", "own");
+        }
+        out.put("paperTrades", safeCount("SELECT COUNT(*) FROM paper_trades WHERE " + who));
+        out.put("openTrades", safeCount("SELECT COUNT(*) FROM paper_trades WHERE status='open' AND " + who));
+        out.put("journalEntries", safeCount("SELECT COUNT(*) FROM trading_journal WHERE " + who));
+        out.put("ownStrategies", safeCount("SELECT COUNT(*) FROM scanner_strategies WHERE deleted_at IS NULL AND " + who));
+        out.put("generatedAt", DateUtil.now());
+        return out;
+    }
+
     @GetMapping("/reports/user-report")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN','PLATFORM_ADMIN','ADMIN','INSTITUTION_ADMIN')")
     @Operation(summary = "User master report with filters")
@@ -370,20 +402,24 @@ public class EnterpriseController {
             @RequestParam(required = false) String plan,
             @AuthenticationPrincipal User actor) {
         String where = "1=1";
-        if (!actor.isSuperAdmin() && !actor.isPlatformAdmin())
-            where += " AND institution_id=" + actor.getInstitutionId();
-        if (role != null)   where += " AND user_type='" + role + "'";
-        if (status != null) where += " AND status='" + status + "'";
-        if (plan != null)   where += " AND plan='" + plan + "'";
-        List<?> users = em.createNativeQuery(
+        Map<String, Object> params = new LinkedHashMap<>();
+        if (!actor.isSuperAdmin() && !actor.isPlatformAdmin()) {
+            where += " AND institution_id=:institute";
+            params.put("institute", actor.getInstitutionId() == null ? -1L : actor.getInstitutionId());
+        }
+        if (role != null)   { where += " AND user_type=:role"; params.put("role", role); }
+        if (status != null) { where += " AND status=:status";  params.put("status", status); }
+        if (plan != null)   { where += " AND plan=:plan";      params.put("plan", plan); }
+        var userQuery = em.createNativeQuery(
             "SELECT id,tr_user_id,name,email,mobile,user_type,plan,plan_status,plan_expiry," +
             "status,created_at,last_login FROM users WHERE " + where +
-            " ORDER BY created_at DESC LIMIT 1000").getResultList();
-        return ResponseEntity.ok(ApiResponse.ok(users));
+            " ORDER BY created_at DESC LIMIT 1000");
+        params.forEach(userQuery::setParameter);
+        return ResponseEntity.ok(ApiResponse.ok(userQuery.getResultList()));
     }
 
     @GetMapping("/reports/subscription-report")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN','PLATFORM_ADMIN','ADMIN','INSTITUTION_ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','PLATFORM_ADMIN','ADMIN')")
     @Operation(summary = "Subscription & revenue report")
     public ResponseEntity<ApiResponse<Map<String, Object>>> subscriptionReport(
             @RequestParam(defaultValue = "30") int days,

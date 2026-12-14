@@ -35,10 +35,10 @@ import { AuthService } from '../../core/services/auth.service';
 
       <!-- In-App (always on) -->
       <div class="card border border-slate-700">
-        <div class="flex items-start justify-between">
-          <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-xl bg-blue-900/40 flex items-center justify-center text-xl">📱</div>
-            <div>
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-xl bg-blue-900/40 flex items-center justify-center text-xl flex-shrink-0">📱</div>
+            <div class="min-w-0">
               <div class="font-semibold text-white">In-App Notifications</div>
               <div class="text-xs text-slate-400">Real-time alerts inside the platform dashboard.</div>
             </div>
@@ -240,12 +240,12 @@ import { AuthService } from '../../core/services/auth.service';
         <table class="w-full text-sm">
           <thead>
             <tr class="text-slate-400 text-xs border-b border-slate-700">
-              <th class="text-left pb-3 pr-4">Notification Type</th>
-              <th class="text-center pb-3 px-3" title="In-App">📱 App</th>
-              <th class="text-center pb-3 px-3" title="Email">📧 Email</th>
-              <th class="text-center pb-3 px-3" title="SMS">📱 SMS</th>
-              <th class="text-center pb-3 px-3" title="Telegram">✈️ TG</th>
-              <th class="text-center pb-3 px-3" title="WhatsApp">💬 WA</th>
+              <th class="text-left pb-3 pr-4 whitespace-nowrap">Notification Type</th>
+              <th class="text-center pb-3 px-3 whitespace-nowrap" title="In-App">📱 App</th>
+              <th class="text-center pb-3 px-3 whitespace-nowrap" title="Email">📧 Email</th>
+              <th class="text-center pb-3 px-3 whitespace-nowrap" title="SMS">📱 SMS</th>
+              <th class="text-center pb-3 px-3 whitespace-nowrap" title="Telegram">✈️ TG</th>
+              <th class="text-center pb-3 px-3 whitespace-nowrap" title="WhatsApp">💬 WA</th>
             </tr>
           </thead>
           <tbody>
@@ -295,7 +295,7 @@ import { AuthService } from '../../core/services/auth.service';
         </label>
       </div>
       @if (form.quietHoursEnabled) {
-        <div class="flex gap-4">
+        <div class="flex flex-wrap gap-4">
           <div>
             <label class="label">From</label>
             <input [(ngModel)]="form.quietStartTime" type="time" class="input text-sm w-32" />

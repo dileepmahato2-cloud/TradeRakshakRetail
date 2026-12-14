@@ -25,6 +25,7 @@ public class DhanBrokerService {
 
     private final BlockingHttpService http;
     private final ObjectMapper mapper;
+    private final com.traderakshak.security.SecretCipher secretCipher;
 
     @PersistenceContext
     private EntityManager em;
@@ -190,12 +191,7 @@ public class DhanBrokerService {
     private static final java.time.ZoneId IST_ZONE = java.time.ZoneId.of("Asia/Kolkata");
 
     public String decode(String value) {
-        if (value == null || value.isBlank()) return "";
-        try {
-            return new String(Base64.getDecoder().decode(value), StandardCharsets.UTF_8);
-        } catch (Exception ignored) {
-            return value;
-        }
+        return secretCipher.decrypt(value);
     }
 
     public JsonNode parseJson(String json) throws Exception {

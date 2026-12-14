@@ -32,6 +32,11 @@ import { AuthService } from '../../../core/services/auth.service';
         <div class="bg-green-900/40 border border-green-700 text-green-300 rounded-lg px-4 py-3 mb-4 text-sm">{{ success() }}</div>
       }
 
+      @if (open() === false) {
+        <div class="rounded-lg border border-slate-700 px-4 py-3 text-sm text-slate-300">
+          New registrations are closed. Please ask the administrator to create your login.
+        </div>
+      } @else if (open()) {
       <form (ngSubmit)="onRegister()">
         <div class="grid grid-cols-2 gap-4 mb-4">
           <div class="col-span-2">
@@ -77,6 +82,7 @@ import { AuthService } from '../../../core/services/auth.service';
           @if (loading()) { Registering… } @else { Register Free }
         </button>
       </form>
+      }
 
       <p class="text-center text-sm text-slate-500 mt-4">
         Already registered? <a routerLink="/login" class="text-blue-400 hover:underline">Sign in</a>
@@ -92,14 +98,19 @@ export class RegisterComponent {
   error   = signal('');
   success = signal('');
 
-  constructor(private auth: AuthService, private router: Router) {}
+  /** null while the server is being asked. */
+  open    = signal<boolean | null>(null);
+
+  constructor(private auth: AuthService, private router: Router) {
+    this.auth.registrationOpen().subscribe(open => this.open.set(open));
+  }
 
   onRegister() {
     this.loading.set(true); this.error.set(''); this.success.set('');
     this.auth.register({ ...this.form, pan: this.form.pan.toUpperCase() }).subscribe({
       next: res => {
         this.success.set('Registration successful! Redirecting…');
-        setTimeout(() => this.router.navigate(['/stock-tracker']), 1500);
+        setTimeout(() => this.router.navigate(['/']), 1500);
       },
       error: err => { this.error.set(err.error?.message || 'Registration failed.'); this.loading.set(false); }
     });

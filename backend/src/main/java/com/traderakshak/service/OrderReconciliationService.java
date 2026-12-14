@@ -134,6 +134,9 @@ public class OrderReconciliationService {
                 if (!cid.isBlank()) byCorrelation.put(cid, o);
             }
 
+            // Rows actually written. `changes` also carries "not found, left unchanged" notes, and
+            // logging its size as "Updated N" reported six updates on sweeps that changed nothing.
+            int applied = 0;
             for (Object[] r : openRows) {
                 long id = lng(r[0]);
                 String symbol = str(r[1]);
@@ -142,6 +145,9 @@ public class OrderReconciliationService {
                 String idemKey = str(r[4]);
                 String tradeDate = str(r[5]);
                 String currentStatus = str(r[6]);
+
+                // Nothing to find it by: never ask the broker for the hash of an empty key.
+                if (brokerOrderId.isBlank() && idemKey.isBlank()) continue;
 
                 JsonNode o = null;
                 String matchedBy = "";
@@ -184,6 +190,7 @@ public class OrderReconciliationService {
                 if (tradeStatus.equals(currentStatus) && brokerOrderId.equals(newOrderId)) continue;
 
                 applyUpdate(id, newOrderId, brokerStatus, tradeStatus, filled, pending, avgPrice, err);
+                applied++;
                 changes.add(note(id, symbol, currentStatus, tradeStatus,
                     "Matched by " + matchedBy + ". Dhan says " + brokerStatus
                   + "; filled " + filled + " of " + orderQty + ", " + pending + " pending"
@@ -194,12 +201,15 @@ public class OrderReconciliationService {
             out.put("success", true);
             out.put("examined", openRows.size());
             out.put("changes", changes);
-            out.put("message", changes.isEmpty()
-                ? "All " + openRows.size() + " order(s) already matched the broker's order book."
-                : changes.size() + " of " + openRows.size() + " order(s) updated.");
-            if (!changes.isEmpty()) {
+            out.put("updated", applied);
+            out.put("message", applied == 0
+                ? (changes.isEmpty()
+                    ? "All " + openRows.size() + " order(s) already matched the broker's order book."
+                    : "No order changed; " + changes.size() + " of " + openRows.size() + " not found in the broker's order book.")
+                : applied + " of " + openRows.size() + " order(s) updated.");
+            if (applied > 0) {
                 log.info("[Reconcile] Updated {} of {} real order(s) for user {}",
-                    changes.size(), openRows.size(), user.getId());
+                    applied, openRows.size(), user.getId());
             }
         } catch (Exception e) {
             log.warn("[Reconcile] Failed: {}", e.getMessage());
@@ -224,8 +234,7 @@ public class OrderReconciliationService {
                 "SELECT id,symbol,COALESCE(quantity,0),COALESCE(broker_order_id,''),"
               + "COALESCE(idempotency_key,''),COALESCE(SUBSTRING(created_at,1,10),''),"
               + "COALESCE(trade_status,'PLACED') FROM trading_journal "
-              + "WHERE user_id=? AND UPPER(COALESCE(trading_mode,''))='REAL' "
-              + "AND COALESCE(trade_status,'PLACED') NOT IN ('FILLED','REJECTED','CANCELLED','EXPIRED') "
+              + "WHERE user_id=? AND " + RECONCILABLE
               + "ORDER BY id DESC LIMIT 200")
                 .setParameter(1, userId)
                 .getResultList();
@@ -306,6 +315,23 @@ public class OrderReconciliationService {
      * <p>Per user, because each has their own broker credential and Dhan's order book is scoped to
      * one client id - there is no account-wide view to read instead.
      */
+    /**
+     * Rows that were actually sent to a broker and have not settled.
+     *
+     * <p>A REAL row is only reconcilable if it can be found at the broker: by its broker order id,
+     * or by the correlation id derived from its idempotency key. Trades entered by hand in the
+     * Trade Journal (is_manual = 1) have neither - they never went through a broker - and "OPEN"
+     * on them means an open position, not an order awaiting settlement. They used to be swept
+     * anyway: an empty key hashes to the same correlation id for every such row
+     * (TR-1-yyMMdd-33NIIHZJ4UX45), Dhan answered 404 DH-906 for it, and six manual entries
+     * produced six ERROR lines every five minutes all day, every day, with nothing ever changed.
+     */
+    static final String RECONCILABLE =
+        "UPPER(COALESCE(trading_mode,''))='REAL' "
+      + "AND COALESCE(trade_status,'PLACED') NOT IN ('FILLED','REJECTED','CANCELLED','EXPIRED') "
+      + "AND COALESCE(is_manual,0)=0 "
+      + "AND (COALESCE(broker_order_id,'')<>'' OR COALESCE(idempotency_key,'')<>'') ";
+
     @Scheduled(cron = "0 */5 9-16 * * MON-FRI", zone = "Asia/Kolkata")
     public void scheduledSweep() {
         // Outbound calls are confined to the automation window: a trading day between 08:00
@@ -324,8 +350,7 @@ public class OrderReconciliationService {
             @SuppressWarnings("unchecked")
             List<Object> users = em.createNativeQuery(
                 "SELECT DISTINCT user_id FROM trading_journal "
-              + "WHERE UPPER(COALESCE(trading_mode,''))='REAL' "
-              + "AND COALESCE(trade_status,'PLACED') NOT IN ('FILLED','REJECTED','CANCELLED','EXPIRED') "
+              + "WHERE " + RECONCILABLE
               + "LIMIT 50").getResultList();
             for (Object row : users) {
                 // Defensive on the shape: a column list that grows later would start arriving

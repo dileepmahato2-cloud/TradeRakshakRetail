@@ -55,7 +55,7 @@ import { ApiService } from '../../core/services/api.service';
       <div class="card">
         <div class="text-slate-400 text-xs uppercase mb-3">Overall Status</div>
         <div class="text-xl font-bold text-white mb-2">{{ report.overall_status }}</div>
-        <div class="text-slate-400 text-sm">Generated: {{ report.generated_at }}</div>
+        <div class="text-slate-400 text-sm">Generated: <span class="whitespace-nowrap">{{ report.generated_at }}</span></div>
       </div>
 
       <div class="card">
@@ -78,7 +78,7 @@ import { ApiService } from '../../core/services/api.service';
     </div>
 
     <!-- Tabs -->
-    <div class="flex gap-1 mb-6 overflow-x-auto pb-2">
+    <div class="flex flex-wrap gap-1 mb-6">
       @for (tab of tabs; track tab.key) {
         <button (click)="activeTab = tab.key"
           class="px-4 py-2 rounded-lg text-sm whitespace-nowrap transition-colors"
@@ -126,7 +126,7 @@ import { ApiService } from '../../core/services/api.service';
         <div class="overflow-x-auto">
           <table class="w-full text-sm">
             <thead>
-              <tr class="text-slate-400 text-left border-b border-slate-700">
+              <tr class="text-slate-400 text-left border-b border-slate-700 whitespace-nowrap">
                 <th class="pb-2 pr-4">File</th>
                 <th class="pb-2 pr-4 text-right">Added</th>
                 <th class="pb-2 pr-4 text-right">Deleted</th>
@@ -180,7 +180,7 @@ import { ApiService } from '../../core/services/api.service';
         <div class="overflow-x-auto">
           <table class="w-full text-sm">
             <thead>
-              <tr class="text-slate-400 text-left border-b border-slate-700">
+              <tr class="text-slate-400 text-left border-b border-slate-700 whitespace-nowrap">
                 <th class="pb-2 pr-4">File</th>
                 <th class="pb-2 pr-4">Line</th>
                 <th class="pb-2 pr-4">Type</th>
@@ -231,7 +231,7 @@ import { ApiService } from '../../core/services/api.service';
           @for (f of report.code_quality?.large_files || []; track f.file) {
             <div class="flex justify-between items-center py-2 border-b border-slate-800">
               <span class="text-slate-300 text-xs font-mono truncate mr-4">{{ f.file }}</span>
-              <div class="flex items-center gap-2">
+              <div class="flex items-center gap-2 shrink-0 whitespace-nowrap">
                 <span class="text-white font-semibold text-sm">{{ f.lines }} lines</span>
                 <span class="px-2 py-0.5 rounded text-xs" [class]="riskClass(f.risk)">{{ f.risk }}</span>
               </div>
@@ -302,7 +302,7 @@ import { ApiService } from '../../core/services/api.service';
             <h3 class="text-white font-semibold mb-4">{{ section.label }}</h3>
             <table class="w-full text-sm">
               <thead>
-                <tr class="text-slate-400 text-left border-b border-slate-700">
+                <tr class="text-slate-400 text-left border-b border-slate-700 whitespace-nowrap">
                   <th class="pb-2 pr-4">File</th>
                   <th class="pb-2 pr-4">Line</th>
                   <th class="pb-2 pr-4">Issue</th>
@@ -314,8 +314,8 @@ import { ApiService } from '../../core/services/api.service';
                 @for (item of report.security_review[section.key]; track $index) {
                   <tr class="border-b border-slate-800">
                     <td class="py-2 pr-4 text-slate-300 font-mono text-xs">{{ item.file }}</td>
-                    <td class="py-2 pr-4 text-blue-400">{{ item.line || '-' }}</td>
-                    <td class="py-2 pr-4 text-white">{{ item.issue }}</td>
+                    <td class="py-2 pr-4 text-blue-400 whitespace-nowrap">{{ item.line || '-' }}</td>
+                    <td class="py-2 pr-4 text-white whitespace-nowrap">{{ item.issue }}</td>
                     <td class="py-2 pr-4">
                       <span class="px-2 py-0.5 rounded text-xs" [class]="severityClass(item.severity)">{{ item.severity }}</span>
                     </td>
@@ -350,9 +350,9 @@ import { ApiService } from '../../core/services/api.service';
         <div class="card">
           <h3 class="text-white font-semibold mb-4">Table Sizes</h3>
           @for (t of report.database_validation?.table_sizes || []; track t.table) {
-            <div class="flex justify-between items-center py-2 border-b border-slate-800">
+            <div class="flex justify-between items-center gap-4 py-2 border-b border-slate-800">
               <span class="text-slate-300 text-sm font-mono">{{ t.table }}</span>
-              <div class="flex gap-4">
+              <div class="flex gap-4 shrink-0 whitespace-nowrap">
                 <span class="text-blue-400 text-sm">{{ t.size }}</span>
                 <span class="text-slate-400 text-sm">{{ t.rows }} rows</span>
               </div>
@@ -407,7 +407,7 @@ import { ApiService } from '../../core/services/api.service';
         <div class="overflow-x-auto max-h-[500px] overflow-y-auto">
           <table class="w-full text-sm">
             <thead class="sticky top-0 bg-[color:var(--surface)]">
-              <tr class="text-slate-400 text-left border-b border-slate-700">
+              <tr class="text-slate-400 text-left border-b border-slate-700 whitespace-nowrap">
                 <th class="pb-2 pr-4">Method</th>
                 <th class="pb-2 pr-4">Path</th>
                 <th class="pb-2 pr-4">Controller</th>
@@ -466,15 +466,15 @@ import { ApiService } from '../../core/services/api.service';
 
         <div class="space-y-2">
           @for (feat of report.feature_status?.features || []; track feat.feature) {
-            <div class="flex items-center justify-between py-2 px-3 rounded bg-[color:var(--surface-raised)] hover:bg-[color:var(--border)]">
+            <div class="flex items-center justify-between gap-3 py-2 px-3 rounded bg-[color:var(--surface-raised)] hover:bg-[color:var(--border)]">
               <div class="flex items-center gap-3">
-                <span class="w-3 h-3 rounded-full" [class]="statusDot(feat.status)"></span>
+                <span class="w-3 h-3 rounded-full shrink-0" [class]="statusDot(feat.status)"></span>
                 <span class="text-white text-sm">{{ feat.feature }}</span>
               </div>
-              <div class="flex items-center gap-4">
-                <span class="text-slate-400 text-xs">{{ feat.total_lines }} lines</span>
-                <span class="text-slate-400 text-xs">{{ feat.files_found }}/{{ feat.files_required }} files</span>
-                <span class="px-2 py-0.5 rounded text-xs" [class]="statusClass(feat.status)">{{ feat.status }}</span>
+              <div class="flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
+                <span class="text-slate-400 text-xs whitespace-nowrap">{{ feat.total_lines }} lines</span>
+                <span class="text-slate-400 text-xs whitespace-nowrap">{{ feat.files_found }}/{{ feat.files_required }} files</span>
+                <span class="px-2 py-0.5 rounded text-xs whitespace-nowrap" [class]="statusClass(feat.status)">{{ feat.status }}</span>
               </div>
             </div>
           }
@@ -488,26 +488,26 @@ import { ApiService } from '../../core/services/api.service';
         <div class="card">
           <h3 class="text-white font-semibold mb-4">Backend</h3>
           <div class="space-y-3">
-            <div class="flex justify-between"><span class="text-slate-400">Build Status</span><span class="text-white">{{ report.build_health?.backend_build_status }}</span></div>
-            <div class="flex justify-between"><span class="text-slate-400">Spring Boot</span><span [class]="report.build_health?.has_spring_boot ? 'text-green-400' : 'text-red-400'">{{ report.build_health?.has_spring_boot ? 'Yes' : 'No' }}</span></div>
-            <div class="flex justify-between"><span class="text-slate-400">Spring Security</span><span [class]="report.build_health?.has_spring_security ? 'text-green-400' : 'text-red-400'">{{ report.build_health?.has_spring_security ? 'Yes' : 'No' }}</span></div>
-            <div class="flex justify-between"><span class="text-slate-400">JPA</span><span [class]="report.build_health?.has_jpa ? 'text-green-400' : 'text-red-400'">{{ report.build_health?.has_jpa ? 'Yes' : 'No' }}</span></div>
-            <div class="flex justify-between"><span class="text-slate-400">PostgreSQL</span><span [class]="report.build_health?.has_postgresql ? 'text-green-400' : 'text-red-400'">{{ report.build_health?.has_postgresql ? 'Yes' : 'No' }}</span></div>
-            <div class="flex justify-between"><span class="text-slate-400">Lombok</span><span [class]="report.build_health?.has_lombok ? 'text-green-400' : 'text-red-400'">{{ report.build_health?.has_lombok ? 'Yes' : 'No' }}</span></div>
-            <div class="flex justify-between"><span class="text-slate-400">Swagger</span><span [class]="report.build_health?.has_swagger ? 'text-green-400' : 'text-red-400'">{{ report.build_health?.has_swagger ? 'Yes' : 'No' }}</span></div>
-            <div class="flex justify-between"><span class="text-slate-400">Compiled Classes</span><span class="text-white">{{ report.build_health?.compiled_classes || 'N/A' }}</span></div>
-            <div class="flex justify-between"><span class="text-slate-400">Test Reports</span><span [class]="report.build_health?.test_reports_exist ? 'text-green-400' : 'text-amber-400'">{{ report.build_health?.test_reports_exist ? 'Exist' : 'None' }}</span></div>
+            <div class="kv"><span class="text-slate-400">Build Status</span><span class="text-white">{{ report.build_health?.backend_build_status }}</span></div>
+            <div class="kv"><span class="text-slate-400">Spring Boot</span><span [class]="report.build_health?.has_spring_boot ? 'text-green-400' : 'text-red-400'">{{ report.build_health?.has_spring_boot ? 'Yes' : 'No' }}</span></div>
+            <div class="kv"><span class="text-slate-400">Spring Security</span><span [class]="report.build_health?.has_spring_security ? 'text-green-400' : 'text-red-400'">{{ report.build_health?.has_spring_security ? 'Yes' : 'No' }}</span></div>
+            <div class="kv"><span class="text-slate-400">JPA</span><span [class]="report.build_health?.has_jpa ? 'text-green-400' : 'text-red-400'">{{ report.build_health?.has_jpa ? 'Yes' : 'No' }}</span></div>
+            <div class="kv"><span class="text-slate-400">PostgreSQL</span><span [class]="report.build_health?.has_postgresql ? 'text-green-400' : 'text-red-400'">{{ report.build_health?.has_postgresql ? 'Yes' : 'No' }}</span></div>
+            <div class="kv"><span class="text-slate-400">Lombok</span><span [class]="report.build_health?.has_lombok ? 'text-green-400' : 'text-red-400'">{{ report.build_health?.has_lombok ? 'Yes' : 'No' }}</span></div>
+            <div class="kv"><span class="text-slate-400">Swagger</span><span [class]="report.build_health?.has_swagger ? 'text-green-400' : 'text-red-400'">{{ report.build_health?.has_swagger ? 'Yes' : 'No' }}</span></div>
+            <div class="kv"><span class="text-slate-400">Compiled Classes</span><span class="text-white">{{ report.build_health?.compiled_classes || 'N/A' }}</span></div>
+            <div class="kv"><span class="text-slate-400">Test Reports</span><span [class]="report.build_health?.test_reports_exist ? 'text-green-400' : 'text-amber-400'">{{ report.build_health?.test_reports_exist ? 'Exist' : 'None' }}</span></div>
           </div>
         </div>
 
         <div class="card">
           <h3 class="text-white font-semibold mb-4">Frontend</h3>
           <div class="space-y-3">
-            <div class="flex justify-between"><span class="text-slate-400">Dist Build</span><span [class]="report.build_health?.frontend_dist_exists ? 'text-green-400' : 'text-amber-400'">{{ report.build_health?.frontend_dist_exists ? 'Built' : 'Not Built' }}</span></div>
-            <div class="flex justify-between"><span class="text-slate-400">Angular</span><span [class]="report.build_health?.has_angular ? 'text-green-400' : 'text-red-400'">{{ report.build_health?.has_angular ? 'Yes' : 'No' }}</span></div>
-            <div class="flex justify-between"><span class="text-slate-400">Tailwind CSS</span><span [class]="report.build_health?.has_tailwind ? 'text-green-400' : 'text-red-400'">{{ report.build_health?.has_tailwind ? 'Yes' : 'No' }}</span></div>
-            <div class="flex justify-between"><span class="text-slate-400">TypeScript</span><span [class]="report.build_health?.has_typescript ? 'text-green-400' : 'text-red-400'">{{ report.build_health?.has_typescript ? 'Yes' : 'No' }}</span></div>
-            <div class="flex justify-between"><span class="text-slate-400">Build Timestamp</span><span class="text-white text-xs">{{ report.build_health?.build_timestamp }}</span></div>
+            <div class="kv"><span class="text-slate-400">Dist Build</span><span [class]="report.build_health?.frontend_dist_exists ? 'text-green-400' : 'text-amber-400'">{{ report.build_health?.frontend_dist_exists ? 'Built' : 'Not Built' }}</span></div>
+            <div class="kv"><span class="text-slate-400">Angular</span><span [class]="report.build_health?.has_angular ? 'text-green-400' : 'text-red-400'">{{ report.build_health?.has_angular ? 'Yes' : 'No' }}</span></div>
+            <div class="kv"><span class="text-slate-400">Tailwind CSS</span><span [class]="report.build_health?.has_tailwind ? 'text-green-400' : 'text-red-400'">{{ report.build_health?.has_tailwind ? 'Yes' : 'No' }}</span></div>
+            <div class="kv"><span class="text-slate-400">TypeScript</span><span [class]="report.build_health?.has_typescript ? 'text-green-400' : 'text-red-400'">{{ report.build_health?.has_typescript ? 'Yes' : 'No' }}</span></div>
+            <div class="kv"><span class="text-slate-400">Build Timestamp</span><span class="text-white text-xs">{{ report.build_health?.build_timestamp }}</span></div>
           </div>
         </div>
       </div>

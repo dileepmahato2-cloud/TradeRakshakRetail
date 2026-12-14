@@ -166,10 +166,75 @@ class EligibleStockQualificationTest {
     }
 
     @Test
-    @DisplayName("too little history for the stochastic is not measurable, never a pass")
-    void stochasticNeedsHistory() {
-        var r = eval(bars(30, 5000), 101);
+    @DisplayName("too little history for the Stochastic RSI is not measurable, never a pass")
+    void stochasticRsiNeedsHistory() {
+        var r = eval(bars(46, 5000), 101);
         assertEquals("NOT_MEASURABLE", r.get("stoch_condition_status"));
         assertNotEquals("ELIGIBLE", r.get("final_eligibility_status"));
+        assertNotEquals("NOT_MEASURABLE", eval(bars(47, 5000), 101).get("stoch_condition_status"));
+    }
+
+    // ───────────────────────── Stochastic RSI (RSI 14) 28,3,3 ─────────────────────────
+
+    /** Straight from the definition, recomputed bar by bar: {%K, %D} on the last close. */
+    private static double[] byDefinition(java.util.List<Double> c) {
+        int n = c.size();
+        double[] rsi = new double[n];
+        double g = 0, l = 0;
+        for (int i = 1; i < n; i++) {
+            double ch = c.get(i) - c.get(i - 1), u = ch > 0 ? ch : 0, w = ch < 0 ? -ch : 0;
+            if (i <= 14) { g += u; l += w; if (i == 14) { g /= 14; l /= 14; } }
+            else { g = (g * 13 + u) / 14; l = (l * 13 + w) / 14; }
+            rsi[i] = i < 14 ? Double.NaN : 100 * g / (g + l);
+        }
+        double d = 0, k0 = 0;
+        for (int a = 0; a < 3; a++) {
+            double k = 0;
+            for (int b = 0; b < 3; b++) {
+                int e = n - 1 - a - b;
+                double hi = -1, lo = 101;
+                for (int j = e - 27; j <= e; j++) { hi = Math.max(hi, rsi[j]); lo = Math.min(lo, rsi[j]); }
+                k += 100 * (rsi[e] - lo) / (hi - lo) / 3;
+            }
+            if (a == 0) k0 = k;
+            d += k / 3;
+        }
+        return new double[]{k0, d};
+    }
+
+    @Test
+    @DisplayName("Stochastic RSI matches its definition on both sessions, and the rule is the cross")
+    void stochasticRsiCross() {
+        var rnd = new java.util.Random(7);
+        int crossed = 0, differsFromPrice = 0;
+        for (int run = 0; run < 300; run++) {
+            java.util.List<StockTrackerService.DayBar> b = new java.util.ArrayList<>();
+            java.util.List<Double> c = new java.util.ArrayList<>();
+            double px = 100;
+            java.time.LocalDate day = java.time.LocalDate.parse("2026-12-07").minusDays(119);
+            for (int i = 0; i < 120; i++, day = day.plusDays(1)) {
+                px *= 1 + rnd.nextGaussian() * 0.02;
+                c.add(px);
+                b.add(0, new StockTrackerService.DayBar(day.toString(), px, px * 1.01, px * 0.99, 1000));
+            }
+            double[] now = byDefinition(c), before = byDefinition(c.subList(0, 119));
+            double[] got = new TechnicalIndicatorEngine().stochasticRsi(c, 14, 28, 3, 3);
+            assertArrayEquals(new double[]{now[0], now[1], before[0], before[1]}, got, 1e-6);
+
+            boolean cross = before[0] <= before[1] && now[0] > now[1];
+            assertEquals(cross ? "PASS" : "FAIL", eval(b, 101).get("stoch_condition_status"));
+            if (cross) crossed++;
+            java.util.List<Double> h = c.stream().map(x -> x * 1.01).toList(), lo = c.stream().map(x -> x * 0.99).toList();
+            double[] p1 = new TechnicalIndicatorEngine().stochastic(h, lo, c, 28, 3, 3);
+            if (Math.abs(p1[0] - now[0]) > 1) differsFromPrice++;
+        }
+        assertTrue(crossed > 10, "the sample must contain crosses: " + crossed);
+        assertTrue(differsFromPrice > 200, "this is the stochastic of RSI, not of price");
+    }
+
+    @Test
+    @DisplayName("an RSI that never moves has no Stochastic RSI")
+    void flatRsiIsNotMeasurable() {
+        assertNull(new TechnicalIndicatorEngine().stochasticRsi(java.util.Collections.nCopies(120, 100.0), 14, 28, 3, 3));
     }
 }

@@ -7,6 +7,8 @@ public class AuthResponse {
     private String trUserId;
     private String name;
     private String email;
+    private String username;
+    private boolean mustChangePassword;
     private String role;
     private String userType;       // NEW: full hierarchy type
     private int    hierarchyLevel; // NEW: numeric level

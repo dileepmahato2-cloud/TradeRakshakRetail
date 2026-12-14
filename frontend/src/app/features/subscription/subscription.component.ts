@@ -164,7 +164,7 @@ const PLANS = [
 
         <!-- Plan name badge -->
         <div style="display:inline-flex;align-items:center;padding:3px 10px;border-radius:4px;font-size:11px;font-weight:700;margin-bottom:10px;"
-          [style.background]="plan.badge.includes('yellow') ? 'var(--bg-ca8a04, #ca8a04)' : plan.badge.includes('cyan') ? 'var(--bg-0891b2, #0891b2)' : plan.badge.includes('purple') ? 'var(--bg-7c3aed, #7c3aed)' : plan.badge.includes('green') ? 'var(--bg-15803d, #15803d)' : plan.badge.includes('red') ? 'var(--bg-b91c1c, #b91c1c)' : plan.badge.includes('amber') ? 'var(--bg-d97706, #d97706)' : plan.badge.includes('blue') ? 'var(--bg-1d4ed8, #1d4ed8)' : 'var(--border-strong)'"
+          [style.background]="plan.badge.includes('yellow') ? 'var(--bg-ca8a04, #ca8a04)' : plan.badge.includes('cyan') ? 'var(--bg-0891b2, #0891b2)' : plan.badge.includes('purple') ? 'var(--bg-7c3aed, #7c3aed)' : plan.badge.includes('green') ? 'var(--bg-15803d, #15803d)' : plan.badge.includes('red') ? 'var(--bg-b91c1c, #b91c1c)' : plan.badge.includes('amber') ? 'var(--bg-d97706, #d97706)' : plan.badge.includes('blue') ? 'var(--bg-1d4ed8, #1d4ed8)' : 'var(--text-faint)'"
           style="color:var(--tx-ffffff, #fff);">
           {{ plan.name }}
         </div>

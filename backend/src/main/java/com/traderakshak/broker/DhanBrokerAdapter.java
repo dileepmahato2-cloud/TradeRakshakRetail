@@ -21,6 +21,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -221,9 +222,121 @@ public class DhanBrokerAdapter implements AuthenticationProvider, OrderExecution
             double ltp = num(q.get("ltp"));
             if (ltp <= 0) continue;                    // absent, never zero
             out.put(sym, new Quote(sym, ltp, num(q.get("open")), num(q.get("high")),
-                num(q.get("low")), num(q.get("close")), num(q.get("volume")), str(q.get("updatedAt"))));
+                num(q.get("low")), num(q.get("close")), num(q.get("volume")),
+                // The feed stamps each quote as tickReceivedAt; there is no updatedAt key.
+                firstNonBlank(str(q.get("updatedAt")), str(q.get("tickReceivedAt")))));
         }
         return out;
+    }
+
+    // ── Option chain: POST /v2/optionchain, one underlying per request ───────
+
+    /**
+     * Segment codes tried for a stock's option chain, in order. Dhan's documentation shows only
+     * the index example (IDX_I) and does not say which code a stock underlying takes, so the
+     * first one that returns strikes wins and is recorded on the result.
+     */
+    static final List<String> STOCK_CHAIN_SEGMENTS = List.of("NSE_FNO", "NSE_EQ");
+
+    /** Dhan allows one option-chain request every 3 seconds; a little over, to stay inside it. */
+    private static final long CHAIN_SPACING_MS = 3100;
+    private final Object chainPace = new Object();
+    private long lastChainCallMs = 0;
+
+    @Override
+    public BrokerModels.OptionChain optionChain(BrokerAccount a, String underlyingSymbol,
+                                                java.time.LocalDate expiry) throws BrokerException {
+        if (a == null) throw new BrokerException("OPTION-CHAIN-LOGIN", "No usable Dhan login (token missing or expired).");
+        Instrument ins = resolveInstrument(underlyingSymbol, null, "NSE_EQ");
+        if (ins == null) throw new BrokerException("OPTION-CHAIN-MAPPING", "Dhan mapping missing for " + underlyingSymbol + ".");
+        String underlyingSecurityId = ins.securityId();
+        int scrip;
+        try {
+            scrip = Integer.parseInt(String.valueOf(underlyingSecurityId).trim());
+        } catch (Exception e) {
+            throw new BrokerException("OPTION-CHAIN-MAPPING", "Underlying security id '" + underlyingSecurityId + "' is not numeric.");
+        }
+        String lastError = "no strikes returned";
+        for (String seg : STOCK_CHAIN_SEGMENTS) {
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("UnderlyingScrip", scrip);
+            body.put("UnderlyingSeg", seg);
+            body.put("Expiry", expiry.toString());
+            try {
+                pace();
+                JsonNode json = mapper.readTree(http.postJson(DHAN_API + "/optionchain", headers(a), body, 15000));
+                BrokerModels.OptionChain chain = parseOptionChain(json, underlyingSecurityId, expiry.toString(), seg);
+                if (!chain.legs().isEmpty()) return chain;
+                lastError = seg + ": " + firstNonBlank(json.path("remarks").toString(), json.path("status").asText(), "no strikes returned");
+            } catch (Exception e) {
+                lastError = seg + ": " + String.valueOf(e.getMessage());
+            }
+        }
+        throw new BrokerException("OPTION-CHAIN-DHAN", lastError);
+    }
+
+    private void pace() throws InterruptedException {
+        synchronized (chainPace) {
+            long wait = lastChainCallMs + CHAIN_SPACING_MS - System.currentTimeMillis();
+            if (wait > 0) Thread.sleep(wait);
+            lastChainCallMs = System.currentTimeMillis();
+        }
+    }
+
+    /**
+     * Dhan's chain: {@code data.last_price} and {@code data.oc}, keyed by strike as text
+     * ("2500.000000"), each with {@code ce} and {@code pe} objects carrying last_price, oi,
+     * volume and security_id. A leg Dhan omits is skipped; a field it omits stays null.
+     */
+    static BrokerModels.OptionChain parseOptionChain(JsonNode json, String underlyingSecurityId,
+                                                     String expiry, String segment) {
+        List<BrokerModels.OptionLeg> legs = new ArrayList<>();
+        JsonNode data = json == null ? null : json.path("data");
+        JsonNode oc = data == null ? null : data.path("oc");
+        if (oc != null && oc.isObject()) {
+            oc.fields().forEachRemaining(e -> {
+                double strike;
+                try { strike = Double.parseDouble(e.getKey().trim()); } catch (Exception ex) { return; }
+                for (String side : List.of("ce", "pe")) {
+                    JsonNode leg = e.getValue().path(side);
+                    if (leg.isMissingNode() || leg.isNull() || !leg.isObject() || leg.isEmpty()) continue;
+                    JsonNode greeks = leg.path("greeks");
+                    legs.add(new BrokerModels.OptionLeg(strike, side.toUpperCase(Locale.ROOT),
+                        leg.hasNonNull("security_id") ? leg.get("security_id").asText() : null,
+                        nullableNum(leg, "last_price"), nullableNum(leg, "oi"), nullableNum(leg, "volume"),
+                        nullableNum(leg, "previous_oi"),
+                        greeks.isObject() ? nullableNum(greeks, "delta") : null,
+                        greeks.isObject() ? nullableNum(greeks, "theta") : null,
+                        positiveOrNull(nullableNum(leg, "implied_volatility")),
+                        positiveOrNull(nullableNum(leg, "top_bid_price")),
+                        positiveOrNull(nullableNum(leg, "top_ask_price"))));
+                }
+            });
+        }
+        legs.sort(java.util.Comparator.comparingDouble(BrokerModels.OptionLeg::strike));
+        Double underlying = data == null ? null : nullableNum(data, "last_price");
+        return new BrokerModels.OptionChain(underlyingSecurityId, expiry, underlying, legs, segment,
+            LocalDateTime.now(IST).withNano(0).toString().replace('T', ' '));
+    }
+
+    private static Double nullableNum(JsonNode n, String field) {
+        JsonNode v = n.get(field);
+        return v == null || v.isNull() || !v.isNumber() && !v.isTextual() ? null
+            : v.isNumber() ? v.asDouble() : parseOrNull(v.asText());
+    }
+
+    /** Dhan sends 0 for a book side or an IV it has no value for; 0 there means unknown. */
+    private static Double positiveOrNull(Double v) {
+        return v == null || v <= 0 ? null : v;
+    }
+
+    private static Double parseOrNull(String s) {
+        try { return Double.parseDouble(s.trim()); } catch (Exception e) { return null; }
+    }
+
+    private static String firstNonBlank(String... values) {
+        for (String v : values) if (v != null && !v.isBlank() && !"\"\"".equals(v) && !"null".equals(v)) return v;
+        return "";
     }
 
     // ── Historical candles, through the backfill engine's own request ───────
@@ -272,6 +385,188 @@ public class DhanBrokerAdapter implements AuthenticationProvider, OrderExecution
                 json.path("volume").path(i).asDouble()));
         }
         return out;
+    }
+
+    // ── Futures and options contracts, resolved from the instrument master ──
+
+    /** The NSE_FNO instrument for a contract described by underlying, expiry, type and strike. */
+    @SuppressWarnings("unchecked")
+    Instrument resolveContract(BrokerModels.ContractRef c) {
+        if (c == null || str(c.underlying()).isBlank() || c.expiry() == null) return null;
+        String t = str(c.instrumentType()).toUpperCase(Locale.ROOT);
+        boolean fut = "FUT".equals(t);
+        if (!fut && (c.strike() == null || !("CE".equals(t) || "PE".equals(t)))) return null;
+        try {
+            var q = em.createNativeQuery(
+                "SELECT security_id, UPPER(COALESCE(NULLIF(instrument,''),instrument_type)), underlying_symbol, "
+              + "COALESCE(NULLIF(display_name,''),trading_symbol) FROM dhan_instruments "
+              + "WHERE UPPER(COALESCE(exchange_segment,''))='NSE_FNO' AND UPPER(TRIM(underlying_symbol))=?1 "
+              + "AND SUBSTRING(COALESCE(expiry_date,''),1,10)=?2 "
+              + (fut ? "AND UPPER(COALESCE(instrument,'')) LIKE 'FUT%' "
+                     : "AND UPPER(COALESCE(instrument,'')) LIKE 'OPT%' AND UPPER(COALESCE(option_type,''))=?3 "
+                     + "AND ABS(strike_price - ?4) < 0.01 ")
+              + "ORDER BY security_id LIMIT 1")
+                .setParameter(1, str(c.underlying()).toUpperCase(Locale.ROOT))
+                .setParameter(2, c.expiry().toString());
+            if (!fut) q.setParameter(3, t).setParameter(4, c.strike());
+            List<Object[]> rows = q.getResultList();
+            if (rows.isEmpty()) return null;
+            Object[] r = rows.get(0);
+            return new Instrument(str(r[0]), "NSE_FNO", str(r[1]), str(r[2]), str(r[3]));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** POST /v2/marketfeed/ltp with the contracts' NSE_FNO ids, up to 1000 a request. */
+    @Override
+    public Map<BrokerModels.ContractRef, Double> contractPrices(BrokerAccount a,
+                                                                Collection<BrokerModels.ContractRef> contracts)
+            throws BrokerException {
+        Map<BrokerModels.ContractRef, Double> out = new HashMap<>();
+        if (contracts == null || contracts.isEmpty()) return out;
+        Map<String, List<BrokerModels.ContractRef>> byId = new LinkedHashMap<>();
+        for (BrokerModels.ContractRef c : contracts) {
+            Instrument ins = resolveContract(c);
+            if (ins != null && !ins.securityId().isBlank()) byId.computeIfAbsent(ins.securityId(), k -> new ArrayList<>()).add(c);
+        }
+        if (byId.isEmpty()) return out;
+        List<String> ids = new ArrayList<>(byId.keySet());
+        for (int i = 0; i < ids.size(); i += 1000) {
+            List<Long> chunk = new ArrayList<>();
+            for (String id : ids.subList(i, Math.min(ids.size(), i + 1000))) {
+                try { chunk.add(Long.parseLong(id.trim())); } catch (NumberFormatException ignored) {}
+            }
+            if (chunk.isEmpty()) continue;
+            JsonNode json;
+            try {
+                json = mapper.readTree(http.postJson(DHAN_API + "/marketfeed/ltp", headers(a),
+                    Map.of("NSE_FNO", chunk), 15000));
+            } catch (Exception e) {
+                throw new BrokerException("CONTRACT-PRICE-DHAN", String.valueOf(e.getMessage()), e);
+            }
+            JsonNode seg = json.path("data").path("NSE_FNO");
+            for (Long id : chunk) {
+                double ltp = seg.path(String.valueOf(id)).path("last_price").asDouble(0);
+                if (ltp <= 0) continue;                       // absent, never zero
+                for (BrokerModels.ContractRef c : byId.getOrDefault(String.valueOf(id), List.of())) out.put(c, ltp);
+            }
+        }
+        return out;
+    }
+
+    /** Dhan's quote endpoint allows one request a second. */
+    private final Object quotePace = new Object();
+    private long lastQuoteCallMs = 0;
+
+    /**
+     * POST /v2/marketfeed/quote, equities (NSE_EQ) and contracts (NSE_FNO) in one request:
+     * last_price, ohlc (whose close is the previous session's), average_price (the session VWAP),
+     * volume and, for contracts, oi.
+     */
+    @Override
+    public BrokerModels.DetailedQuotes detailedQuotes(BrokerAccount a, Collection<String> equities,
+                                                      Collection<BrokerModels.ContractRef> contracts)
+            throws BrokerException {
+        if (a == null) throw new BrokerException("QUOTE-LOGIN", "No usable Dhan login (token missing or expired).");
+        Map<String, String> eqIds = new LinkedHashMap<>();
+        for (String sym : equities == null ? List.<String>of() : equities) {
+            Instrument ins = resolveInstrument(sym, null, "NSE_EQ");
+            if (ins != null && ins.securityId() != null && !ins.securityId().isBlank()) eqIds.put(ins.securityId().trim(), normalizeSymbol(sym));
+        }
+        Map<String, BrokerModels.ContractRef> fnoIds = new LinkedHashMap<>();
+        for (BrokerModels.ContractRef c : contracts == null ? List.<BrokerModels.ContractRef>of() : contracts) {
+            Instrument ins = resolveContract(c);
+            if (ins != null && !ins.securityId().isBlank()) fnoIds.put(ins.securityId().trim(), c);
+        }
+        Map<String, BrokerModels.DetailedQuote> eqOut = new HashMap<>();
+        Map<BrokerModels.ContractRef, BrokerModels.DetailedQuote> fnoOut = new HashMap<>();
+        if (eqIds.isEmpty() && fnoIds.isEmpty()) return new BrokerModels.DetailedQuotes(eqOut, fnoOut);
+        Map<String, List<Long>> body = new LinkedHashMap<>();
+        for (String id : eqIds.keySet()) try { body.computeIfAbsent("NSE_EQ", k -> new ArrayList<>()).add(Long.parseLong(id)); } catch (NumberFormatException ignored) {}
+        for (String id : fnoIds.keySet()) try { body.computeIfAbsent("NSE_FNO", k -> new ArrayList<>()).add(Long.parseLong(id)); } catch (NumberFormatException ignored) {}
+        JsonNode json;
+        try {
+            synchronized (quotePace) {
+                long wait = lastQuoteCallMs + 1100 - System.currentTimeMillis();
+                if (wait > 0) Thread.sleep(wait);
+                lastQuoteCallMs = System.currentTimeMillis();
+            }
+            json = mapper.readTree(http.postJson(DHAN_API + "/marketfeed/quote", headers(a), body, 15000));
+        } catch (Exception e) {
+            throw new BrokerException("DETAILED-QUOTE-DHAN", String.valueOf(e.getMessage()), e);
+        }
+        JsonNode data = json.path("data");
+        for (Map.Entry<String, String> e : eqIds.entrySet()) {
+            BrokerModels.DetailedQuote q = parseDetailedQuote(data.path("NSE_EQ").path(e.getKey()));
+            if (q != null) eqOut.put(e.getValue(), q);
+        }
+        for (Map.Entry<String, BrokerModels.ContractRef> e : fnoIds.entrySet()) {
+            BrokerModels.DetailedQuote q = parseDetailedQuote(data.path("NSE_FNO").path(e.getKey()));
+            if (q != null) fnoOut.put(e.getValue(), q);
+        }
+        return new BrokerModels.DetailedQuotes(eqOut, fnoOut);
+    }
+
+    /** One instrument of a /marketfeed/quote answer; null when it carries no price. */
+    static BrokerModels.DetailedQuote parseDetailedQuote(JsonNode q) {
+        if (q == null || q.isMissingNode() || !q.isObject()) return null;
+        Double ltp = positiveOrNull(nullableNum(q, "last_price"));
+        if (ltp == null) return null;
+        JsonNode ohlc = q.path("ohlc");
+        return new BrokerModels.DetailedQuote(ltp,
+            ohlc.isObject() ? positiveOrNull(nullableNum(ohlc, "close")) : null,
+            positiveOrNull(nullableNum(q, "average_price")),
+            positiveOrNull(nullableNum(q, "oi")),
+            positiveOrNull(nullableNum(q, "volume")),
+            ohlc.isObject() ? positiveOrNull(nullableNum(ohlc, "open")) : null,
+            ohlc.isObject() ? positiveOrNull(nullableNum(ohlc, "high")) : null,
+            ohlc.isObject() ? positiveOrNull(nullableNum(ohlc, "low")) : null,
+            q.hasNonNull("last_trade_time") ? q.get("last_trade_time").asText() : null);
+    }
+
+    /** Daily open interest from /charts/historical, which the backfill asks with oi=true for contracts. */
+    @Override
+    public Map<LocalDate, Double> contractDailyOpenInterest(BrokerAccount a, BrokerModels.ContractRef contract,
+                                                            LocalDate from, LocalDate to) throws BrokerException {
+        Instrument ins = resolveContract(contract);
+        if (ins == null) throw new BrokerException("CONTRACT-MAPPING", "No Dhan contract listed for " + contract + ".");
+        DhanHistoricalBackfillService svc = backfill.getIfAvailable();
+        if (svc == null) throw new BrokerException("BACKFILL-UNAVAILABLE", "Dhan backfill service is not running.");
+        try {
+            return parseDailyOpenInterest(svc.fetchCandlesForAdapter(a.clientId(), a.accessToken(), ins.securityId(),
+                "NSE_FNO", ins.instrumentType(), "DAILY", 0, from, to));
+        } catch (Exception e) {
+            throw new BrokerException("CONTRACT-OI-DHAN", String.valueOf(e.getMessage()), e);
+        }
+    }
+
+    static Map<LocalDate, Double> parseDailyOpenInterest(JsonNode json) {
+        Map<LocalDate, Double> out = new java.util.TreeMap<>();
+        JsonNode t = json == null ? null : json.path("timestamp");
+        JsonNode oi = json == null ? null : json.path("open_interest");
+        if (t == null || !t.isArray() || oi == null || !oi.isArray()) return out;
+        for (int i = 0; i < t.size() && i < oi.size(); i++) {
+            double v = oi.path(i).asDouble(0);
+            if (v <= 0) continue;
+            out.put(LocalDateTime.ofInstant(Instant.ofEpochSecond(t.get(i).asLong()), IST).toLocalDate(), v);
+        }
+        return out;
+    }
+
+    @Override
+    public List<Candle> contractDailyCandles(BrokerAccount a, BrokerModels.ContractRef contract,
+                                             LocalDate from, LocalDate to) throws BrokerException {
+        Instrument ins = resolveContract(contract);
+        if (ins == null) throw new BrokerException("CONTRACT-MAPPING", "No Dhan contract listed for " + contract + ".");
+        DhanHistoricalBackfillService svc = backfill.getIfAvailable();
+        if (svc == null) throw new BrokerException("BACKFILL-UNAVAILABLE", "Dhan backfill service is not running.");
+        try {
+            return parseCandles(svc.fetchCandlesForAdapter(a.clientId(), a.accessToken(), ins.securityId(),
+                "NSE_FNO", ins.instrumentType(), "DAILY", 0, from, to));
+        } catch (Exception e) {
+            throw new BrokerException("CONTRACT-HISTORY-DHAN", String.valueOf(e.getMessage()), e);
+        }
     }
 
     // ── Instrument lookup (moved from TradingController) ─────────────────────

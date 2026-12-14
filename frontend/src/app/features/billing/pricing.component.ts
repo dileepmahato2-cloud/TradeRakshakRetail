@@ -109,7 +109,7 @@ interface PricingPlan {
     .plan-card h2 { margin: 0 0 18px; text-align: center; font-size: 25px; font-weight: 800; }
     .price { text-align: center; color: var(--tx-ffbd19, #ffbd19); margin-bottom: 26px; min-height: 48px; }
     .price span { font-size: 35px; font-weight: 900; letter-spacing: 0; }
-    .price small { color: var(--tx-9db6d9, #9db6d9); font-size: 14px; margin-left: 4px; }
+    .price small { color: var(--tx-9db6d9, #9db6d9); font-size: 14px; margin-left: 4px; white-space: nowrap; }
     .features { list-style: none; margin: 0; padding: 0; flex: 1; }
     .features li { display: flex; gap: 9px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid rgba(148, 163, 184, .09); line-height: 1.35; }
     .features li.disabled { color: var(--tx-ffffff, #fff); }
@@ -124,7 +124,7 @@ interface PricingPlan {
     .mode-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .mode-toggle label, .confirm { border: 1px solid var(--primary-soft-border); border-radius: 6px; background: var(--bga-071425-70, rgba(7, 20, 37, .7)); padding: 9px 10px; color: var(--tx-9db6d9, #9db6d9); font-size: 12px; display: flex; align-items: center; gap: 8px; }
     .confirm { align-items: flex-start; line-height: 1.45; }
-    .subscribe { border: 0; border-radius: 6px; background: var(--bg-2f8cff, #2f8cff); color: #fff; font-weight: 800; padding: 12px 16px; cursor: pointer; }
+    .subscribe { border: 0; border-radius: 6px; background: var(--bg-2f8cff, #2f8cff); color: #fff; font-weight: 800; padding: 12px; cursor: pointer; }
     .subscribe:disabled { opacity: .6; cursor: wait; }
     @media (max-width: 1280px) { .plan-grid { grid-template-columns: repeat(2, minmax(260px, 1fr)); } .plan-card { min-height: 620px; } }
     @media (max-width: 720px) { .pricing-page { padding: 18px 14px; } .plan-grid { grid-template-columns: 1fr; } .plan-card { min-height: auto; } }

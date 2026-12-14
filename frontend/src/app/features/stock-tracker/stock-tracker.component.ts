@@ -289,7 +289,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
       </button>
       <button class="btn-outline" (click)="toggleEligibleQualified()"
               [disabled]="eligibleLoading"
-              title="Show the qualified stocks on screen, live during the market: previous close below base, live price at or above base, 0-5% above base, volume above the 20-session average, daily RSI(14) 45-65, month return 0-10%, and a Stochastic 28,3,3 %K over %D cross today. Ranked by RS vs Nifty 500, then volume ratio.">
+              title="Show the qualified stocks on screen, live during the market: previous close below base, live price at or above base, 0-5% above base, volume above the 20-session average, daily RSI(14) 45-65, month return 0-10%, and a Stochastic RSI (RSI 14) 28,3,3 %K over %D cross today. Ranked by RS vs Nifty 500, then volume ratio.">
         @if (eligibleLoading && !eligibleData) { <span class="spin"></span> Loading... }
         @else { {{ eligibleOpen ? 'Hide' : 'View' }} Qualified Stocks }
       </button>
@@ -386,12 +386,15 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
           <strong>at or above</strong> base; Eligibility Return % ((live &minus; base) / base &times; 100)
           from 0% to 5%; current cumulative volume <strong>above</strong> the average of the previous
           20 completed sessions; daily RSI(14) 45.0&ndash;65.0 inclusive; current-month return above
-          0% and below 10% (from the previous month's last session close); Stochastic 28,3,3 %K
-          crossed above %D on the current session. Live values are used while the market is open.
+          0% and below 10% (from the previous month's last session close); Stochastic RSI
+          (RSI 14) 28,3,3 %K crossed above %D on the current session. Live values are used while the market is open.
           RS vs Nifty 500 over 55 sessions never rejects a stock: it orders the qualified list
           (highest RS, then highest volume ratio).
         </div>
 
+        @if (eligibleData?.behind) {
+          <div class="note note-warn" style="font-size:11px; margin-bottom:8px;">{{ eligibleData.behind }}</div>
+        }
         @if (eligibleData?.rs_note) {
           <div class="note" style="font-size:10px; color:var(--tx-f59e0b, #f59e0b); margin-bottom:8px;">{{ eligibleData.rs_note }}</div>
         }
@@ -404,7 +407,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
               <thead><tr>
                 <th class="tbl-hdr" style="text-align:right;">#</th>
                 <th class="tbl-hdr">Symbol</th>
-                <th class="tbl-hdr">Stock Name</th>
+                <th class="tbl-hdr" title="F&amp;O Stock: the stock has NSE futures and options. Equity Stock: cash market only.">Type</th>
                 <th class="tbl-hdr">Sector</th>
                 <th class="tbl-hdr" style="text-align:right;">Base</th>
                 <th class="tbl-hdr" style="text-align:right;">Prev Close</th>
@@ -415,12 +418,12 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                 <th class="tbl-hdr" style="text-align:right;">Vol Ratio</th>
                 <th class="tbl-hdr" style="text-align:right;">RSI(14)</th>
                 <th class="tbl-hdr" style="text-align:right;">Month Return %</th>
-                <th class="tbl-hdr" style="text-align:right;">Stoch %K / %D</th>
+                <th class="tbl-hdr" style="text-align:right;" title="Stochastic RSI (RSI 14) 28,3,3">Stoch RSI %K / %D</th>
                 <th class="tbl-hdr" style="text-align:right;">RS 55D</th>
                 <th class="tbl-hdr">Vol</th>
                 <th class="tbl-hdr">RSI</th>
                 <th class="tbl-hdr">Month</th>
-                <th class="tbl-hdr">Stoch</th>
+                <th class="tbl-hdr">Stoch RSI</th>
                 <th class="tbl-hdr">Status</th>
                 <th class="tbl-hdr">Reason</th>
               </tr></thead>
@@ -428,9 +431,15 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                 @for (r of eligibleData.stocks; track r.symbol) {
                   <tr>
                     <td class="tbl-cell" style="text-align:right; color:var(--text-muted);">{{ r.rank ?? '' }}</td>
-                    <td class="tbl-cell" style="color:var(--tx-ffffff, #fff); font-weight:700;">{{ r.symbol }}</td>
-                    <td class="tbl-cell" style="color:var(--text-muted); max-width:170px; overflow:hidden;
-                        text-overflow:ellipsis; white-space:nowrap;">{{ r.stock_name || '-' }}</td>
+                    <td class="tbl-cell" style="color:var(--tx-ffffff, #fff); font-weight:700;"
+                        [title]="r.stock_name || r.symbol">{{ r.symbol }}</td>
+                    <td class="tbl-cell">
+                      @if (r.stock_type) {
+                        <span style="font-size:9.5px; font-weight:800; border-radius:999px; padding:2px 8px; white-space:nowrap;"
+                              [style.background]="r.fno_stock ? 'var(--bg-1e3a5f, #1e3a5f)' : 'var(--surface)'"
+                              [style.color]="r.fno_stock ? 'var(--tx-93c5fd, #93c5fd)' : 'var(--text-muted)'">{{ r.stock_type }}</span>
+                      } @else { <span style="color:var(--text-faint);">-</span> }
+                    </td>
                     <td class="tbl-cell" style="color:var(--text-2);">{{ r.sector || '-' }}</td>
                     <td class="tbl-cell" style="text-align:right; color:var(--text-muted);">{{ r.base_price | number:'1.2-2' }}</td>
                     <td class="tbl-cell" style="text-align:right; color:var(--text-muted);">{{ r.previous_close | number:'1.2-2' }}</td>
@@ -444,7 +453,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                     <td class="tbl-cell" style="text-align:right; color:var(--text-2);">
                       {{ r.volume_ratio == null ? '-' : (r.volume_ratio | number:'1.2-2') + 'x' }}</td>
                     <td class="tbl-cell" style="text-align:right; color:var(--text-2);">
-                      {{ r.daily_rsi14 == null ? '-' : (r.daily_rsi14 | number:'1.1-1') }}</td>
+                      {{ r.daily_rsi14 == null ? '-' : (r.daily_rsi14 | number:'1.2-2') }}</td>
                     <td class="tbl-cell" style="text-align:right;"
                         [title]="r.prev_month_end_close == null ? '' : 'Previous month end close ' + r.prev_month_end_close"
                         [class]="r.current_month_return_pct == null ? '' : (r.current_month_return_pct >= 0 ? 'pos' : 'neg')">
@@ -929,7 +938,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
         <tbody>
           @for (h of uploadHistory; track h.upload_id) {
             <tr class="tbl-row" [style.opacity]="h.is_deleted ? 0.5 : 1">
-              <td class="tbl-cell">{{ formatDateDMY(h.upload_date || h.created_at) }}</td>
+              <td class="tbl-cell" style="white-space:nowrap;">{{ formatDateDMY(h.upload_date || h.created_at) }}</td>
               <td class="tbl-cell" style="max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" [title]="h.file_name">{{ h.file_name }}</td>
               <td class="tbl-cell">{{ h.source || 'CSV Upload' }}</td>
               <td class="tbl-cell-num">{{ h.total_records | number }}</td>
@@ -996,7 +1005,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
           <button style="background:var(--bg-dc2626, #dc2626); color:#fff; border:none; border-radius:5px; padding:5px 10px; font-size:10px; font-weight:600; cursor:pointer;"
             (click)="deleteSelectedStocks()">Delete Selected ({{ selectedSymbols.size }})</button>
         }
-        <button style="background:var(--bg-7f1d1d, #7f1d1d); color:var(--tx-fca5a5, #fca5a5); border:1px solid var(--bd-dc2626, #dc2626); border-radius:5px; padding:5px 10px; font-size:10px; font-weight:600; cursor:pointer;"
+        <button style="background:var(--bg-7f1d1d, #7f1d1d); color:#fca5a5; border:1px solid var(--bd-dc2626, #dc2626); border-radius:5px; padding:5px 10px; font-size:10px; font-weight:600; cursor:pointer;"
           (click)="deleteAllUploadedStocks()" title="Delete All Uploaded Stocks">Delete All</button>
       </div>
     </div>
@@ -1090,7 +1099,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
               <td style="font-size:12px; padding:7px 10px; font-weight:700; color:var(--tx-ffffff, #fff);">{{ s.symbol }}</td>
               <td class="tbl-cell">{{ s.sector || '-' }}</td>
               <td class="tbl-cell">{{ s.market_cap || '-' }}</td>
-              <td class="tbl-cell">{{ formatDateDMY(s.upload_date) }}</td>
+              <td class="tbl-cell" style="white-space:nowrap;">{{ formatDateDMY(s.upload_date) }}</td>
               <td class="tbl-cell-num" [title]="s.base_price_error || ('Upload-date close: ' + (s.base_price_source || s.upload_date || ''))">
                 @if (s.base_price != null && s.base_price > 0) {
                   {{ s.base_price | number:'1.2-2' }}
@@ -1330,6 +1339,11 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
               @if (lowTop.source === 'DATABASE') {
                 <span style="color:var(--text-muted);">Read from the stored 15:15 freeze
                   @if (lowTop.finalized_at) { made at {{ lowTop.finalized_at }} }.</span>
+              } @else if (lowTop.source === 'STORED_LATE') {
+                <span style="color:var(--text-muted);">The 15:15 freeze for this session was missed, so the
+                  list was rebuilt with the freeze&rsquo;s own rules and stored late
+                  @if (lowTop.finalized_at) { at {{ lowTop.finalized_at }} } &mdash; stored so its 09:30 entry and
+                  exit are captured like any other day.</span>
               } @else {
                 <span style="color:var(--text-muted);">No freeze was stored for this session, so the list
                   was rebuilt from stored prices with the freeze&rsquo;s own rules: the 15:15
@@ -1347,11 +1361,11 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
              survived identification, scored by the existing engine, with the existing signal. -->
         @if (lowTop?.top10?.length) {
           <div style="overflow-x:auto; margin-bottom:10px;">
-            <table style="width:100%; border-collapse:collapse; min-width:900px;">
+            <table class="yq-table" style="width:100%; border-collapse:collapse; min-width:900px; font-variant-numeric:tabular-nums;">
               <thead>
                 <tr>
                   <th class="sb-hdr" style="text-align:center;">Rank</th>
-                  <th class="sb-hdr">Symbol</th><th class="sb-hdr">Stock Name</th>
+                  <th class="sb-hdr">Symbol</th>
                   <th class="sb-hdr">Sector</th>
                   <th class="sb-hdr" style="text-align:right;" title="Price on the day before - must be below the base price">Prev Close</th>
                   <th class="sb-hdr" style="text-align:right;">Base Price</th>
@@ -1377,10 +1391,8 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                   <tr>
                     <td class="sb-cell" style="text-align:center; font-weight:700;"
                         [style.color]="r.rank === 1 ? 'var(--tx-facc15, #facc15)' : r.rank <= 3 ? 'var(--text-muted)' : 'var(--text-faint)'">{{ r.rank }}</td>
-                    <td class="sb-cell" style="color:var(--tx-ffffff, #fff); font-weight:700;">{{ r.symbol }}</td>
-                    <td class="sb-cell" style="color:var(--text-muted); max-width:170px; overflow:hidden;
-                        text-overflow:ellipsis; white-space:nowrap;"
-                        [title]="r.company_name || r.symbol">{{ r.company_name || '-' }}</td>
+                    <td class="sb-cell" style="color:var(--tx-ffffff, #fff); font-weight:700;"
+                        [title]="r.company_name || r.symbol">{{ r.symbol }}</td>
                     <td class="sb-cell" style="color:var(--text-2);">{{ r.sector || '-' }}</td>
                     <!-- The session this close belongs to, under the figure. Without it a
                          four-session-old close reads exactly like yesterday's. -->
@@ -1951,7 +1963,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                 <div class="bar-chart-bar"
                      [style.height]="barH(d.day_return, lowHoldingMax)+'px'"
                      [style.background]="d.day_return >= 0 ? 'var(--primary)' : 'var(--bg-dc2626, #dc2626)'"
-                     [title]="'Return earned ' + (d.label_date || d.trade_date) + ' by the stocks picked ' + d.trade_date + ' - Day ' + lowHoldingDay + ': average of ' + d.day_trades + ' trade(s)'"></div>
+                     [title]="'Bar ' + (d.label_date || d.trade_date) + ' (stocks picked ' + d.trade_date + ') - Day ' + lowHoldingDay + ' return: average of ' + d.day_trades + ' trade(s)'"></div>
               }
               <div style="font-size:8.5px; color:var(--text-muted); white-space:nowrap; margin-top:7px; width:100%; text-align:center; letter-spacing:-.1px;">
                 {{ formatChartDate(d.label_date || d.trade_date) }}
@@ -2100,6 +2112,11 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
               @if (volTop.source === 'DATABASE') {
                 <span style="color:var(--text-muted);">Read from the stored 15:15 freeze
                   @if (volTop.finalized_at) { made at {{ volTop.finalized_at }} }.</span>
+              } @else if (volTop.source === 'STORED_LATE') {
+                <span style="color:var(--text-muted);">The 15:15 freeze for this session was missed, so the
+                  list was rebuilt with the freeze&rsquo;s own rules and stored late
+                  @if (volTop.finalized_at) { at {{ volTop.finalized_at }} } &mdash; stored so its 09:30 entry and
+                  exit are captured like any other day.</span>
               } @else {
                 <span style="color:var(--text-muted);">No freeze was stored for this session, so the list
                   was rebuilt from stored prices with the freeze&rsquo;s own rules: the 15:15
@@ -2676,7 +2693,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                 <div class="bar-chart-bar"
                      [style.height]="barH(d.day_return, volHoldingMax)+'px'"
                      [style.background]="d.day_return >= 0 ? 'var(--primary)' : 'var(--bg-dc2626, #dc2626)'"
-                     [title]="'Return earned ' + (d.label_date || d.trade_date) + ' by the stocks picked ' + d.trade_date + ' - Day ' + volHoldingDay + ': average of ' + d.day_trades + ' trade(s)'"></div>
+                     [title]="'Bar ' + (d.label_date || d.trade_date) + ' (stocks picked ' + d.trade_date + ') - Day ' + volHoldingDay + ' return: average of ' + d.day_trades + ' trade(s)'"></div>
               }
               <div style="font-size:8.5px; color:var(--text-muted); white-space:nowrap; margin-top:7px; width:100%; text-align:center; letter-spacing:-.1px;">
                 {{ formatChartDate(d.label_date || d.trade_date) }}
@@ -3449,6 +3466,10 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
         // 09:15 and 15:16 even when no price has moved, so those moments are honoured.
         if (this.provisionalDue(this.provLoadedAt.stoch)) this.loadVolumeBreakoutPrevious();
         if (this.provisionalDue(this.provLoadedAt.vol)) this.loadVolumeBreakoutPreviousVolume();
+        // Yesterday Qualified (Volume) takes its entry at 09:30: the price is stored a few seconds
+        // after, and the fallback after 09:35. Neither moves a price fingerprint, so without these
+        // the Entry (9:30) column stayed blank until something else happened to reload it.
+        if (this.momentPassed(this.volTopLoadedAt, [9 * 60 + 31, 9 * 60 + 36])) this.loadVolumeTop10(true);
       }
     });
   }
@@ -3651,6 +3672,7 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
     if (status === 'AUTHENTICATION_SUCCESS') return 'Authenticated';
     if (status === 'AUTHENTICATION_FAILED') return 'Not connected';
     if (status === 'TOKEN_EXPIRED') return 'Token expired';
+    if (status === 'TOKEN_INVALID') return 'Token rejected';
     if (status === 'READY') return 'Ready';
     if (status === 'FAILED') return 'Failed';
     if (status === 'UNKNOWN') return 'Checking';
@@ -3670,7 +3692,9 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
 
   friendlyLiveError(): string {
     const error = String(this.liveStatus?.lastApiError || '');
-    if (error.includes('WebSocketHandshakeException')) return 'Dhan rejected the live feed connection. This usually happens after market close or when live feed access is not enabled for the Dhan account.';
+    // The server now explains a refusal itself (HTTP status, Dhan's reason, whether the token is
+    // still valid); this only covers a server that has not been updated yet.
+    if (error.trim().endsWith('WebSocketHandshakeException')) return 'Dhan refused the live feed connection. Open Broker and re-authenticate Dhan; if the token is new, too many live-feed connections may be open for this Dhan account.';
     if (error.includes('Permission denied')) return 'Dhan WebSocket cannot be reached from this network/session. Check internet, firewall, or broker access.';
     if (error.toLowerCase().includes('expired')) return 'Dhan token expired. Reconnect Dhan from Broker settings.';
     if (error.toLowerCase().includes('no mapped')) return 'No active Stock Tracker symbols have a Dhan Security ID mapping.';
@@ -3684,7 +3708,7 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
 
   hasDhanCredentialIssue(): boolean {
     const status = String(this.liveStatus?.apiStatus || '').toUpperCase();
-    return status === 'AUTHENTICATION_FAILED' || status === 'TOKEN_EXPIRED';
+    return status === 'AUTHENTICATION_FAILED' || status === 'TOKEN_EXPIRED' || status === 'TOKEN_INVALID';
   }
 
   missingMappingText(): string {
@@ -4729,13 +4753,22 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
    * open) and 15:16 (the 15:15 lock has been stored). Times are IST.
    */
   provisionalDue(lastMs: number): boolean {
+    if (!lastMs || Date.now() - lastMs >= 60 * 60 * 1000) return true;
+    return this.momentPassed(lastMs, [9 * 60, 9 * 60 + 15, 15 * 60 + 16]);
+  }
+
+  /** Whether any of these IST minutes-of-day has passed since lastMs (0 = never loaded). */
+  momentPassed(lastMs: number, moments: number[]): boolean {
+    if (!lastMs) return false;
     const now = Date.now();
-    if (!lastMs || now - lastMs >= 60 * 60 * 1000) return true;
     const istMin = (ms: number) => Math.floor((ms / 60000 + 330) % 1440);
     const sameIstDay = Math.floor((now / 60000 + 330) / 1440) === Math.floor((lastMs / 60000 + 330) / 1440);
     const a = istMin(lastMs), b = istMin(now);
-    return [9 * 60, 9 * 60 + 15, 15 * 60 + 16].some(m => sameIstDay ? (a < m && b >= m) : b >= m);
+    return moments.some(m => sameIstDay ? (a < m && b >= m) : b >= m);
   }
+
+  /** When Yesterday Qualified (Volume) was last read, for the 09:30 entry reloads. */
+  volTopLoadedAt = 0;
 
   /** The Volume section's own frozen shortlist for today. Null until it is read. */
   volPrevVolume: any = null;
@@ -5552,13 +5585,7 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
   }
 
   get volHoldingBars(): any[] {
-    const settled = this.lastBars(this.volTrend || []).map(d => {
-      const rs = (d.trades || [])
-        .map((t: any) => this.tradeDayReturn(t, this.volHoldingDay))
-        .filter((v: number | null) => v != null) as number[];
-      const avg = rs.length ? rs.reduce((a, b) => a + b, 0) / rs.length : null;
-      return { ...d, day_return: avg, day_trades: rs.length };
-    });
+    const settled = this.lastBars(this.volTrend || []).map(d => this.holdingDayBar(d, this.volHoldingDay));
 
     return this.withSectionBars(settled, this.volTop, this.volPrevVolume, 'vol');
   }
@@ -5800,7 +5827,7 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
     this.api.get<any>('/tracker/volbreakout/yesterday',
                       { strategy: 'VOLUME', holdingDays: String(this.volHoldingDay) })
       .pipe(takeUntil(this.pageGone$)).subscribe({
-      next: r => { this.volTop = r?.data || null; this.volTopLoading = false; },
+      next: r => { this.volTop = r?.data || null; this.volTopLoading = false; this.volTopLoadedAt = Date.now(); },
       error: (err) => {
         this.volTop = { top10: [], message: this.sectionLoadError(err) };
         this.volTopLoading = false;
@@ -5901,6 +5928,34 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
     });
   }
 
+  /**
+   * One stored bar valued at the selected holding day. The bar keeps its date at every holding
+   * day (user's rule, 2026-12-09). While the Day N close has not happened yet, a stock's return is
+   * its live value (entry to the current price, live_return from the server) and the bar is shown
+   * OPEN; it settles on the Day N close the moment that close is stored. A stock with neither is
+   * left out of the average, never counted as 0.
+   */
+  private holdingDayBar(d: any, day: number): any {
+    if (d.is_open || d.no_stock) {
+      const rs = (d.trades || []).map((t: any) => this.tradeDayReturn(t, day))
+        .filter((v: number | null) => v != null) as number[];
+      return { ...d, day_return: rs.length ? rs.reduce((a, b) => a + b, 0) / rs.length : null, day_trades: rs.length };
+    }
+    let sum = 0, n = 0, live = 0;
+    for (const t of (d.trades || [])) {
+      const v = this.tradeDayReturn(t, day);
+      if (v != null) { sum += v; n++; continue; }
+      const pending = t?.['day' + day + '_status'] === 'Exit Price Pending';
+      if (pending && t?.live_return != null) { sum += Number(t.live_return); n++; live++; }
+    }
+    const avg = n ? sum / n : null;
+    if (live > 0) {
+      return { ...d, is_open: true, open_return: avg, open_priced: n, day_return: null, day_trades: n,
+               note: 'Day ' + day + ' close not out yet: valued at the current price until it is.' };
+    }
+    return { ...d, day_return: avg, day_trades: n };
+  }
+
   /** The selected day's return for one trade, or null when that day has not traded yet. */
   private tradeDayReturn(t: any, day: number): number | null {
     const v = t ? t['day' + day + '_return'] : null;
@@ -5915,13 +5970,7 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
    * rather than counted as 0%, which would pull the bar towards flat.
    */
   get lowHoldingBars(): any[] {
-    const settled = this.lastBars(this.lowTrend || []).map(d => {
-      const rs = (d.trades || [])
-        .map((t: any) => this.tradeDayReturn(t, this.lowHoldingDay))
-        .filter((v: number | null) => v != null) as number[];
-      const avg = rs.length ? rs.reduce((a, b) => a + b, 0) / rs.length : null;
-      return { ...d, day_return: avg, day_trades: rs.length };
-    });
+    const settled = this.lastBars(this.lowTrend || []).map(d => this.holdingDayBar(d, this.lowHoldingDay));
 
     return this.withSectionBars(settled, this.lowTop, this.volPrev, 'low');
   }
@@ -5930,11 +5979,13 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
    * The newest bar IS the Yesterday Qualified Stocks section's average, live while the market is
    * open.
    *
-   * <p>Each bar is labelled with the day its return was EARNED - the exit session - not the day
-   * the stocks were picked (user's rule, 2026-12-07). Five stocks finalized on the 4th and moved
-   * to Yesterday Qualified at 09:00 on the 7th make the bar dated the 7th, and that bar follows
-   * their live average all day; older bars are stored history and do not move. Lookups still key
-   * on trade_date, the selection day, because that is what identifies a batch.
+   * <p>Each bar is dated with the first trading session after the stocks were picked - the day
+   * they moved to Yesterday Qualified (user's rule, 2026-12-07) - and keeps that date at EVERY
+   * holding period (user's rule, 2026-12-09): five stocks picked on the 7th make the bar dated
+   * the 8th, and at Day 2 that same 8th bar shows their average to the 9th close instead of
+   * moving to the 9th. Until the Day N close exists the bar is OPEN and follows the live average.
+   * Older bars are stored history; their sell_date is already that first session. Lookups still
+   * key on trade_date, the selection day, because that is what identifies a batch.
    *
    * <p>The Provisional panel has no bar any more: its stocks have not been entered, and a bar for
    * them would carry the same date as the live Yesterday bar while meaning something else.
@@ -5951,8 +6002,15 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
       const exitDay = yesterday.exit_trading_date
         || (Number(yesterday.holding_days || 1) <= 1 ? yesterday.provisional_session : null)
         || yDay;
+      // The bar's date: the first session after the pick (the Volume section's 09:30 entry day,
+      // else the session Heading into tomorrow is on), never the Day N exit - so changing the
+      // holding period changes this bar's value, not its date.
+      const barDay = yesterday.entry_trading_date
+        || yesterday.provisional_session
+        || (Number(yesterday.holding_days || 1) <= 1 ? yesterday.exit_trading_date : null)
+        || yDay;
       byDate.set(yDay, {
-        batch_id: key + '-yesterday-' + yDay, trade_date: yDay, label_date: exitDay,
+        batch_id: key + '-yesterday-' + yDay, trade_date: yDay, label_date: barDay,
         sell_date: exitDay, from_panel: true,
         no_stock: !rows.length, no_price: false,
         is_open: rows.length > 0 && avg != null && open,

@@ -73,6 +73,7 @@ public class BrokerController {
 
     /** Which broker does what. */
     private final BrokerRegistry brokerRegistry;
+    private final com.traderakshak.security.SecretCipher secretCipher;
     private final BrokerPreferenceService brokerPreferences;
 
 
@@ -1102,12 +1103,7 @@ public class BrokerController {
     }
 
     private String decodeSecret(String encoded) {
-        if (encoded == null || encoded.isBlank()) return "";
-        try {
-            return new String(Base64.getDecoder().decode(encoded), StandardCharsets.UTF_8);
-        } catch (Exception ignored) {
-            return encoded;
-        }
+        return secretCipher.decrypt(encoded);
     }
 
     private String enc(String value) {
@@ -1115,10 +1111,7 @@ public class BrokerController {
     }
 
     private String encryptOrMask(String plaintext) {
-        if (plaintext == null || plaintext.isBlank()) return "";
-        // Simple Base64 encoding as placeholder
-        // Production: use AES-256 with AppProperties.fernetKey
-        return java.util.Base64.getEncoder().encodeToString(plaintext.getBytes());
+        return secretCipher.encrypt(plaintext);
     }
 
     private void auditLog(Long userId, String action, String entity, String details) {

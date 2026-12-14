@@ -44,7 +44,7 @@ import { InrPipe, PctPipe } from '../../../shared/pipes/inr.pipe';
         <input [(ngModel)]="config.brokeragePct" type="number" step="0.01" class="input text-sm" />
       </div>
     </div>
-    <div class="mt-4 flex gap-3">
+    <div class="mt-4 flex flex-wrap gap-3">
       <button (click)="runBacktest()" [disabled]="running()" class="btn-primary">
         @if (running()) { ⏳ Running Backtest… } @else { ▶ Run Backtest }
       </button>
@@ -95,7 +95,7 @@ import { InrPipe, PctPipe } from '../../../shared/pipes/inr.pipe';
         <div class="card-header">📐 Risk Metrics</div>
         <div class="space-y-2 text-sm">
           @for (m of advancedMetrics; track m.label) {
-            <div class="flex justify-between py-1 border-b border-slate-700/40">
+            <div class="kv py-1 border-b border-slate-700/40">
               <span class="text-slate-400">{{ m.label }}</span>
               <span class="font-medium" [class]="m.color||'text-white'">{{ m.value }}</span>
             </div>
@@ -108,7 +108,7 @@ import { InrPipe, PctPipe } from '../../../shared/pipes/inr.pipe';
         <div class="card-header">📋 Trade Statistics</div>
         <div class="space-y-2 text-sm">
           @for (m of tradeStats; track m.label) {
-            <div class="flex justify-between py-1 border-b border-slate-700/40">
+            <div class="kv py-1 border-b border-slate-700/40">
               <span class="text-slate-400">{{ m.label }}</span>
               <span class="font-medium" [class]="m.color||'text-white'">{{ m.value }}</span>
             </div>

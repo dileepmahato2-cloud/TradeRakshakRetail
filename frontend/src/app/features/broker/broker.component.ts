@@ -105,7 +105,7 @@ const ACTIVITIES: { key: RoleKey; field: RoleField; label: string; hint: string;
     .dd-item:disabled{cursor:not-allowed;opacity:.45}
     .dd-item .sub{display:block;color:var(--text-muted);font-size:10.5px;margin-top:2px}
     .check{width:15px;height:15px;border:1.5px solid var(--border-strong);border-radius:3px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;flex:0 0 auto}
-    .check.on{background:var(--bg-16d6a4, #16d6a4);border-color:var(--bd-16d6a4, #16d6a4);color:var(--tx-04221a, #04221a)}
+    .check.on{background:var(--bg-16d6a4, #16d6a4);border-color:var(--bd-16d6a4, #16d6a4);color:#04221a}
     .roles-now{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px;font-size:11px;color:var(--text-muted)}
 
     /* Failover */

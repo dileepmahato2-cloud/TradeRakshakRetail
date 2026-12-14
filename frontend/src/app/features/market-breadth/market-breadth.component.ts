@@ -58,6 +58,12 @@ Chart.register(...registerables);
     }
     .neutral-c { color:var(--tx-f59e0b, #f59e0b); font-weight:600; }
     .section-title { color:var(--tx-ffffff, #fff); font-size:13px; font-weight:700; }
+    .scan-card { background:var(--surface-sunken); border:1.5px solid transparent; border-radius:6px; padding:6px 12px; min-width:132px; text-align:left; cursor:pointer; transition:border-color .15s, background .15s; font:inherit; }
+    .scan-card:hover { border-color:var(--border-strong); }
+    .scan-card.on { border-color:var(--primary); background:var(--primary-soft); box-shadow:0 0 0 2px rgb(var(--primary-rgb) / .18); }
+    .scan-card:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+    .scan-card-l { font-size:8.5px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.5px; }
+    .scan-card-sub { font-size:9px; color:var(--text-faint); margin-top:1px; }
     .meter-track { height:14px; background:linear-gradient(90deg,var(--bg-dc2626, #dc2626) 0%,var(--bg-f59e0b, #f59e0b) 40%,var(--bg-22c55e, #22c55e) 60%,var(--bg-16a34a, #16a34a) 100%); border-radius:999px; position:relative; }
     .meter-ptr { width:18px; height:18px; background:var(--bg-ffffff, #fff); border:3px solid var(--surface-sunken); border-radius:50%; position:absolute; top:-2px; transform:translateX(-50%); box-shadow:0 2px 8px rgba(0,0,0,.4); }
     .chart-wrap { position:relative; }
@@ -463,16 +469,82 @@ Chart.register(...registerables);
     @if (scanError) {
       <div class="note note-warn" style="font-size:11px; line-height:1.7;">{{ scanError }}</div>
     } @else if (scan?.success) {
-      <!-- Headline counts. Early and confirmed are shown side by side but never merged:
-           the whole point of the screen is that they are different states. -->
+      <!-- Headline cards. Early and confirmed are shown side by side but never merged: the
+           whole point of the screen is that they are different states. Each card is a filter
+           for the stock table below it: its count and the table's rows come from one predicate
+           (cardStocks), so they cannot disagree. Click again, or Show all, to clear it. -->
       <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
-        @for (k of scanHeadlines; track k.key) {
-          <div style="background:var(--surface-sunken); border-radius:6px; padding:6px 12px; min-width:132px;">
-            <div style="font-size:8.5px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.5px;">{{ k.label }}</div>
-            <div style="font-size:16px; font-weight:800;" [style.color]="k.colour">{{ scan[k.key] ?? 0 }}</div>
-          </div>
+        @for (k of scanCards; track k.key) {
+          <button type="button" class="scan-card" [class.on]="selectedCard === k.key"
+                  [attr.aria-pressed]="selectedCard === k.key"
+                  [title]="selectedCard === k.key ? 'Click again to hide these stocks' : 'Show these stocks in the table below'"
+                  (click)="toggleCard(k.key)">
+            <div class="scan-card-l">{{ k.label }}</div>
+            <div style="font-size:16px; font-weight:800;" [style.color]="k.colour">{{ cardCount(k) }}</div>
+            @if (k.kind === 'sector') {
+              <div class="scan-card-sub">{{ cardStocks(k).length }} stocks</div>
+            }
+          </button>
         }
       </div>
+
+      <!-- The stock table, directly under the cards it is filtered by. Empty until a box is
+           chosen: the user's rule is that no stock is listed unless its box was selected. -->
+      @if (!selectedCard) {
+        <div class="note" style="font-size:11px; color:var(--text-muted); margin-bottom:16px;">
+          Select a box above to see its stocks.
+        </div>
+      } @else {
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:8px;">
+        <div style="font-size:11.5px; font-weight:800; color:var(--text);">
+          @if (selectedCardDef; as c) {
+            <span [style.color]="c.colour">{{ c.label }}</span>
+            &mdash; @if (c.kind === 'sector') { {{ cardCount(c) }} {{ cardCount(c) === 1 ? 'sector' : 'sectors' }} &middot; }
+            {{ visibleStocks.length }} {{ visibleStocks.length === 1 ? 'stock' : 'stocks' }}
+          }
+        </div>
+        <button type="button" class="btn-outline" style="font-size:10px; padding:3px 12px;" (click)="selectedCard = null">Clear selection</button>
+      </div>
+      <div class="rwd-scroll" style="margin-bottom:16px;">
+        <table style="width:100%; border-collapse:collapse; min-width:900px;">
+          <thead><tr>
+            <th class="tbl-hdr">Symbol</th>
+            <th class="tbl-hdr">Stock Name</th>
+            <th class="tbl-hdr">Sector</th>
+            <th class="tbl-hdr" style="text-align:right;">Price</th>
+            <th class="tbl-hdr" style="text-align:right;">Health</th>
+            <th class="tbl-hdr" style="text-align:right;">Rel Str</th>
+            <th class="tbl-hdr" style="text-align:right;">RSI</th>
+            <th class="tbl-hdr">Trend</th>
+            <th class="tbl-hdr" style="text-align:right;">Vol Ratio</th>
+            <th class="tbl-hdr">Signal</th>
+            <th class="tbl-hdr">Updated</th>
+          </tr></thead>
+          <tbody>
+            @for (r of visibleStocks; track r.symbol) {
+              <tr>
+                <td class="tbl-cell" style="color:var(--tx-ffffff, #fff); font-weight:700;">{{ r.symbol }}</td>
+                <td class="tbl-cell" style="color:var(--text-muted); max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ r.stock_name }}</td>
+                <td class="tbl-cell" style="color:var(--text-2);">{{ r.sector }}</td>
+                <td class="tbl-cell" style="text-align:right; color:var(--tx-ffffff, #fff);">{{ r.current_price }}</td>
+                <td class="tbl-cell" style="text-align:right;">{{ r.stock_health_score }}</td>
+                <td class="tbl-cell" style="text-align:right;" [style.color]="r.relative_strength >= 0 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)'">{{ r.relative_strength }}%</td>
+                <td class="tbl-cell" style="text-align:right; color:var(--text-2);">{{ r.rsi }}</td>
+                <td class="tbl-cell" style="color:var(--text-muted);">{{ r.trend }}</td>
+                <td class="tbl-cell" style="text-align:right; color:var(--text-muted);">{{ r.volume_ratio ?? '-' }}</td>
+                <td class="tbl-cell"><span style="font-weight:800;" [style.color]="signalColour(r.signal)">{{ signalLabel(r.signal) }}</span></td>
+                <td class="tbl-cell" style="color:var(--text-faint); font-size:9.5px;">{{ r.last_updated || '-' }}</td>
+              </tr>
+            }
+            @if (!visibleStocks.length) {
+              <tr><td class="tbl-cell" colspan="11" style="text-align:center; color:var(--text-faint); padding:16px;">
+                No stock matches this box.
+              </td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      }
 
       <!-- Sectors, weakest relative strength first: what is turning down is the point. -->
       <div style="font-size:11px; font-weight:800; color:var(--text); margin-bottom:6px;">Sectors</div>
@@ -509,94 +581,14 @@ Chart.register(...registerables);
         </table>
       </div>
 
-      <!-- Stocks in the chosen band and direction, with the reasons behind each verdict. -->
-      <div style="font-size:11px; font-weight:800; color:var(--text); margin-bottom:6px;">
-        Stocks &middot; {{ visibleStocks.length }}
-      </div>
-
-      <!-- Price band and signal filters, beside the table they filter. They sat above the
-           Sectors table, which they do not filter, so they read as belonging to it. -->
-      <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
-        @for (seg of scan.segments; track seg.segment) {
-          <button class="btn-outline" style="font-size:10px; padding:4px 10px;"
-                  [style.border-color]="activeSegment === seg.segment ? 'var(--primary)' : 'var(--border)'"
-                  [style.color]="activeSegment === seg.segment ? 'var(--text)' : 'var(--text-muted)'"
-                  (click)="activeSegment = seg.segment">
-            {{ seg.label }}
-            <span style="color:var(--text-faint);">&middot; {{ seg.total_stocks }}</span>
-          </button>
-        }
-        <span style="width:1px; height:20px; background:var(--border-strong); margin:0 4px;"></span>
-        @for (f of directionFilters; track f.key) {
-          <button class="btn-outline" style="font-size:10px; padding:4px 10px;"
-                  [style.border-color]="direction === f.key ? 'var(--primary)' : 'var(--border)'"
-                  [style.color]="direction === f.key ? 'var(--text)' : f.colour"
-                  [title]="f.title"
-                  (click)="direction = f.key">{{ f.label }}</button>
-        }
-      </div>
-
-      @if (activeSegmentRow) {
-        <div style="font-size:10.5px; color:var(--text-muted); margin-bottom:10px;">
-          {{ activeSegmentRow.label }} &middot;
-          <strong style="color:var(--text);">{{ activeSegmentRow.total_stocks }}</strong> stocks &middot;
-          <span style="color:var(--tx-22c55e, #22c55e);">Buy {{ activeSegmentRow.buy }}</span> &middot;
-          <span style="color:var(--tx-86efac, #86efac);">Early Bullish {{ activeSegmentRow.early_bullish }}</span> &middot;
-          <span style="color:var(--text-muted);">Hold {{ activeSegmentRow.hold }}</span> &middot;
-          <span style="color:var(--tx-fca5a5, #fca5a5);">Early Bearish {{ activeSegmentRow.early_bearish }}</span> &middot;
-          <span style="color:var(--tx-ef4444, #ef4444);">Sell {{ activeSegmentRow.sell }}</span>
-          @if (activeSegmentRow.avg_health_score != null) {
-            &middot; avg health <strong style="color:var(--text);">{{ activeSegmentRow.avg_health_score }}</strong>
-          }
-        </div>
-      }
-      <div class="rwd-scroll">
-        <table style="width:100%; border-collapse:collapse; min-width:1000px;">
-          <thead><tr>
-            <th class="tbl-hdr">Symbol</th>
-            <th class="tbl-hdr">Stock Name</th>
-            <th class="tbl-hdr">Sector</th>
-            <th class="tbl-hdr" style="text-align:right;">Price</th>
-            <th class="tbl-hdr" style="text-align:right;">Health</th>
-            <th class="tbl-hdr" style="text-align:right;">Rel Str</th>
-            <th class="tbl-hdr" style="text-align:right;">RSI</th>
-            <th class="tbl-hdr">Trend</th>
-            <th class="tbl-hdr" style="text-align:right;">Vol Ratio</th>
-            <th class="tbl-hdr">Signal</th>
-            <th class="tbl-hdr">Reason</th>
-            <th class="tbl-hdr">Updated</th>
-          </tr></thead>
-          <tbody>
-            @for (r of visibleStocks; track r.symbol) {
-              <tr>
-                <td class="tbl-cell" style="color:var(--tx-ffffff, #fff); font-weight:700;">{{ r.symbol }}</td>
-                <td class="tbl-cell" style="color:var(--text-muted); max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ r.stock_name }}</td>
-                <td class="tbl-cell" style="color:var(--text-2);">{{ r.sector }}</td>
-                <td class="tbl-cell" style="text-align:right; color:var(--tx-ffffff, #fff);">{{ r.current_price }}</td>
-                <td class="tbl-cell" style="text-align:right;">{{ r.stock_health_score }}</td>
-                <td class="tbl-cell" style="text-align:right;" [style.color]="r.relative_strength >= 0 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)'">{{ r.relative_strength }}%</td>
-                <td class="tbl-cell" style="text-align:right; color:var(--text-2);">{{ r.rsi }}</td>
-                <td class="tbl-cell" style="color:var(--text-muted);">{{ r.trend }}</td>
-                <td class="tbl-cell" style="text-align:right; color:var(--text-muted);">{{ r.volume_ratio ?? '-' }}</td>
-                <td class="tbl-cell"><span style="font-weight:800;" [style.color]="signalColour(r.signal)">{{ signalLabel(r.signal) }}</span></td>
-                <td class="tbl-cell" style="color:var(--text-faint); font-size:9.5px; max-width:300px;">{{ (r.signal_reasons || []).join('; ') }}</td>
-                <td class="tbl-cell" style="color:var(--text-faint); font-size:9.5px;">{{ r.last_updated || '-' }}</td>
-              </tr>
-            }
-            @if (!visibleStocks.length) {
-              <tr><td class="tbl-cell" colspan="12" style="text-align:center; color:var(--text-faint); padding:16px;">
-                No stock in this band matches the chosen direction.
-              </td></tr>
-            }
-          </tbody>
-        </table>
-      </div>
     } @else if (!scanLoading) {
       <div class="note" style="font-size:11px; line-height:1.7; color:var(--text-muted);">
         {{ scan?.message || 'Press Refresh to run the scanner.' }}
       </div>
     }
   </div>
+
+  <!-- F&O Volume Sell Signals moved to Future & Option (/futures-options), 2026-12-10. -->
 </div>
   `
 })
@@ -609,49 +601,58 @@ export class MarketBreadthComponent implements OnInit, OnDestroy {
   scan: any = null;
   scanLoading = false;
   scanError = '';
-  activeSegment = 'S0_50';
-  direction: string = 'ALL';
-
-  readonly scanHeadlines = [
-    { key: 'early_bullish_sectors',     label: 'Early Bullish Sectors', colour: 'var(--tx-86efac, #86efac)' },
-    { key: 'early_bearish_sectors',     label: 'Early Bearish Sectors', colour: 'var(--tx-fca5a5, #fca5a5)' },
-    { key: 'confirmed_bearish_sectors', label: 'Bearish Confirmed',     colour: 'var(--tx-ef4444, #ef4444)' },
-    { key: 'early_bullish_stocks',      label: 'Early Bullish Stocks',  colour: 'var(--tx-86efac, #86efac)' },
-    { key: 'early_bearish_stocks',      label: 'Early Bearish Stocks',  colour: 'var(--tx-fca5a5, #fca5a5)' },
-    { key: 'confirmed_bullish_stocks',  label: 'Confirmed Buy',         colour: 'var(--tx-22c55e, #22c55e)' },
-    { key: 'confirmed_bearish_stocks',  label: 'Confirmed Sell',        colour: 'var(--tx-ef4444, #ef4444)' },
-  ];
-
-  get activeSegmentRow(): any {
-    return (this.scan?.segments || []).find((s: any) => s.segment === this.activeSegment) || null;
-  }
+  /** The card filtering the stock table, or null for every stock. */
+  selectedCard: string | null = null;
 
   /**
-   * The signal filters. Bullish and Bearish are a whole side, early and confirmed together;
-   * Early Bullish and Early Bearish narrow that to the turns that have not been confirmed yet.
+   * The scanner cards. Each card's count and the stock table's rows come from these predicates
+   * alone (cardStocks / cardCount), so the number on a card and the rows it shows are one
+   * calculation. Stock cards match on the stock's signal; sector cards count sectors by their
+   * trend and show the stocks of those sectors.
    */
-  readonly directionFilters = [
-    { key: 'ALL',           label: 'All',           colour: 'var(--tx-94a3b8, #94a3b8)', title: 'Every stock in the band' },
-    { key: 'BULLISH',       label: 'Bullish',       colour: 'var(--tx-22c55e, #22c55e)', title: 'Buy and Early Bullish' },
-    { key: 'EARLY_BULLISH', label: 'Early Bullish', colour: 'var(--tx-86efac, #86efac)', title: 'Turning up, not yet confirmed' },
-    { key: 'EARLY_BEARISH', label: 'Early Bearish', colour: 'var(--tx-fca5a5, #fca5a5)', title: 'Turning down, not yet confirmed' },
-    { key: 'BEARISH',       label: 'Bearish',       colour: 'var(--tx-ef4444, #ef4444)', title: 'Sell and Early Bearish' },
+  readonly scanCards: { key: string; label: string; colour: string; kind: 'sector' | 'stock'; match: string }[] = [
+    { key: 'early_bullish_sectors',     label: 'Early Bullish Sectors', colour: 'var(--tx-86efac, #86efac)', kind: 'sector', match: 'IMPROVING' },
+    { key: 'early_bearish_sectors',     label: 'Early Bearish Sectors', colour: 'var(--tx-fca5a5, #fca5a5)', kind: 'sector', match: 'EARLY_WEAKNESS' },
+    { key: 'confirmed_bearish_sectors', label: 'Bearish Confirmed',     colour: 'var(--tx-ef4444, #ef4444)', kind: 'sector', match: 'BEARISH_CONFIRMATION' },
+    { key: 'early_bullish_stocks',      label: 'Early Bullish Stocks',  colour: 'var(--tx-86efac, #86efac)', kind: 'stock',  match: 'EARLY_BULLISH' },
+    { key: 'early_bearish_stocks',      label: 'Early Bearish Stocks',  colour: 'var(--tx-fca5a5, #fca5a5)', kind: 'stock',  match: 'EARLY_BEARISH' },
+    { key: 'confirmed_bullish_stocks',  label: 'Confirmed Buy',         colour: 'var(--tx-22c55e, #22c55e)', kind: 'stock',  match: 'BUY' },
+    { key: 'confirmed_bearish_stocks',  label: 'Confirmed Sell',        colour: 'var(--tx-ef4444, #ef4444)', kind: 'stock',  match: 'SELL' },
   ];
 
-  /** The chosen band, then the chosen direction. */
-  get visibleStocks(): any[] {
-    const rows = (this.scan?.stocks || []).filter((r: any) => r.price_segment === this.activeSegment);
-    switch (this.direction) {
-      case 'BULLISH':
-        return rows.filter((r: any) => r.signal === 'BUY' || r.signal === 'EARLY_BULLISH');
-      case 'BEARISH':
-        return rows.filter((r: any) => r.signal === 'SELL' || r.signal === 'EARLY_BEARISH');
-      case 'EARLY_BULLISH':
-      case 'EARLY_BEARISH':
-        return rows.filter((r: any) => r.signal === this.direction);
-      default:
-        return rows;
+  /** Sector names whose trend is {@code trend}. */
+  private sectorsWithTrend(trend: string): Set<string> {
+    return new Set((this.scan?.sectors || []).filter((s: any) => s.sector_trend === trend).map((s: any) => s.sector));
+  }
+
+  /** The stocks a card stands for - the single source of both its count and the table rows. */
+  cardStocks(c: { kind: string; match: string }): any[] {
+    const all: any[] = this.scan?.stocks || [];
+    if (c.kind === 'sector') {
+      const sectors = this.sectorsWithTrend(c.match);
+      return all.filter(r => sectors.has(r.sector));
     }
+    return all.filter(r => r.signal === c.match);
+  }
+
+  /** The number on a card: stocks for a stock card, sectors for a sector card. */
+  cardCount(c: { kind: string; match: string }): number {
+    return c.kind === 'sector' ? this.sectorsWithTrend(c.match).size : this.cardStocks(c).length;
+  }
+
+  get selectedCardDef() {
+    return this.scanCards.find(c => c.key === this.selectedCard) || null;
+  }
+
+  /** Click selects a card; clicking the selected card again clears the filter. */
+  toggleCard(key: string): void {
+    this.selectedCard = this.selectedCard === key ? null : key;
+  }
+
+  /** The selected card's stocks, in the scanner's own order; none until a card is chosen. */
+  get visibleStocks(): any[] {
+    const c = this.selectedCardDef;
+    return c ? this.cardStocks(c) : [];
   }
 
   signalLabel(s: string): string {

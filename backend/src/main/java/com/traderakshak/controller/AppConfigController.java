@@ -16,7 +16,9 @@ import org.springframework.web.bind.annotation.*;
 import java.util.*;
 
 @RestController
-@RequestMapping("/api/admin/config")
+// "/api" is added to every controller, so the first path is served at /api/api/admin/config. The
+// System Settings screen calls /api/admin/config, which answered 404 until the second was added.
+@RequestMapping({"/api/admin/config", "/admin/config"})
 @RequiredArgsConstructor
 @Tag(name = "Application Configuration", description = "Centralized configuration management for all modules")
 public class AppConfigController {

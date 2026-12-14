@@ -105,7 +105,7 @@ export type DwSection =
     .panel { background:var(--surface); border:1px solid var(--border); border-radius:8px; overflow:hidden; }
     .table-wrap { overflow-x:auto; }
     table { width:100%; border-collapse:collapse; min-width:1240px; }
-    th { background:var(--primary-soft); color:#fff; font-size:13px; text-align:left; padding:10px; border-bottom:1px solid var(--border-strong); }
+    th { background:var(--primary-soft); color:var(--tx-ffffff, #fff); font-size:13px; text-align:left; padding:10px; border-bottom:1px solid var(--border-strong); white-space:nowrap; }
     td { padding:10px; border-bottom:1px solid var(--border); font-size:12px; vertical-align:middle; }
     .warehouse-row { height:64px; }
     .warehouse-row td { border-bottom:0; vertical-align:middle; }
@@ -119,7 +119,9 @@ export type DwSection =
     .btn-danger { background:var(--bg-dc2626, #dc2626); color:#fff; }
     .btn:disabled { opacity:.45; cursor:not-allowed; }
     .chip { display:inline-flex; align-items:center; border-radius:999px; border:1px solid var(--border-strong); padding:3px 8px; color:var(--text-2); font-size:11px; margin:0 4px 4px 0; }
-    .note { color:var(--text-muted); font-size:11px; line-height:1.4; max-width:310px; }
+    .note { color:var(--text-muted); font-size:11px; line-height:1.4; }
+    /* The cap is for the hint under a control in a table cell; a note in a panel uses the panel's width. */
+    td .note { max-width:310px; }
     .data-type-cell { min-height:44px; display:flex; align-items:center; }
     .data-type-name { font-weight:800; color:var(--tx-ffffff, #fff); font-size:14px; line-height:1.2; }
     .accepted-file { color:var(--text-muted); font-size:11px; line-height:1.25; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:720px; }
@@ -135,7 +137,12 @@ export type DwSection =
     .backfill-sticky { position:sticky; top:0; z-index:20; margin-bottom:14px; background:var(--surface); border:1px solid var(--border-strong); border-left:4px solid var(--bd-60a5fa, #60a5fa); border-radius:8px; padding:12px 14px; }
     .mini-progress { height:8px; background:var(--border); border-radius:999px; overflow:hidden; margin-top:8px; }
     .status-title { color:var(--tx-ffffff, #fff); font-weight:800; font-size:16px; margin-bottom:8px; }
-    .status-line { display:flex; justify-content:space-between; gap:14px; padding:8px 0; border-bottom:1px solid var(--border); font-size:12px; }
+    .status-line { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 14px; padding:8px 0; border-bottom:1px solid var(--border); font-size:12px; }
+    /* Label keeps its one line; the value takes the rest and wraps only if it genuinely cannot fit. */
+    .status-line > :first-child { flex-shrink:0; max-width:65%; }
+    /* In a narrow grid cell the value moves under its label whole, rather than a date splitting in two. */
+    .status-line > :last-child { margin-left:auto; text-align:right; }
+    .status-line > :last-child { flex:1 1 auto; min-width:0; text-align:right; }
     .spinner { width:18px; height:18px; border:2px solid rgba(255,255,255,.3); border-top-color:var(--bd-60a5fa, #60a5fa); border-radius:50%; animation:spin .8s linear infinite; }
     .progress-grid { display:grid; grid-template-columns:112px 1fr; gap:12px; align-items:center; margin:10px 0; }
     /* Filled by a conic-gradient bound to the live percentage. It used to be a plain
@@ -160,11 +167,11 @@ export type DwSection =
     .text-cyan { color:var(--tx-22d3ee, #22d3ee); } .text-amber { color:var(--tx-fbbf24, #fbbf24); } .text-purple { color:var(--tx-a78bfa, #a78bfa); }
     .text-slate { color:var(--text-muted); }
     .tab-btn { background:var(--surface); border:1px solid var(--border); color:var(--text-muted); padding:10px 20px; font-size:13px; font-weight:700; cursor:pointer; border-radius:6px 6px 0 0; border-bottom:0; }
-    .tab-btn.active { background:var(--primary-soft); color:#fff; border-color:var(--border-strong); }
+    .tab-btn.active { background:var(--primary-soft); color:var(--tx-ffffff, #fff); border-color:var(--border-strong); }
     .tab-btn:hover:not(.active) { background:var(--surface-raised); color:var(--text-2); }
     .smart-step { display:flex; align-items:flex-start; gap:8px; padding:6px 0; border-bottom:1px solid var(--border); font-size:12px; }
     .smart-step-icon { width:18px; height:18px; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:13px; }
-    .error-code-badge { display:inline-block; background:rgba(245,158,11,.15); border:1px solid var(--bd-78350f, #78350f); border-radius:4px; padding:2px 8px; color:var(--tx-fbbf24, #fbbf24); font-family:monospace; font-size:11px; font-weight:700; }
+    .error-code-badge { display:inline-block; background:rgba(245,158,11,.15); border:1px solid var(--bd-78350f, #78350f); border-radius:4px; padding:2px 8px; color:var(--tx-fbbf24, #fbbf24); font-family:monospace; font-size:11px; font-weight:700; white-space:nowrap; }
     .resolution-box { background:var(--surface-sunken); border:1px solid var(--border); border-radius:6px; padding:10px 12px; margin-top:8px; }
     .resolution-title { color:var(--tx-60a5fa, #60a5fa); font-size:11px; font-weight:700; margin-bottom:4px; }
     .resolution-text { color:var(--text-2); font-size:11px; line-height:1.5; }
@@ -1648,7 +1655,7 @@ export type DwSection =
     <!-- Data Table -->
     @if (!smLoading && !stockPreviewError && stockPreview.length > 0) {
       <div class="table-wrap">
-        <table style="min-width:1400px;">
+        <table style="min-width:1400px; white-space:nowrap;">
           <thead>
             <tr>
               <th style="width:140px;">Date & Time</th>
@@ -5520,7 +5527,7 @@ export class DataManagementComponent implements OnInit, OnDestroy {
     return [
       { section: 'Backtesting', route: '/backtesting', tables: 'market_data', usage: 'Historical close series for strategy testing' },
       { section: 'Stock Ranking', route: '/ranking', tables: 'stock_master, market_data, sector_data', usage: 'Universe selection and ranking inputs' },
-      { section: 'Strategy Builder', route: '/strategy-builder', tables: 'stock_master, market_data', usage: 'Symbols and latest OHLCV conditions' },
+      { section: 'Strategy Builder', route: '/strategy-builder', tables: 'broker_market_candles, scanner_strategies, stock_index_membership, dhan_instruments, watchlist_items', usage: 'Daily candles (weekly/monthly built from them), saved scanner strategies, universes' },
       { section: 'Stock Tracker', route: '/tracker', tables: 'stock_master, market_data, tracked_stocks', usage: 'CMP fallback, 52W/ATH and ranking support' },
       { section: 'Support / Resistance', route: '/sr/indices', tables: 'market_data, index_data', usage: 'Index levels and trend calculations' },
       { section: 'Broker / Trading', route: '/broker, /trading', tables: 'broker_credentials, broker_market_candles, broker_portfolio_snapshots', usage: 'Broker API data and real-trade readiness' }

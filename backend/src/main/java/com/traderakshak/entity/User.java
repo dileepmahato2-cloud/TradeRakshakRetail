@@ -49,6 +49,29 @@ public class User implements UserDetails {
     @Column(name = "user_type") @Builder.Default
     private String userType = "paid_subscriber";
 
+    /** SUPER_ADMIN, ADMIN, RETAIL, INSTITUTE, FACILITATOR, STUDENT, STAFF or DISTRIBUTOR. The database
+     *  works it out from userType and the institute (V82), so it cannot be set here. */
+    @org.hibernate.annotations.Generated(event = {org.hibernate.generator.EventType.INSERT, org.hibernate.generator.EventType.UPDATE})
+    @Column(name = "role_code", insertable = false, updatable = false)
+    private String roleCode;
+
+    /** The sign-in name next to the email (column username; getUsername() is Spring's and means the
+     *  email). Filled in by the database when the account is created. */
+    @org.hibernate.annotations.Generated(event = {org.hibernate.generator.EventType.INSERT, org.hibernate.generator.EventType.UPDATE})
+    @Column(name = "username", insertable = false, updatable = false)
+    private String loginName;
+
+    /** Somebody else chose or has seen this password: nothing but changing it works until then. */
+    @Column(name = "must_change_password") @Builder.Default
+    private boolean mustChangePassword = false;
+
+    /** Raised by the database when the password changes or the login is switched off; a token made
+     *  under an older number no longer opens anything. */
+    @JsonIgnore
+    @org.hibernate.annotations.Generated(event = {org.hibernate.generator.EventType.INSERT, org.hibernate.generator.EventType.UPDATE})
+    @Column(name = "token_version", insertable = false, updatable = false)
+    private Integer tokenVersion;
+
     private String level;
     private String plan;
 
@@ -80,7 +103,7 @@ public class User implements UserDetails {
     @Column(name = "wallet_balance")  @Builder.Default private double walletBalance = 0.0;
     @Column(name = "wallet_credits")  @Builder.Default private double walletCredits = 0.0;
 
-    @Column(name = "api_key", unique = true) private String apiKey;
+    @Column(name = "api_key", unique = true) @JsonIgnore private String apiKey;
     @Column(name = "api_calls_today") @Builder.Default private int apiCallsToday = 0;
     @Column(name = "api_calls_limit") @Builder.Default private int apiCallsLimit = 0;
 
@@ -133,8 +156,9 @@ public class User implements UserDetails {
     public boolean isSuperAdmin()       { return "super_admin".equals(normalizeRole(userType)); }
     public boolean isPlatformAdmin()    { return "platform_admin".equals(normalizeRole(userType)); }
     public boolean isAdmin()            {
-        String type = normalizeRole(userType);
-        return !type.isBlank() && (type.contains("admin") || isSuperAdmin() || isPlatformAdmin());
+        // Runs the platform and may see everyone's records. An institution_admin does not: they
+        // used to count here, which let one institute read and change another's data.
+        return com.traderakshak.security.AccessGuard.operator(this);
     }
     public boolean isInstitutionAdmin() { return "institution_admin".equals(normalizeRole(userType)); }
     public boolean isComplianceOfficer(){ return "compliance_officer".equals(normalizeRole(userType)); }
@@ -168,9 +192,7 @@ public class User implements UserDetails {
 
     /** Can this user manage (create/edit) the given userType? */
     public boolean canManageUserType(String targetType) {
-        int myLevel = getHierarchyLevel();
-        User target = User.builder().userType(normalizeRole(targetType)).build();
-        return myLevel < target.getHierarchyLevel();
+        return com.traderakshak.security.AccessGuard.mayAssign(this, targetType);
     }
 
     public static String normalizeRole(String value) {

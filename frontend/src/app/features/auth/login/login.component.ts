@@ -8,6 +8,12 @@ import { AuthService } from '../../../core/services/auth.service';
   selector: 'app-login',
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink],
+  styles: [`
+    .login-type{display:block;border:1px solid var(--border-strong);border-radius:10px;padding:10px 12px;background:var(--surface-raised);cursor:pointer}
+    .login-type.on{border-color:var(--primary);background:var(--primary-soft)}
+    .login-type:focus-within{outline:2px solid var(--primary);outline-offset:2px}
+    .login-type.off{opacity:.5;cursor:not-allowed}
+  `],
   template: `
 <div class="min-h-screen flex items-center justify-center px-4 py-10">
   <div class="w-full max-w-5xl grid lg:grid-cols-[1.05fr_1fr] gap-10 lg:gap-16 items-center">
@@ -29,7 +35,7 @@ import { AuthService } from '../../../core/services/auth.service';
       <ul class="mt-10 space-y-5">
         <li class="auth-feature">
           <span class="auth-feature-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg></span>
-          <span><strong>Live market qualification</strong><br>Price, volume, RSI and stochastic rules evaluated on live data through the session.</span>
+          <span><strong>Live market qualification</strong><br>Stocks are checked against live market data through the session.</span>
         </li>
         <li class="auth-feature">
           <span class="auth-feature-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>
@@ -65,16 +71,30 @@ import { AuthService } from '../../../core/services/auth.service';
       }
 
       <form (ngSubmit)="onLogin()" #loginForm="ngForm">
+        <fieldset class="mb-5">
+          <legend class="block text-sm text-slate-400 mb-2">Login type</legend>
+          <div class="grid grid-cols-2 gap-2.5">
+            @for (t of types; track t.key) {
+              <label class="login-type" [class.on]="type === t.key" [class.off]="t.soon">
+                <input type="radio" name="loginType" class="sr-only" [value]="t.key" [checked]="type === t.key" (change)="type = t.key" [disabled]="t.soon">
+                <span class="block text-sm font-semibold text-[color:var(--text)]">{{ t.label }}</span>
+                <span class="block text-[11.5px] leading-4 text-slate-400 mt-0.5">{{ t.note }}</span>
+              </label>
+            }
+          </div>
+        </fieldset>
+
         <div class="mb-4">
-          <label class="block text-sm text-slate-400 mb-1">Email</label>
-          <input type="email" name="email" [(ngModel)]="email" required
+          <label class="block text-sm text-slate-400 mb-1" for="login-name">Email or username</label>
+          <input type="text" id="login-name" name="email" [(ngModel)]="email" required
+            autocomplete="username" autocapitalize="none" spellcheck="false"
             class="input auth-input"
             placeholder="you@example.com" />
         </div>
 
         <div class="mb-4">
-          <label class="block text-sm text-slate-400 mb-1">Password</label>
-          <input type="password" name="password" [(ngModel)]="password" required
+          <label class="block text-sm text-slate-400 mb-1" for="login-password">Password</label>
+          <input type="password" id="login-password" name="password" autocomplete="current-password" [(ngModel)]="password" required
             class="input auth-input"
             placeholder="••••••••" />
         </div>
@@ -99,7 +119,11 @@ import { AuthService } from '../../../core/services/auth.service';
       </form>
 
       <p class="text-center text-sm text-slate-500 mt-4">
-        New user? <a routerLink="/register" class="text-blue-400 hover:underline">Register with PAN</a>
+        @if (canRegister()) {
+          New user? <a routerLink="/register" class="text-blue-400 hover:underline">Register with PAN</a>
+        } @else {
+          Need a login? Please ask your administrator.
+        }
       </p>
     </div>
 
@@ -114,13 +138,29 @@ import { AuthService } from '../../../core/services/auth.service';
   `
 })
 export class LoginComponent {
+  /** The server checks the choice against the account, and says the same as for a wrong password. */
+  readonly types = [
+    { key: 'ADMIN',       label: 'Admin',              note: 'Platform team', soon: false },
+    { key: 'RETAIL',      label: 'Retail',             note: 'Individual users', soon: false },
+    { key: 'INSTITUTE',   label: 'Training Institute', note: 'Institutes, facilitators, students', soon: false },
+    { key: 'DISTRIBUTOR', label: 'Distributor',        note: 'Coming soon', soon: true },
+  ];
+  type     = this.lastType();
   email    = '';
   password = '';
   consent  = false;
   loading  = signal(false);
   error    = signal('');
+  canRegister = signal(false);
 
-  constructor(private auth: AuthService, private router: Router) {}
+  constructor(private auth: AuthService, private router: Router) {
+    this.auth.registrationOpen().subscribe(open => this.canRegister.set(open));
+  }
+
+  private lastType(): string {
+    try { const t = localStorage.getItem('tr_login_type'); if (t === 'ADMIN' || t === 'RETAIL' || t === 'INSTITUTE') return t; } catch { /* private window */ }
+    return 'RETAIL';
+  }
 
   onLogin() {
     if (!this.consent) {
@@ -129,8 +169,11 @@ export class LoginComponent {
     }
     this.loading.set(true);
     this.error.set('');
-    this.auth.login(this.email, this.password, this.consent).subscribe({
-      next: () => this.router.navigate(['/stock-tracker']),
+    this.auth.login(this.email.trim(), this.password, this.consent, this.type).subscribe({
+      next: () => {
+        try { localStorage.setItem('tr_login_type', this.type); } catch { /* private window */ }
+        this.router.navigate(['/']);
+      },
       error: err => {
         this.error.set(err.error?.message || 'Login failed. Please try again.');
         this.loading.set(false);

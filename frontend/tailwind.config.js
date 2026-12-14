@@ -43,8 +43,12 @@ const palette = themedPalette();
 
 // Tailwind's text-white means "the strongest text" on this dark UI, except on a filled control
 // (a blue or green button, a red badge), where it must stay white in both themes.
-const FILLS = FAMILIES.flatMap(f => [500, 600, 700].map(s => `[class*="bg-${f}-${s}"]`))
-  .concat(['[class*="bg-gradient"]', '[class*="btn-"]', '[class*="bg-slate-600"]']);
+// Whole class names only: "hover:bg-blue-600" is not a fill until hovered.
+const fillClass = c => [`.${c}`, `[class^="${c}/"]`, `[class*=" ${c}/"]`];
+const FILLS = FAMILIES.flatMap(f => [500, 600, 700].flatMap(s => fillClass(`bg-${f}-${s}`)))
+  .concat(fillClass('bg-slate-600'))
+  .concat(['[class^="bg-gradient"]', '[class*=" bg-gradient"]', '.btn-primary', '.btn-danger', '.btn-gold',
+          '.btn-blue', '.btn-green', '.btn-success']);
 
 module.exports = {
   content: ['./src/**/*.{html,ts}'],

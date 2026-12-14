@@ -3,3 +3,9 @@
 
 # Shell scripts run on the Linux server: always LF, or bash fails on the carriage returns.
 *.sh text eol=lf
+
+# Windows scripts: always CRLF. cmd.exe misreads goto / call :label targets in LF-only batch
+# files, so START/STOP/INSTALL could jump to the wrong place or fail to find a label.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf

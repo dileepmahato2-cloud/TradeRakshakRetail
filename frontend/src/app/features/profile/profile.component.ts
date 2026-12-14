@@ -1,12 +1,13 @@
 import { Component, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
 
 @Component({
   selector: 'app-profile',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   styles: [`
     :host { display:block; min-height:100vh; background:var(--bg); color:var(--text); }
     .page { padding:20px; }
@@ -48,12 +49,10 @@ import { ApiService } from '../../core/services/api.service';
         <label>Mobile</label>
         <input [(ngModel)]="form.mobile" placeholder="Mobile number">
 
-        <label>New Password (leave blank to keep current)</label>
-        <input type="password" [(ngModel)]="form.password" placeholder="New password">
-
         <button class="btn" (click)="update()" [disabled]="saving || !form.name.trim() || !form.email.trim()">
           {{ saving ? 'Updating...' : 'Update' }}
         </button>
+        <a class="btn" routerLink="/change-password" style="display:inline-block;margin-left:10px;background:var(--surface-raised);color:var(--text);border:1px solid var(--border-strong)">Change password</a>
         @if (message) { <div class="message">{{ message }}</div> }
       </section>
 
@@ -79,7 +78,7 @@ export class ProfileComponent implements OnInit {
   message = '';
   today = new Date().toISOString().slice(0, 10);
   profile: any = {};
-  form = { name: '', email: '', mobile: '', password: '' };
+  form = { name: '', email: '', mobile: '' };
 
   constructor(private api: ApiService) {}
 
@@ -106,7 +105,6 @@ export class ProfileComponent implements OnInit {
     this.api.put<any>('/profile', this.form).subscribe({
       next: r => {
         this.profile = r.data || this.profile;
-        this.form.password = '';
         this.message = 'Profile updated successfully.';
         this.saving = false;
       },

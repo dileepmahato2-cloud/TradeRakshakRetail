@@ -3,6 +3,7 @@ package com.traderakshak.broker;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -38,6 +39,50 @@ public final class BrokerModels {
     /** One live quote. */
     public record Quote(String symbol, double ltp, double open, double high, double low,
                         double close, double volume, String updatedAt) {}
+
+    /**
+     * One option contract at one strike, as the broker's option chain reports it. Fields the
+     * broker did not send are null, never zero: a premium of 0 and an unknown premium are
+     * different facts.
+     */
+    public record OptionLeg(double strike, String optionType, String securityId, Double ltp,
+                            Double openInterest, Double volume, Double previousOi, Double delta,
+                            Double theta, Double iv, Double bid, Double ask) {
+        /** The six fields every chain carries; greeks, IV, previous OI and the book stay unknown. */
+        public OptionLeg(double strike, String optionType, String securityId, Double ltp,
+                         Double openInterest, Double volume) {
+            this(strike, optionType, securityId, ltp, openInterest, volume, null, null, null, null, null, null);
+        }
+    }
+
+    /**
+     * A fuller quote than {@link Quote}: the volume-weighted average price of the session and,
+     * for a futures or options contract, its open interest. Fields the broker did not send are
+     * null, never zero.
+     */
+    public record DetailedQuote(Double ltp, Double prevClose, Double vwap, Double openInterest,
+                                Double volume, Double open, Double high, Double low, String asOf) {}
+
+    /** Detailed quotes of equities (by NSE symbol) and contracts, from one request where possible. */
+    public record DetailedQuotes(Map<String, DetailedQuote> equities, Map<ContractRef, DetailedQuote> contracts) {}
+
+    /**
+     * An underlying's option chain for one expiry: its legs, the underlying price the broker
+     * quoted with it, and the request that produced it (kept so a wrong segment code shows up in
+     * the stored row instead of being guessed at later).
+     */
+    public record OptionChain(String underlyingSecurityId, String expiry, Double underlyingLtp,
+                              List<OptionLeg> legs, String segmentUsed, String fetchedAt) {}
+
+    /**
+     * A futures or options contract, described the way the exchange lists it rather than by any
+     * one broker's id: each broker resolves its own instrument from these four fields.
+     *
+     * @param instrumentType FUT, CE or PE
+     * @param strike         null for a future
+     */
+    public record ContractRef(String underlying, java.time.LocalDate expiry, String instrumentType,
+                              Double strike) {}
 
     /** One OHLCV bar. */
     public record Candle(String time, double open, double high, double low, double close,

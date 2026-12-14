@@ -340,6 +340,7 @@ public class StockTrackerService {
         public String createdAt;
         public volatile String lastUpdatedAt;
         public Long institutionId;
+        public Long userId;
         public volatile boolean cancelRequested = false;
         /** Set by Pause. The upload loop parks on this and keeps the job resumable. */
         public volatile boolean pauseRequested = false;
@@ -374,9 +375,15 @@ public class StockTrackerService {
         }
     }
 
-    public List<Map<String, Object>> getBackgroundJobs(Long institutionId) {
+    /** An upload job belongs to whoever started it. */
+    public boolean mayUseJob(com.traderakshak.entity.User user, String jobId) {
+        BackgroundJob job = backgroundJobs.get(jobId);
+        return job != null && com.traderakshak.security.AccessGuard.mayUse(user, job.userId);
+    }
+
+    public List<Map<String, Object>> getBackgroundJobs(com.traderakshak.entity.User user) {
         return backgroundJobs.values().stream()
-            .filter(j -> institutionId.equals(j.institutionId))
+            .filter(j -> com.traderakshak.security.AccessGuard.mayUse(user, j.userId))
             .sorted((a, b) -> b.createdAt.compareTo(a.createdAt))
             .limit(20)
             .map(BackgroundJob::toMap)
@@ -565,6 +572,7 @@ public class StockTrackerService {
         String jobId = null;
         if (!symbolsNeedingPrice.isEmpty()) {
             BackgroundJob job = new BackgroundJob();
+            job.userId = userId;
             job.jobId = "JOB-" + System.currentTimeMillis();
             job.fileName = fileName;
             job.status = "RUNNING";
@@ -5194,6 +5202,9 @@ public class StockTrackerService {
     }
 
     /** The newest session the daily candle table holds, or null when it holds none. */
+    /** The last day the market has finished trading, from the calendar, whatever is stored. */
+    LocalDate lastMarketDay() { return marketCalendar.lastCompletedTradingDay(); }
+
     String newestStoredSession() {
         try {
             Object o = em.createNativeQuery(
@@ -7571,6 +7582,10 @@ public class StockTrackerService {
             each.add(r);
             Object c = r.get("count");
             if (c instanceof Number n) stored += n.intValue();
+            if (userId == null || userId == 1L) {
+                lastFreezes.put(key, new FreezeResult(asText(r.get("trade_date")), Boolean.TRUE.equals(r.get("success")),
+                    c instanceof Number n ? n.intValue() : 0, Boolean.TRUE.equals(r.get("prices_are_current")), DateUtil.now()));
+            }
             if (!Boolean.TRUE.equals(r.get("success"))) allOk = false;
         }
         out.put("success", allOk);
@@ -7580,6 +7595,12 @@ public class StockTrackerService {
             + each.size() + " strategies. Each section's list is stored separately.");
         return out;
     }
+
+    /** How the last freeze of a strategy ended. Zero rows stored and "the freeze failed" look the same in the table. */
+    public record FreezeResult(String day, boolean success, int count, boolean pricesAreCurrent, String at) {}
+    private final Map<String, FreezeResult> lastFreezes = new java.util.concurrent.ConcurrentHashMap<>();
+
+    public FreezeResult lastFreeze(String strategyKey) { return lastFreezes.get(normalizeStrategyKey(strategyKey)); }
 
     public Map<String, Object> finalizeVolumeBreakoutDay(Long userId, Long institutionId, String forDate) {
         return finalizeVolumeBreakoutDay(userId, institutionId, STRATEGY_STOCH, forDate);
@@ -8422,6 +8443,81 @@ public class StockTrackerService {
     }
 
     /**
+     * A session whose 15:15 freeze was never stored (the scheduler was down, or the insert failed
+     * as on 2026-12-08): store the rebuilt list - the same five Yesterday Qualified Stocks shows as
+     * RECONSTRUCTED - so the next morning's 09:30 entry and the day's exit have rows to be written
+     * to. Without this the capture found nothing to price and the Entry (9:30) column stayed empty
+     * all day.
+     *
+     * <p>Stored with finalized_at = now, which is after the session, so finalizedListFor labels it
+     * STORED_LATE rather than DATABASE. Does nothing when any row is already stored for the day.
+     *
+     * @return rows written; 0 when there was nothing to do; -1 when the rebuild failed (retry later)
+     */
+    @SuppressWarnings("unchecked")
+    public int storeMissedFreeze(long uid, long inst, String strategyKey, String day) {
+        String strategy = normalizeStrategyKey(strategyKey);
+        if (day == null || day.compareTo(DateUtil.today()) >= 0) return 0;   // only finished sessions
+        if (countFinalizedRows(uid, inst, strategy, day) > 0) return 0;
+        Map<String, Object> screen = rebuiltFinalizedScreen(uid, inst, strategy, day);
+        if (Boolean.FALSE.equals(screen.get("success"))) return -1;
+        List<Map<String, Object>> rows = new ArrayList<>();
+        if (screen.get("top10") instanceof List<?> l) {
+            for (Object o : l) if (o instanceof Map<?, ?> m) rows.add((Map<String, Object>) m);
+        }
+        if (rows.isEmpty()) return 0;
+        int size = getVolumeBreakoutShortlistSize();
+        List<Map<String, Object>> keep = rows.stream().limit(size).toList();
+        boolean complete = keep.stream().filter(r -> Boolean.TRUE.equals(r.get("volume_window_full"))).count() >= size;
+        Object q = screen.get("qualifying_count");
+        int qualifying = q instanceof Number n ? n.intValue() : rows.size();
+        String now = DateUtil.now();
+        Integer written = callInNewTransaction(() -> {
+            int w = 0;
+            for (int i = 0; i < keep.size(); i++) {
+                w += insertFinalizedRow(uid, inst, strategy, day, i + 1, keep.get(i), qualifying,
+                                        complete, now, day, true);
+            }
+            return w;
+        });
+        int n = written == null ? 0 : written;
+        if (n > 0) {
+            try {
+                callInNewTransaction(() -> attachVolumeBreakoutPrices(uid, inst));
+            } catch (Exception e) {
+                log.warn("[VolBreakout] Late-stored {} list for {}: entry prices not attached yet: {}",
+                         strategy, day, safeError(e.getMessage()));
+            }
+            log.warn("[VolBreakout] No 15:15 freeze was stored for {} on {}. Stored the rebuilt list "
+                   + "({} rows) at {} so its 09:30 entry and exit can be captured; shown as STORED_LATE.",
+                     strategy, day, n, now);
+        }
+        return n;
+    }
+
+    /** Both strategies' missed freezes for one session. */
+    public int storeMissedFreezes(long uid, long inst, String day) {
+        int total = 0;
+        boolean failed = false;
+        for (String key : new String[]{STRATEGY_STOCH, STRATEGY_VOLUME}) {
+            try {
+                int n = storeMissedFreeze(uid, inst, key, day);
+                if (n < 0) failed = true; else total += n;
+            } catch (Exception e) {
+                failed = true;
+                log.warn("[VolBreakout] Could not store the missed {} freeze for {}: {}",
+                         key, day, safeError(e.getMessage()));
+            }
+        }
+        return failed ? -1 : total;
+    }
+
+    /** The trading day before {@code d}, skipping weekends and stored NSE holidays. */
+    public java.time.LocalDate tradingDayBefore(java.time.LocalDate d) {
+        return previousTradingDay(d);
+    }
+
+    /**
      * A finished session's rebuilt top five, cached.
      *
      * <p>When no 15:15 freeze was stored, Yesterday Qualified Stocks re-ran the whole screen -
@@ -8524,7 +8620,12 @@ public class StockTrackerService {
                 // stored closes, so it is the RS the selection was made on. The frozen order
                 // itself is never changed.
                 out.putAll(attachRelativeStrength(rows, day, "entry_price"));
-                source = "DATABASE";
+                // Stored after its own session: the 15:15 freeze was missed and the rebuilt list
+                // was stored the next morning (storeMissedFreeze). Same five, but never passed
+                // off as an on-time freeze.
+                String fin = asText(stored.get("finalized_at"));
+                source = fin != null && fin.length() >= 10 && fin.substring(0, 10).compareTo(day) > 0
+                    ? "STORED_LATE" : "DATABASE";
                 out.put("finalized_at", stored.get("finalized_at"));
                 out.put("qualifying_count", stored.get("qualifying_count"));
                 out.put("data_complete", stored.get("data_complete"));
@@ -10877,6 +10978,7 @@ public class StockTrackerService {
             // Pooled thread: the window must never outlive this rebuild.
             if (primed) barWindow.remove();
         }
+        attachLiveToPendingHoldingDays(bars, hold, institutionId);
 
         List<Double> measured = bars.stream()
             .map(b -> (Double) b.get("trade_avg_return"))
@@ -10917,6 +11019,60 @@ public class StockTrackerService {
                       + "sell at " + st + " the next trading day."
                       + (maxPrice != null ? " Only stocks with a base price below " + maxPrice + " are considered." : ""));
         return out;
+    }
+
+    /**
+     * A settled bar whose selected holding day has not closed yet is still an open position.
+     *
+     * <p>User's rule, 2026-12-09: a bar keeps its date (the first session after the pick) at every
+     * holding period, and until the Day N close exists it shows the position's live value rather
+     * than a blank. Each such stock gets {@code live_price} and {@code live_return} (entry to the
+     * current price); the stored Day N fields are untouched, so the bar settles on the real close
+     * the moment it is stored. Applied to copies after the loop: settled bars are cached, and a
+     * live price must never be cached with them.
+     */
+    @SuppressWarnings("unchecked")
+    private void attachLiveToPendingHoldingDays(List<Map<String, Object>> bars, int hold,
+                                                Long institutionId) {
+        String statusKey = "day" + hold + "_status";
+        List<Integer> idx = new ArrayList<>();
+        Set<String> syms = new LinkedHashSet<>();
+        for (int i = 0; i < bars.size(); i++) {
+            if (!(bars.get(i).get("priced") instanceof List<?> l)) continue;
+            boolean any = false;
+            for (Object o : l) {
+                if (o instanceof Map<?, ?> m && RS_EXIT_PENDING.equals(m.get(statusKey))) {
+                    any = true;
+                    syms.add(String.valueOf(m.get("symbol")));
+                }
+            }
+            if (any) idx.add(i);
+        }
+        if (idx.isEmpty()) return;
+        Map<String, Double> now;
+        try {
+            now = resolveCurrentPricesBatch(new ArrayList<>(syms), institutionId);
+        } catch (Exception e) {
+            log.debug("[Trend] Live prices for pending holding days unavailable: {}", e.getMessage());
+            return;
+        }
+        for (int i : idx) {
+            Map<String, Object> bar = new LinkedHashMap<>(bars.get(i));
+            List<Map<String, Object>> rows = new ArrayList<>();
+            for (Object o : (List<?>) bar.get("priced")) {
+                Map<String, Object> r = new LinkedHashMap<>((Map<String, Object>) o);
+                Double cur = now.get(normalizeSymbol(String.valueOf(r.get("symbol"))));
+                double buy = getD(r, "buy_price");
+                if (RS_EXIT_PENDING.equals(r.get(statusKey)) && cur != null && cur > 0 && buy > 0
+                        && Math.abs(cur - buy) > 0.0001) {
+                    r.put("live_price", Math.round(cur * 100.0) / 100.0);
+                    r.put("live_return", yesterdayReturnPct(buy, cur));
+                }
+                rows.add(r);
+            }
+            bar.put("priced", rows);
+            bars.set(i, bar);
+        }
     }
 
     /**

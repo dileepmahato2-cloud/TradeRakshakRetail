@@ -23,4 +23,26 @@ public interface HistoricalDataProvider extends BrokerAdapter {
     Set<Interval> supportedIntervals();
 
     List<Candle> candles(BrokerAccount account, CandleRequest request) throws BrokerException;
+
+    /**
+     * Daily candles of one futures or options contract. Most brokers serve only contracts that
+     * have not expired yet; an expired one is an exception, not an empty list.
+     */
+    default List<Candle> contractDailyCandles(BrokerAccount account, BrokerModels.ContractRef contract,
+                                              java.time.LocalDate from, java.time.LocalDate to)
+            throws BrokerException {
+        throw new BrokerException("CONTRACT-HISTORY-UNSUPPORTED",
+            displayName() + " does not provide futures and options history.");
+    }
+
+    /**
+     * End-of-day open interest of one futures or options contract, by session date. A day the
+     * broker reported no open interest for is absent, never zero.
+     */
+    default java.util.Map<java.time.LocalDate, Double> contractDailyOpenInterest(
+            BrokerAccount account, BrokerModels.ContractRef contract,
+            java.time.LocalDate from, java.time.LocalDate to) throws BrokerException {
+        throw new BrokerException("CONTRACT-OI-UNSUPPORTED",
+            displayName() + " does not provide futures and options open-interest history.");
+    }
 }

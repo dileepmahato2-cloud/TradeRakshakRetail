@@ -17,7 +17,7 @@ import { InrPipe, PctPipe, PnlClassPipe } from '../../shared/pipes/inr.pipe';
     .label { display:block; font-size:11px; color:var(--text-muted); margin-bottom:4px; }
     .btn-primary   { background:var(--primary); color:#fff; border:none; border-radius:7px; padding:9px 20px; font-size:13px; font-weight:600; cursor:pointer; }
     .btn-secondary { background:var(--surface); color:var(--text-muted); border:1px solid var(--border); border-radius:7px; padding:8px 16px; font-size:13px; cursor:pointer; }
-    .btn-danger    { background:var(--bg-7f1d1d, #7f1d1d); color:var(--tx-f87171, #f87171); border:1px solid var(--bd-dc2626, #dc2626); border-radius:7px; padding:8px 16px; font-size:13px; cursor:pointer; }
+    .btn-danger    { background:var(--bg-7f1d1d, #7f1d1d); color:#f87171; border:1px solid var(--bd-dc2626, #dc2626); border-radius:7px; padding:8px 16px; font-size:13px; cursor:pointer; }
     .table-base { width:100%; border-collapse:collapse; font-size:12px; }
     .table-base th { background:var(--table-head); color:var(--tx-ffffff, #fff); padding:8px 12px; text-align:left; font-size:11px; font-weight:600; }
     .table-base td { padding:8px 12px; border-bottom:1px solid var(--surface-hover); color:var(--text-2); }
@@ -262,7 +262,7 @@ import { InrPipe, PctPipe, PnlClassPipe } from '../../shared/pipes/inr.pipe';
                 <li>🔒 Broker auth required</li>
               </ul>
               @if (newTrade.tradeMode === 'real') {
-                <div style="margin-top:10px;background:var(--bg-78350f, #78350f);border-radius:6px;padding:6px;text-align:center;font-size:11px;color:var(--tx-fcd34d, #fcd34d);font-weight:600;">
+                <div style="margin-top:10px;background:var(--bg-78350f, #78350f);border-radius:6px;padding:6px;text-align:center;font-size:11px;color:#fcd34d;font-weight:600;">
                   ⚠ Selected — Real Money
                 </div>
               }
@@ -355,7 +355,7 @@ import { InrPipe, PctPipe, PnlClassPipe } from '../../shared/pipes/inr.pipe';
               <span><strong>Virtual Trade</strong> — This uses simulated balance only. No real money involved.</span>
             </div>
           } @else {
-            <div style="background:var(--bg-78350f, #78350f);border:2px solid var(--bd-d97706, #d97706);border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:11px;color:var(--tx-fcd34d, #fcd34d);">
+            <div style="background:var(--bg-78350f, #78350f);border:2px solid var(--bd-d97706, #d97706);border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:11px;color:#fcd34d;">
               <div style="font-weight:700;margin-bottom:4px;">⚠ REAL MONEY TRADE — {{ selectedBrokerName() }}</div>
               <div>This will place a REAL order through your broker. Real money will be spent.
                 This action CANNOT be easily undone. Proceed only if you are certain.</div>

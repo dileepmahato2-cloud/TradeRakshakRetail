@@ -1,6 +1,6 @@
 #!/bin/bash
 # ---------------------------------------------------------------------------
-#  TradeRakshak - Linux / EC2 launcher, sized for a 2 GB box
+#  TradeRakshak - Linux / EC2 launcher, sized to the server it runs on
 #
 #  Why this file exists: `java -jar traderakshak.jar` takes NO heap argument, so
 #  the JVM falls back to its default maximum of one QUARTER of system RAM. On a
@@ -33,28 +33,91 @@ if [ ! -f "$JAR" ]; then
   exit 1
 fi
 
-# Heap. Override with JAVA_HEAP_OPTS for a larger instance.
-#   -Xms256m      start small; the heap grows on demand rather than reserving up front
-#   -Xmx768m      the ceiling reasoned about above
-#   -XX:+UseSerialGC
-#                 on a heap this size the parallel collectors cost more than they save:
-#                 G1 reserves region metadata and starts a worker per core (four here),
-#                 each with its own stack and buffers. Serial has one, and with a sub-GB
-#                 heap its pauses stay in the low tens of milliseconds.
-#   -XX:MaxMetaspaceSize=192m
+# ---------------------------------------------------------------------------
+#  Sizing to THIS server. Measured at every start, so moving to a bigger instance
+#  needs no edit: RAM (the container limit when there is one), CPU count, and
+#  whether PostgreSQL shares the box (DATABASE_URL on localhost) - a local
+#  database needs its own memory, a remote one leaves more for the JVM.
+#
+#  Every value can still be pinned in .env (JAVA_HEAP_OPTS, DB_POOL_MAX,
+#  DB_POOL_MIN, SERVER_THREADS_MAX, SERVER_THREADS_MIN); a pinned value wins.
+#
+#  RAM tier         heap    GC      DB pool  web threads
+#  < 1.5 GB         384m    Serial   4/1      15     (below the supported minimum)
+#  ~2 GB            768m    Serial   6/2      25     (the budget reasoned about above)
+#  ~4 GB           1536m    G1*     10/2      40
+#  ~8 GB             3g     G1      15/3      60
+#  larger      35% of RAM   G1      20/5     100     (heap capped at 8g)
+#  * Serial on a single CPU, where G1's background threads only compete.
+#  With PostgreSQL on another host the heap may take up to 55% of RAM.
+#  The DB pool is also capped at 4 connections per CPU.
+# ---------------------------------------------------------------------------
+detect_ram_mb() {
+  local kb lim
+  kb="$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || true)"
+  local mb=$(( ${kb:-2097152} / 1024 ))
+  # cgroup v2, then v1: a container can be given far less than the host has.
+  for f in /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory/memory.limit_in_bytes; do
+    if [ -r "$f" ]; then
+      lim="$(cat "$f" 2>/dev/null || true)"
+      case "$lim" in ''|max|*[!0-9]*) ;; *)
+        lim=$(( lim / 1024 / 1024 ))
+        [ "$lim" -gt 0 ] && [ "$lim" -lt "$mb" ] && mb="$lim" ;;
+      esac
+    fi
+  done
+  echo "$mb"
+}
+
+RAM_MB="$(detect_ram_mb)"
+CPUS="$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)"
+case "${DATABASE_URL:-}" in
+  ""|*localhost*|*127.0.0.1*|*"[::1]"*) DB_LOCAL=1 ;;
+  *) DB_LOCAL=0 ;;
+esac
+
+if   [ "$RAM_MB" -lt 1536 ];  then HEAP_MB=384;  GC=serial; POOL=4;  POOL_MIN=1; THREADS=15;  META=160
+elif [ "$RAM_MB" -lt 3072 ];  then HEAP_MB=768;  GC=serial; POOL=6;  POOL_MIN=2; THREADS=25;  META=192
+elif [ "$RAM_MB" -lt 6144 ];  then HEAP_MB=1536; GC=g1;     POOL=10; POOL_MIN=2; THREADS=40;  META=256
+elif [ "$RAM_MB" -lt 12288 ]; then HEAP_MB=3072; GC=g1;     POOL=15; POOL_MIN=3; THREADS=60;  META=256
+else
+  HEAP_MB=$(( RAM_MB * 35 / 100 )); [ "$HEAP_MB" -gt 8192 ] && HEAP_MB=8192
+  GC=g1; POOL=20; POOL_MIN=5; THREADS=100; META=320
+fi
+if [ "$DB_LOCAL" = "0" ] && [ "$RAM_MB" -ge 3072 ]; then
+  REMOTE_HEAP=$(( RAM_MB * 55 / 100 )); [ "$REMOTE_HEAP" -gt 8192 ] && REMOTE_HEAP=8192
+  [ "$REMOTE_HEAP" -gt "$HEAP_MB" ] && HEAP_MB="$REMOTE_HEAP"
+fi
+[ "$CPUS" -le 1 ] && GC=serial
+[ "$POOL" -gt $(( CPUS * 4 )) ] && POOL=$(( CPUS * 4 ))
+[ "$POOL" -lt 4 ] && POOL=4
+
+#   -Xms          start small; the heap grows on demand rather than reserving up front
+#   -XX:+UseSerialGC on small heaps: the parallel collectors start a worker per core,
+#                 each with its own stack and buffers, and with a sub-GB heap Serial's
+#                 pauses stay in the low tens of milliseconds. G1 above that.
+#   -XX:MaxMetaspaceSize
 #                 metaspace is NOT part of -Xmx and has no default limit, so a leak there
 #                 shows up as the kernel OOM-killing the process rather than as a Java error.
 #   -Xss512k      this app runs many threads (live feed, schedulers, backfill workers);
 #                 the 1 MB default stack each is real memory at that count.
-JAVA_HEAP_OPTS="${JAVA_HEAP_OPTS:--Xms256m -Xmx768m -XX:+UseSerialGC -XX:MaxMetaspaceSize=192m -Xss512k}"
+if [ "$GC" = "g1" ]; then GC_OPT="-XX:+UseG1GC -XX:MaxGCPauseMillis=200"; else GC_OPT="-XX:+UseSerialGC"; fi
+XMS=$(( HEAP_MB / 3 )); [ "$XMS" -lt 256 ] && XMS=256; [ "$XMS" -gt "$HEAP_MB" ] && XMS="$HEAP_MB"
+AUTO_HEAP_OPTS="-Xms${XMS}m -Xmx${HEAP_MB}m $GC_OPT -XX:MaxMetaspaceSize=${META}m -Xss512k"
+
+HEAP_SOURCE="sized for this server"
+[ -n "${JAVA_HEAP_OPTS:-}" ] && HEAP_SOURCE="pinned by JAVA_HEAP_OPTS"
+JAVA_HEAP_OPTS="${JAVA_HEAP_OPTS:-$AUTO_HEAP_OPTS}"
 
 # Fail loudly and leave evidence instead of dying silently mid-request.
 JAVA_DIAG_OPTS="${JAVA_DIAG_OPTS:--XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=./logs}"
 
-# Connection pool, sized for this box. Each pooled connection is a forked PostgreSQL
-# backend costing 5-10 MB server-side, so a big pool is paid for twice on a single host.
-export DB_POOL_MAX="${DB_POOL_MAX:-6}"
-export DB_POOL_MIN="${DB_POOL_MIN:-2}"
+# Connection pool and web threads. Each pooled connection is a forked PostgreSQL backend
+# costing 5-10 MB server-side, so a big pool is paid for twice on a single host.
+export DB_POOL_MAX="${DB_POOL_MAX:-$POOL}"
+export DB_POOL_MIN="${DB_POOL_MIN:-$POOL_MIN}"
+export SERVER_THREADS_MAX="${SERVER_THREADS_MAX:-$THREADS}"
+export SERVER_THREADS_MIN="${SERVER_THREADS_MIN:-5}"
 
 mkdir -p logs
 
@@ -119,8 +182,13 @@ fi
 
 echo "  Starting TradeRakshak"
 echo "    jar       : $JAR"
-echo "    heap      : $JAVA_HEAP_OPTS"
-echo "    db pool   : max=$DB_POOL_MAX min=$DB_POOL_MIN"
+echo "    server    : ${RAM_MB} MB RAM, ${CPUS} CPU(s), PostgreSQL $( [ "$DB_LOCAL" = "1" ] && echo "on this server" || echo "on another host" )"
+echo "    heap      : $JAVA_HEAP_OPTS  ($HEAP_SOURCE)"
+echo "    db pool   : max=$DB_POOL_MAX min=$DB_POOL_MIN    web threads: max=$SERVER_THREADS_MAX"
+if [ "$RAM_MB" -lt 1536 ]; then
+  echo "    [!] Under 1.5 GB of RAM: below what this application is sized for. Expect slow"
+  echo "        full-market scans and backfills; 2 GB is the practical minimum."
+fi
 echo "    profile   : $PROFILE"
 if [ "$PROFILE" = "prod" ]; then
   # Host and database only - never the user or password.

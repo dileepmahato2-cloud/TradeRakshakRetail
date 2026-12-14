@@ -1,11 +1,16 @@
-import { Component, OnInit, signal } from '@angular/core';
+import { Component, OnInit, HostListener, ViewChild, signal } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { ApiService } from '../../core/services/api.service';
+import { AccessService } from '../../core/services/access.service';
 import { environment } from '../../../environments/environment';
+import { EquityCurveComponent } from './equity-curve.component';
+import { TradeFormComponent } from './trade-form.component';
 
-type JournalView = 'all' | 'open' | 'add' | 'import';
+/** One page each under the Trade Journal menu; the route's data says which. */
+type JournalView = 'all' | 'open' | 'record' | 'sync';
 
 /**
  * Trade Journal — one record of every trade.
@@ -21,7 +26,7 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
 @Component({
   selector: 'app-journal',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, EquityCurveComponent, TradeFormComponent],
   styles: [`
     :host{display:block}
     .btn{border:1px solid var(--border-strong);border-radius:7px;padding:8px 13px;font-size:12px;font-weight:800;cursor:pointer;color:var(--text);background:var(--surface-raised)}
@@ -37,12 +42,32 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
     .kpi-l{font-size:9px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .kpi-v{font-size:18px;font-weight:800;line-height:1.2}
     /* One line of KPIs that scrolls rather than wrapping into an uneven block. */
-    .kpi-row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(128px,1fr);gap:8px;min-width:max-content}
+    .kpi-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px}
     .kpi-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:2px}
     /* Twenty-odd columns never fit a phone. Scroll sideways instead of crushing them. */
     .tbl-wrap{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
-    .tbl-wrap table{width:100%;border-collapse:collapse;min-width:1580px}
+    .tbl-wrap table{width:100%;border-collapse:collapse;min-width:2050px}
     .pill{font-size:9px;font-weight:800;border-radius:999px;padding:2px 8px;white-space:nowrap}
+    /* Open positions: row actions, the status chart and the Modify dialog. */
+    .act{display:flex;gap:5px;align-items:center}
+    .act .btn{padding:5px 9px;font-size:10.5px;border-radius:6px}
+    .btn.warn{color:var(--primary-text);border-color:var(--primary-soft-border);background:var(--primary-soft)}
+    .btn.del{color:var(--danger-text);border-color:var(--danger-border);background:var(--danger-soft)}
+    .btn.warn:hover:not(:disabled),.btn.del:hover:not(:disabled){filter:brightness(.97)}
+    .exit-in{padding:5px 7px}
+    th.r{text-align:right}
+    /* The band naming the first group of columns; its label stays in view while the table scrolls. */
+    tr.grp th{font-size:11px;font-weight:800;color:var(--text);padding:7px 10px}
+    tr.grp th span{position:sticky;left:10px}
+    .modal-back{position:fixed;inset:0;background:var(--bga-0f172a-45, rgba(15,23,42,.45));z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px}
+    .modal{background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:0 20px 50px rgba(0,0,0,.25);width:min(720px,100%);max-height:calc(100vh - 32px);overflow:auto;padding:18px}
+    .modal h3{margin:0 0 4px;font-size:16px;font-weight:800;color:var(--text)}
+    .modal .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+    .modal label{display:block;font-size:10.5px;font-weight:700;color:var(--text-muted);margin-bottom:4px}
+    .modal .full{grid-column:1/-1}
+    .modal .foot{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+    .req{color:var(--danger-text)}
+    @media (max-width:640px){ .modal .grid{grid-template-columns:repeat(2,minmax(0,1fr))} }
     .grid-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:11px}
     /* Record a Trade: twelve fields in exactly two rows of six.
        A fixed six, not auto-fit, because auto-fit decides the column count from the available
@@ -56,29 +81,16 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
     .grid-form-6 .input{padding:8px 8px;font-size:11.5px}
     .grid-form-6 label{font-size:10px}
     /* ── O.27: keep the stock visible while the table is scrolled ────────────
-       The main table is 1580px wide. On a phone that is four screens of horizontal
-       scrolling, and by the third the reader has lost which trade the row belongs to -
-       every figure after that is unattributable. Pinning the first two columns keeps
-       the reference and the symbol on screen.
+       Both trade tables are wider than most screens. Pinning the first column keeps the symbol on
+       screen, so every figure can still be attributed to its trade.
 
-       Only below 1150px. On a wide screen the whole table is visible and a sticky
-       column would just add a seam. */
+       Only below 1150px. On a wide screen a sticky column would just add a seam. */
     @media (max-width:1150px){
-      .tbl-wrap table th:nth-child(1), .tbl-wrap table td:nth-child(1),
-      .tbl-wrap table th:nth-child(2), .tbl-wrap table td:nth-child(2) {
-        position:sticky; z-index:2;
-      }
-      .tbl-wrap table th:nth-child(1), .tbl-wrap table td:nth-child(1) { left:0; }
-      .tbl-wrap table th:nth-child(2), .tbl-wrap table td:nth-child(2) { left:84px; }
-      /* Opaque, or the scrolling columns show through the pinned ones. The two shades
-         match the header and body rows they sit in. */
-      .tbl-wrap table th:nth-child(1), .tbl-wrap table th:nth-child(2) { background:var(--table-head); }
-      .tbl-wrap table td:nth-child(1), .tbl-wrap table td:nth-child(2) { background:var(--surface-sunken); }
-      /* A hairline so the pinned pair reads as a frozen edge rather than as a column
-         that happens to be there. */
-      .tbl-wrap table th:nth-child(2), .tbl-wrap table td:nth-child(2) {
-        box-shadow:1px 0 0 var(--border);
-      }
+      .pin-first th:nth-child(1), .pin-first td:nth-child(1){position:sticky;left:0;z-index:2;box-shadow:1px 0 0 var(--border)}
+      /* Opaque, or the scrolling columns show through the pinned one. */
+      .pin-first th:nth-child(1){background:var(--surface)}
+      .pin-first td:nth-child(1){background:var(--surface-sunken)}
+      .pin-first tr.grp th:nth-child(1), .pin-first td[colspan]{position:static;box-shadow:none}
     }
 
     /* 20px of padding either side costs a 375px screen a ninth of its width, and this
@@ -105,6 +117,7 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
   template: `
 <div class="journal-page" style="min-height:100vh;color:var(--text);padding:20px;">
 
+  @if (view()==='all') {
   <section style="background:linear-gradient(120deg,var(--surface-raised),var(--bg-0d2e37, #0d2e37));border:1px solid var(--border-strong);
                   border-top:3px solid var(--bd-16d6a4, #16d6a4);border-radius:8px;padding:18px 22px;margin-bottom:14px;">
     <div style="color:var(--tx-5ff5cd, #5ff5cd);font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;">
@@ -119,22 +132,15 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
     </p>
   </section>
 
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
-    <button class="btn" [class.active]="view()==='all'"  (click)="setView('all')">All Trades</button>
-    <button class="btn" [class.active]="view()==='open'" (click)="setView('open')">
-      Open Manual Positions @if (openCount) { ({{ openCount }}) }
-    </button>
-    <button class="btn" [class.active]="view()==='add'"  (click)="setView('add')">Record a Trade</button>
-    <button class="btn" [class.active]="view()==='import'" (click)="setView('import')"
-            title="Pull today's executed trades from Dhan and reconcile them against this journal.">
-      Import from Broker
-    </button>
-    <span style="flex:1 1 auto;"></span>
-    <button class="btn" (click)="exportCsv()">Export CSV</button>
+  <div style="display:flex;justify-content:flex-end;margin-bottom:12px;">
+    @if (access.can('journal.export')) { <button class="btn" (click)="exportCsv()">Export CSV</button> }
   </div>
+  }
 
-  <!-- ─────────────────────────────── ALL TRADES ─────────────────────────────── -->
+  <!-- ─────────────────────────────── ALL TRADE DETAILS ─────────────────────────────── -->
   @if (view()==='all') {
+    <app-equity-curve #curve></app-equity-curve>
+
     <div class="card" style="padding:12px;margin-bottom:12px;">
       <!-- The matrix over whatever is currently shown, and a warning when the headline
            figures mix real and simulated money. Real and paper totals must never be read as
@@ -179,28 +185,32 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
              option that was missing: a trade imported from the broker's own trade book is
              written with is_manual=1, so under a System/Manual choice alone it was
              indistinguishable from an entry the user typed here. -->
-        <div><label>Account Type</label>
+        <div><label title="Manual = a real-money trade; Paper = simulated">Type</label>
           <select class="input" [(ngModel)]="f.mode">
-            <option value="">Real and Paper</option>
-            <option value="REAL">Real Trade</option>
-            <option value="PAPER">Paper Trade</option>
+            <option value="">Manual and Paper</option>
+            <option value="REAL">Manual (real money)</option>
+            <option value="PAPER">Paper</option>
           </select></div>
-        <div><label>Trade Type</label>
+        <div><label>Segment</label>
+          <select class="input" [(ngModel)]="f.segment">
+            <option value="">All segments</option>
+            <option value="EQUITY">Equity</option>
+            <option value="FUTURES">Futures</option>
+            <option value="OPTIONS">Options</option>
+          </select></div>
+        <div><label>Position</label>
+          <select class="input" [(ngModel)]="f.position">
+            <option value="">Open, closed, expired</option>
+            <option value="OPEN">Open</option>
+            <option value="CLOSED">Closed</option>
+            <option value="EXPIRED">Expired</option>
+          </select></div>
+        <div><label>Origin</label>
           <select class="input" [(ngModel)]="f.source">
             <option value="">All trade types</option>
             <option value="SYSTEM">System Trade</option>
             <option value="MANUAL">Manual Trade</option>
             <option value="EXTERNAL">External Broker Trade</option>
-          </select></div>
-        <div><label>Status</label>
-          <select class="input" [(ngModel)]="f.status">
-            <option value="">Any status</option>
-            <option value="PLACED">Placed</option>
-            <option value="PARTIAL">Partially filled</option>
-            <option value="FILLED">Filled</option>
-            <option value="OPEN">Open</option>
-            <option value="CLOSED">Closed</option>
-            <option value="REJECTED">Rejected</option>
           </select></div>
         <div style="display:flex;align-items:flex-end;gap:7px;">
           <button class="btn primary" (click)="load()" [disabled]="loading()">
@@ -252,31 +262,111 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
       </div>
     </div>
 
-    <div class="card tbl-wrap">
+    <!-- Upload trades from Excel: the same checks and charges as Record a Trade, row by row. -->
+    <div class="card" style="padding:12px 14px;margin-bottom:12px;">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div style="font-size:13px;font-weight:800;color:var(--text);margin-right:6px;">Upload Trades (Excel)</div>
+        <button class="btn" (click)="downloadTemplate()">Download Format</button>
+        <label class="btn" style="cursor:pointer;">
+          {{ uploadFile ? 'Change file' : 'Choose file' }}
+          <input type="file" accept=".xlsx,.xls,.csv" style="display:none;" (change)="pickUpload($event)">
+        </label>
+        @if (uploadFile) { <span style="font-size:11px;color:var(--text-muted);">{{ uploadFile.name }}</span> }
+        <button class="btn" (click)="sendUpload(true)" [disabled]="!uploadFile || uploading()">
+          {{ uploading() && uploadDry ? 'Checking...' : 'Check file' }}</button>
+        <button class="btn primary" (click)="sendUpload(false)"
+                [disabled]="!uploadFile || uploading() || !uploadResult?.dry_run || !uploadResult?.valid">
+          {{ uploading() && !uploadDry ? 'Recording...' : 'Record ' + (uploadResult?.dry_run ? (uploadResult?.valid || 0) : 0) + ' trade(s)' }}</button>
+      </div>
+      <div style="font-size:10.5px;color:var(--text-faint);margin-top:6px;">
+        Download the format, fill one trade per row, then Check file. Nothing is recorded until you press Record.
+        Charges and P&amp;L are calculated here, and no broker order is placed.
+      </div>
+      @if (uploadMsg) {
+        <div class="note" [class.note-warn]="!uploadOk" style="font-size:11px;margin-top:8px;">{{ uploadMsg }}</div>
+      }
+      @if (uploadResult?.rows?.length) {
+        <div class="tbl-wrap" style="margin-top:8px;max-height:260px;overflow:auto;">
+          <table style="min-width:640px;">
+            <thead><tr><th>Row</th><th>Symbol</th><th>Result</th><th>Details</th></tr></thead>
+            <tbody>
+              @for (r of uploadResult.rows; track r.row) {
+                <tr>
+                  <td>{{ r.row }}</td>
+                  <td style="font-weight:700;color:var(--text);">{{ r.symbol || '—' }}</td>
+                  <td><b [class]="r.status === 'ERROR' ? 'danger' : (r.status === 'SKIPPED' ? '' : 'good')">{{ r.status }}</b></td>
+                  <td style="white-space:normal;color:var(--text-muted);">{{ r.message }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
+
+    <div class="card tbl-wrap pin-first">
       <table>
-        <thead><tr>
-          <th>Trade Ref</th><th>Symbol</th><th>Strategy</th>
+        <thead>
+        <tr class="grp"><th colspan="12"><span>Stock Details</span></th><th colspan="14"></th></tr>
+        <tr>
+          <th>Symbol</th><th>Type</th><th>Segment</th><th>Side</th>
+          <th class="r" title="Lots x lot size = quantity">Lots &times; Lot Size</th>
+          <th class="r">Qty</th><th>Entry Date</th><th class="r">Entry Price</th>
+          <th class="r">Current</th><th>Exit Date</th><th class="r">Exit Price</th>
+          <th class="r">Capital</th>
+          <th>Actions</th><th>Strategy</th>
           <th title="How the trade was placed, and whose money it used">Classification</th>
-          <th>Side</th>
-          <th>Status</th><th style="text-align:right">Qty</th><th style="text-align:right">Entry</th>
-          <th style="text-align:right">Current</th><th style="text-align:right">Exit</th><th style="text-align:right">Stop</th>
-          <th style="text-align:right">Target</th><th style="text-align:right">Capital</th>
-          <th style="text-align:right">Charges</th><th style="text-align:right">Gross</th>
-          <th style="text-align:right">Net</th><th style="text-align:right">Return</th>
+          <th class="r">Stop</th><th class="r">Target</th>
+          <th class="r">Charges</th><th class="r">Gross</th>
+          <th class="r">Net</th><th class="r">Return</th>
           <th>Exit Reason</th><th>Signal</th><th>Placed</th><th>Executed</th><th>Remark</th>
         </tr></thead>
         <tbody>
           @for (r of rows; track r.source + r.id) {
             <tr>
-              <td style="color:var(--text-muted);">
-                {{ r.tradeRef }}
-                <!-- The MANUAL pill was removed: it was driven by is_manual alone, so a
-                     broker import carried it too. The Classification column states this
-                     properly, including the External case the pill could not express. -->
+              <!-- Trade Ref is kept in the database, the API and the CSV; it is only not shown here. -->
+              <td style="font-weight:800;color:var(--tx-ffffff, #fff);" [title]="r.symbol">{{ r.instrument || r.symbol }}
                 @if (r.legacy) { <span class="pill" style="background:var(--bg-2a2335, #2a2335);color:var(--tx-c4b5fd, #c4b5fd);margin-left:4px;"
                        title="From the older journal table. It has no strategy, mode or lifecycle timestamps - that is why those columns are blank, not a fault.">LEGACY</span> }
+                @if (r.strategyTag) { <div style="font-size:9.5px;font-weight:600;color:var(--text-muted);">{{ r.strategyTag }}</div> }</td>
+              <td><span class="pill"
+                    [style.background]="r.accountType === 'REAL' ? 'var(--bg-3b1116, #3b1116)' : 'var(--surface)'"
+                    [style.color]="r.accountType === 'REAL' ? 'var(--tx-fca5a5, #fca5a5)' : 'var(--text-muted)'"
+                    [title]="r.accountType === 'REAL' ? 'Real money' : 'Simulated'">
+                {{ r.accountType === 'REAL' ? 'Manual' : (r.accountType === 'PAPER' ? 'Paper' : '—') }}</span></td>
+              <td>{{ segName(r.segment) }}</td>
+              <td [style.color]="(r.side || 'LONG') === 'SHORT' ? 'var(--tx-fca5a5, #fca5a5)' : 'var(--tx-5ff5cd, #5ff5cd)'">
+                {{ (r.side || 'LONG') === 'SHORT' ? 'Short' : 'Long' }}</td>
+              <td style="text-align:right;font-variant-numeric:tabular-nums;">
+                {{ (r.segment || 'EQUITY') === 'EQUITY' ? '—' : (r.lots + ' × ' + r.lotSize) }}</td>
+              <td style="text-align:right">{{ r.quantity }}
+                @if (r.pendingQty > 0) {
+                  <div style="color:var(--tx-fde68a, #fde68a);font-size:9px;"
+                       [title]="r.filledQty + ' filled, ' + r.pendingQty + ' still pending at the exchange'">{{ r.filledQty }} filled</div>
+                }</td>
+              <td>{{ day(r.entryDate) }}</td>
+              <td style="text-align:right">{{ (r.entryPrice || r.buyPrice) ? ((r.entryPrice || r.buyPrice) | number:'1.2-2') : '-' }}</td>
+              <!-- Live mark for an open position. A dash means no price was found, which is a
+                   different fact from a flat position and must not look the same. -->
+              <td style="text-align:right;font-weight:700;"
+                  [style.color]="r.priceStale ? 'var(--tx-fbbf24, #fbbf24)' : 'var(--tx-ffffff, #fff)'"
+                  [title]="r.priceAsOf ? (r.priceStale ? 'Close from ' + r.priceAsOf + ' - not a live price' : 'Live price') : ''">
+                {{ r.currentPrice ? (r.currentPrice | number:'1.2-2') : '—' }}
+                @if (r.priceStale) {
+                  <div style="font-size:8.5px;color:var(--tx-fbbf24, #fbbf24);font-weight:600;">{{ r.priceAsOf }}</div>
+                }</td>
+              <td>{{ posStatus(r) === 'OPEN' ? '-' : day(r.exitDate) }}</td>
+              <td style="text-align:right">{{ exitPrice(r) == null ? '-' : (exitPrice(r) | number:'1.2-2') }}</td>
+              <td style="text-align:right">{{ money(r.capitalUtilized) }}</td>
+              <td (click)="$event.stopPropagation()">
+                @if (editable(r)) {
+                  <div class="act">
+                    <button class="btn warn" (click)="openEdit(r)">Edit</button>
+                    @if (posStatus(r) === 'OPEN') { <button class="btn primary" (click)="openClose(r)">Close trade</button> }
+                    <button class="btn del" (click)="deleteRow(r)" [disabled]="deleting()">Delete</button>
+                  </div>
+                } @else { <span style="color:var(--text-faint);font-size:10px;" title="System and broker-imported trades are records of what the broker did, so they are not edited here.">—</span> }
               </td>
-              <td style="font-weight:800;color:var(--tx-ffffff, #fff);">{{ r.symbol }}</td>
               <td>{{ r.strategyName || r.strategyKey || '—' }}</td>
               <!-- Both halves of the classification on one cell. Red is real money: the
                    distinction has to be visible at a glance, because every other figure on the
@@ -293,36 +383,14 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
                   {{ r.tradeTypeLabel || "—" }}
                 </span>
               </td>
-              <td [style.color]="r.tradeType === 'SELL' ? 'var(--tx-fca5a5, #fca5a5)' : 'var(--tx-5ff5cd, #5ff5cd)'">{{ r.tradeType }}</td>
-              <td><span class="pill" [style.background]="statusBg(r.tradeStatus)" [style.color]="statusFg(r.tradeStatus)">
-                {{ r.tradeStatus }}</span>
-                @if (r.pendingQty > 0) {
-                  <span style="color:var(--tx-fde68a, #fde68a);font-size:9px;margin-left:4px;"
-                        [title]="r.filledQty + ' filled, ' + r.pendingQty + ' still pending at the exchange'">
-                    {{ r.filledQty }}/{{ r.quantity }}</span>
-                }
-              </td>
-              <td style="text-align:right">{{ r.quantity }}</td>
-              <td style="text-align:right">{{ r.buyPrice | number:'1.2-2' }}</td>
-              <!-- Live mark for an open position. A dash means no price was found, which is a
-                   different fact from a flat position and must not look the same. -->
-              <td style="text-align:right;font-weight:700;"
-                  [style.color]="r.priceStale ? 'var(--tx-fbbf24, #fbbf24)' : 'var(--tx-ffffff, #fff)'"
-                  [title]="r.priceAsOf ? (r.priceStale ? 'Close from ' + r.priceAsOf + ' - not a live price' : 'Live price') : ''">
-                {{ r.currentPrice ? (r.currentPrice | number:'1.2-2') : '—' }}
-                @if (r.priceStale) {
-                  <div style="font-size:8.5px;color:var(--tx-fbbf24, #fbbf24);font-weight:600;">{{ r.priceAsOf }}</div>
-                }</td>
-              <td style="text-align:right">{{ r.sellPrice ? (r.sellPrice | number:'1.2-2') : '—' }}</td>
               <td style="text-align:right;color:var(--tx-fca5a5, #fca5a5);">{{ r.stopLoss ? (r.stopLoss | number:'1.2-2') : '—' }}</td>
               <td style="text-align:right;color:var(--tx-5ff5cd, #5ff5cd);">{{ r.targetPrice ? (r.targetPrice | number:'1.2-2') : '—' }}</td>
-              <td style="text-align:right">{{ money(r.capitalUtilized) }}</td>
               <td style="text-align:right;color:var(--tx-fbbf24, #fbbf24);" [title]="r.chargesBreakdown || ''">{{ money(r.charges) }}</td>
               <!-- For an open trade the stored gross/net are legitimately 0 - they are written
                    at exit - so the live mark is shown instead and flagged as unrealised. -->
               <td style="text-align:right" [class]="(r.marked ? r.unrealizedGross : r.grossPnl) >= 0 ? 'good' : 'danger'">
                 {{ money(r.marked ? r.unrealizedGross : r.grossPnl) }}</td>
-              <td style="text-align:right;font-weight:800;" [class]="(r.marked ? r.unrealizedNet : r.netPnl) >= 0 ? 'good' : 'danger'">
+              <td style="text-align:right;font-weight:800;" [title]="r.pnlNote || ''" [class]="(r.marked ? r.unrealizedNet : r.netPnl) >= 0 ? 'good' : 'danger'">
                 {{ money(r.marked ? r.unrealizedNet : r.netPnl) }}
                 @if (r.marked) { <span style="font-size:8.5px;color:var(--text-faint);" title="Unrealised: marked to the current price, net of the exit charges still to pay.">unrl</span> }</td>
               <td style="text-align:right" [class]="(r.returnPct||0) >= 0 ? 'good' : 'danger'">
@@ -335,7 +403,7 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
             </tr>
           }
           @if (!rows.length && !loading()) {
-            <tr><td colspan="22" style="text-align:center;color:var(--text-muted);padding:26px;">
+            <tr><td colspan="26" style="text-align:center;color:var(--text-muted);padding:26px;">
               No trades match these filters.
             </td></tr>
           }
@@ -368,21 +436,23 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
       </div>
     </div>
 
-    <div class="card tbl-wrap">
-      <table style="min-width:1200px;">
+    <div class="card tbl-wrap pin-first">
+      <table style="min-width:1500px;">
         <thead><tr>
-          <th>Trade Ref</th><th>Symbol</th><th style="text-align:right">Qty</th>
+          <th>Instrument</th><th>Side</th><th style="text-align:right">Qty</th>
           <th style="text-align:right">Entry</th><th style="text-align:right">Current</th>
           <th style="text-align:right">Invested</th><th style="text-align:right">Unrealised</th>
           <th style="text-align:right">Exit Charges</th><th style="text-align:right">Net Unrealised</th>
-          <th style="text-align:right">%</th><th>Entered</th><th>Close</th>
+          <th style="text-align:right">Return %</th><th>Entered</th>
+          <th>Exit Price</th><th>Exit Date</th><th>Actions</th>
         </tr></thead>
         <tbody>
           @for (p of openPositions; track p.id) {
             <tr>
-              <td style="color:var(--text-muted);">{{ p.tradeRef }}</td>
-              <td style="font-weight:800;color:var(--tx-ffffff, #fff);">{{ p.symbol }}</td>
-              <td style="text-align:right">{{ p.quantity }}</td>
+              <td style="font-weight:800;color:var(--tx-ffffff, #fff);">{{ p.instrument || p.symbol }}</td>
+              <td [style.color]="p.side === 'SHORT' ? 'var(--tx-fca5a5, #fca5a5)' : 'var(--tx-5ff5cd, #5ff5cd)'">{{ p.side === 'SHORT' ? 'Short' : 'Long' }}</td>
+              <td style="text-align:right">{{ p.quantity }}
+                @if (p.segment && p.segment !== 'EQUITY') { <div style="font-size:8.5px;color:var(--text-faint);">{{ p.lots }} &times; {{ p.lotSize }}</div> }</td>
               <td style="text-align:right">{{ p.buyPrice | number:'1.2-2' }}</td>
               <!-- Dash, not zero: "no live price" and "worth nothing" must not look alike. -->
               <td style="text-align:right;color:var(--tx-ffffff, #fff);font-weight:700;">
@@ -408,18 +478,23 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
               <td style="text-align:right" [class]="(p.unrealizedPct||0) >= 0 ? 'good' : 'danger'">
                 {{ p.unrealizedPct == null ? '—' : ((p.unrealizedPct | number:'1.2-2') + '%') }}</td>
               <td style="color:var(--text-faint);font-size:10px;">{{ shortTime(p.entryDate) }}</td>
+              <td><input class="input exit-in" style="width:100px;" type="number" min="0" step="0.05"
+                         [(ngModel)]="closePrice[p.id]" [placeholder]="p.currentPrice || ''"
+                         [attr.aria-label]="'Exit price for ' + p.symbol"></td>
+              <td><input class="input exit-in" style="width:132px;" type="date" [min]="day(p.entryDate)" [max]="today()"
+                         [ngModel]="closeDate[p.id] ?? today()" (ngModelChange)="closeDate[p.id] = $event"
+                         [attr.aria-label]="'Exit date for ' + p.symbol"></td>
               <td>
-                <div style="display:flex;gap:5px;align-items:center;">
-                  <input class="input" style="width:88px;padding:5px 7px;" type="number"
-                         [(ngModel)]="closePrice[p.id]" [placeholder]="p.currentPrice || 'Exit'">
-                  <button class="btn primary" style="padding:5px 9px;font-size:10px;"
-                          (click)="closePosition(p)" [disabled]="closing()">Close</button>
+                <div class="act">
+                  <button class="btn primary" (click)="closePosition(p)" [disabled]="closing()">Close</button>
+                  <button class="btn warn" (click)="openEdit(p)" [disabled]="closing()">Modify</button>
+                  <button class="btn del" (click)="deletePosition(p)" [disabled]="closing() || deleting()">Delete</button>
                 </div>
               </td>
             </tr>
           }
           @if (!openPositions.length && !loading()) {
-            <tr><td colspan="12" style="text-align:center;color:var(--text-muted);padding:26px;">
+            <tr><td colspan="14" style="text-align:center;color:var(--text-muted);padding:26px;">
               No open manual positions. Trades recorded without an exit price appear here.
             </td></tr>
           }
@@ -428,10 +503,40 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
     </div>
   }
 
+  @if (editRow) {
+    <div class="modal-back" (click)="closeEdit()">
+      <div class="modal" style="width:min(1060px,100%);" role="dialog" aria-modal="true" aria-labelledby="editTitle" (click)="$event.stopPropagation()">
+        <h3 id="editTitle">Edit {{ editRow.instrument || editRow.symbol }}</h3>
+        <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:10px;">Charges and P/L are recalculated, and the equity curve is rebuilt from this trade's entry date. No broker order is placed.</div>
+        <app-trade-form [trade]="editRow" (saved)="onSaved($event, true)" (cancel)="closeEdit()"></app-trade-form>
+      </div>
+    </div>
+  }
+
+  @if (closeRow) {
+    <div class="modal-back" (click)="closeRow = null">
+      <div class="modal" style="width:min(460px,100%);" role="dialog" aria-modal="true" aria-labelledby="closeTitle" (click)="$event.stopPropagation()">
+        <h3 id="closeTitle">Close {{ closeRow.instrument || closeRow.symbol }}</h3>
+        <div style="font-size:11.5px;color:var(--text-muted);">{{ (closeRow.side || 'LONG') === 'SHORT' ? 'Short' : 'Long' }} {{ closeRow.quantity }} at {{ closeRow.buyPrice }}. Exit charges are added at Dhan's rates unless the charges were typed.</div>
+        <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));">
+          <div><label for="cl-p">{{ closeRow.segment === 'OPTIONS' ? 'Exit premium' : 'Exit price' }} <span class="req">*</span></label>
+            <input id="cl-p" class="input" type="number" min="0" step="0.05" [(ngModel)]="closeForm.price"></div>
+          <div><label for="cl-d">Exit date <span class="req">*</span></label>
+            <input id="cl-d" class="input" type="date" [(ngModel)]="closeForm.date"></div>
+        </div>
+        @if (closeMsg) { <div style="margin-top:10px;font-size:12px;" class="danger">{{ closeMsg }}</div> }
+        <div class="foot">
+          <button class="btn" (click)="closeRow = null" [disabled]="closing()">Cancel</button>
+          <button class="btn primary" (click)="confirmClose()" [disabled]="closing()">{{ closing() ? 'Closing...' : 'Close trade' }}</button>
+        </div>
+      </div>
+    </div>
+  }
+
   <!-- ───────────────────────── BROKER IMPORT (spec section 9) ───────────────────────── -->
-  @if (view()==='import') {
+  @if (view()==='sync') {
     <div class="card" style="padding:16px;margin-bottom:12px;">
-      <h2 style="color:var(--tx-ffffff, #fff);font-size:17px;font-weight:800;margin:0 0 4px;">Import from broker</h2>
+      <h2 style="color:var(--tx-ffffff, #fff);font-size:17px;font-weight:800;margin:0 0 4px;">Sync with Broker</h2>
       <p style="color:var(--text-muted);font-size:11.5px;margin:0 0 13px;line-height:1.6;max-width:900px;">
         Reads today&rsquo;s executed trades from Dhan and reconciles them against this journal.
         A trade placed in Dhan&rsquo;s own app never passes through TradeRakshak, so the journal
@@ -518,131 +623,15 @@ type JournalView = 'all' | 'open' | 'add' | 'import';
   }
 
   <!-- ─────────────────────────────── RECORD A TRADE ─────────────────────────── -->
-  @if (view()==='add') {
+  @if (view()==='record') {
     <div class="card" style="padding:18px;max-width:1180px;">
-      <h2 style="color:var(--tx-ffffff, #fff);font-size:17px;font-weight:800;margin:0 0 4px;">Record a trade</h2>
+      <h2 style="color:var(--tx-ffffff, #fff);font-size:17px;font-weight:800;margin:0 0 4px;">Record Trade</h2>
       <p style="color:var(--text-muted);font-size:11.5px;margin:0 0 15px;line-height:1.6;">
-        Charges are calculated for you &mdash; brokerage, STT, exchange and SEBI charges, stamp
-        duty, GST and the depository fee, at Dhan&rsquo;s published rates. Leave the exit price
-        blank to track this as an open position.
-        <strong style="color:var(--tx-fde68a, #fde68a);">No broker order is placed.</strong> Recording that you
-        bought something is not an instruction to buy it.
+        Equity, futures or options. Charges are calculated at Dhan&rsquo;s published rates unless you type them.
+        Leave the exit price blank to track the position as open; an F&amp;O position still open after expiry
+        is settled automatically at the expiry-day close.
       </p>
-
-      <!-- Two rows of six. Row 1 is what and when you entered; row 2 is size, exit and risk.
-           The order is unchanged, so tabbing through still follows the order you would type in. -->
-      <div class="grid-form-6">
-        <!-- Type-ahead over the instrument master. Searches every NSE equity, not just the
-             uploaded list: a trade can legitimately be recorded for a stock never uploaded, and
-             limiting the search would stop the journal describing trades actually taken. -->
-        <div style="position:relative;">
-          <label>Symbol *</label>
-          <input class="input" [(ngModel)]="form.symbol" autocomplete="off"
-                 (ngModelChange)="onSymbolInput($event)"
-                 (focus)="symbolFocused = true"
-                 (blur)="onSymbolBlur()"
-                 (keydown)="onSymbolKey($event)"
-                 placeholder="Type to search">
-          @if (symbolFocused && symbolSuggestions.length) {
-            <div style="position:absolute; z-index:40; top:100%; left:0; right:0; margin-top:3px;
-                        background:var(--surface-sunken); border:1px solid var(--border-strong); border-radius:6px;
-                        max-height:230px; overflow-y:auto; box-shadow:0 8px 22px rgba(0,0,0,.5);">
-              @for (sug of symbolSuggestions; track sug.symbol; let i = $index) {
-                <!-- mousedown, not click: blur fires first on click and would close the list
-                     before the selection landed. -->
-                <div (mousedown)="pickSymbol(sug)"
-                     [style.background]="i === symbolHighlight ? 'var(--primary-soft)' : 'transparent'"
-                     style="padding:6px 9px; cursor:pointer; border-bottom:1px solid var(--surface-raised);">
-                  <div style="font-size:12px; font-weight:800; color:var(--tx-ffffff, #fff);">{{ sug.symbol }}</div>
-                  <div style="font-size:9.5px; color:var(--text-muted); white-space:nowrap;
-                              overflow:hidden; text-overflow:ellipsis;">{{ sug.name }}</div>
-                </div>
-              }
-            </div>
-          }
-          @if (symbolSearching) {
-            <div style="position:absolute; right:8px; top:26px; font-size:9px; color:var(--text-faint);">...</div>
-          }
-        </div>
-        <div><label>Sector</label><input class="input" [(ngModel)]="form.sector" placeholder="Optional"></div>
-        <div><label>Mode</label>
-          <select class="input" [(ngModel)]="form.tradingMode">
-            <option value="PAPER">Paper</option><option value="REAL">Real</option>
-          </select></div>
-        <!-- The explanation moves to the label's tooltip: in a 160px column the full option text
-             truncated to "Delivery (held overn...", which told the reader less than nothing. The
-             distinction still matters - the two charge schedules differ by about a third of the
-             total - so it is kept on hover rather than dropped. -->
-        <div><label title="Delivery is held overnight and settles: zero brokerage, but STT on both legs and a depository fee. Intraday is squared off the same day: brokerage applies, STT on the sell leg only, no DP fee. A round trip differs by roughly a third between them.">Product</label>
-          <select class="input" [(ngModel)]="form.productType" (ngModelChange)="previewCharges()">
-            <!-- Delivery first: it is the correct default for anything held overnight. -->
-            <option value="DELIVERY">Delivery</option>
-            <option value="INTRADAY">Intraday</option>
-          </select></div>
-        <div><label>Entry Date</label><input class="input" type="date" [(ngModel)]="form.entryDate"></div>
-        <div><label>Entry Price *</label><input class="input" type="number" [(ngModel)]="form.buyPrice"
-                 (ngModelChange)="previewCharges()" placeholder="0.00"></div>
-        <div><label>Quantity *</label><input class="input" type="number" [(ngModel)]="form.quantity"
-                 (ngModelChange)="previewCharges()" placeholder="0"></div>
-        <!-- Short placeholder for a narrow column; the full rule is on the label. -->
-        <div><label title="Leave blank to track this as an open position - it then appears under Open Manual Positions and can be closed later.">Exit Price</label>
-          <input class="input" type="number" [(ngModel)]="form.sellPrice"
-                 (ngModelChange)="previewCharges()" placeholder="blank = open"></div>
-        <div><label>Exit Date</label><input class="input" type="date" [(ngModel)]="form.exitDate"></div>
-        <div><label>Stop Loss</label><input class="input" type="number" [(ngModel)]="form.stopLoss" placeholder="Optional"></div>
-        <div><label>Target</label><input class="input" type="number" [(ngModel)]="form.targetPrice" placeholder="Optional"></div>
-        <div><label>Trailing Stop</label><input class="input" type="number" [(ngModel)]="form.trailingStopLoss" placeholder="Optional"></div>
-        <div class="span2"><label>Entry Remark * &mdash; why?</label>
-          <input class="input" [(ngModel)]="form.entryRemark"
-                 title="A journal that does not say why a trade was taken cannot be reviewed later."
-                 placeholder="Why this trade was taken"></div>
-      </div>
-
-
-
-      @if (preview) {
-        <div style="margin-top:14px;background:var(--surface-sunken);border:1px solid var(--border);border-radius:8px;padding:12px;">
-          <div style="font-size:10px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;">
-            Calculated charges
-          </div>
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:9px;font-size:11px;">
-            <div><div style="color:var(--text-faint);">Brokerage</div><div style="font-weight:800;">{{ money(preview.brokerage) }}</div></div>
-            <div><div style="color:var(--text-faint);">STT</div><div style="font-weight:800;">{{ money(preview.stt) }}</div></div>
-            <div><div style="color:var(--text-faint);">Exchange</div><div style="font-weight:800;">{{ money(preview.transactionCharges) }}</div></div>
-            <div><div style="color:var(--text-faint);">SEBI + IPFT</div><div style="font-weight:800;">{{ money((preview.sebiTurnoverFee||0)+(preview.ipft||0)) }}</div></div>
-            <div><div style="color:var(--text-faint);">Stamp Duty</div><div style="font-weight:800;">{{ money(preview.stampDuty) }}</div></div>
-            <div><div style="color:var(--text-faint);">GST</div><div style="font-weight:800;">{{ money(preview.gst) }}</div></div>
-            <div><div style="color:var(--text-faint);">DP Charge</div><div style="font-weight:800;">{{ money(preview.dpCharges) }}</div></div>
-            <div style="border-left:2px solid var(--border-strong);padding-left:9px;">
-              <div style="color:var(--text-muted);">Total</div>
-              <div style="font-weight:800;color:var(--tx-fbbf24, #fbbf24);font-size:14px;">{{ money(preview.total) }}
-                <span style="font-size:10px;color:var(--text-faint);">({{ preview.totalPct | number:'1.2-2' }}%)</span></div></div>
-          </div>
-          @if (form.sellPrice) {
-            <div style="margin-top:9px;font-size:11px;color:var(--text-muted);">
-              Gross {{ money(grossPreview()) }} &minus; charges {{ money(preview.total) }} =
-              <strong [class]="netPreview() >= 0 ? 'good' : 'danger'">net {{ money(netPreview()) }}</strong>
-            </div>
-          } @else {
-            <div style="margin-top:9px;font-size:11px;color:var(--text-faint);">
-              Entry leg only. The exit charge is added when you close the position.
-            </div>
-          }
-        </div>
-      }
-
-      @if (msg) {
-        <div style="margin-top:12px;border-radius:7px;padding:9px 11px;font-size:11.5px;line-height:1.55;"
-             [style.color]="msgOk ? 'var(--tx-5ff5cd, #5ff5cd)' : 'var(--tx-fca5a5, #fca5a5)'"
-             [style.background]="msgOk ? 'var(--bg-0b3b37, #0b3b37)' : 'var(--bg-3b1116, #3b1116)'"
-             [style.border]="'1px solid ' + (msgOk ? 'var(--bd-16d6a4, #16d6a4)' : 'var(--bd-7f1d1d, #7f1d1d)')">{{ msg }}</div>
-      }
-
-      <div style="display:flex;gap:9px;margin-top:15px;">
-        <button class="btn primary" (click)="save()" [disabled]="saving()">
-          {{ saving() ? 'Recording...' : 'Record Trade' }}</button>
-        <button class="btn" (click)="resetForm()">Clear</button>
-      </div>
+      <app-trade-form (saved)="onSaved($event, false)"></app-trade-form>
     </div>
   }
 </div>
@@ -664,8 +653,25 @@ export class JournalComponent implements OnInit {
   openTotals: any = {};
   openCount = 0;
   closePrice: Record<number, number | null> = {};
+  closeDate: Record<number, string> = {};
 
-  f = { from: '', to: '', symbol: '', strategy: '', mode: '', source: '', status: '' };
+  // Edit / Close / Delete
+  deleting = signal(false);
+  editRow: any = null;
+  closeRow: any = null;
+  closeForm: { price: number | null; date: string } = { price: null, date: '' };
+  closeMsg = '';
+  @ViewChild('curve') curve?: EquityCurveComponent;
+
+  // Excel upload
+  uploadFile: File | null = null;
+  uploading = signal(false);
+  uploadDry = true;
+  uploadResult: any = null;
+  uploadMsg = '';
+  uploadOk = false;
+
+  f = { from: '', to: '', symbol: '', strategy: '', mode: '', source: '', segment: '', position: '' };
 
   /** The origin x account breakdown of the rows on screen, as the server counted them. */
   matrix: any = null;
@@ -675,23 +681,13 @@ export class JournalComponent implements OnInit {
   matrixKeys(): string[] {
     return this.matrix ? Object.keys(this.matrix) : [];
   }
-  form = this.emptyForm();
-  preview: any = null;
-  msg = '';
-  msgOk = false;
 
-  constructor(private api: ApiService, private http: HttpClient) {}
-
-  ngOnInit(): void {
-    this.load();
-    this.loadOpen();
+  constructor(public access: AccessService, private api: ApiService, private http: HttpClient, route: ActivatedRoute) {
+    this.view.set(route.snapshot.data['view'] || 'all');
   }
 
-  setView(v: JournalView): void {
-    this.view.set(v);
-    if (v === 'open') this.loadOpen();
-    if (v === 'all') this.load();
-  }
+  /** Each page loads only what it shows. */
+  ngOnInit(): void { this.refreshAll(); }
 
   private params(): any {
     const p: any = {};
@@ -815,8 +811,6 @@ export class JournalComponent implements OnInit {
         this.importing.set(false);
         // Re-preview so the rows flip to IN JOURNAL rather than still offering themselves.
         this.previewImport();
-        this.load();
-        this.loadOpen();
       },
       error: e => {
         this.importOk = false;
@@ -827,162 +821,201 @@ export class JournalComponent implements OnInit {
   }
 
   clearFilters(): void {
-    this.f = { from: '', to: '', symbol: '', strategy: '', mode: '', source: '', status: '' };
+    this.f = { from: '', to: '', symbol: '', strategy: '', mode: '', source: '', segment: '', position: '' };
     this.load();
-  }
-
-  /**
-   * Charges from the server, not recomputed here.
-   *
-   * The rates live in Application Settings and the arithmetic has edge cases — a brokerage cap
-   * that is a cap and not a flat fee, GST on services but not on taxes, per-rupee rounding on STT
-   * and stamp duty. A second implementation in the browser would drift from the one that actually
-   * gets stored.
-   */
-  // ── Symbol type-ahead ───────────────────────────────────────────────────
-  symbolSuggestions: Array<{ symbol: string; name: string }> = [];
-  symbolFocused = false;
-  symbolSearching = false;
-  symbolHighlight = -1;
-  private symbolTimer: any = null;
-
-  /**
-   * Debounced, because this fires on every keystroke.
-   *
-   * 220ms is long enough that typing "RELIANCE" costs one request rather than eight, and short
-   * enough that the list appears while you are still looking at the box. The in-flight request is
-   * not cancelled - an older response can land after a newer one, so each response is checked
-   * against the text now in the field before it is shown.
-   */
-  onSymbolInput(value: string): void {
-    this.form.symbol = (value || '').toUpperCase();
-    this.previewCharges();
-    this.symbolHighlight = -1;
-    const q = this.form.symbol.trim();
-    if (this.symbolTimer) clearTimeout(this.symbolTimer);
-    if (q.length < 1) { this.symbolSuggestions = []; return; }
-    this.symbolSearching = true;
-    this.symbolTimer = setTimeout(() => {
-      this.api.get<any>('/journal/v2/symbols', { q, limit: '12' }).subscribe({
-        next: r => {
-          // Stale guard: discard a response for text the user has already moved past.
-          if (this.form.symbol.trim() !== q) return;
-          this.symbolSuggestions = r?.data || [];
-          this.symbolSearching = false;
-        },
-        error: () => { this.symbolSuggestions = []; this.symbolSearching = false; }
-      });
-    }, 220);
-  }
-
-  pickSymbol(sug: { symbol: string; name: string }): void {
-    this.form.symbol = sug.symbol;
-    this.symbolSuggestions = [];
-    this.symbolFocused = false;
-    this.previewCharges();
-  }
-
-  /** Arrow keys and Enter, so the list is usable without reaching for the mouse. */
-  onSymbolKey(ev: KeyboardEvent): void {
-    if (!this.symbolSuggestions.length) return;
-    if (ev.key === 'ArrowDown') {
-      ev.preventDefault();
-      this.symbolHighlight = Math.min(this.symbolHighlight + 1, this.symbolSuggestions.length - 1);
-    } else if (ev.key === 'ArrowUp') {
-      ev.preventDefault();
-      this.symbolHighlight = Math.max(this.symbolHighlight - 1, 0);
-    } else if (ev.key === 'Enter' && this.symbolHighlight >= 0) {
-      ev.preventDefault();
-      this.pickSymbol(this.symbolSuggestions[this.symbolHighlight]);
-    } else if (ev.key === 'Escape') {
-      this.symbolSuggestions = [];
-    }
-  }
-
-  /**
-   * Closing is deferred by a tick.
-   *
-   * Blur fires before the list item's own handler, so closing immediately would remove the item
-   * under the pointer before the selection could register. The item uses mousedown for the same
-   * reason; this delay covers the keyboard path.
-   */
-  onSymbolBlur(): void {
-    setTimeout(() => { this.symbolFocused = false; }, 150);
-  }
-
-  previewCharges(): void {
-    const qty = this.num(this.form.quantity);
-    const buy = this.num(this.form.buyPrice);
-    if (qty <= 0 || buy <= 0) { this.preview = null; return; }
-    this.api.post<any>('/trading/charges/preview', {
-      productType: this.form.productType,
-      exchange: 'NSE',
-      quantity: qty,
-      buyPrice: buy,
-      sellPrice: this.num(this.form.sellPrice),
-      side: 'BUY'
-    }).subscribe({
-      next: r => {
-        const d = r?.data || {};
-        this.preview = d.roundTrip || d.leg || null;
-      },
-      error: () => { this.preview = null; }
-    });
-  }
-
-  grossPreview(): number {
-    const q = this.num(this.form.quantity);
-    return Math.round((this.num(this.form.sellPrice) - this.num(this.form.buyPrice)) * q * 100) / 100;
-  }
-
-  netPreview(): number {
-    return Math.round((this.grossPreview() - (this.preview?.total || 0)) * 100) / 100;
-  }
-
-  save(): void {
-    if (this.saving()) return;
-    this.saving.set(true);
-    this.msg = '';
-    this.api.post<any>('/journal/v2/manual', {
-      ...this.form,
-      quantity: this.num(this.form.quantity),
-      buyPrice: this.num(this.form.buyPrice),
-      sellPrice: this.num(this.form.sellPrice),
-      stopLoss: this.num(this.form.stopLoss),
-      targetPrice: this.num(this.form.targetPrice),
-      trailingStopLoss: this.num(this.form.trailingStopLoss)
-    }).subscribe({
-      next: r => {
-        this.saving.set(false);
-        this.msgOk = true;
-        this.msg = r?.data?.message || 'Recorded.';
-        this.resetForm();
-        this.load();
-        this.loadOpen();
-      },
-      error: e => {
-        this.saving.set(false);
-        this.msgOk = false;
-        this.msg = e?.error?.message || 'Could not record the trade.';
-      }
-    });
   }
 
   closePosition(p: any): void {
     const price = this.closePrice[p.id] ?? p.currentPrice;
     if (!price || price <= 0) { alert('Enter an exit price above zero.'); return; }
-    if (!confirm(`Close ${p.symbol}: ${p.quantity} at ${price}?`)) return;
+    const exitDate = this.closeDate[p.id] ?? this.today();
+    const problem = this.exitDateProblem(exitDate, p.entryDate);
+    if (problem) { alert(problem); return; }
+    if (!confirm(`Close ${p.symbol}: ${p.quantity} at ${price} on ${exitDate}?`)) return;
     this.closing.set(true);
-    this.api.post<any>(`/journal/v2/${p.id}/close`, { exitPrice: price }).subscribe({
+    this.api.post<any>(`/journal/v2/${p.id}/close`, { exitPrice: price, exitDate }).subscribe({
       next: r => {
         this.closing.set(false);
+        if (r?.data?.success === false) { alert(r?.data?.message || 'Not closed.'); return; }
+        delete this.closePrice[p.id];
+        delete this.closeDate[p.id];
         alert(r?.data?.message || 'Closed.');
-        this.loadOpen();
-        this.load();
+        this.refreshAll();
       },
       error: e => {
         this.closing.set(false);
         alert(e?.error?.message || 'Could not close the position.');
+      }
+    });
+  }
+
+  /** Today in India as YYYY-MM-DD, whatever the computer's own time zone. */
+  today(): string { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()); }
+
+  /** The date part, or a dash. */
+  day(v: any): string {
+    const d = String(v || '').slice(0, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : '-';
+  }
+
+  private exitDateProblem(date: string, entry: any): string {
+    if (!date) return 'Enter the exit date.';
+    if (date > this.today()) return 'Exit date cannot be in the future.';
+    const from = this.day(entry);
+    return from !== '-' && date < from ? 'Exit date cannot be before the entry date (' + from + ').' : '';
+  }
+
+  /** The exit price, or null while nothing has been sold (an expired option really does exit at 0). */
+  exitPrice(r: any): number | null {
+    const st = this.posStatus(r);
+    const v = Number(r.exitPrice ?? r.sellPrice);
+    return st !== 'OPEN' && (v > 0 || st === 'EXPIRED') ? v : null;
+  }
+
+  // ── Edit / Close / Delete a manual trade ─────────────────────────────────
+
+  /** Only the user's own hand-entered (or uploaded) trades; system and imported rows are broker records. */
+  editable(r: any): boolean {
+    return !!r && r.source === 'trading_journal' && !r.legacy && (r.strategyKey || '').toLowerCase() === 'manual';
+  }
+
+  /** The position's state: OPEN, CLOSED or EXPIRED (falls back to the order status for older rows). */
+  posStatus(r: any): string {
+    const ps = String(r?.positionStatus || '').toUpperCase();
+    if (ps) return ps;
+    const st = String(r?.tradeStatus || '').toUpperCase();
+    if (st === 'CLOSED' || Number(r?.sellPrice) > 0) return 'CLOSED';
+    return st || 'OPEN';
+  }
+
+  segName(s: any): string {
+    const v = String(s || 'EQUITY').toUpperCase();
+    return v === 'FUTURES' ? 'Futures' : v === 'OPTIONS' ? 'Options' : 'Equity';
+  }
+
+  openEdit(r: any): void { this.editRow = { ...r }; }
+
+  closeEdit(): void { this.editRow = null; }
+
+  @HostListener('document:keydown.escape') onEscape(): void {
+    if (this.editRow) this.closeEdit();
+    else if (this.closeRow && !this.closing()) this.closeRow = null;
+  }
+
+  openClose(r: any): void {
+    this.closeRow = r;
+    this.closeMsg = '';
+    this.closeForm = { price: r.currentPrice || null, date: this.today() };
+  }
+
+  confirmClose(): void {
+    const r = this.closeRow;
+    const price = Number(this.closeForm.price);
+    if (!(price > 0)) { this.closeMsg = 'Enter an exit price above zero.'; return; }
+    const problem = this.exitDateProblem(this.closeForm.date, r.entryDate);
+    if (problem) { this.closeMsg = problem; return; }
+    this.closing.set(true);
+    this.closeMsg = '';
+    this.api.post<any>(`/journal/v2/${r.id}/close`, { exitPrice: price, exitDate: this.closeForm.date }).subscribe({
+      next: res => {
+        this.closing.set(false);
+        if (res?.data?.success === false) { this.closeMsg = res?.data?.message || 'Not closed.'; return; }
+        this.closeRow = null;
+        this.refreshAll();
+      },
+      error: e => { this.closing.set(false); this.closeMsg = e?.error?.message || 'Could not close the trade.'; }
+    });
+  }
+
+  deleteRow(r: any): void {
+    if (!confirm(`Delete ${r.instrument || r.symbol} (${r.quantity} @ ${r.buyPrice})?\n\nThis removes the record permanently and cannot be undone. The equity curve is rebuilt without it.`)) return;
+    this.deleting.set(true);
+    this.api.delete<any>(`/journal/v2/${r.id}`).subscribe({
+      next: res => {
+        this.deleting.set(false);
+        if (res?.data?.success === false) { alert(res?.data?.message || 'Nothing was deleted.'); return; }
+        this.refreshAll();
+      },
+      error: e => { this.deleting.set(false); alert(e?.error?.message || 'Could not delete the record.'); }
+    });
+  }
+
+  /** After the shared form saved: reload the list, the open positions and the curve. */
+  onSaved(message: string, fromEdit: boolean): void {
+    if (fromEdit) { this.editRow = null; alert(message); }
+    this.refreshAll();
+  }
+
+  /** Every view of the trades, after any add, edit, close or delete. The server has already rebuilt the curve. */
+  refreshAll(): void {
+    if (this.view() === 'all') { this.load(); this.curve?.reload(); }
+    if (this.view() === 'open') this.loadOpen();
+  }
+
+  deletePosition(p: any): void {
+    if (!confirm(`Delete ${p.symbol} (${p.quantity} @ ${p.buyPrice})?\n\nThis removes the record permanently and cannot be undone.`)) return;
+    this.deleting.set(true);
+    this.api.delete<any>(`/journal/v2/${p.id}`).subscribe({
+      next: r => {
+        this.deleting.set(false);
+        if (r?.data?.success === false) { alert(r?.data?.message || 'Nothing was deleted.'); return; }
+        delete this.closePrice[p.id];
+        this.refreshAll();
+      },
+      error: e => {
+        this.deleting.set(false);
+        alert(e?.error?.message || 'Could not delete the record.');
+      }
+    });
+  }
+
+  // ── Excel upload ─────────────────────────────────────────────────────────
+  downloadTemplate(): void {
+    this.http.get(`${environment.apiUrl}/journal/v2/upload-template`, { responseType: 'blob' }).subscribe({
+      next: blob => {
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'TradeRakshak_Trade_Upload_Template.xlsx';
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(url);
+        document.body.removeChild(a);
+      },
+      error: () => { this.uploadOk = false; this.uploadMsg = 'Could not download the format.'; }
+    });
+  }
+
+  pickUpload(ev: Event): void {
+    const input = ev.target as HTMLInputElement;
+    this.uploadFile = input.files?.[0] || null;
+    this.uploadResult = null;
+    this.uploadMsg = '';
+    input.value = '';
+  }
+
+  sendUpload(dryRun: boolean): void {
+    if (!this.uploadFile || this.uploading()) return;
+    this.uploading.set(true);
+    this.uploadDry = dryRun;
+    const fd = new FormData();
+    fd.append('file', this.uploadFile, this.uploadFile.name);
+    this.http.post<any>(`${environment.apiUrl}/journal/v2/upload?dryRun=${dryRun}`, fd).subscribe({
+      next: r => {
+        this.uploading.set(false);
+        this.uploadResult = r?.data || null;
+        this.uploadOk = !!this.uploadResult && (this.uploadResult.failed || 0) === 0;
+        this.uploadMsg = this.uploadResult?.message || '';
+        if (!dryRun) {
+          this.uploadFile = null;
+          this.refreshAll();
+        }
+      },
+      error: e => {
+        this.uploading.set(false);
+        this.uploadOk = false;
+        this.uploadResult = null;
+        this.uploadMsg = e?.error?.message || 'The file could not be uploaded.';
       }
     });
   }
@@ -1003,35 +1036,6 @@ export class JournalComponent implements OnInit {
       },
       error: () => alert('Export failed.')
     });
-  }
-
-  resetForm(): void { this.form = this.emptyForm(); this.preview = null; }
-
-  private emptyForm() {
-    return {
-      symbol: '', sector: '', tradingMode: 'PAPER', productType: 'DELIVERY',
-      entryDate: new Date().toISOString().slice(0, 10), buyPrice: null as any,
-      quantity: null as any, sellPrice: null as any, exitDate: '',
-      stopLoss: null as any, targetPrice: null as any, trailingStopLoss: null as any,
-      entryRemark: '', exitReason: ''
-    };
-  }
-
-  statusBg(s: string): string {
-    switch ((s || '').toUpperCase()) {
-      case 'FILLED': case 'CLOSED': return 'var(--bg-0b3b37, #0b3b37)';
-      case 'PARTIAL': return 'var(--bg-3a2608, #3a2608)';
-      case 'REJECTED': case 'CANCELLED': case 'EXPIRED': return 'var(--bg-3b1116, #3b1116)';
-      default: return 'var(--bg-132237, #132237)';
-    }
-  }
-  statusFg(s: string): string {
-    switch ((s || '').toUpperCase()) {
-      case 'FILLED': case 'CLOSED': return 'var(--tx-5ff5cd, #5ff5cd)';
-      case 'PARTIAL': return 'var(--tx-fde68a, #fde68a)';
-      case 'REJECTED': case 'CANCELLED': case 'EXPIRED': return 'var(--tx-fca5a5, #fca5a5)';
-      default: return 'var(--tx-8fb0d4, #8fb0d4)';
-    }
   }
 
   /** Rupees, with a dash for nothing — zero and "not applicable" read differently. */

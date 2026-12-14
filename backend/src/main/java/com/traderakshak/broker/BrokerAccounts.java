@@ -29,8 +29,11 @@ public class BrokerAccounts {
 
     private final BrokerRegistry registry;
 
-    public BrokerAccounts(BrokerRegistry registry) {
+    private final com.traderakshak.security.SecretCipher secretCipher;
+
+    public BrokerAccounts(BrokerRegistry registry, com.traderakshak.security.SecretCipher secretCipher) {
         this.registry = registry;
+        this.secretCipher = secretCipher;
     }
 
     /**
@@ -82,7 +85,7 @@ public class BrokerAccounts {
             Object[] r = rows.get(0);
             if (expired(r[3])) return null;
             return new BrokerAccount(((Number) r[0]).longValue(), brokerKey.toLowerCase(Locale.ROOT),
-                                     String.valueOf(r[1]), decode(String.valueOf(r[2])));
+                                     String.valueOf(r[1]), secretCipher.decrypt(String.valueOf(r[2])));
         } catch (Exception e) {
             return null;
         }
@@ -106,16 +109,6 @@ public class BrokerAccounts {
             return LocalDateTime.parse(iso).isBefore(LocalDateTime.now(IST));
         } catch (Exception e) {
             return false;   // an unreadable expiry is not evidence the token is dead
-        }
-    }
-
-    /** Tokens are stored base64-encoded; a value that is not base64 is used as it is. */
-    static String decode(String value) {
-        if (value == null) return "";
-        try {
-            return new String(Base64.getDecoder().decode(value), StandardCharsets.UTF_8);
-        } catch (Exception e) {
-            return value;
         }
     }
 }

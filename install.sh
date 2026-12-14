@@ -174,7 +174,8 @@ echo "  ║   Open browser at:  http://localhost:${APP_PORT}               ║"
 echo "  ║                                                          ║"
 echo "  ║   Login credentials:                                     ║"
 echo "  ║   Email    : superadmin@traderakshak.local              ║"
-echo "  ║   Password : Admin@123                                   ║"
+echo "  ║   Password : your own. On a new database it is in        ║"
+echo "  ║              data/FIRST-LOGIN.txt (change it there)     ║"
 echo "  ║                                                          ║"
 echo "  ║   DO NOT close this terminal while app is running.      ║"
 echo "  ║   To stop: press Ctrl+C or run ./stop.sh                ║"
@@ -185,7 +186,8 @@ echo -e "${RESET}"
 (sleep 20 && command -v xdg-open >/dev/null && xdg-open "http://localhost:$APP_PORT" 2>/dev/null \
           || open "http://localhost:$APP_PORT" 2>/dev/null || true) &
 
-# Load env and start
-set -a; source "$APP_DIR/.env" 2>/dev/null || true; set +a
+# Start through start.sh, not start-server.sh directly: start.sh is where the pre-migration
+# backup lives (taken only when this build carries a migration the database lacks), and
+# install.sh used to bypass it. The build above is current, so start.sh will not rebuild.
 [ "$JAVA_EXE" != "java" ] && export PATH="$(dirname "$JAVA_EXE"):$PATH"
-JAR="$JAR_FILE" exec bash "$APP_DIR/start-server.sh"
+exec bash "$APP_DIR/start.sh"

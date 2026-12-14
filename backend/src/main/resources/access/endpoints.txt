@@ -1,0 +1,220 @@
+# Which permission each server address needs. Read by EndpointRules; the first matching line wins.
+#
+#   METHOD  address as the controller declares it  what is needed
+#
+#   METHOD     GET, POST, PUT, PATCH, DELETE, or * for any
+#   needed     module.function    more than one, separated by spaces: all of them
+#                                 a|b: either one
+#              signed_in          any login
+#              public             no login (SecurityConfig decides)
+#
+# An address with no line here is refused to everyone but administrators, and EndpointRulesTest
+# fails the build. A line with ** may only name administrator permissions, so a new address
+# under it can never open to other users by accident.
+
+# ── Everyone ──────────────────────────────────────────────────────────────────
+*       /api/auth/login                                   public
+*       /api/auth/options                                 public
+*       /api/auth/register                                public
+*       /api/auth/refresh                                 public
+*       /api/auth/logout                                  public
+*       /api/auth/health                                  public
+POST    /api/auth/change-password                         signed_in
+GET     /api/broker/list                                  public
+GET     /api/live-prices/stream                           public
+GET     /api/live-prices/status                           signed_in
+GET     /api/live-prices/quotes                           signed_in
+GET     /api/sync/status                                  signed_in
+GET     /api/access/me                                    signed_in
+GET     /api/users/me                                     signed_in
+GET     /api/user-hierarchy/my-permissions                signed_in
+PUT     /api/users/me                                     profile.edit
+GET     /api/profile                                      profile.view
+PUT     /api/profile                                      profile.edit
+GET     /api/issues                                       issues.view
+POST    /api/issues                                       issues.create
+GET     /api/feedback                                     feedback.view
+GET     /api/feedback/download                            feedback.view
+POST    /api/feedback                                     feedback.create
+
+# ── Trading: paper. Real orders need real_trading.create too (TradingController) ──
+GET     /api/trading/dashboard                            trading.view
+GET     /api/trading/demo-account                         trading.view
+GET     /api/trading/demo-account/ledger                  trading.view
+GET     /api/trading/checklists                           trading.view
+POST    /api/trading/checklists/validate                  trading.view
+POST    /api/trading/checklists                           trading.edit
+PUT     /api/trading/checklists/{id}/toggle               trading.edit
+DELETE  /api/trading/checklists/{id}                      trading.delete
+POST    /api/trading/order/preview                        trading.view
+POST    /api/trading/order/submit                         trading.create
+POST    /api/trading/charges/preview                      trading.view|journal.view
+GET     /api/trading/pnl/dashboard                        pnl.view
+GET     /api/trading/audit-trail                          pnl.view
+GET     /api/trading/positions/open                       pnl.view|trading.view
+POST    /api/trading/positions/sweep                      trading.create
+GET     /api/trading/journal                              journal.view
+GET     /api/trading/journal/export                       journal.export
+POST    /api/trading/broker-trades/import                 journal.create broker.view
+GET     /api/trading/**                                   auto_trade.view
+*       /api/trading/**                                   auto_trade.edit
+
+# ── Qualified Stocks ──────────────────────────────────────────────────────────
+GET     /api/qualified-stocks                             qualified_stocks.view
+GET     /api/qualified-stocks/summary                     qualified_stocks.view
+GET     /api/qualified-stocks/export                      qualified_stocks.export
+PUT     /api/qualified-stocks/lists/{id}                  permissions.edit
+
+# ── Trade Journal ─────────────────────────────────────────────────────────────
+GET     /api/journal                                      journal.view
+POST    /api/journal                                      journal.create
+DELETE  /api/journal/{id}                                 journal.delete
+GET     /api/journal/v2                                   journal.view
+GET     /api/journal/v2/open                              journal.view
+GET     /api/journal/v2/equity-curve                      journal.view
+GET     /api/journal/v2/symbols                           journal.view
+GET     /api/journal/v2/fno/meta                          journal.view
+GET     /api/journal/v2/fno/strikes                       journal.view
+POST    /api/journal/v2/preview                           journal.view
+GET     /api/journal/v2/export                            journal.export
+GET     /api/journal/v2/upload-template                   journal.create
+POST    /api/journal/v2/upload                            journal.create
+POST    /api/journal/v2/manual                            journal.create
+POST    /api/journal/v2/{id}/close                        journal.edit
+PUT     /api/journal/v2/{id}                              journal.edit
+DELETE  /api/journal/v2/{id}                              journal.delete
+
+# ── Events Calendar ───────────────────────────────────────────────────────────
+GET     /api/events                                       events.view
+GET     /api/events/today                                 events.view
+GET     /api/events/high-impact                           events.view
+GET     /api/events/export                                events.view
+GET     /api/events/sources                               events_manage.view
+*       /api/events/**                                    events_manage.edit
+
+# ── Broker: a login's own connections ─────────────────────────────────────────
+GET     /api/broker                                       broker.view
+GET     /api/broker/my                                    broker.view
+GET     /api/broker/active                                broker.view
+GET     /api/broker/providers                             broker.view
+GET     /api/broker/preferences                           broker.view
+PUT     /api/broker/preferences                           broker.edit
+POST    /api/broker/save                                  broker.edit
+POST    /api/broker/verify/{id}                           broker.edit
+POST    /api/broker/dhan/generate-token/{id}              broker.edit
+PUT     /api/broker/{id}/toggle                           broker.edit
+PUT     /api/broker/{id}/readonly                         broker.edit
+DELETE  /api/broker/{id}                                  broker.edit
+
+# ── My Logic: the Strategy Builder, own strategies only ───────────────────────
+GET     /api/scanner/catalogue                            my_logic.view
+GET     /api/scanner/strategies                           my_logic.view
+GET     /api/scanner/strategies/{id}                      my_logic.view
+POST    /api/scanner/scan                                 my_logic.view
+POST    /api/scanner/strategies/{id}/scan                 my_logic.view
+POST    /api/scanner/strategies                           my_logic.create
+POST    /api/scanner/strategies/{id}/duplicate            my_logic.create
+PUT     /api/scanner/strategies/{id}                      my_logic.edit
+PUT     /api/scanner/strategies/{id}/track                my_logic.edit
+DELETE  /api/scanner/strategies/{id}                      my_logic.delete
+GET     /api/strategy-builder/**                          strategy_tester.view
+*       /api/strategy-builder/**                          strategy_tester.edit
+
+# ── Reports and the people of an institute ────────────────────────────────────
+GET     /api/enterprise/reports/dashboard                 reports.view
+GET     /api/enterprise/reports/user-report               reports.view users.view|user_hierarchy.view|students.view
+GET     /api/enterprise/reports/subscription-report       users.view
+GET     /api/user-hierarchy/types                         user_hierarchy.view
+GET     /api/user-hierarchy/tree                          user_hierarchy.view
+GET     /api/user-hierarchy/summary                       user_hierarchy.view
+GET     /api/user-hierarchy/users                         user_hierarchy.view
+GET     /api/user-hierarchy/users/{id}                    user_hierarchy.view
+POST    /api/user-hierarchy/users                         user_hierarchy.create
+POST    /api/user-hierarchy/users/bulk                    user_hierarchy.create
+POST    /api/user-hierarchy/users/bulk/plan               user_hierarchy.edit
+POST    /api/user-hierarchy/users/bulk/suspend            user_hierarchy.edit
+POST    /api/user-hierarchy/users/{id}/suspend            user_hierarchy.edit
+POST    /api/user-hierarchy/users/{id}/activate           user_hierarchy.edit
+POST    /api/user-hierarchy/users/{id}/block              user_hierarchy.edit
+POST    /api/user-hierarchy/users/{id}/unlock             user_hierarchy.edit
+POST    /api/user-hierarchy/users/{id}/approve            user_hierarchy.edit
+POST    /api/user-hierarchy/users/{id}/reset-password     user_hierarchy.edit
+POST    /api/user-hierarchy/users/{id}/change-type        user_hierarchy.edit
+POST    /api/user-hierarchy/users/{id}/transfer           user_hierarchy.edit
+POST    /api/user-hierarchy/users/{id}/generate-api-key   user_hierarchy.edit
+
+GET     /api/login-activity                               login_activity.view
+
+GET     /api/institute/facilitators                       facilitators.view
+POST    /api/institute/facilitators                       facilitators.create
+PUT     /api/institute/facilitators/{id}                  facilitators.edit
+PUT     /api/institute/facilitators/{id}/status           facilitators.edit
+POST    /api/institute/facilitators/{id}/reset-password   facilitators.edit
+POST    /api/institute/facilitators/bulk                  facilitators.create
+GET     /api/institute/facilitators/template              facilitators.create
+GET     /api/institute/students                           students.view
+POST    /api/institute/students                           students.create
+PUT     /api/institute/students/{id}                      students.edit
+PUT     /api/institute/students/{id}/status               students.edit
+POST    /api/institute/students/{id}/reset-password       students.edit
+POST    /api/institute/students/bulk                      students.create
+GET     /api/institute/students/template                  students.create
+GET     /api/institute/mapping                            mapping.view
+PUT     /api/institute/mapping                            mapping.edit
+GET     /api/institute/mapping/history                    mapping.view
+GET     /api/facilitator/students                         my_students.view
+
+# ── Administrators only, from here down ───────────────────────────────────────
+GET     /api/institutes                                   users.view
+POST    /api/institutes                                   users.edit
+PUT     /api/institutes/{id}                              users.edit
+POST    /api/institutes/{id}/managers                     users.edit
+GET     /api/audit-log                                    audit_log.view
+GET     /api/access/**                                    permissions.view
+*       /api/access/**                                    permissions.edit
+GET     /api/tracker/breadth                              tracker.view
+GET     /api/tracker/market-health/**                     tracker.view
+GET     /api/tracker/export/market-health                 tracker.view
+GET     /api/tracker/opportunity-scanner                  tracker.view
+GET     /api/tracker/fno-volume-sell/**                   fno_signals.view
+GET     /api/tracker/stock-history                        stock_upload.view|strategy_tester.view
+GET     /api/tracker/**                                   stock_upload.view
+*       /api/tracker/**                                   stock_upload.edit
+GET     /api/data/**                                      data_warehouse.view
+*       /api/data/**                                      data_warehouse.edit
+GET     /api/users/**                                     users.view
+*       /api/users/**                                     users.edit
+GET     /api/admin/management/**                          users.view
+*       /api/admin/management/**                          users.edit
+GET     /api/admin/subscriptions/**                       users.view
+*       /api/admin/subscriptions/**                       users.edit
+*       /api/subscriptions/admin/**                       users.edit
+GET     /api/enterprise/compliance/**                     unusual_alerts.view
+GET     /api/api/indicators/**                            indicator.view
+*       /api/api/indicators/**                            indicator.edit
+GET     /api/api/admin/**                                 system.view
+*       /api/api/admin/**                                 system.edit
+GET     /api/admin/**                                     system.view
+*       /api/admin/**                                     system.edit
+GET     /api/sync/cache-stats                             system.view
+POST    /api/sync/run                                     system.edit
+POST    /api/live-prices/restart                          system.edit
+GET     /api/dashboard                                    other_tools.view
+GET     /api/sector-intelligence/**                       other_tools.view
+GET     /api/sr/**                                        other_tools.view
+GET     /api/ranking/**                                   other_tools.view
+*       /api/ranking/**                                   other_tools.edit
+GET     /api/agents/**                                    other_tools.view
+*       /api/agents/**                                    other_tools.edit
+GET     /api/enterprise/**                                other_tools.view
+*       /api/enterprise/**                                other_tools.edit
+GET     /api/paper-trades/**                              other_tools.view
+*       /api/paper-trades/**                              other_tools.edit
+GET     /api/strategies/**                                other_tools.view
+*       /api/strategies/**                                other_tools.edit
+GET     /api/subscriptions/**                             other_tools.view
+*       /api/subscriptions/**                             other_tools.edit
+GET     /api/watchlists/**                                other_tools.view
+*       /api/watchlists/**                                other_tools.edit
+GET     /api/notifications/**                             other_tools.view
+*       /api/notifications/**                             other_tools.edit

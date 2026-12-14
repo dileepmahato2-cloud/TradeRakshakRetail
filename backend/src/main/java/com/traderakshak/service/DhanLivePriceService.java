@@ -179,6 +179,23 @@ public class DhanLivePriceService {
     private final AtomicLong reconnectCount = new AtomicLong();
     private final AtomicLong lastTickMillis = new AtomicLong(0);
     private final AtomicLong lastConnectAttemptMillis = new AtomicLong(0);
+
+    // ── Refusals (2026-12-10) ────────────────────────────────────────────────
+    // At 14:46 on the server Dhan refused the feed's handshake, and the screen could only say
+    // "WebSocketHandshakeException": the HTTP status and Dhan's reason were thrown away, and the
+    // feed tried again every ~15 s (the watchdog ignored the back-off), which on a connection- or
+    // rate-limit refusal is exactly what keeps it refused. Now a refusal records Dhan's status and
+    // reason, asks Dhan's REST API whether the token itself still works, and then either stops
+    // (token rejected: retrying cannot help until it is renewed) or backs off 15 s -> 5 min.
+    /** No connection attempt before this (epoch ms), except a manual reconnect. */
+    private volatile long nextConnectAllowedMs = 0;
+    /** Refusals in a row since the last successful connection. */
+    private final AtomicLong refusalsInRow = new AtomicLong();
+    /** credential id + token fingerprint that Dhan rejected; cleared when the token changes. */
+    private volatile String rejectedTokenKey = null;
+    private final java.util.concurrent.atomic.AtomicBoolean reconnectPending =
+        new java.util.concurrent.atomic.AtomicBoolean(false);
+    private static final String DHAN_REST = "https://api.dhan.co/v2";
     private final AtomicReference<String> connectionStatus = new AtomicReference<>("DISCONNECTED");
     private final AtomicReference<String> websocketStatus = new AtomicReference<>("CLOSED");
     private final AtomicReference<String> apiStatus = new AtomicReference<>("UNKNOWN");
@@ -221,6 +238,9 @@ public class DhanLivePriceService {
 
     public void restart() {
         logEvent("RECONNECTING", "INFO", null, "Manual live price reconnect requested.", null);
+        nextConnectAllowedMs = 0;
+        refusalsInRow.set(0);
+        rejectedTokenKey = null;
         WebSocket ws = sockets.isEmpty() ? null : sockets.get(0);
         closeAllSockets("reconnect");
         if (ws != null) {
@@ -286,7 +306,7 @@ public class DhanLivePriceService {
                 if (ws != null) ws.abort();
             }
             long sinceAttempt = System.currentTimeMillis() - lastConnectAttemptMillis.get();
-            if (sinceAttempt > 10000) connectSafely();
+            if (sinceAttempt > 10000 && System.currentTimeMillis() >= nextConnectAllowedMs) connectSafely();
             return;
         }
         // Stock feed healthy; re-open a dropped index connection on its own slower schedule.
@@ -394,6 +414,16 @@ public class DhanLivePriceService {
                 return;
             }
             tokenExpiryReported.set(false);
+            if (System.currentTimeMillis() < nextConnectAllowedMs) return;
+            Optional<LiveCredential> cred = activeCredential();
+            if (rejectedTokenKey != null && cred.isPresent() && rejectedTokenKey.equals(tokenKey(cred.get()))) {
+                // Dhan said this exact token is no good. Trying it again cannot work; a renewed
+                // token has a different key and clears this on its own.
+                connectionStatus.set("DISCONNECTED");
+                websocketStatus.set("CLOSED");
+                apiStatus.set("TOKEN_INVALID");
+                return;
+            }
             ensureLivePriceSchema();
             connect();
         } catch (Exception e) {
@@ -463,6 +493,8 @@ public class DhanLivePriceService {
         if (credential.isEmpty()) {
             apiStatus.set("AUTHENTICATION_FAILED");
             lastApiError.set("No verified Dhan Client ID and Access Token found. Reconnect Dhan from Broker settings.");
+        } else if (rejectedTokenKey != null && rejectedTokenKey.equals(tokenKey(credential.get()))) {
+            apiStatus.set("TOKEN_INVALID");
         } else if (credential.get().expired()) {
             apiStatus.set("TOKEN_EXPIRED");
             lastApiError.set("Dhan token expired. Re-authenticate Dhan in Broker Connect.");
@@ -657,15 +689,30 @@ public class DhanLivePriceService {
         for (int c = 0; c < connections; c++) {
             List<DhanLiveInstrument> slice =
                 all.subList(c * MAX_CONNECTION_INSTRUMENTS, Math.min((c + 1) * MAX_CONNECTION_INSTRUMENTS, all.size()));
-            WebSocket ws = httpClient().newWebSocketBuilder()
-                .buildAsync(URI.create(uri), new FeedListener())
-                .join();
+            WebSocket ws;
+            try {
+                ws = httpClient().newWebSocketBuilder()
+                    .buildAsync(URI.create(uri), new FeedListener())
+                    .join();
+            } catch (java.util.concurrent.CompletionException ce) {
+                if (ce.getCause() instanceof java.net.http.WebSocketHandshakeException h) {
+                    int code = h.getResponse() == null ? -1 : h.getResponse().statusCode();
+                    Object body = h.getResponse() == null ? null : h.getResponse().body();
+                    handleRefusal(credential.get(), "the live feed connection was refused (HTTP " + code
+                        + (body == null || String.valueOf(body).isBlank() ? "" : ": " + abbreviate(String.valueOf(body), 160)) + ")",
+                        code == 401 || code == 403);
+                    return;
+                }
+                throw ce;
+            }
             sockets.add(ws);
             subscribeInstruments(ws, slice, REQUEST_SUBSCRIBE_QUOTE);
             log.info("Dhan live feed connection {}/{} subscribed {} instruments.", c + 1, connections, slice.size());
         }
         connectionStatus.set("CONNECTED");
         websocketStatus.set("OPEN");
+        refusalsInRow.set(0);
+        nextConnectAllowedMs = 0;
         if (subscribedIndexCount() > 0) openIndexSocket();
         // Clear the diagnosis that got us here.
         //
@@ -1042,10 +1089,19 @@ public class DhanLivePriceService {
                 return;
             }
             if (responseCode == RESPONSE_DISCONNECT) {
-                String reason = "Dhan disconnected feed. Code packet received.";
-                lastApiError.set(reason);
-                logEvent("WEBSOCKET_CLOSED", "WARN", null, reason, Map.of("responseCode", responseCode));
-                scheduleReconnect();
+                // Bytes 8-9 of the packet are Dhan's reason code (805 too many connections,
+                // 807 token expired, 808/809/810 token or client id invalid ...).
+                int reasonCode = messageLength >= 10 ? Short.toUnsignedInt(packet.getShort(8)) : -1;
+                String reason = "Dhan disconnected the feed: " + disconnectReason(reasonCode);
+                logEvent("WEBSOCKET_CLOSED", "WARN", null, reason, Map.of("responseCode", responseCode, "reasonCode", reasonCode));
+                Optional<LiveCredential> cred = activeCredential();
+                if (cred.isPresent()) {
+                    executor.execute(() -> handleRefusal(cred.get(), "Dhan disconnected the feed: " + disconnectReason(reasonCode),
+                        reasonCode >= 807 && reasonCode <= 810));
+                } else {
+                    lastApiError.set(reason);
+                    scheduleReconnect();
+                }
                 continue;
             }
             if (instrument == null) {
@@ -1284,7 +1340,86 @@ public class DhanLivePriceService {
         connectionStatus.set("RECONNECTING");
         websocketStatus.set("CLOSED");
         reconnectCount.incrementAndGet();
-        executor.schedule(this::connectSafely, Math.min(60, 5 + reconnectCount.get()), TimeUnit.SECONDS);
+        // One pending retry at a time: a dropped connection reports through onClose, onError and
+        // the disconnect packet, and each used to queue its own attempt.
+        if (!reconnectPending.compareAndSet(false, true)) return;
+        long waitMs = Math.max(nextConnectAllowedMs - System.currentTimeMillis(), 5_000L);
+        executor.schedule(() -> { reconnectPending.set(false); connectSafely(); }, waitMs, TimeUnit.MILLISECONDS);
+    }
+
+    private static String tokenKey(LiveCredential c) {
+        return c.id() + ":" + (c.accessToken() == null ? 0 : c.accessToken().hashCode());
+    }
+
+    private static String abbreviate(String s, int max) {
+        String t = s.replaceAll("\\s+", " ").trim();
+        return t.length() <= max ? t : t.substring(0, max) + "...";
+    }
+
+    /** Dhan's feed disconnection codes (Data API annexure). */
+    static String disconnectReason(int code) {
+        return switch (code) {
+            case 805 -> "code 805, too many connections or requests for this Dhan account";
+            case 806 -> "code 806, Data APIs are not subscribed on this Dhan account";
+            case 807 -> "code 807, the access token has expired";
+            case 808 -> "code 808, authentication failed (client ID or access token invalid)";
+            case 809 -> "code 809, the access token is invalid";
+            case 810 -> "code 810, the client ID is invalid";
+            case -1 -> "no reason code sent";
+            default -> "code " + code;
+        };
+    }
+
+    /**
+     * Dhan refused or dropped the feed. Ask its REST API whether the token still works, then
+     * either stop (token rejected) or back off and retry. {@code tokenSuspect} is the feed's own
+     * hint (HTTP 401/403, codes 807-810); the REST answer decides.
+     */
+    private void handleRefusal(LiveCredential cred, String what, boolean tokenSuspect) {
+        closeAllSockets("reconnect");
+        Integer rest = profileStatus(cred);
+        boolean tokenRejected = rest != null ? (rest == 401 || rest == 403) : tokenSuspect;
+        connectionStatus.set("DISCONNECTED");
+        websocketStatus.set("CLOSED");
+        if (tokenRejected) {
+            rejectedTokenKey = tokenKey(cred);
+            apiStatus.set("TOKEN_INVALID");
+            lastApiError.set("Dhan no longer accepts the saved access token: " + what
+                + (rest != null ? "; Dhan's account API also refused it (HTTP " + rest + ")" : "")
+                + ". The token has expired or was cancelled - generating a new Dhan token anywhere "
+                + "(Dhan web, another TradeRakshak install) can cancel this one. Open Broker and "
+                + "re-authenticate Dhan; the feed reconnects within 15 seconds.");
+            log.warn("[LiveFeed] {}", lastApiError.get());
+            logEvent("TOKEN_INVALID", "ERROR", null, lastApiError.get(), Map.of("restStatus", rest == null ? -1 : rest));
+            return;
+        }
+        long n = refusalsInRow.incrementAndGet();
+        long waitS = Math.min(300, 15L << Math.min(5, n - 1));         // 15, 30, 60, 120, 240, 300 s
+        nextConnectAllowedMs = System.currentTimeMillis() + waitS * 1000L;
+        apiStatus.set(rest != null && rest == 200 ? "AUTHENTICATION_SUCCESS" : "FAILED");
+        lastApiError.set("Dhan " + what.replaceFirst("^Dhan ", "")
+            + (rest != null && rest == 200 ? ". The access token is valid (checked with Dhan), so this is a feed-side "
+               + "refusal - most often too many live-feed connections for this Dhan account (Dhan allows 5, "
+               + "including other apps or installs using the same account) or connecting too often" : "")
+            + ". Retrying in " + waitS + " s (attempt " + n + ").");
+        log.warn("[LiveFeed] {}", lastApiError.get());
+        logEvent("CONNECTION_REFUSED", "WARN", null, lastApiError.get(), Map.of("restStatus", rest == null ? -1 : rest, "attempt", n));
+        scheduleReconnect();
+    }
+
+    /** HTTP status of Dhan's profile call with this token; null when Dhan could not be reached. */
+    private Integer profileStatus(LiveCredential cred) {
+        try {
+            java.net.http.HttpRequest req = java.net.http.HttpRequest.newBuilder(URI.create(DHAN_REST + "/profile"))
+                .timeout(java.time.Duration.ofSeconds(10))
+                .header("Accept", "application/json")
+                .header("access-token", cred.accessToken())
+                .header("client-id", cred.clientId())
+                .GET().build();
+            return httpClient().send(req, java.net.http.HttpResponse.BodyHandlers.discarding()).statusCode();
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private void logEvent(String type, String severity, DhanLiveInstrument instrument, String message, Object details) {
@@ -1387,12 +1522,7 @@ public class DhanLivePriceService {
     }
 
     private String decodeToken(String value) {
-        if (value == null || value.isBlank()) return "";
-        try {
-            return new String(Base64.getDecoder().decode(value), StandardCharsets.UTF_8);
-        } catch (Exception ignored) {
-            return dhanBrokerService.decode(value);
-        }
+        return dhanBrokerService.decode(value);
     }
 
     private String text(Object value) {
