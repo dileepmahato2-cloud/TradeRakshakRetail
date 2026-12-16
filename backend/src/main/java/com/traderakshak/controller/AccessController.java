@@ -26,7 +26,7 @@ public class AccessController {
     @GetMapping("/me")
     public ResponseEntity<ApiResponse<Map<String, Object>>> me(@AuthenticationPrincipal User user, jakarta.servlet.http.HttpServletRequest request,
             jakarta.servlet.http.HttpServletResponse response) {
-        screenFiles.pass(user, request, response);
+        screenFiles.pass(user, permissions.holdsAdminFunction(user), request, response);
         return ResponseEntity.ok(ApiResponse.ok(brand.applyTo(strategyBuilder.addTo(permissions.me(user)), user)));
     }
 

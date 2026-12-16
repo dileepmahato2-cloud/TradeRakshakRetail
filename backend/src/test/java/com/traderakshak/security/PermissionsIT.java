@@ -195,7 +195,7 @@ class PermissionsIT {
     }
 
     @Test
-    void changingARoleTakesEffectAtOnceAndAdminScreensCannotBeGiven() throws Exception {
+    void changingARoleTakesEffectAtOnceAndAnyScreenCanBeGiven() throws Exception {
         List<String> before = strings(data(facilitator, "/api/access/me").path("permissions"), null);
         assertEquals(403, call(facilitator, "GET", "/api/events", null).getStatus());
         List<String> more = new ArrayList<>(before);
@@ -207,17 +207,21 @@ class PermissionsIT {
         assertTrue(menu(facilitator).contains("Events Calendar"));
         assertFalse(strings(data(facilitator, "/api/access/me").path("permissions"), null).contains("journal.export"));
 
-        assertEquals(400, call(superAdmin, "PUT", role, "{\"allowed\":[\"data_warehouse.view\"]}").getStatus());
+        // Since 2026-12-16 an administrator screen can be given to any role; changing permissions cannot.
+        assertEquals(400, call(superAdmin, "PUT", role, "{\"allowed\":[\"permissions.view\",\"permissions.edit\"]}").getStatus());
         assertEquals(400, call(superAdmin, "PUT", role, "{\"allowed\":[\"no.such\"]}").getStatus());
         assertEquals(400, call(superAdmin, "PUT", role, "{}").getStatus(), "a missing list is not an empty one");
         assertEquals(400, call(superAdmin, "PUT", "/api/access/roles/SUPER_ADMIN", "{\"allowed\":[]}").getStatus());
-        assertEquals(400, call(superAdmin, "PUT", "/api/access/roles/ADMIN", "{\"allowed\":[\"permissions.view\",\"permissions.edit\"]}").getStatus());
-        // Only the super admin changes permissions, and a row written straight into the table gives nobody an admin screen.
-        assertEquals(403, call(admin, "PUT", role, "{\"allowed\":[]}").getStatus());
+        // An Admin gives and removes access too, but never on the Super Admin or Admin roles, and never the mode.
+        List<String> withWarehouse = new ArrayList<>(before);
+        withWarehouse.add("data_warehouse.view");
+        assertEquals(200, call(admin, "PUT", role, json.writeValueAsString(Map.of("allowed", withWarehouse))).getStatus());
+        assertTrue(permissions.can(facilitator, "data_warehouse.view"));
+        assertEquals(400, call(admin, "PUT", "/api/access/roles/ADMIN", "{\"allowed\":[\"permissions.view\"]}").getStatus());
         assertEquals(403, call(admin, "PUT", "/api/access/mode", "{\"mode\":\"LOG\"}").getStatus());
-        jdbc.update("INSERT INTO acl_role_permissions(role_code,permission_code) VALUES ('FACILITATOR','data_warehouse.view')");
         assertEquals(200, call(superAdmin, "PUT", "/api/access/mode", "{\"mode\":\"ENFORCE\"}").getStatus());
-        assertFalse(permissions.can(facilitator, "data_warehouse.view"));
+        // A login that cannot change permissions cannot give anything.
+        assertEquals(403, call(facilitator, "PUT", role, "{\"allowed\":[]}").getStatus());
 
         assertEquals(200, call(superAdmin, "PUT", role, json.writeValueAsString(Map.of("allowed", before))).getStatus());
         assertEquals(403, call(facilitator, "GET", "/api/events", null).getStatus());
@@ -233,7 +237,13 @@ class PermissionsIT {
         assertEquals(403, call(a, "GET", "/api/events", null).getStatus());
         assertEquals(403, call(b, "GET", "/api/scanner/strategies", null).getStatus());
         assertEquals(200, call(b, "GET", "/api/events", null).getStatus());
-        assertEquals(400, call(superAdmin, "PUT", path, "{\"overrides\":{\"system.view\":true}}").getStatus());
+        assertEquals(400, call(superAdmin, "PUT", path, "{\"overrides\":{\"permissions.edit\":true}}").getStatus());
+        assertEquals(200, call(superAdmin, "PUT", path, "{\"overrides\":{\"my_logic.view\":true,\"events.view\":false,\"fno_signals.view\":true}}").getStatus());
+        assertTrue(permissions.can(a, "fno_signals.view"), "an administrator screen can be given to one login");
+        assertTrue(data(a, "/api/access/me").path("permissions").toString().contains("fno_signals.view"));
+        assertEquals(400, call(admin, "PUT", "/api/access/users/" + superAdmin.getId(), "{\"overrides\":{}}").getStatus());
+        assertEquals(400, call(admin, "PUT", "/api/access/users/" + admin.getId(), "{\"overrides\":{}}").getStatus());
+        assertEquals(200, call(admin, "PUT", path, "{\"overrides\":{\"my_logic.view\":true,\"events.view\":false}}").getStatus(), "an Admin may change other logins");
         assertEquals(400, call(superAdmin, "PUT", "/api/access/users/" + superAdmin.getId(), "{\"overrides\":{\"events.view\":false}}").getStatus());
         JsonNode d = data(superAdmin, path);
         assertTrue(d.path("overrides").path("my_logic.view").asBoolean());

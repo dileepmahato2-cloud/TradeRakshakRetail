@@ -61,8 +61,15 @@ public class AdminScreenFiles extends OncePerRequestFilter {
     Set<String> files() { return files; }
 
     /** Called when the app asks who is signed in. */
-    public void pass(User user, HttpServletRequest request, HttpServletResponse response) {
-        boolean admin = AccessGuard.operator(user);
+    public void pass(User user, HttpServletRequest request, HttpServletResponse response) { pass(user, false, request, response); }
+
+    /**
+     * @param granted the login was given at least one administrator function (Permissions screen), so the screens
+     *                that function opens must load for them too. The data behind each screen stays guarded by
+     *                its own address rule.
+     */
+    public void pass(User user, boolean granted, HttpServletRequest request, HttpServletResponse response) {
+        boolean admin = granted || AccessGuard.operator(user);
         if (!admin && cookie(request) == null) return;
         response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(COOKIE, admin ? jwt.screensPass() : "").path("/").httpOnly(true).sameSite("Strict")
             .secure(request.isSecure()).maxAge(admin ? 24 * 3600 : 0).build().toString());

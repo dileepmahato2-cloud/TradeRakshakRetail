@@ -34,7 +34,9 @@ interface Row { module: string; label: string; adminOnly: boolean; codes: Record
 <div class="p-4 sm:p-6">
   <p class="text-sm text-slate-400 mb-4">
     Choose what each role can open and do. A change reaches an open browser within a minute.
-    @if (cat() && !canEdit()) { <strong>Only the Super Admin can change permissions.</strong> }
+    @if (cat() && !canEdit()) { <strong>Only the Super Admin and Admins can change permissions.</strong> }
+    @else if (cat() && !isSuper()) { Admins give what they hold themselves; the Super Admin and Admin roles stay with the Super Admin. }
+    Every screen and function can be given to any role or login; "Admin screen" only marks screens built for staff.
   </p>
 
   @if (error()) { <div class="card mb-4 text-sm text-red-400" role="alert">{{ error() }}</div> }
@@ -47,7 +49,7 @@ interface Row { module: string; label: string; adminOnly: boolean; codes: Record
         @if (c.mode === 'ENFORCE') { The server refuses anything a login has no permission for. }
         @else { Menus already follow these permissions, but the server only writes down what it would refuse. Check the list under "Refused requests", then switch on. }
       </span>
-      @if (canEdit()) {
+      @if (isSuper()) {
         <button class="btn-secondary text-sm" (click)="setMode(c.mode === 'ENFORCE' ? 'LOG' : 'ENFORCE')" [disabled]="busy()">
           {{ c.mode === 'ENFORCE' ? 'Back to watching only' : 'Start enforcing' }}</button>
       }
@@ -69,7 +71,7 @@ interface Row { module: string; label: string; adminOnly: boolean; codes: Record
         <div class="card">
           <div class="bar mb-3">
             <span class="text-sm flex-1 min-w-[220px]">{{ r.note }}</span>
-            @if (canEdit() && !r.locked) {
+            @if (roleEditable(r)) {
               <button class="btn-secondary text-sm" (click)="pickRole(r)" [disabled]="busy() || !changed()">Undo</button>
               <button class="btn-primary text-sm" (click)="saveRole()" [disabled]="busy() || !changed()">Save {{ r.label }}</button>
             }
@@ -79,12 +81,12 @@ interface Row { module: string; label: string; adminOnly: boolean; codes: Record
             <tbody>
               @for (m of rows(); track m.module) {
                 <tr>
-                  <td>{{ m.label }} @if (lockedFor(m, r.code)) { <span class="off text-xs" title="Administrator screens cannot be given to this role">&#128274; Admin only</span> }</td>
+                  <td>{{ m.label }} @if (m.adminOnly) { <span class="off text-xs" title="A screen built for staff. It can still be given to this role.">Admin screen</span> }</td>
                   @for (f of functions; track f) {
                     <td class="c">
                       @if (m.codes[f]; as code) {
                         <input type="checkbox" [attr.aria-label]="m.label + ': ' + f" [checked]="ticked().has(code)"
-                               [disabled]="!canEdit() || r.locked || lockedFor(m, r.code) || code === 'permissions.edit'" (change)="toggle(m, f)">
+                               [disabled]="!roleEditable(r) || !mayTick(code, r.code)" (change)="toggle(m, f)">
                       } @else { <span class="off">-</span> }
                     </td>
                   }
@@ -118,20 +120,19 @@ interface Row { module: string; label: string; adminOnly: boolean; codes: Record
             <span class="text-sm flex-1 min-w-[220px]"><strong>{{ u.name }}</strong>: "From role" follows {{ roleLabel(u.role) }}; Allow or Deny applies to this login only.</span>
             @if (canEdit() && !fixed(u)) { <button class="btn-primary text-sm" (click)="saveUser()" [disabled]="busy()">Save {{ u.name }}</button> }
           </div>
-          @if (fixed(u)) { <p class="text-sm off">This login's permissions cannot be changed.</p> }
+          @if (fixed(u)) { <p class="text-sm off">{{ u.role === 'ADMIN' && !isSuper() ? 'Only the Super Admin can change an Admin login.' : "This login's permissions cannot be changed." }}</p> }
           @else {
             <div class="wrap"><table class="table-base">
               <thead><tr><th>Screen</th>@for (f of functions; track f) { <th>{{ f | titlecase }}</th> }</tr></thead>
               <tbody>
                 @for (m of rows(); track m.module) {
-                  @if (!lockedFor(m, u.role)) {
-                    <tr><td>{{ m.label }}</td>
+                    <tr><td>{{ m.label }} @if (m.adminOnly) { <span class="off text-xs">Admin screen</span> }</td>
                       @for (f of functions; track f) {
                         <td>
                           @if (m.codes[f]; as code) {
-                            @if (code === 'permissions.edit') { <span class="off">Super Admin only</span> }
+                            @if (code === 'permissions.edit' && !mayTick(code, u.role)) { <span class="off">Super Admin and Admin only</span> }
                             @else {
-                              <select class="input pick" [attr.aria-label]="m.label + ': ' + f" [(ngModel)]="own[code]" [disabled]="!canEdit()">
+                              <select class="input pick" [attr.aria-label]="m.label + ': ' + f" [(ngModel)]="own[code]" [disabled]="!canEdit() || !mayTick(code, u.role)">
                                 <option value="">From role ({{ fromRole.has(code) ? 'yes' : 'no' }})</option>
                                 <option value="allow">Allow</option><option value="deny">Deny</option>
                               </select>
@@ -140,7 +141,6 @@ interface Row { module: string; label: string; adminOnly: boolean; codes: Record
                         </td>
                       }
                     </tr>
-                  }
                 }
               </tbody>
             </table></div>
@@ -154,7 +154,7 @@ interface Row { module: string; label: string; adminOnly: boolean; codes: Record
         <div class="bar mb-3">
           <span class="text-sm flex-1 min-w-[220px]">What logins asked for without having the permission. "Would refuse" means it was still let through.</span>
           <button class="btn-secondary text-sm" (click)="open('refused')">Refresh</button>
-          @if (canEdit()) { <button class="btn-secondary text-sm" (click)="clear()" [disabled]="busy() || !refusals().length">Clear list</button> }
+          @if (isSuper()) { <button class="btn-secondary text-sm" (click)="clear()" [disabled]="busy() || !refusals().length">Clear list</button> }
         </div>
         <div class="wrap"><table class="table-base">
           <thead><tr><th>Last time (IST)</th><th>Role</th><th>Result</th><th>Times</th><th>Request</th><th>Permission needed</th><th>Last login</th></tr></thead>
@@ -173,10 +173,10 @@ interface Row { module: string; label: string; adminOnly: boolean; codes: Record
 </div>`
 })
 export class PermissionsComponent implements OnInit {
-  readonly functions = ['view', 'create', 'edit', 'delete', 'export'];
+  readonly functions = ['view', 'create', 'edit', 'delete', 'export', 'approve', 'assign'];
   readonly tabs = [{ key: 'roles', label: 'Roles' }, { key: 'users', label: 'Single logins' }, { key: 'refused', label: 'Refused requests' }];
 
-  cat = signal<{ canEdit: boolean; mode: string; permissions: Permission[]; roles: Role[] } | null>(null);
+  cat = signal<{ canEdit: boolean; isSuper: boolean; grantable: string[]; mode: string; permissions: Permission[]; roles: Role[] } | null>(null);
   tab = signal('roles');
   roleCode = signal('RETAIL');
   ticked = signal<Set<string>>(new Set());
@@ -191,6 +191,8 @@ export class PermissionsComponent implements OnInit {
   fromRole = new Set<string>();
 
   canEdit = computed(() => !!this.cat()?.canEdit);
+  isSuper = computed(() => !!this.cat()?.isSuper);
+  grantable = computed(() => new Set(this.cat()?.grantable || []));
   role = computed(() => this.cat()?.roles.find(r => r.code === this.roleCode()) || null);
   rows = computed<Row[]>(() => {
     const out = new Map<string, Row>();
@@ -234,8 +236,15 @@ export class PermissionsComponent implements OnInit {
   }
 
   roleLabel(code: string): string { return this.cat()?.roles.find(r => r.code === code)?.label || code; }
-  lockedFor(m: Row, role: string): boolean { return m.adminOnly && role !== 'SUPER_ADMIN' && role !== 'ADMIN'; }
-  fixed(u: Login): boolean { return u.role === 'SUPER_ADMIN' || u.role === 'DISTRIBUTOR'; }
+  /** The Super Admin and Admin roles and logins are changed by the Super Admin only (the server says the same). */
+  private adminLevel(role: string): boolean { return role === 'SUPER_ADMIN' || role === 'ADMIN'; }
+  roleEditable(r: Role): boolean { return this.canEdit() && !r.locked && (this.isSuper() || !this.adminLevel(r.code)); }
+  /** Changing permissions goes only to Admins; anything else to anyone, if the person ticking holds it. */
+  mayTick(code: string, role: string): boolean {
+    if (code === 'permissions.edit' && role !== 'ADMIN') return false;
+    return this.grantable().has(code);
+  }
+  fixed(u: Login): boolean { return u.role === 'SUPER_ADMIN' || u.role === 'DISTRIBUTOR' || (u.role === 'ADMIN' && !this.isSuper()); }
 
   pickRole(r: Role) { this.roleCode.set(r.code); this.ticked.set(new Set(r.allowed)); }
 

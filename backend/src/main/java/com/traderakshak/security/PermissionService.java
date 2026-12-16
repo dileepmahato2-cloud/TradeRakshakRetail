@@ -20,15 +20,22 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 /**
- * What each login may do: the role's permissions, then the login's own overrides, then the two
- * rules nobody can tick away - a super admin always has everything, and an administrator-only
- * permission never reaches another role.
+ * What each login may do: the role's permissions, then the login's own overrides, then the rules
+ * nobody can tick away - a super admin always has everything, and changing permissions
+ * ({@code permissions.edit}) stays with the Super Admin and Admins.
+ *
+ * <p>Since 2026-12-16 any other function, administrator-only ones included, can be given to any role
+ * or login: the Super Admin gives anything; an Admin with {@code permissions.edit} gives what they
+ * hold, but cannot change the Super Admin or Admin roles or logins. Whose data a screen shows is still
+ * decided by the screen (own rows for users, all rows for staff), and institute logins still reach
+ * only the addresses in access/institute-data.txt, on delayed data.
  */
 @Service @RequiredArgsConstructor @Slf4j
 public class PermissionService {
@@ -125,9 +132,39 @@ public class PermissionService {
             .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
-    /** Changing permissions is the super admin's alone; administrator permissions stay with administrators. */
+    /** Changing permissions stays with the Super Admin and Admins; every other function may go to any role. */
     private static boolean mayHold(String role, Permission p) {
-        return SUPER.equals(role) || (!p.code.equals("permissions.edit") && (administrator(role) || !p.adminOnly));
+        return !p.code.equals(EDIT) || administrator(role);
+    }
+
+    private static final String EDIT = "permissions.edit";
+
+    /** Who may change role and login permissions: the Super Admin, and an Admin holding permissions.edit. */
+    public boolean mayGrant(User actor) {
+        return actor != null && (actor.isSuperAdmin() || (ADMIN.equals(roleOf(actor)) && can(actor, EDIT)));
+    }
+
+    private void requireGrant(User actor) { if (!mayGrant(actor)) throw AccessGuard.denied(); }
+
+    /** An Admin never changes the Super Admin or Admin roles or logins; only the Super Admin does. */
+    private static void requireReach(User actor, String role) {
+        if (!actor.isSuperAdmin() && administrator(role))
+            throw new TradeRakshakException("ACL-001", "Only the Super Admin can change the Super Admin and Admin permissions.");
+    }
+
+    /** What this login may tick on for others: everything for the Super Admin; what they hold, without permissions.edit, for an Admin. */
+    private Set<String> grantable(State s, User actor) {
+        if (actor.isSuperAdmin()) return s.permissions.keySet();
+        Set<String> mine = effective(s, roleOf(actor), actor.getId(), actor.getInstitutionId());
+        mine.remove(EDIT);
+        return mine;
+    }
+
+    /** True when this login holds at least one administrator function, given to them on the Permissions screen. */
+    public boolean holdsAdminFunction(User u) {
+        if (u == null) return false;
+        State s = state();
+        return of(u).stream().map(s.permissions::get).anyMatch(p -> p != null && p.adminOnly);
     }
 
     public boolean can(User u, String permission) { return u != null && of(u).contains(permission); }
@@ -217,7 +254,10 @@ public class PermissionService {
     public Map<String, Object> catalogue(User actor) {
         State s = load();
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("canEdit", actor.isSuperAdmin());
+        boolean canEdit = mayGrant(actor);
+        out.put("canEdit", canEdit);
+        out.put("isSuper", actor.isSuperAdmin());
+        out.put("grantable", canEdit ? new TreeSet<>(grantable(s, actor)) : Set.of());
         out.put("mode", s.enforcing ? "ENFORCE" : "LOG");
         out.put("permissions", s.permissions.values());
         out.put("roles", jdbc.queryForList("SELECT r.code,r.label,r.note,r.locked,(SELECT COUNT(*) FROM users u WHERE u.role_code=r.code) AS users "
@@ -231,14 +271,21 @@ public class PermissionService {
 
     @Transactional
     public void saveRole(User actor, String role, Collection<String> wanted) {
-        requireSuper(actor);
+        requireGrant(actor);
         List<Boolean> locked = jdbc.queryForList("SELECT locked FROM acl_roles WHERE code=?", Boolean.class, role);
         if (locked.isEmpty()) throw new TradeRakshakException("ACL-404", "Unknown role: " + role);
         if (locked.get(0)) throw new TradeRakshakException("ACL-001", "This role's permissions cannot be changed.");
+        requireReach(actor, role);
         State s = load();
-        Set<String> before = effective(s, role, null), after = new TreeSet<>();
+        Set<String> before = effective(s, role, null), after = new TreeSet<>(), allowed = grantable(s, actor);
+        // What the actor cannot give they cannot take away either: those stay as they were.
+        for (String c : before) if (!allowed.contains(c)) after.add(c);
         for (String c : wanted) {
             Permission p = givable(s, role, c);
+            if (!allowed.contains(c)) {
+                if (!before.contains(c)) throw new TradeRakshakException("ACL-004", "You do not hold " + p.label + " (" + c + "), so you cannot give it.");
+                continue;
+            }
             // Without View the rest of a module means nothing, so it goes too.
             String view = p.module + ".view";
             if (wanted.contains(view) || !s.permissions.containsKey(view)) after.add(c);
@@ -265,15 +312,25 @@ public class PermissionService {
     /** @param overrides permission to TRUE (allow) or FALSE (deny); anything left out follows the role. */
     @Transactional
     public void saveUser(User actor, User target, Map<String, Boolean> overrides) {
-        requireSuper(actor);
+        requireGrant(actor);
         String role = roleOf(target);
         if (SUPER.equals(role))
             throw new TradeRakshakException("ACL-001", "This login's permissions cannot be changed.");
+        requireReach(actor, role);
+        if (actor.getId().equals(target.getId()))
+            throw new TradeRakshakException("ACL-005", "You cannot change your own access.");
         State s = load();
-        overrides.forEach((c, allow) -> {
-            if (Boolean.TRUE.equals(allow)) givable(s, role, c); else known(s, c);
-        });
+        Set<String> allowed = grantable(s, actor);
         Map<String, Boolean> before = s.users.getOrDefault(target.getId(), Map.of());
+        overrides.forEach((c, allow) -> {
+            Permission p = Boolean.TRUE.equals(allow) ? givable(s, role, c) : known(s, c);
+            // An Admin may not hand out, nor clear, an override for something they do not hold.
+            if (!allowed.contains(c) && !Objects.equals(allow, before.get(c)))
+                throw new TradeRakshakException("ACL-004", "You do not hold " + p.label + " (" + c + "), so you cannot change it.");
+        });
+        for (Map.Entry<String, Boolean> e : before.entrySet())
+            if (!allowed.contains(e.getKey()) && !overrides.containsKey(e.getKey()))
+                throw new TradeRakshakException("ACL-004", "You do not hold " + e.getKey() + ", so you cannot change it.");
         jdbc.update("DELETE FROM acl_user_permissions WHERE user_id=?", target.getId());
         overrides.forEach((c, allow) -> {
             if (allow != null) jdbc.update("INSERT INTO acl_user_permissions(user_id,permission_code,allowed,updated_by) VALUES (?,?,?,?)",
@@ -327,14 +384,17 @@ public class PermissionService {
 
     // ── Institute ceiling ────────────────────────────────────────────────────
 
-    /** The permissions an institute may hold: the non-administrator ones (administrator permissions never reach institutes). */
+    /**
+     * The permissions an institute may hold: every function but changing permissions. Institute logins still
+     * reach only the addresses in access/institute-data.txt, on delayed data, whatever is ticked here.
+     */
     public Map<String, Object> ceiling(Long institutionId) {
         State s = load();
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("institution_id", institutionId);
         out.put("set", institutionId != null && s.ceilings.containsKey(institutionId));
         out.put("allowed", new TreeSet<>(institutionId == null ? Set.of() : s.ceilings.getOrDefault(institutionId, Set.of())));
-        out.put("permissions", s.permissions.values().stream().filter(p -> !p.adminOnly).map(p -> Map.of(
+        out.put("permissions", s.permissions.values().stream().filter(p -> !p.code.equals(EDIT)).map(p -> Map.of(
             "code", p.code, "module", p.module, "label", p.label, "function", p.function)).toList());
         out.put("institutes", jdbc.queryForList("SELECT id, name, COALESCE(status,'active') AS status FROM institutions WHERE id <> ? ORDER BY name", 1L));
         return out;
@@ -346,9 +406,17 @@ public class PermissionService {
         if (institutionId == null || institutionId == 1L) throw new TradeRakshakException("ACL-003", "Pick an institute.");
         State s = load();
         Set<String> before = new TreeSet<>(s.ceilings.getOrDefault(institutionId, Set.of())), after = new TreeSet<>();
+        Set<String> mine = grantable(s, actor);
+        // Clearing lets the institute's users follow their roles again, which only the Super Admin may decide.
+        if (clear && !actor.isSuperAdmin()) throw new TradeRakshakException("ACL-001", "Only the Super Admin can remove an institute's limit.");
+        if (!clear) for (String c : before) if (!mine.contains(c)) after.add(c);   // not theirs to take away
         if (!clear) for (String c : allowed) {
             Permission p = known(s, c);
-            if (p.adminOnly) throw new TradeRakshakException("ACL-002", p.label + " is for administrators only.");
+            if (c.equals(EDIT)) throw new TradeRakshakException("ACL-002", "Changing permissions cannot be given to an institute.");
+            if (!mine.contains(c)) {
+                if (!before.contains(c)) throw new TradeRakshakException("ACL-004", "You do not hold " + p.label + " (" + c + "), so you cannot give it.");
+                continue;
+            }
             String view = p.module + ".view";
             if (allowed.contains(view) || !s.permissions.containsKey(view)) after.add(c);
         }

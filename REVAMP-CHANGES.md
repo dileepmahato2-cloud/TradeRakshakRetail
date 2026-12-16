@@ -549,3 +549,16 @@ What changed
 Checks
 - Backend tests 970/970; `ng build --configuration production` OK; jar packaged with V100.
 - START.bat applied V100 to the local database; `/api/tracker/intel` returns `available: true`; the Strategy Builder and Market Intelligence screens were opened in the browser.
+
+## Admins give access to every function (2026-12-16)
+
+Owner's decision: the Super Admin can give any function to anyone; Admins can give and remove access too, within what they hold; an Institute Admin passes on to their facilitators and students only what the institute was given.
+
+What changed
+- `PermissionService`: "administrators only" no longer stops a function reaching other roles. Any role or login (Retail, Institute, Facilitator, Student, Staff, Distributor) can now be given Market Intelligence, F&O Volume Sell, Option Strike Price, Auto Buy & Sell, Strategy Tester, Data Warehouse and the rest. `permissions.edit` (changing permissions) can be held only by the Super Admin and Admins.
+- Who may grant: the Super Admin, and an Admin holding `permissions.edit`. An Admin gives only what they hold, never `permissions.edit`. They cannot change the Super Admin or Admin roles or logins, their own access, the watching/enforcing mode, or the refused-requests list, and they cannot remove an institute's limit. Anything an Admin does not hold stays as it was when they save.
+- Institute limit (ceiling): every function except `permissions.edit` can now be ticked. Institute logins still reach only the addresses in `access/institute-data.txt`, on 30-day delayed data, so a granted screen never shows them live prices.
+- `AdminScreenFiles`: a login given at least one administrator function now gets the screen-file pass, so a granted admin screen opens instead of failing to load. The data behind every screen is still checked per address.
+- `V101__admin_grants_access.sql`: the Admin role gets `permissions.edit`, `institute_ceiling.view/edit` and `employee_templates.view/edit/assign`. The Super Admin can untick any of them.
+- Permissions screen: the Approve and Assign columns were missing, so `data_hub.approve`, `distribution.approve` and `employee_templates.assign` could not be ticked; both columns now show. The lock badge is replaced by a plain "Admin screen" label. Admins see only what they may tick. The mode switch and "Clear list" show for the Super Admin only.
+- Unchanged by design: whose data a screen shows. A granted user sees their own rows; staff see everyone's. Approval actions that check the staff role also stay as they are.
