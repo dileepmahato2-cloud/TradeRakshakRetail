@@ -57,13 +57,26 @@ is missing.
    stored broker logins cannot be read and everyone signs in again.
 5. `sudo systemctl restart traderakshak` (or `./stop.sh` then `./start-server.sh`).
 6. Watch the start: `journalctl -u traderakshak -f`. Expect
-   `Successfully applied N migrations ... now at version v99`.
+   `Successfully applied N migrations ... now at version v102`.
 
 Migrations this release may apply (V81 to V99, whichever the server lacks):
 access control and roles (V81-V88), the 30-day data lag (V89-V90), sector snapshot (V91),
 accounts, ceiling and MFA (V92), generic broker (V93), Strategy Builder v2 (V94, undo script in
 `db/rollback/postgresql/V94__strategy_builder_v2_down.sql`), support desk and notifications (V95),
-white label and learning (V96), distributor network and income (V97-V98), paper trading (V99).
+white label and learning (V96), distributor network and income (V97-V98), paper trading (V99),
+Market Intelligence menu (V100), Admins grant access (V101), and two tables no earlier migration
+created: `student_fee_payments` (V95.1, runs before V96) and `dhan_symbol_overrides` (V102).
+
+### If a start stopped at V96 with `relation "student_fee_payments" does not exist`
+
+Releases built before the V95.1 fix stop there. Nothing was half-applied:
+PostgreSQL rolls the failed migration back. Check, then deploy this release as above:
+
+```bash
+sudo -u postgres psql -d traderakshak -c "SELECT version, success FROM flyway_schema_history ORDER BY installed_rank DESC LIMIT 3;"
+```
+The top row should be `95 | t`. If a row shows `f` (false), remove only that row before starting:
+`DELETE FROM flyway_schema_history WHERE success = false;` (after the backup in step 1).
 
 A populated database with **no** `flyway_schema_history` table stops at start on purpose
 (`baseline-on-migrate` is off in prod). Follow `DATABASE-RECOVERY.md` for the first baseline.

@@ -562,3 +562,20 @@ What changed
 - `V101__admin_grants_access.sql`: the Admin role gets `permissions.edit`, `institute_ceiling.view/edit` and `employee_templates.view/edit/assign`. The Super Admin can untick any of them.
 - Permissions screen: the Approve and Assign columns were missing, so `data_hub.approve`, `distribution.approve` and `employee_templates.assign` could not be ticked; both columns now show. The lock badge is replaced by a plain "Admin screen" label. Admins see only what they may tick. The mode switch and "Clear list" show for the Super Admin only.
 - Unchanged by design: whose data a screen shows. A granted user sees their own rows; staff see everyone's. Approval actions that check the staff role also stay as they are.
+
+## Server start failed at V96: missing table (2026-12-16)
+
+What happened
+- The server stopped at V96 with `relation "student_fee_payments" does not exist`. No migration had ever created that table. Development databases had it from an older build, so V96 and all 970 tests passed locally.
+- Running every migration on an empty database reproduced the failure at V96. Comparing that database with the development one found one more table the code uses that nobody creates: `dhan_symbol_overrides` (Dhan backfill symbol corrections). The other tables found only on the development database are either created at startup by `SymbolSchemaGuard` or not used by any code.
+
+What changed
+- `V95_1__student_fee_payments_table.sql`: creates the table if missing, as it was before V96. It runs before V96 on a server at V95 and on a fresh install. On a database already past V96 it runs late (out-of-order, allowed in dev and prod) and changes nothing.
+- `V102__dhan_symbol_overrides_table.sql`: creates that table if missing, with its unique key.
+- V96 itself is unchanged, so databases that already applied it still validate.
+- `deploy/DEPLOY.md`: upgrade target is now V102, plus what to do after a start that stopped at V96.
+
+Checks
+- Empty database: all 103 migrations applied, now at v102.
+- Database stopped at V95 (like the server): 8 migrations applied, V95.1 before V96, now at v102.
+- Laptop-style database at V99: V95.1 applied out of order, then V100-V102; no change to the existing table.
