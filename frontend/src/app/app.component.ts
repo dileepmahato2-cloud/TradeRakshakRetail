@@ -52,8 +52,8 @@ import { ThemeService, ThemeChoice } from './core/services/theme.service';
           } @else {
           <span class="brand-mark" aria-hidden="true">
             <svg viewBox="0 0 24 24" class="w-[18px] h-[18px]">
-              <path d="M12 2.5l7.5 2.8v5.6c0 4.7-3.2 8.8-7.5 10.3-4.3-1.5-7.5-5.6-7.5-10.3V5.3z" fill="rgba(7,11,21,.22)" stroke="#1a1204" stroke-width="1.6" stroke-linejoin="round"/>
-              <path d="M8 13.6l2.7-2.7 1.9 1.9 3.5-4" fill="none" stroke="#1a1204" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M12 2.5l7.5 2.8v5.6c0 4.7-3.2 8.8-7.5 10.3-4.3-1.5-7.5-5.6-7.5-10.3V5.3z" fill="rgba(255,255,255,.14)" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/>
+              <path d="M8 13.6l2.7-2.7 1.9 1.9 3.5-4" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
           </span>
           <span class="min-w-0 leading-tight">

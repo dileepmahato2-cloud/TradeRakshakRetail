@@ -229,8 +229,8 @@ public class PermissionService {
             if (parent == null) {
                 list(sections.computeIfAbsent((String) r.get("section"), s -> new LinkedHashMap<>(Map.of("label", s))), "items").add(item);
                 parents.put((String) r.get("menu_key"), item);
-                // Administrators land on Stock Upload as they always have; others on their first page.
-                if (home == null || route.equals("/stock-tracker")) home = route;
+                // Everyone lands on Home when they hold it (revamp, UI prototype); otherwise on their first page.
+                if (home == null || route.equals("/home")) home = route;
             } else if (parents.containsKey(parent)) {
                 list(parents.get(parent), "children").add(item);
             }

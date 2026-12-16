@@ -12,7 +12,7 @@ import { environment } from '../../../environments/environment';
   styles: [`
     :host{display:block;min-height:100vh;background:var(--bg);color:var(--text)}
     .page{padding:20px;max-width:100%}
-    .hero{background:linear-gradient(120deg,var(--surface-raised),var(--bg-0d2e37, #0d2e37));border:1px solid var(--border-strong);border-top:3px solid var(--bd-16d6a4, #16d6a4);border-radius:8px;padding:18px;margin-bottom:14px}
+    .hero{background:none;border:0;padding:0 0 4px;margin-bottom:14px}
     .title{font-size:24px;font-weight:900;color:var(--tx-ffffff, #fff)}
     .subtle{color:var(--text-muted);font-size:12px}
     .layout{display:grid;grid-template-columns:220px 1fr;gap:0;min-height:calc(100vh - 140px)}

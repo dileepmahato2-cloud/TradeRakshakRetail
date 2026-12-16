@@ -80,6 +80,9 @@ POST    /api/support/issue/{id}/reopen                    signed_in
 POST    /api/support/issue/{id}/rating                    signed_in
 GET     /api/support/{kind}/{id}                          signed_in
 POST    /api/support/{kind}/{id}/comments                 signed_in
+# Revamp: Home page figures, scoped from the account (platform, institute or own)
+GET     /api/home/summary                                 dashboard.view
+
 # Phase 6: notification centre (own notices only)
 GET     /api/notification-center                          notifications.view
 GET     /api/notification-center/unread-count             notifications.view

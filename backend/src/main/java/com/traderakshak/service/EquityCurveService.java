@@ -623,7 +623,9 @@ public class EquityCurveService {
             List<JournalPnl.Point> one = JournalPnl.curve(rows, List.of(paper ? "PAPER" : "MANUAL"),
                 paper ? JournalPnl.SEGMENTS : List.of(s), m, "ALL");
             Map<String, Object> v = new LinkedHashMap<>();
-            v.put("value", one.isEmpty() ? 0.0 : one.get(one.size() - 1).value());
+            // No trades is a real 0; a day that could not be priced stays null. (A bare 0.0 here unboxed the
+            // null and threw, so the whole equity curve failed with a 500.)
+            v.put("value", one.isEmpty() ? Double.valueOf(0.0) : one.get(one.size() - 1).value());
             v.put("selected", paper ? ty.contains("PAPER") : ty.contains("MANUAL") && sg.contains(s));
             strip.put(s, v);
         }

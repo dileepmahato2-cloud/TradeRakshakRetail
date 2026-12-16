@@ -6,7 +6,7 @@ export type AppliedTheme = 'light' | 'dark';
 /** localStorage key. index.html reads the same key before Angular starts, so keep them in step. */
 export const THEME_STORAGE_KEY = 'tr_theme';
 /** A fresh browser opens in the light theme. */
-export const DEFAULT_THEME: ThemeChoice = 'light';
+export const DEFAULT_THEME: ThemeChoice = 'dark';
 
 /**
  * The colour theme. The choice is per browser (localStorage), applied as data-theme on <html>;

@@ -1,18 +1,18 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <title>TradeRakshak™ v11.5</title>
   <base href="/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#ffffff">
+  <meta name="theme-color" content="#121b2e">
   <!-- Apply the saved theme before anything draws (ThemeService takes over once Angular starts).
        Same key and default as src/app/core/services/theme.service.ts. -->
   <script>
     (function () {
       var t = 'light';
       try {
-        var c = localStorage.getItem('tr_theme') || 'light';
+        var c = localStorage.getItem('tr_theme') || 'dark';
         t = c === 'system'
           ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
           : (c === 'dark' ? 'dark' : 'light');

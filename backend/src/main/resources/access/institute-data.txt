@@ -25,6 +25,7 @@ GET     /api/broker/list                                   none
 GET     /api/sync/status                                   none
 GET     /api/access/me                                     none
 GET     /api/tracker/data-lag                              none
+GET     /api/home/summary                                  none
 GET     /api/users/me                                      none
 PUT     /api/users/me                                      none
 GET     /api/user-hierarchy/my-permissions                 none

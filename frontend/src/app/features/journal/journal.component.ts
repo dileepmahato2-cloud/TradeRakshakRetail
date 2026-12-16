@@ -118,8 +118,8 @@ type JournalView = 'all' | 'open' | 'record' | 'sync';
 <div class="journal-page" style="min-height:100vh;color:var(--text);padding:20px;">
 
   @if (view()==='all') {
-  <section style="background:linear-gradient(120deg,var(--surface-raised),var(--bg-0d2e37, #0d2e37));border:1px solid var(--border-strong);
-                  border-top:3px solid var(--bd-16d6a4, #16d6a4);border-radius:8px;padding:18px 22px;margin-bottom:14px;">
+  <section style="background:none;border:0;
+                  padding:0 0 4px;margin-bottom:14px;">
     <div style="color:var(--tx-5ff5cd, #5ff5cd);font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;">
       Trade Journal
     </div>

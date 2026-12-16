@@ -70,7 +70,7 @@ const ACTIVITIES: { key: RoleKey; field: RoleField; label: string; hint: string;
   imports: [CommonModule, FormsModule],
   styles: [`
     :host{display:block}.page{min-height:100vh;background:var(--bg-deep);color:var(--text);padding:22px}
-    .hero{background:linear-gradient(120deg,var(--surface-raised),var(--bg-0d2e37, #0d2e37));border:1px solid var(--border-strong);border-top:3px solid var(--bd-16d6a4, #16d6a4);border-radius:8px;padding:22px 24px;margin-bottom:16px}
+    .hero{background:none;border:0;padding:0 0 4px;margin-bottom:16px}
     .eyebrow{color:var(--tx-5ff5cd, #5ff5cd);font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
     h1{color:var(--tx-ffffff, #fff);font-size:28px;font-weight:800;margin:5px 0 8px}h2{color:var(--tx-ffffff, #fff);font-size:17px;font-weight:800;margin:0}
     h3{color:var(--tx-ffffff, #fff);font-size:14px;font-weight:800;margin:0}

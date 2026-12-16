@@ -176,22 +176,22 @@ class PermissionsIT {
 
     @Test
     void theSidebarFollowsTheRole() throws Exception {
-        assertEquals(List.of("Dashboard", "Qualified Stocks", "Trading", "Trade Journal", "Profit & Loss", "Events Calendar", "Broker", "Reports", "Profile", "Issues", "Feedback"), menu(retail));
-        assertEquals(List.of("Dashboard", "Trading", "Trade Journal", "Profit & Loss", "Events Calendar", "Profile", "Issues", "Feedback"), menu(student));
-        assertEquals(List.of("Dashboard", "Reports", "Facilitators", "Students", "Mapping", "Login Activity", "Profile", "Issues", "Feedback"), menu(institute));
-        assertEquals(List.of("Dashboard", "My Students", "Login Activity", "Profile", "Issues", "Feedback"), menu(facilitator));
-        assertEquals(List.of("Profile"), menu(staff));
-        List<String> all = List.of("Stock Tracker Dashboard", "Qualified Stocks", "Stock Upload", "Trading", "Trade Journal", "Profit & Loss", "Data Warehouse", "Events Calendar",
-            "Broker", "Reports", "F&O Volume Sell", "Option Strike Price", "Auto Buy & Sell", "Strategy Builder", "Strategy Tester", "User Hierarchy", "Unusual Alerts",
-            "Users", "Institutes", "Permissions", "Login Activity", "Audit Log", "Indicator Engine", "Profile", "Issues", "Feedback");
+        assertEquals(List.of("Home", "Qualified Stocks", "Trading", "Paper Portfolio", "FII / DII", "Trade Journal", "Profit & Loss", "Events Calendar", "Broker", "Broker Connections", "Reports", "Notifications", "My Requests", "Profile", "Two-factor", "Issues", "Feedback"), menu(retail));
+        assertEquals(List.of("Home", "Trading", "Paper Portfolio", "Trade Journal", "Profit & Loss", "Events Calendar", "Notifications", "My Requests", "Profile", "Two-factor", "Issues", "Feedback", "My Learning"), menu(student));
+        assertEquals(List.of("Home", "Reports", "Facilitators", "Students", "Mapping", "Login Activity", "Notifications", "My Requests", "Profile", "Two-factor", "Issues", "Feedback", "Brand", "Courses & Batches", "My Learning", "Fee Records"), menu(institute));
+        assertEquals(List.of("Home", "My Students", "Login Activity", "Notifications", "My Requests", "Profile", "Two-factor", "Issues", "Feedback", "Courses & Batches", "My Learning"), menu(facilitator));
+        assertEquals(List.of("FII / DII", "Notifications", "My Requests", "Profile", "Two-factor"), menu(staff));
+        List<String> all = List.of("Home", "Market Intelligence", "Qualified Stocks", "Stock Upload", "Trading", "Paper Portfolio", "Trade Journal", "Profit & Loss", "Data Warehouse", "Events Calendar", "Broker", "Reports", "F&O Volume Sell", "Option Strike Price", "Auto Buy & Sell", "Strategy Builder", "Strategy Tester", "User Hierarchy", "Accounts", "Employee Templates", "Institute Ceiling", "Market Data Hub", "Unusual Alerts", "System Issue Desk", "Feedback Desk", "Data Lag", "White Label", "Distribution", "Users", "Institutes", "Permissions", "Login Activity", "Audit Log", "Indicator Engine", "Profile", "Issues", "Feedback");
         assertEquals(all, menu(superAdmin));
         assertEquals(all, menu(admin));
-        assertEquals("/stock-tracker", data(admin, "/api/access/me").path("home").asText());
+        assertEquals("/home", data(admin, "/api/access/me").path("home").asText());
         assertEquals("/home", data(retail, "/api/access/me").path("home").asText());
-        assertEquals("/profile", data(staff, "/api/access/me").path("home").asText());
+        assertEquals("/fii-dii", data(staff, "/api/access/me").path("home").asText());
         // Sync with Broker needs a broker connection, which a student does not have.
-        JsonNode items = data(student, "/api/access/me").path("menu").get(0).path("items");
-        assertEquals(List.of("All Trade Details", "Open Manual Positions", "Record Trade"), strings(items.get(2).path("children"), "label"));
+        JsonNode journal = StreamSupport.stream(data(student, "/api/access/me").path("menu").spliterator(), false)
+            .flatMap(g -> StreamSupport.stream(g.path("items").spliterator(), false))
+            .filter(i -> "Trade Journal".equals(i.path("label").asText())).findFirst().orElseThrow();
+        assertEquals(List.of("All Trade Details", "Open Manual Positions", "Record Trade"), strings(journal.path("children"), "label"));
     }
 
     @Test

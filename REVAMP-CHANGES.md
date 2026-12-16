@@ -579,3 +579,24 @@ Checks
 - Empty database: all 103 migrations applied, now at v102.
 - Database stopped at V95 (like the server): 8 migrations applied, V95.1 before V96, now at v102.
 - Laptop-style database at V99: V95.1 applied out of order, then V100-V102; no change to the existing table.
+
+## Re-skin of every screen to the UI prototype, and Home for every role (2026-12-16)
+- Built: the whole app now uses the approved prototype's look (TradeRakshak_UI_XHTML): dark navy shell, flat panels with a hairline, solid blue buttons, teal up / red down / amber warning, one page-title style. Every role, administrators included, now opens on Home: greeting, figures for its scope, market-condition cards with sparklines, events and quick links.
+- How: through the shared layer, not screen by screen, so no screen's logic changed.
+  - `global.css`: the dark and light tokens set to the prototype palette; cards, buttons, inputs, tables (zebra rows, panel2 header), badges, sidebar (active item filled blue), top bar and the first `h1` in the page area restyled.
+  - New `tools/theme-dark-map.js` writes `theme-dark-map.css` (added to angular.json): 49 navy shades that screens wrote themselves now point at the matching rank in the new palette, the dark-theme twin of theme-light-map.css. Re-run it after adding colours to a component.
+  - Default theme is now Dark (the prototype's). Anyone who chose Light keeps it.
+  - The gradient title banners on Trading, Broker, Users, Events, Journal and P&L are replaced by the plain heading.
+  - Phone top bar: the session chip is hidden below 640 px, so the bell no longer falls off the screen (open since Phase 6). The data chip stays.
+- Home:
+  - New `GET /api/home/summary` (HomeController; parameterised queries; endpoints.txt `dashboard.view`; institute-data.txt `none`, it returns no market data). It returns platform figures for Super Admin and Admin and institute figures for an institute admin; nothing for others. The scope comes from the account. A figure that cannot be read is null with a reason, never 0.
+  - Market cards read the existing `/api/tracker/intel`, so institute logins get the delayed view the server decides.
+  - V103: the existing Home item (`/home`, `dashboard.view`) is renamed from Dashboard to Home, put first in its own section and shown to administrators. PermissionService now lands everyone who holds it on `/home` (administrators used to land on Stock Upload). Notifications and My Requests move from sort 5 to 185/186; sort 5 had tied with the old Dashboard entry, so the Settings group could come straight after Home.
+- Also fixed: the Journal equity curve returned 500 when a day could not be priced (`EquityCurveService`: `0.0 : value()` unboxed a null). An empty breakdown is 0; an unpriced one is now null and shows "—".
+- Checked: backend tests 970/970; PermissionsIT 12/12 (its menu lists were stale since Phases 6-9 and are updated to the real menus; staff now land on FII/DII, their first page); `ng build --configuration production` passes. V103 applied to the local database. Screenshots on desktop of Home, Stock Upload, Trading, Data Warehouse, Qualified Stocks, Journal, Users, P&L, Broker, Events, Auto Buy & Sell, F&O Volume Sell, Option Strike Price, Strategy Tester, Reports, Market Data Hub and Permissions; Home and Trading on a 375 px phone; Home in the light theme.
+- NOT done:
+  - Screens were not each opened at every role. Screens not opened today (Learning, White Label, Distributor, Institute people) get the same shared layer and were not looked at.
+  - The sidebar keeps the app's own groups; the prototype's exact menu order was not copied, because the menu comes from acl_menu_items and the screens differ.
+  - Tab bars still differ per screen (pills on some, boxes on others).
+  - Some bright one-off colours inside screens (gradient icons, green buttons) keep their own colour.
+  - Not checked with an Admin or institute login in the browser (only Super Admin); the scopes are covered by the server code and PermissionsIT.
