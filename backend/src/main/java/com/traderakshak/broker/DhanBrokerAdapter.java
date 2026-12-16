@@ -113,8 +113,14 @@ public class DhanBrokerAdapter implements AuthenticationProvider, OrderExecution
 
     // ── Order execution (moved from TradingController.submitRealOrder) ───────
 
+    /** Backstop for the kill switch: every real order passes here, whichever path sent it. */
+    @org.springframework.beans.factory.annotation.Autowired @org.springframework.context.annotation.Lazy
+    private com.traderakshak.service.KillSwitchService killSwitch;
+
     @Override
     public OrderResult placeOrder(BrokerAccount account, OrderRequest req) throws BrokerException {
+        var stopped = killSwitch.blockedFor(null, "DHAN", account.credentialId());
+        if (stopped.isPresent()) throw new BrokerException("TRADING-KILL-SWITCH", stopped.get());
         Instrument ins = resolveInstrument(req.symbol(), req.securityIdHint(), req.exchangeSegmentHint());
         if (ins == null) {
             throw new BrokerException("TRADING-MAPPING", "Dhan mapping missing for " + req.symbol()

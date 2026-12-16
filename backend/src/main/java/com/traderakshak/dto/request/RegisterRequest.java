@@ -9,4 +9,6 @@ public class RegisterRequest {
     private String mobile;
     @NotBlank private String pan;
     private boolean consent;
+    /** Optional distributor referral code (design v5 section 13); ties this customer to one distributor. */
+    @Size(max = 20) private String referralCode;
 }

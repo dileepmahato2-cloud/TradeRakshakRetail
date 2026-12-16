@@ -8,6 +8,8 @@ export const routes: Routes = [
   { path: '', pathMatch: 'full', canActivate: [authGuard, homeGuard], children: [] },
   { path: 'login',    loadComponent: () => import('./features/auth/login/login.component').then(m => m.LoginComponent) },
   { path: 'register', loadComponent: () => import('./features/auth/register/register.component').then(m => m.RegisterComponent) },
+  // Public: the QR code on a certificate PDF opens this page.
+  { path: 'verify/:token', loadComponent: () => import('./features/learning/verify-certificate.component').then(m => m.VerifyCertificateComponent) },
   { path: 'change-password', canActivate: [authGuard], loadComponent: () => import('./features/auth/change-password/change-password.component').then(m => m.ChangePasswordComponent) },
   {
     path: '',
@@ -79,6 +81,7 @@ export const routes: Routes = [
       { path: 'admin/institute-ceiling', data: { perm: 'institute_ceiling.view' }, loadComponent: () => import('./features/accounts/institute-ceiling.component').then(m => m.InstituteCeilingComponent) },
       { path: 'two-factor',         data: { perm: 'profile.view' }, loadComponent: () => import('./features/security/two-factor.component').then(m => m.TwoFactorComponent) },
       { path: 'admin/data-lag',      data: { perm: 'data_lag.view' }, loadComponent: () => import('./features/data-lag/data-lag-settings.component').then(m => m.DataLagSettingsComponent) },
+      { path: 'admin/kill-switch',   data: { perm: 'kill_switch.view' }, loadComponent: () => import('./features/kill-switch/kill-switch.component').then(m => m.KillSwitchComponent) },
       { path: 'admin/feature-config', data: { perm: 'system.view' }, loadComponent: () => import('./features/admin-feature-config/admin-feature-config.component').then(m => m.AdminFeatureConfigComponent) },
       // ── User Notification Settings ──────────────────────────────────────────
       { path: 'notifications',        loadComponent: () => import('./features/notification-settings/notification-settings.component').then(m => m.NotificationSettingsComponent) },

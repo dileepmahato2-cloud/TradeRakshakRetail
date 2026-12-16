@@ -28,7 +28,10 @@ import { StatementViewComponent } from './statement-view.component';
     @if (!d.node) { <div class="tcard p-4 text-sm">You are not in the distributor network yet. The TradeRakshak team adds you and gives you a referral code.</div> }
     @else {
       <div class="kpis">
-        <div class="tcard p-3"><div class="text-xs muted">Referral code</div><div class="text-lg font-bold"><code>{{ d.node.referral_code }}</code></div><div class="text-xs muted">Level {{ d.node.level }}{{ d.node.upline ? ' · upline ' + d.node.upline : '' }}{{ d.node.status !== 'ACTIVE' ? ' · ⚠ ' + d.node.status : '' }}</div></div>
+        <div class="tcard p-3"><div class="text-xs muted">Referral code</div><div class="text-lg font-bold"><code>{{ d.node.referral_code }}</code></div>
+          <div class="text-xs mt-1" style="overflow-wrap:anywhere">Sign-up link: <code>{{ link(d.node.referral_code) }}</code>
+            <button class="btn-link underline ml-1" type="button" (click)="copy(link(d.node.referral_code))">{{ copied ? '✓ Copied' : 'Copy' }}</button></div>
+          <div class="text-xs muted">People who sign up with your code are yours; their payments book your income automatically.</div><div class="text-xs muted">Level {{ d.node.level }}{{ d.node.upline ? ' · upline ' + d.node.upline : '' }}{{ d.node.status !== 'ACTIVE' ? ' · ⚠ ' + d.node.status : '' }}</div></div>
         <div class="tcard p-3"><div class="text-xs muted">⏳ Held</div><div class="text-lg font-bold">₹{{ d.totals.held | number:'1.2-2' }}</div><div class="text-xs muted">waiting for the hold period</div></div>
         <div class="tcard p-3"><div class="text-xs muted">✓ Released, not yet stated</div><div class="text-lg font-bold">₹{{ d.totals.released | number:'1.2-2' }}</div><div class="text-xs muted">goes on your next statement</div></div>
         <div class="tcard p-3"><div class="text-xs muted">On statements</div><div class="text-lg font-bold">₹{{ d.totals.stated | number:'1.2-2' }}</div><div class="text-xs muted">gross, before TDS</div></div>
@@ -78,6 +81,9 @@ import { StatementViewComponent } from './statement-view.component';
 </div>`
 })
 export class MyIncomeComponent implements OnInit {
+  copied = false;
+  link(code: string): string { return `${location.origin}/register?ref=${encodeURIComponent(code)}`; }
+  copy(text: string): void { navigator.clipboard?.writeText(text).then(() => { this.copied = true; setTimeout(() => this.copied = false, 2000); }); }
   d = signal<any>(null); res = signal<any>(null); stmt = signal<any>(null); msg = signal('');
   c: any = { event: 'SALE' };
   constructor(private api: ApiService) {}

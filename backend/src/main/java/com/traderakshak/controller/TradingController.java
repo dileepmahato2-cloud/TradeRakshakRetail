@@ -68,6 +68,10 @@ public class TradingController {
 
     @PersistenceContext
     private EntityManager em;
+
+    /** The global and personal kill switch (design v5 6.8). Field-injected to leave the constructor alone. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.traderakshak.service.KillSwitchService killSwitch;
     private final DemoAccountService demoAccount;
     private final BrokerFundsService brokerFunds;
     private final com.traderakshak.security.SecretCipher secretCipher;
@@ -1298,6 +1302,14 @@ public class TradingController {
                 "Real order adapter for " + broker[2] + " is not enabled yet.", String.valueOf(broker[2]), "", req);
             journal(user, req, "REAL", side, symbol, integer(req.get("quantity"), 0), "BUY".equals(side) ? dbl(req.get("price"), 0) : 0, "SELL".equals(side) ? dbl(req.get("price"), 0) : 0, 0, "Failed Trade", "Broker Adapter", "Real adapter is not enabled for " + broker[2] + ".");
             return ResponseEntity.badRequest().body(ApiResponse.error("TRADING-ADAPTER", "This broker connection is saved, but real order placement adapter is not enabled yet."));
+        }
+        // Kill switch: all trading, this broker, this saved connection, or the user's own switch.
+        java.util.Optional<String> stopped = killSwitch.blockedFor(user.getId(), brokerName, ((Number) broker[0]).longValue());
+        if (stopped.isPresent()) {
+            audit(user, text(req.get("strategyKey")), text(req.get("strategyName")), "REAL", "KILL_SWITCH", symbol, side, "rejected",
+                stopped.get(), String.valueOf(broker[2]), "", req);
+            journal(user, req, "REAL", side, symbol, integer(req.get("quantity"), 0), "BUY".equals(side) ? dbl(req.get("price"), 0) : 0, "SELL".equals(side) ? dbl(req.get("price"), 0) : 0, 0, "Blocked Trade", "Kill Switch", stopped.get());
+            return ResponseEntity.badRequest().body(ApiResponse.error("TRADING-KILL-SWITCH", stopped.get()));
         }
         int quantity = integer(req.get("quantity"), 1);
         if (quantity <= 0) {

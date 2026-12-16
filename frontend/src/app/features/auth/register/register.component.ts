@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
 
 @Component({
@@ -65,6 +65,11 @@ import { AuthService } from '../../../core/services/auth.service';
             <input type="password" [(ngModel)]="form.password" name="password" required minlength="8"
               class="input auth-input" />
           </div>
+          <div class="col-span-2">
+            <label class="block text-sm text-slate-400 mb-1" for="ref">Referral code (optional)</label>
+            <input id="ref" type="text" [(ngModel)]="form.referralCode" name="referralCode" maxlength="20"
+              class="input auth-input uppercase" placeholder="From the person who introduced you" />
+          </div>
         </div>
 
         <div class="mb-6">
@@ -93,7 +98,7 @@ import { AuthService } from '../../../core/services/auth.service';
   `
 })
 export class RegisterComponent {
-  form = { name: '', email: '', mobile: '', pan: '', password: '', consent: false };
+  form = { name: '', email: '', mobile: '', pan: '', password: '', consent: false, referralCode: '' };
   loading = signal(false);
   error   = signal('');
   success = signal('');
@@ -101,13 +106,16 @@ export class RegisterComponent {
   /** null while the server is being asked. */
   open    = signal<boolean | null>(null);
 
-  constructor(private auth: AuthService, private router: Router) {
+  constructor(private auth: AuthService, private router: Router, route: ActivatedRoute) {
     this.auth.registrationOpen().subscribe(open => this.open.set(open));
+    // A distributor's sign-up link carries the code: /register?ref=ABC123
+    const ref = route.snapshot.queryParamMap.get('ref');
+    if (ref && /^[A-Za-z0-9]{4,20}$/.test(ref)) this.form.referralCode = ref.toUpperCase();
   }
 
   onRegister() {
     this.loading.set(true); this.error.set(''); this.success.set('');
-    this.auth.register({ ...this.form, pan: this.form.pan.toUpperCase() }).subscribe({
+    this.auth.register({ ...this.form, pan: this.form.pan.toUpperCase(), referralCode: this.form.referralCode.trim().toUpperCase() || null }).subscribe({
       next: res => {
         this.success.set('Registration successful! Redirecting…');
         setTimeout(() => this.router.navigate(['/']), 1500);

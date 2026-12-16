@@ -1,7 +1,9 @@
 import { Component, OnDestroy, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { HttpClient } from '@angular/common/http';
 import { ApiService } from '../../core/services/api.service';
+import { environment } from '../../../environments/environment';
 
 /**
  * My Learning (Phase 7): the student's courses, lessons, timed tests, live classes, certificates and facilitator
@@ -141,7 +143,7 @@ import { ApiService } from '../../core/services/api.service';
   }
 
   @if (view === 'cert' && cert(); as c) {
-    <div class="flex gap-2 no-print"><button class="btn-secondary" (click)="back()">‹ Back</button><button class="btn-primary" (click)="print()">Print</button></div>
+    <div class="flex gap-2 no-print"><button class="btn-secondary" (click)="back()">‹ Back</button><button class="btn-secondary" (click)="pdf()">⤓ Download PDF</button><button class="btn-primary" (click)="print()">Print</button></div>
     <div class="cert space-y-4">
       <div class="text-sm uppercase tracking-widest muted">Certificate of completion</div>
       <div class="text-lg">{{ c.institute }}</div>
@@ -161,7 +163,8 @@ export class MyLearningComponent implements OnInit, OnDestroy {
   error = signal(''); msg = signal(''); busy = signal(false); left = signal(0);
   lesson: any = null; answers: Record<string, number> = {}; courseId = 0;
   private timer?: ReturnType<typeof setInterval>; private deadline = 0; private prev: 'home' | 'course' = 'home';
-  constructor(private api: ApiService) {}
+  certId = 0;
+  constructor(private api: ApiService, private http: HttpClient) {}
   ngOnInit() { this.loadHome(); }
   ngOnDestroy() { this.stopTimer(); }
   loadHome() { this.api.get<any>('/learning/my').subscribe({ next: r => this.home.set(r.data), error: e => this.error.set(e?.error?.message || 'Your courses could not be loaded.') }); }
@@ -191,7 +194,14 @@ export class MyLearningComponent implements OnInit, OnDestroy {
   }
   showCert(id: number) {
     this.prev = this.view === 'course' ? 'course' : 'home';
-    this.api.get<any>(`/learning/certificates/${id}`).subscribe({ next: r => { this.cert.set(r.data); this.view = 'cert'; } });
+    this.api.get<any>(`/learning/certificates/${id}`).subscribe({ next: r => { this.cert.set(r.data); this.certId = id; this.view = 'cert'; } });
   }
   print() { window.print(); }
+  /** The PDF needs the sign-in header, so it is fetched and saved rather than opened as a plain link. */
+  pdf() {
+    const id = this.certId; if (!id) return;
+    this.http.get(`${environment.apiUrl}/learning/certificates/${id}/pdf`, { responseType: 'blob' }).subscribe({
+      next: b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `certificate-${id}.pdf`; a.click(); URL.revokeObjectURL(a.href); },
+      error: () => alert('The PDF could not be made. Try Print instead.') });
+  }
 }

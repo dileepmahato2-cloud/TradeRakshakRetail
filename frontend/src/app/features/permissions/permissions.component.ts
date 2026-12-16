@@ -145,6 +145,20 @@ interface Row { module: string; label: string; adminOnly: boolean; codes: Record
               </tbody>
             </table></div>
           }
+          @if (isSuper() && insts(); as ia) {
+            @if (ia.platformLogin && u.role !== 'SUPER_ADMIN') {
+              <div class="mt-4 space-y-2">
+                <div class="text-sm"><strong>Institutes</strong> — {{ ia.assigned.length ? 'limited to the ticked institutes.' : (u.role === 'ADMIN' ? 'none ticked: not limited.' : 'none ticked: brand setup opens no institute.') }}
+                  <span class="off text-xs">Used by White Label (brand-setup staff work on assigned institutes only).</span></div>
+                <div class="flex flex-wrap gap-3">
+                  @for (i of ia.institutes; track i.id) {
+                    <label class="text-sm"><input type="checkbox" [checked]="ia.assigned.includes(i.id)" (change)="toggleInst(i.id, $any($event.target).checked)"> {{ i.name }}</label>
+                  } @empty { <span class="off text-sm">No institutes yet.</span> }
+                </div>
+                <button class="btn-secondary text-sm" (click)="saveInsts()" [disabled]="busy()">Save institutes for {{ u.name }}</button>
+              </div>
+            }
+          }
         </div>
       }
     }
@@ -269,8 +283,24 @@ export class PermissionsComponent implements OnInit {
     });
   }
 
+  readonly insts = signal<{ assigned: number[]; institutes: { id: number; name: string }[]; platformLogin: boolean } | null>(null);
+
+  toggleInst(id: number, on: boolean) {
+    const ia = this.insts(); if (!ia) return;
+    const assigned = on ? [...new Set([...ia.assigned, id])] : ia.assigned.filter(x => x !== id);
+    this.insts.set({ ...ia, assigned });
+  }
+
+  saveInsts() {
+    const u = this.login(), ia = this.insts();
+    if (!u || !ia) return;
+    this.call(this.api.put(`/access/users/${u.id}/institutes`, { ids: ia.assigned }), r => { this.insts.set(r.data); this.message.set(`${u.name}: institutes saved.`); });
+  }
+
   pickUser(u: Login) {
     this.message.set('');
+    this.insts.set(null);
+    if (this.isSuper()) this.api.get<any>(`/access/users/${u.id}/institutes`).subscribe({ next: r => this.insts.set(r.data), error: () => {} });
     this.call(this.api.get(`/access/users/${u.id}`), r => {
       this.fromRole = new Set(r.data.fromRole);
       this.own = {};

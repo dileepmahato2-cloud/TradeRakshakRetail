@@ -73,6 +73,9 @@ public class BrokerController {
 
     /** Which broker does what. */
     private final BrokerRegistry brokerRegistry;
+    /** Security notices (design v5 12.1): in-app always, email always; lazy so it cannot change start-up order. */
+    @org.springframework.beans.factory.annotation.Autowired @org.springframework.context.annotation.Lazy
+    private com.traderakshak.service.support.NotificationCenterService notices;
     private final com.traderakshak.security.SecretCipher secretCipher;
     private final BrokerPreferenceService brokerPreferences;
 
@@ -604,6 +607,8 @@ public class BrokerController {
                         "Credentials added for " + label);
                     return n;
                 });
+                notices.notify(user.getId(), "SECURITY_BROKER_CONNECTED", "A broker connection was added",
+                    "A " + req.getBrokerName() + " connection was added to your account. If this was not you, contact support at once.", "/broker");
                 return ResponseEntity.ok(ApiResponse.ok(
                     "Broker credentials saved. Click 'Verify Connection' to test.",
                     Map.of("broker", req.getBrokerName(), "label", label, "action", "created")));

@@ -600,3 +600,78 @@ Checks
   - Tab bars still differ per screen (pills on some, boxes on others).
   - Some bright one-off colours inside screens (gradient icons, green buttons) keep their own colour.
   - Not checked with an Admin or institute login in the browser (only Super Admin); the scopes are covered by the server code and PermissionsIT.
+
+## Open features finished (2026-12-16)
+Built every open feature that needed no outside decision. New migrations V104–V108; no old migration was edited. Every new address is in endpoints.txt and institute-data.txt (all `none`: no market data), and every new screen selector is in admin-screens.txt.
+
+**Trading kill switch (V104)**
+- New table trading_kill_switch with four scopes: whole platform, one broker, one connection, one user. New permissions kill_switch.view and kill_switch.edit, and a menu item at /admin/kill-switch.
+- `KillSwitchService.blockedFor` fails closed: if the check cannot be read, the order is stopped. Real orders check it in TradingController and in DhanBrokerAdapter.placeOrder.
+- Only a Super Admin stops other people. A user can stop their own real orders from the Trading screen (app-my-kill-switch), and only when they hold real_trading.create.
+- When a platform or broker switch goes on or off, the owners of the affected active broker connections are told.
+- Trading itself stays OFF behind its feature flag.
+
+**Notification delivery (V105)**
+- Nine categories, each with its own email and SMS defaults. SECURITY is mandatory and cannot be switched off.
+- Each person sets preferences per category, and quiet hours are honoured (except for Security).
+- Repeat notices are dropped: the same notice within 10 minutes, or within 30 days when it carries an explicit key. A category sends at most 20 per hour per person.
+- Email goes through a queue every 60 s. Rows are claimed with SKIP LOCKED. Four or more due emails go as one summary. Retries wait 2, 10, 30 and 120 minutes, then the row is marked FAILED. With no SMTP server set, rows end as NOT_CONFIGURED.
+- New tabs on the Notifications screen: Preferences, and a Delivery log that only admins holding notification_delivery.view can open.
+- Security notices are now sent for a password change and for a new broker connection.
+- SMS rows are queued but not sent: no SMS provider is chosen.
+
+**Market-data backup, restore and archive-clear (V106)**
+- Backups are files in {app.storage.backup-dir}/market-data. Each is encrypted (AES-256-CTR) and signed (HMAC-SHA-256), with keys derived from the local credential key. A manifest is written beside each file.
+- Six tables can be backed up. The candle tables can be filtered by symbol, segment and timeframe.
+- Verify checks the signature, the SHA-256 and the row count.
+- Restore has a dry run and two modes:
+  - MERGE adds only missing rows.
+  - REPLACE swaps the whole selection, in one transaction.
+- Archive-and-clear takes a backup and verifies it, then deletes. If the deleted count differs from the backup's row count, it rolls back.
+- Restore and archive-clear go through the existing Data Hub approval, so a second person must approve them.
+- New "Backup & restore" tab in the Market Data Hub.
+
+**Referral income**
+- Sign-up takes an optional referral code. It is filled from ?ref= in the link, and an unknown code is refused.
+- Every successful payment books the distributor's income automatically: the first payment as SALE, later ones as RENEWAL. A payment is never booked twice. The booking never blocks the payment, and every booking or skip is audited.
+- My Income shows the distributor's sign-up link with a copy button.
+- Payouts, Form 16A and TDS are not built; they wait on the bank and the tax adviser.
+
+**White-label scope (V107)**
+- New switch institutions.white_label_allowed, off by default. It was switched on for the platform and for institutes that already had a brand.
+- An institute's own brand shows only when the switch is on, and only a Super Admin can change it.
+- New table acl_user_institutes: a Super Admin can give platform staff a list of institutes. Staff holding white_label.edit then work only on those, never on the platform brand; staff with no list work on all.
+- Known gap: this staff list is enforced only on brand setup so far.
+
+**Certificates as PDF with a QR code**
+- New `GET /api/learning/certificates/{id}/pdf` (same access as viewing the certificate). It produces a hand-written A4 PDF with a QR code that opens the public check page /verify/{token}. That page needs no sign-in and shows genuine or withdrawn, name, course, institute and date.
+- My Learning has a Download PDF button next to Print.
+- Library added: com.google.zxing:core 3.5.3, to draw the QR code. It has no dependencies of its own; writing a QR encoder by hand (Reed–Solomon codes and masking) would be error-prone. The PDF itself needs no library.
+- Known gap: the PDF uses the built-in Helvetica font, so letters outside Western European (for example Devanagari) print as "?". Print from the browser still shows them correctly.
+
+**Support desk extras (V108; design TradeRakshak_Feedback_SystemIssue_Design FR-09, FR-10, FR-14)**
+- Known problems: the issue desk opens a banner, optionally linked to an SI number. It shows on everyone's My Requests page with "This affects me too". Resolving the problem tells every follower once.
+- Merge: the issue desk can close an open issue as a duplicate of another open one, using the existing merged_into column. Its raiser is told which number to follow, the other issue gets a staff note, and the action is audited. Rules:
+  - a stale version is refused (409);
+  - a merged or closed issue cannot be merged again;
+  - an issue cannot be merged into itself.
+- Reports (`GET /api/support/desk/reports?days=`, from 7 to 365, default 90; sample requests are left out). Each desk sees only its own part:
+  - issues: weekly volume, SLA compliance per priority (response and resolution in time), the age of open issues, reopen rate, merged count, top modules and satisfaction by week;
+  - feedback: weekly volume, categories, modules and rating trend.
+
+**Checks**
+- Backend: 980 tests, 0 failures. New: NotificationDeliveryServiceTest, MarketBackupFileTest and CertificatePdfTest. The certificate test decodes the QR code back and checks the PDF offsets.
+- PermissionsIT: 18 of 18 pass, against its own database in ENFORCE mode. New tests cover the kill switch, notices, backup → archive → restore, referral booking, white-label scope, and incidents/merge/reports.
+- `ng build --configuration production` passes.
+- Deployed locally with START.bat.
+
+**Still waiting on outside decisions (not built)**
+- Live logic check (legal).
+- Learner identity check (legal and SMS).
+- Protected video (hosting).
+- Angel One, Fyers and Groww adapters, and Zerodha/Upstox browser sign-in (API keys).
+- SMS sending (provider).
+- Payouts, Form 16A and TDS (bank and tax adviser).
+- Custom domains (DNS and TLS).
+- Hourly backtests (data).
+- Malware scanning of attachments (scanner).

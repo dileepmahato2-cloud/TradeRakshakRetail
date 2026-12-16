@@ -21,6 +21,8 @@ import java.util.Map;
 public class SupportDeskController {
 
     private final SupportDeskService desk;
+
+    private final com.traderakshak.service.support.SupportExtrasService extras;
     private final com.traderakshak.service.support.SupportExcelService excel;
 
     @GetMapping("/options")
@@ -104,6 +106,43 @@ public class SupportDeskController {
             .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + name + "\"")
             .contentType(org.springframework.http.MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
             .body(body);
+    }
+
+    // ── Known incidents (FR-10), merge (FR-09), reports (FR-14) ───────────────────
+
+    @GetMapping("/incidents")
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> incidents(@AuthenticationPrincipal User u) { return ResponseEntity.ok(ApiResponse.ok(extras.active(u))); }
+
+    @PostMapping("/incidents/{id}/follow")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> follow(@PathVariable long id, @RequestBody Map<String, Object> body, @AuthenticationPrincipal User u) {
+        boolean on = !Boolean.FALSE.equals(body.get("follow"));
+        return ResponseEntity.ok(ApiResponse.ok(on ? "You will be told when it is fixed." : "You no longer follow it.", extras.follow(u, id, on)));
+    }
+
+    @GetMapping("/desk/incidents")
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> allIncidents(@AuthenticationPrincipal User u) { return ResponseEntity.ok(ApiResponse.ok(extras.all(u))); }
+
+    @PostMapping("/desk/incidents")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> openIncident(@RequestBody Map<String, Object> body, @AuthenticationPrincipal User u) {
+        return ResponseEntity.ok(ApiResponse.ok("The banner is showing to everyone.", extras.open(u, body)));
+    }
+
+    @PostMapping("/desk/incidents/{id}/resolve")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> resolveIncident(@PathVariable long id, @RequestBody Map<String, Object> body, @AuthenticationPrincipal User u) {
+        Map<String, Object> r = extras.resolve(u, id, body.get("resolution") == null ? null : String.valueOf(body.get("resolution")));
+        return ResponseEntity.ok(ApiResponse.ok("Resolved; " + r.get("told") + " follower(s) told.", r));
+    }
+
+    @PostMapping("/desk/issue/{id}/merge")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> merge(@PathVariable long id, @RequestBody Map<String, Object> body, @AuthenticationPrincipal User u) {
+        Map<String, Object> r = extras.merge(u, id, body.get("into") == null ? null : String.valueOf(body.get("into")),
+            body.get("version") instanceof Number n ? n.intValue() : -1);
+        return ResponseEntity.ok(ApiResponse.ok("Merged into " + r.get("merged_into") + "; the raiser was told.", r));
+    }
+
+    @GetMapping("/desk/reports")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> reports(@RequestParam(defaultValue = "90") int days, @AuthenticationPrincipal User u) {
+        return ResponseEntity.ok(ApiResponse.ok(extras.reports(u, days)));
     }
 
     @GetMapping("/sla")

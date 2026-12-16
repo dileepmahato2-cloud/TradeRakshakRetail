@@ -73,6 +73,18 @@ public class LearningController {
         return ok(learning.submit(u, id, answers));
     }
     @GetMapping("/certificates/{id}") public ResponseEntity<ApiResponse<Map<String, Object>>> certificate(@PathVariable long id, @AuthenticationPrincipal User u) { return ok(learning.certificate(u, id)); }
+    /** The certificate as a PDF with a QR code to the public check page; same access as viewing it. */
+    @GetMapping("/certificates/{id}/pdf")
+    public ResponseEntity<byte[]> certificatePdf(@PathVariable long id, @AuthenticationPrincipal User u) {
+        Map<String, Object> c = learning.certificate(u, id);
+        String base = org.springframework.web.servlet.support.ServletUriComponentsBuilder.fromCurrentContextPath().build().toUriString().replaceAll("/api/?$", "");
+        String url = base + "/verify/" + c.get("verification_token");
+        String file = String.valueOf(c.get("certificate_number")).replaceAll("[^A-Za-z0-9-]", "") + ".pdf";
+        return ResponseEntity.ok().contentType(org.springframework.http.MediaType.APPLICATION_PDF)
+            .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + file + "\"")
+            .body(com.traderakshak.service.learning.CertificatePdf.render(c, url));
+    }
+
     @GetMapping("/certificates/verify/{token}") public ResponseEntity<ApiResponse<Map<String, Object>>> verify(@PathVariable String token) { return ok(learning.verify(token)); }
 
     // ── Fees ──

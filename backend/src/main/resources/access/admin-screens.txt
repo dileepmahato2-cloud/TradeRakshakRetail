@@ -44,3 +44,4 @@ app-watchlist
 app-support-desk
 app-white-label
 app-distribution-admin
+app-kill-switch

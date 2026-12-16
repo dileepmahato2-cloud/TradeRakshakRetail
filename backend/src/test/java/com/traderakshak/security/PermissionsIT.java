@@ -58,6 +58,7 @@ class PermissionsIT {
         Path dir = Files.createTempDirectory("tr-permissions");
         r.add("spring.datasource.url", () -> HOST + DB);
         r.add("app.storage.data-dir", dir::toString);
+        r.add("app.storage.backup-dir", () -> dir.resolve("backups").toString());
         r.add("app.security.key-dir", () -> dir.resolve("keys").toString());
     }
 
@@ -70,6 +71,11 @@ class PermissionsIT {
     @Autowired PasswordEncoder encoder;
     @Autowired ObjectMapper json;
     @Autowired PermissionService permissions;
+    @Autowired com.traderakshak.service.KillSwitchService killSwitch;
+    @Autowired com.traderakshak.service.support.NotificationCenterService notices;
+    @Autowired com.traderakshak.service.support.NotificationDeliveryService delivery;
+    @Autowired com.traderakshak.service.MarketBackupService backups;
+    @Autowired com.traderakshak.service.AppConfigService config;
 
     User superAdmin, admin, retail, institute, facilitator, student, staff;
 
@@ -181,7 +187,7 @@ class PermissionsIT {
         assertEquals(List.of("Home", "Reports", "Facilitators", "Students", "Mapping", "Login Activity", "Notifications", "My Requests", "Profile", "Two-factor", "Issues", "Feedback", "Brand", "Courses & Batches", "My Learning", "Fee Records"), menu(institute));
         assertEquals(List.of("Home", "My Students", "Login Activity", "Notifications", "My Requests", "Profile", "Two-factor", "Issues", "Feedback", "Courses & Batches", "My Learning"), menu(facilitator));
         assertEquals(List.of("FII / DII", "Notifications", "My Requests", "Profile", "Two-factor"), menu(staff));
-        List<String> all = List.of("Home", "Market Intelligence", "Qualified Stocks", "Stock Upload", "Trading", "Paper Portfolio", "Trade Journal", "Profit & Loss", "Data Warehouse", "Events Calendar", "Broker", "Reports", "F&O Volume Sell", "Option Strike Price", "Auto Buy & Sell", "Strategy Builder", "Strategy Tester", "User Hierarchy", "Accounts", "Employee Templates", "Institute Ceiling", "Market Data Hub", "Unusual Alerts", "System Issue Desk", "Feedback Desk", "Data Lag", "White Label", "Distribution", "Users", "Institutes", "Permissions", "Login Activity", "Audit Log", "Indicator Engine", "Profile", "Issues", "Feedback");
+        List<String> all = List.of("Home", "Market Intelligence", "Qualified Stocks", "Stock Upload", "Trading", "Paper Portfolio", "Trade Journal", "Profit & Loss", "Data Warehouse", "Events Calendar", "Broker", "Reports", "F&O Volume Sell", "Option Strike Price", "Auto Buy & Sell", "Strategy Builder", "Strategy Tester", "User Hierarchy", "Accounts", "Employee Templates", "Institute Ceiling", "Market Data Hub", "Unusual Alerts", "System Issue Desk", "Feedback Desk", "Data Lag", "Kill Switch", "White Label", "Distribution", "Users", "Institutes", "Permissions", "Login Activity", "Audit Log", "Indicator Engine", "Profile", "Issues", "Feedback");
         assertEquals(all, menu(superAdmin));
         assertEquals(all, menu(admin));
         assertEquals("/home", data(admin, "/api/access/me").path("home").asText());
@@ -321,5 +327,246 @@ class PermissionsIT {
     void thePermissionTablesAreNotInTheTableBrowser() throws Exception {
         assertFalse(call(superAdmin, "GET", "/api/data/backend-tables", null).getContentAsString().contains("acl_"));
         assertNotEquals(200, call(admin, "POST", "/api/data/backend-tables/acl_mode/clean", null).getStatus());
+    }
+    @Test
+    void theKillSwitchStopsRealOrdersAndOnlyTheSuperAdminStopsOthers() throws Exception {
+        String ks = "/api/trading/kill-switch";
+        // Anyone may stop their own real orders; a target they send for someone else is ignored.
+        assertEquals(200, call(retail, "POST", ks, "{\"scope\":\"USER\",\"target\":\"" + student.getId() + "\",\"reason\":\"mine\"}").getStatus());
+        assertTrue(killSwitch.blockedFor(retail.getId(), "DHAN", 1L).isPresent());
+        assertTrue(killSwitch.blockedFor(student.getId(), "DHAN", 1L).isEmpty());
+        assertFalse(data(retail, ks).path("mine").isNull());
+
+        // Stopping others needs kill_switch.edit: an Admin may look, not switch; a trader may do neither.
+        assertEquals(403, call(admin, "POST", ks, "{\"scope\":\"ALL\",\"reason\":\"x\"}").getStatus());
+        assertEquals(403, call(retail, "POST", ks, "{\"scope\":\"ALL\",\"reason\":\"x\"}").getStatus());
+        assertTrue(data(admin, ks).path("canView").asBoolean());
+        assertFalse(data(admin, ks).path("canEdit").asBoolean());
+        assertFalse(data(retail, ks).path("canView").asBoolean());
+        assertTrue(data(retail, ks).path("live").isMissingNode());
+
+        // The Super Admin stops one broker; other brokers carry on. A second identical switch and a blank reason are refused.
+        assertEquals(400, call(superAdmin, "POST", ks, "{\"scope\":\"ALL\",\"reason\":\" \"}").getStatus());
+        assertEquals(200, call(superAdmin, "POST", ks, "{\"scope\":\"BROKER\",\"target\":\"DHAN\",\"reason\":\"outage\"}").getStatus());
+        assertEquals(400, call(superAdmin, "POST", ks, "{\"scope\":\"BROKER\",\"target\":\"DHAN\",\"reason\":\"again\"}").getStatus());
+        assertTrue(killSwitch.blockedFor(student.getId(), "dhan", 5L).isPresent());
+        assertTrue(killSwitch.blockedFor(student.getId(), "FYERS", 5L).isEmpty());
+
+        // Only the Super Admin switches it off; the trader switches their own back on. Both rows stay as history.
+        long broker = jdbc.queryForObject("SELECT id FROM trading_kill_switch WHERE scope='BROKER' AND cleared_at IS NULL", Long.class);
+        long mine = jdbc.queryForObject("SELECT id FROM trading_kill_switch WHERE scope='USER' AND cleared_at IS NULL", Long.class);
+        assertEquals(403, call(retail, "POST", ks + "/" + broker + "/off", null).getStatus());
+        assertEquals(403, call(student, "POST", ks + "/" + mine + "/off", null).getStatus());
+        assertEquals(200, call(superAdmin, "POST", ks + "/" + broker + "/off", "{\"note\":\"back\"}").getStatus());
+        assertEquals(200, call(retail, "POST", ks + "/" + mine + "/off", null).getStatus());
+        assertTrue(killSwitch.blockedFor(retail.getId(), "DHAN", 1L).isEmpty());
+        assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM trading_kill_switch WHERE cleared_at IS NOT NULL", Integer.class));
+        assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM audit_log WHERE action='KILL_SWITCH_OFF'", Integer.class));
+    }
+    @Test
+    void noticesAreDedupedQueuedByPreferenceAndLoggedForAdminsOnly() throws Exception {
+        String nc = "/api/notification-center";
+        jdbc.update("DELETE FROM notification_delivery_log WHERE user_id = ?", student.getId().intValue());
+        // The same event twice within the window is one notice, and one queued email (Learning is email-off by default).
+        notices.notify(student.getId(), "SUPPORT_TEST", "Hello", "Body", "/notification-center");
+        notices.notify(student.getId(), "SUPPORT_TEST", "Hello", "Body", "/notification-center");
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM notification_delivery_log WHERE user_id = ? AND channel = 'IN_APP'", Integer.class, student.getId().intValue()));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM notification_delivery_log WHERE user_id = ? AND channel = 'EMAIL' AND status = 'QUEUED'", Integer.class, student.getId().intValue()));
+        notices.notify(student.getId(), "LEARNING_TEST", "Class", "Body", "/learning");
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM notification_delivery_log WHERE user_id = ? AND channel = 'EMAIL'", Integer.class, student.getId().intValue()));
+
+        // Preferences: Security stays on whatever is sent; Support email switched off stops the next email.
+        String body = "{\"categories\":[{\"code\":\"SECURITY\",\"email\":false},{\"code\":\"SUPPORT\",\"email\":false,\"sms\":true}],"
+            + "\"quietEnabled\":true,\"quietFrom\":\"22:00\",\"quietTo\":\"07:00\"}";
+        assertEquals(200, call(student, "PUT", nc + "/prefs", body).getStatus());
+        JsonNode prefs = data(student, nc + "/prefs");
+        for (JsonNode c : prefs.path("categories")) {
+            if (c.path("code").asText().equals("SECURITY")) assertTrue(c.path("email").asBoolean());
+            if (c.path("code").asText().equals("SUPPORT")) { assertFalse(c.path("email").asBoolean()); assertFalse(c.path("sms").asBoolean()); }
+        }
+        assertTrue(prefs.path("quietEnabled").asBoolean());
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM notification_pref WHERE user_id = ? AND category = 'SECURITY'", Integer.class, student.getId()));
+        notices.notify(student.getId(), "SUPPORT_TEST", "Another", "Body", null);
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM notification_delivery_log WHERE user_id = ? AND channel = 'EMAIL'", Integer.class, student.getId().intValue()));
+        notices.notify(student.getId(), "SECURITY_TEST", "Signed in", "Body", null);
+        assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM notification_delivery_log WHERE user_id = ? AND channel = 'EMAIL'", Integer.class, student.getId().intValue()));
+
+        // The inbox filters by category.
+        assertEquals(1, data(student, nc + "?category=SECURITY").path("total").asInt());
+
+        // The delivery log is for permitted admins: the Admin role holds it, a student does not.
+        assertEquals(403, call(student, "GET", nc + "/delivery", null).getStatus());
+        assertFalse(data(student, nc + "/prefs").path("canSeeDelivery").asBoolean());
+        assertTrue(data(admin, nc + "/delivery").path("total").asInt() >= 2);
+
+        // With no SMTP server the queue ends as NOT_CONFIGURED, not retried for ever.
+        jdbc.update("UPDATE notification_delivery_log SET next_attempt_at = now() WHERE user_id = ? AND status = 'QUEUED'", student.getId().intValue());
+        if (delivery.mailSettings() == null) {
+            delivery.runQueue();
+            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM notification_delivery_log WHERE user_id = ? AND status IN ('QUEUED','SENDING')", Integer.class, student.getId().intValue()));
+            assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM notification_delivery_log WHERE user_id = ? AND status = 'NOT_CONFIGURED'", Integer.class, student.getId().intValue()));
+        }
+    }
+    @Test
+    void backupThenArchiveAndClearThenRestoreNeedsASecondPersonAndLosesNothing() throws Exception {
+        String hub = "/api/data-hub";
+        jdbc.update("DELETE FROM sector_snapshot");
+        for (String sector : List.of("BANK", "IT", "PHARMA"))
+            jdbc.update("INSERT INTO sector_snapshot (trade_date, sector, stocks, sector_trend, computed_at) VALUES (DATE '2026-11-02', ?, 10, 'UP \"strong\", steady', now())", sector);
+        jdbc.update("INSERT INTO sector_snapshot (trade_date, sector, stocks, computed_at) VALUES (DATE '2026-12-01', 'AUTO', 5, now())");
+        // A data admin by grant: the Admin role holds view and create only.
+        permissions.saveUser(superAdmin, admin, Map.of("data_hub.delete", true, "data_hub.approve", true));
+        String range = "\"table\":\"sector_snapshot\",\"from\":\"2026-11-01\",\"to\":\"2026-11-30\"";
+
+        // A table that is not on the list, and a filter that only candles have, are refused.
+        assertEquals(400, call(superAdmin, "POST", hub + "/backups/preview", "{\"table\":\"users\",\"from\":\"2026-01-01\",\"to\":\"2026-01-02\"}").getStatus());
+        assertEquals(400, call(superAdmin, "POST", hub + "/backups/preview", "{" + range + ",\"symbol\":\"TCS\"}").getStatus());
+        assertTrue(data(superAdmin, hub + "/backups").path("targets").size() >= 6);
+        assertEquals(3, json.readTree(call(superAdmin, "POST", hub + "/backups/preview", "{" + range + "}").getContentAsString()).path("data").path("rows").asInt());
+
+        // Archive and clear: the requester cannot approve; a second person can, and the backup is verified before the delete.
+        long req = json.readTree(call(superAdmin, "POST", hub + "/archive-clear", "{" + range + ",\"reason\":\"old\"}").getContentAsString()).path("data").path("id").asLong();
+        assertEquals(400, call(superAdmin, "POST", hub + "/requests/" + req + "/decide", "{\"approve\":true}").getStatus());
+        assertEquals(200, call(admin, "POST", hub + "/requests/" + req + "/decide", "{\"approve\":true}").getStatus());
+        assertTrue(backups.drain(60));
+        assertEquals("DONE", jdbc.queryForObject("SELECT status FROM data_hub_request WHERE id = ?", String.class, req));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM sector_snapshot", Integer.class));
+        Map<String, Object> set = jdbc.queryForMap("SELECT id, status, rows, cleared_at FROM backup_set WHERE request_id = ?", req);
+        assertEquals("VERIFIED", set.get("status"));
+        assertEquals(3L, ((Number) set.get("rows")).longValue());
+        assertNotNull(set.get("cleared_at"));
+        long backupId = ((Number) set.get("id")).longValue();
+
+        // Restore: dry run counts, then merge after a second approval; every value comes back as it was.
+        JsonNode dry = json.readTree(call(admin, "POST", hub + "/backups/" + backupId + "/restore-preview", "{\"mode\":\"merge\"}").getContentAsString()).path("data");
+        assertEquals(3, dry.path("rows_in_backup").asInt());
+        assertEquals(0, dry.path("rows_in_database_now").asInt());
+        long restore = json.readTree(call(admin, "POST", hub + "/backups/" + backupId + "/restore", "{\"mode\":\"merge\",\"reason\":\"needed\"}").getContentAsString()).path("data").path("id").asLong();
+        assertEquals(200, call(superAdmin, "POST", hub + "/requests/" + restore + "/decide", "{\"approve\":true}").getStatus());
+        assertTrue(backups.drain(60));
+        assertEquals("DONE", jdbc.queryForObject("SELECT status FROM data_hub_request WHERE id = ?", String.class, restore));
+        assertEquals(4, jdbc.queryForObject("SELECT count(*) FROM sector_snapshot", Integer.class));
+        assertEquals("UP \"strong\", steady", jdbc.queryForObject("SELECT sector_trend FROM sector_snapshot WHERE sector = 'IT'", String.class));
+        assertNull(jdbc.queryForObject("SELECT sector_trend FROM sector_snapshot WHERE sector = 'AUTO'", String.class));
+
+        // A manual backup of the whole range verifies, and the download is the plain CSV.
+        long manual = json.readTree(call(superAdmin, "POST", hub + "/backups", "{\"table\":\"sector_snapshot\",\"from\":\"2026-01-01\",\"to\":\"2026-12-31\"}").getContentAsString()).path("data").path("id").asLong();
+        assertTrue(backups.drain(60));
+        assertEquals("VERIFIED", jdbc.queryForObject("SELECT status FROM backup_set WHERE id = ?", String.class, manual));
+        var dl = call(superAdmin, "GET", hub + "/backups/" + manual + "/download", null);
+        assertEquals(200, dl.getStatus());
+        String csv = new String(new java.util.zip.GZIPInputStream(new java.io.ByteArrayInputStream(dl.getContentAsByteArray())).readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(csv.startsWith("trade_date,sector,"), csv);
+        assertEquals(5, csv.split("\n").length);
+    }
+    @Test
+    void aReferralCodeAtSignUpBooksTheDistributorsIncomeFromPayments() throws Exception {
+        jdbc.update("INSERT INTO distributor_node (user_id, level, referral_code) VALUES (?, 1, 'TRREF99')", staff.getId());
+        jdbc.update("INSERT INTO income_rule (product_code, event, level, basis, value, valid_from) VALUES ('PRO', 'SALE', 1, 'PERCENT', 10, DATE '2026-01-01')");
+        jdbc.update("INSERT INTO income_rule (product_code, event, level, basis, value, valid_from) VALUES ('PRO', 'RENEWAL', 1, 'PERCENT', 5, DATE '2026-01-01')");
+        config.setValue("auth.self_registration", "true", "USER_ACCESS", "BOOLEAN", 1L);
+        config.refreshCache();
+        String person = "{\"name\":\"Referred\",\"email\":\"referred@p.local\",\"password\":\"Passw0rd!x9\",\"pan\":\"ABCDE1234F\",\"consent\":true,\"referralCode\":\"";
+        // A code nobody holds is refused, so the person does not think they were referred.
+        assertEquals("REG-005", json.readTree(call(null, "POST", "/api/auth/register", person + "NOSUCH1\"}").getContentAsString()).path("error").asText());
+        assertEquals(200, call(null, "POST", "/api/auth/register", person + "trref99\"}").getStatus());
+        long customer = jdbc.queryForObject("SELECT id FROM users WHERE email = 'referred@p.local'", Long.class);
+        assertEquals("TRREF99", jdbc.queryForObject("SELECT referred_by_code FROM users WHERE id = ?", String.class, customer));
+
+        // The first paid payment is a sale (10% of the amount after discount, before GST); a later one a renewal (5%); none twice.
+        var hook = (com.traderakshak.service.distribution.PaymentIncomeHook) org.springframework.test.util.AopTestUtils.getUltimateTargetObject(
+            org.springframework.web.context.support.WebApplicationContextUtils.getRequiredWebApplicationContext(
+                mvc.getDispatcherServlet().getServletContext()).getBean(com.traderakshak.service.distribution.PaymentIncomeHook.class));
+        hook.paid(customer, "Pro", 1000.0, "PAY-900001");
+        jdbc.update("INSERT INTO payments (user_id, amount, gst, discount, net_amount, payment_status, created_at) VALUES (?, 1000, 180, 0, 1180, 'success', '2026-12-16')", customer);
+        hook.paid(customer, "Pro", 800.0, "TR-INV-TEST-2");
+        hook.paid(customer, "Pro", 800.0, "TR-INV-TEST-2");
+        List<Map<String, Object>> rows = jdbc.queryForList("SELECT kind, amount::text AS amount, sale_ref FROM income_entry WHERE seller_node_id = "
+            + "(SELECT id FROM distributor_node WHERE referral_code = 'TRREF99') ORDER BY id");
+        assertEquals(2, rows.size(), rows.toString());
+        assertEquals("SALE", rows.get(0).get("kind"));
+        assertEquals("100.00", rows.get(0).get("amount"));
+        assertEquals("RENEWAL", rows.get(1).get("kind"));
+        assertEquals("40.00", rows.get(1).get("amount"));
+        // The distributor is told; a customer with no code books nothing.
+        assertTrue(jdbc.queryForObject("SELECT count(*) FROM notification_delivery_log WHERE user_id = ? AND notification_type = 'COMMISSION_BOOKED'", Integer.class, staff.getId().intValue()) >= 2);
+        hook.paid(student.getId(), "Pro", 1000.0, "PAY-900002");
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM income_entry WHERE sale_ref = 'PAY-900002'", Integer.class));
+    }
+    @Test
+    void brandStaffWorkOnAssignedInstitutesAndInstitutesNeedWhiteLabelSwitchedOn() throws Exception {
+        String ed = "/api/brand/editor/";
+        jdbc.update("UPDATE institutions SET white_label_allowed = FALSE WHERE id = 2");
+        permissions.saveUser(superAdmin, staff, Map.of("white_label.edit", true));
+        // Brand staff with no institute assigned open none; the Admin role is not limited until assigned.
+        assertEquals(403, call(staff, "GET", ed + "2", null).getStatus());
+        assertEquals(0, data(staff, "/api/brand/institutions").size());
+        assertEquals(200, call(admin, "GET", ed + "2", null).getStatus());
+
+        // Only a Super Admin assigns institutes.
+        String two = "{\"ids\":[2]}";
+        assertEquals(403, call(admin, "PUT", "/api/access/users/" + staff.getId() + "/institutes", two).getStatus());
+        assertEquals(200, call(superAdmin, "PUT", "/api/access/users/" + staff.getId() + "/institutes", two).getStatus());
+        assertEquals(400, call(superAdmin, "PUT", "/api/access/users/" + student.getId() + "/institutes", two).getStatus());
+        assertEquals(200, call(staff, "GET", ed + "2", null).getStatus());
+        assertEquals(403, call(staff, "GET", ed + "1", null).getStatus());
+        assertEquals(List.of("2"), strings(data(staff, "/api/brand/institutions"), "id"));
+
+        // The Institute Admin brands their own institute only once white label is switched on for it; only a Super Admin switches it.
+        assertEquals(403, call(institute, "GET", ed + "2", null).getStatus());
+        assertEquals(403, call(admin, "PUT", "/api/brand/institutions/2/allowed", "{\"allowed\":true}").getStatus());
+        assertEquals(200, call(superAdmin, "PUT", "/api/brand/institutions/2/allowed", "{\"allowed\":true}").getStatus());
+        assertEquals(200, call(institute, "GET", ed + "2", null).getStatus());
+        assertEquals(403, call(institute, "GET", ed + "1", null).getStatus());
+    }
+
+    @Test
+    void knownIncidentsAreFollowedDuplicatesMergeAndReportsLeaveOutSamples() throws Exception {
+        String sp = "/api/support";
+        permissions.saveUser(superAdmin, staff, Map.of("issue_desk.view", true));
+        String issue = "{\"module\":\"Dashboard\",\"title\":\"Chart blank\",\"description\":\"The chart does not draw\",\"impact\":\"WORKAROUND\"}";
+        var first = call(student, "POST", sp + "/issues", issue);
+        assertEquals(200, first.getStatus(), first.getContentAsString());
+        String firstRef = json.readTree(first.getContentAsString()).path("data").path("ref_no").asText();
+        var second = call(retail, "POST", sp + "/issues", issue);
+        long dupId = json.readTree(second.getContentAsString()).path("data").path("id").asLong();
+
+        // A banner anyone sees; a student cannot open one; following it means being told when it is fixed.
+        assertEquals(403, call(student, "POST", sp + "/desk/incidents", "{\"title\":\"Charts down\",\"message\":\"We are on it\"}").getStatus());
+        var opened = call(staff, "POST", sp + "/desk/incidents", "{\"title\":\"Charts down\",\"message\":\"We are on it\",\"ticketRef\":\"" + firstRef + "\"}");
+        assertEquals(200, opened.getStatus(), opened.getContentAsString());
+        long incident = json.readTree(opened.getContentAsString()).path("data").path("id").asLong();
+        JsonNode banner = data(retail, sp + "/incidents");
+        assertEquals(1, banner.size());
+        assertEquals(firstRef, banner.get(0).path("ticket_ref").asText());
+        assertFalse(banner.get(0).path("following").asBoolean());
+        assertEquals(200, call(retail, "POST", sp + "/incidents/" + incident + "/follow", "{\"follow\":true}").getStatus());
+        assertTrue(data(retail, sp + "/incidents").get(0).path("following").asBoolean());
+
+        // Merge: the duplicate closes, its raiser is told the number to follow, and the open issue gets a staff note.
+        int version = jdbc.queryForObject("SELECT version FROM support_tickets WHERE id = ?", Integer.class, dupId);
+        assertEquals(403, call(retail, "POST", sp + "/desk/issue/" + dupId + "/merge", "{\"into\":\"" + firstRef + "\",\"version\":" + version + "}").getStatus());
+        assertEquals(409, call(staff, "POST", sp + "/desk/issue/" + dupId + "/merge", "{\"into\":\"" + firstRef + "\",\"version\":" + (version + 7) + "}").getStatus());
+        assertEquals(400, call(staff, "POST", sp + "/desk/issue/" + dupId + "/merge", "{\"into\":\"SI-0000-0000\",\"version\":" + version + "}").getStatus());
+        var merged = call(staff, "POST", sp + "/desk/issue/" + dupId + "/merge", "{\"into\":\"" + firstRef + "\",\"version\":" + version + "}");
+        assertEquals(200, merged.getStatus(), merged.getContentAsString());
+        assertEquals("CLOSED", jdbc.queryForObject("SELECT status FROM support_tickets WHERE id = ?", String.class, dupId));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM notification_delivery_log WHERE user_id = ? AND channel = 'IN_APP' AND notification_type = 'ISSUE_MERGED'", Integer.class, retail.getId().intValue()));
+        assertEquals(409, call(staff, "POST", sp + "/desk/issue/" + dupId + "/merge", "{\"into\":\"" + firstRef + "\",\"version\":" + (version + 1) + "}").getStatus());
+
+        // Resolving tells the follower once, and the banner goes.
+        assertEquals(200, call(staff, "POST", sp + "/desk/incidents/" + incident + "/resolve", "{\"resolution\":\"Charts are back\"}").getStatus());
+        assertEquals(0, data(retail, sp + "/incidents").size());
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM notification_delivery_log WHERE user_id = ? AND channel = 'IN_APP' AND notification_type = 'SUPPORT_INCIDENT_RESOLVED'", Integer.class, retail.getId().intValue()));
+        assertEquals(409, call(staff, "POST", sp + "/desk/incidents/" + incident + "/resolve", "{\"resolution\":\"Again\"}").getStatus());
+
+        // Reports: desks only; a sample is left out; the merge counts as merged, not resolved.
+        call(student, "POST", sp + "/issues", issue.replace("}", ",\"sample\":true}"));
+        assertEquals(403, call(student, "GET", sp + "/desk/reports", null).getStatus());
+        JsonNode rep = data(staff, sp + "/desk/reports?days=30");
+        long total = 0; for (JsonNode w : rep.path("issue_volume")) total += w.path("n").asLong();
+        assertEquals(jdbc.queryForObject("SELECT count(*) FROM support_tickets WHERE COALESCE(is_sample, FALSE) = FALSE", Long.class), total);
+        assertTrue(rep.path("reopen").path("merged").asLong() >= 1);
+        assertTrue(rep.path("issue_modules").size() >= 1);
     }
 }

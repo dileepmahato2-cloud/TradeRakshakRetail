@@ -52,11 +52,62 @@ public class BrandService {
 
     boolean superAdmin(User u) { return "SUPER_ADMIN".equals(PermissionService.roleOf(u)); }
 
+    /**
+     * Super Admin: any brand. Platform brand staff (white_label.edit): their assigned institutes only; an Admin with no
+     * assignment is not limited (design v5 11.1 and section 3). Institute Admin (brand.edit): their own institute, and
+     * only when white label is included for it.
+     */
     void requireEdit(User u, long inst) {
+        if (superAdmin(u)) return;
         Set<String> p = permissions.of(u);
-        if (p.contains(ADMIN_PERM)) return;
-        if (p.contains(INSTITUTE_PERM) && u.getInstitutionId() != null && u.getInstitutionId() == inst && inst != PLATFORM) return;
+        if (p.contains(ADMIN_PERM)) {
+            Set<Long> assigned = assigned(u.getId());
+            if (unlimited(u, assigned)) return;
+            if (inst != PLATFORM && assigned.contains(inst)) return;
+            throw new SupportException(403, "BRAND-403", "This institute is not assigned to you. A Super Admin assigns institutes under Permissions.");
+        }
+        if (p.contains(INSTITUTE_PERM) && u.getInstitutionId() != null && u.getInstitutionId() == inst && inst != PLATFORM) {
+            if (!allowed(inst)) throw new SupportException(403, "BRAND-402", "White label is not included for your institute. Ask TradeRakshak to switch it on.");
+            return;
+        }
         throw new SupportException(403, "BRAND-403", "This brand is not open to this login.");
+    }
+
+    /** An Admin with no assigned institute keeps every brand; anyone else holding white_label.edit is limited. */
+    boolean unlimited(User u, Set<Long> assigned) { return "ADMIN".equals(PermissionService.roleOf(u)) && assigned.isEmpty(); }
+
+    public Set<Long> assigned(long userId) {
+        return new HashSet<>(jdbc.queryForList("SELECT institution_id FROM acl_user_institutes WHERE user_id = ?", Long.class, userId));
+    }
+
+    /** White label is included for this institute (the platform's own brand always is). */
+    public boolean allowed(long inst) {
+        if (inst == PLATFORM) return true;
+        return jdbc.queryForList("SELECT white_label_allowed FROM institutions WHERE id = ?", Boolean.class, inst).stream().findFirst().orElse(false);
+    }
+
+    /** The institutes this login may open in the brand editor, with whether white label is included. */
+    public List<Map<String, Object>> editable(User u) {
+        String cols = "SELECT id, name, short_code, white_label_allowed FROM institutions";
+        if (superAdmin(u)) return jdbc.queryForList(cols + " ORDER BY id");
+        Set<String> p = permissions.of(u);
+        if (p.contains(ADMIN_PERM)) {
+            Set<Long> assigned = assigned(u.getId());
+            if (unlimited(u, assigned)) return jdbc.queryForList(cols + " ORDER BY id");
+            return jdbc.queryForList(cols + " WHERE id <> 1 AND id IN (SELECT institution_id FROM acl_user_institutes WHERE user_id = ?) ORDER BY id", u.getId());
+        }
+        if (p.contains(INSTITUTE_PERM) && u.getInstitutionId() != null)
+            return jdbc.queryForList(cols + " WHERE id = ? AND id <> 1", u.getInstitutionId());
+        return List.of();
+    }
+
+    /** Super Admin only: switches white label on or off for one institute. Its published brand stops showing when off. */
+    public void setAllowed(User u, long inst, boolean allowed) {
+        if (!superAdmin(u)) throw new SupportException(403, "BRAND-403", "Only a Super Admin decides which institutes have white label.");
+        if (inst == PLATFORM) throw new SupportException(400, "BRAND-040", "The platform's own brand is always on.");
+        if (jdbc.update("UPDATE institutions SET white_label_allowed = ? WHERE id = ?", allowed, inst) == 0)
+            throw new SupportException(404, "BRAND-404", "No such institute.");
+        audit.record(u, allowed ? "WHITE_LABEL_ON" : "WHITE_LABEL_OFF", "institution", inst, null, inst, Map.of());
     }
 
     // ── Defaults and reading ─────────────────────────────────────────────────
@@ -259,7 +310,7 @@ public class BrandService {
     /** The brand around a signed-in person: their institute's live brand, else the platform's, else defaults. */
     public Map<String, Object> forUser(User u) {
         long inst = u.getInstitutionId() == null ? PLATFORM : u.getInstitutionId();
-        Map<String, Object> p = live(inst);
+        Map<String, Object> p = allowed(inst) ? live(inst) : null;
         if (p == null && inst != PLATFORM) { p = live(PLATFORM); inst = PLATFORM; }
         return view(p == null ? defaults(PLATFORM) : p, inst, p != null);
     }
@@ -269,7 +320,7 @@ public class BrandService {
         String h = host == null ? "" : host.toLowerCase(Locale.ROOT).replaceAll(":\\d+$", "").trim();
         Long inst = jdbc.queryForList("SELECT institution_id FROM brand_domain WHERE lower(host) = ? AND status IN ('ACTIVE', 'VERIFIED') LIMIT 1", Long.class, h)
             .stream().findFirst().orElse(PLATFORM);
-        Map<String, Object> p = live(inst);
+        Map<String, Object> p = allowed(inst) ? live(inst) : null;
         if (p == null) { p = live(PLATFORM); inst = PLATFORM; }
         return view(p == null ? defaults(PLATFORM) : p, inst, p != null);
     }

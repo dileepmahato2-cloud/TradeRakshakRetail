@@ -62,7 +62,7 @@ class EndpointRulesTest {
         // Later migrations add theirs one by one: ('code.function', 'module', 'label', 'function', admin_only, order)
         Pattern one = Pattern.compile("\\('(\\w+\\.\\w+)',\\s*'\\w+',\\s*'[^']*',\\s*'\\w+',\\s*(TRUE|FALSE),\\s*\\d+\\)");
         try (var files = Files.list(V82.getParent())) {
-            for (Path f : files.filter(x -> x.getFileName().toString().matches("V(8[3-9]|9\\d)__.*")).toList()) {
+            for (Path f : files.filter(x -> x.getFileName().toString().matches("V(8[3-9]|9\\d|[1-9]\\d\\d)__.*")).toList()) {
                 Matcher n = one.matcher(Files.readString(f));
                 while (n.find()) out.put(n.group(1), n.group(2).equals("TRUE"));
             }

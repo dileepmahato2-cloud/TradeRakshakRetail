@@ -38,6 +38,8 @@ public class DataHubService {
     private final JdbcTemplate jdbc;
     private final InstitutionalActivityService institutional;
     private final AuditLog audit;
+    @org.springframework.beans.factory.annotation.Autowired @org.springframework.context.annotation.Lazy
+    private MarketBackupService backups;
 
     // ── Templates ────────────────────────────────────────────────────────────
 
@@ -397,6 +399,10 @@ public class DataHubService {
         }
         Map<String, Object> p = parse((String) r.get("params"));
         String target = (String) r.get("target"), col = CLEANUP.get(target);
+        if ("RESTORE".equals(r.get("action")) || "ARCHIVE_CLEAR".equals(r.get("action"))) {
+            // Runs on the backup worker; the request shows APPROVED until it is DONE or FAILED.
+            return backups.approve(u, id, (String) r.get("action"), target, p, ((Number) r.get("requested_by")).longValue());
+        }
         if (!"CLEANUP".equals(r.get("action")) || col == null) throw new TradeRakshakException("HUB-044", "Only cleanup requests can run here yet.");
         int n = jdbc.update("DELETE FROM \"" + target + "\" WHERE " + col + " BETWEEN ? AND ?", date(String.valueOf(p.get("from"))), date(String.valueOf(p.get("to"))));
         jdbc.update("UPDATE data_hub_request SET status = 'DONE', decided_by = ?, decided_at = now(), decision_note = ?, result = ? WHERE id = ?",

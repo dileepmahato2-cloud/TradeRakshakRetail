@@ -37,6 +37,11 @@ public class AuthService {
     private final SessionService  sessions;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final TwoFactorService twoFactor;
+    /** Security notices (design v5 12.1): in-app always, email always; lazy so it cannot change start-up order. */
+    @org.springframework.beans.factory.annotation.Autowired @org.springframework.context.annotation.Lazy
+    private com.traderakshak.service.support.NotificationCenterService notices;
+    @org.springframework.beans.factory.annotation.Autowired @org.springframework.context.annotation.Lazy
+    private com.traderakshak.service.distribution.DistributionService distribution;
 
     private static final String SEBI =
         "TradeRakshak™ is NOT a SEBI-registered Investment Advisor. For educational purposes only.";
@@ -187,6 +192,8 @@ public class AuthService {
         userRepo.saveAndFlush(user);
         sessions.carryOn(session, user);
         auditService.logActivity(user.getId(), "Auth", "ChangePassword", "success", "", "", "");
+        notices.notify(user.getId(), "SECURITY_PASSWORD_CHANGED", "Your password was changed",
+            "Your TradeRakshak password was changed on " + DateUtil.now() + " IST. If this was not you, contact support at once.", "/settings");
         return buildResponse(user, session);
     }
 
@@ -203,6 +210,12 @@ public class AuthService {
         if (pan.length() != 10)
             throw new TradeRakshakException("REG-002","Invalid 10-character PAN.");
 
+        // A referral code that names no active distributor is refused, not dropped: the person would otherwise
+        // believe they were referred. Blank means none.
+        String referral = req.getReferralCode() == null ? "" : req.getReferralCode().trim().toUpperCase(java.util.Locale.ROOT);
+        if (!referral.isEmpty() && distribution.activeNodeByCode(referral) == null)
+            throw new TradeRakshakException("REG-005", "That referral code is not known. Check it with the person who gave it, or leave it empty.");
+
         auditService.logConsent(null, "Registration", SEBI, ip, true);
 
         long seq = userRepo.countAll() + 1;
@@ -215,6 +228,7 @@ public class AuthService {
             .level("level_2").plan("Free Trial").segments("EQ-INT,EQ-SWG")
             .status("active").mobile(req.getMobile()).pan(pan)
             .kycStatus("pending").consentAcceptedAt(DateUtil.now())
+            .referredByCode(referral.isEmpty() ? null : referral)
             .createdAt(DateUtil.now()).updatedAt(DateUtil.now()).build();
 
         userRepo.saveAndFlush(user);

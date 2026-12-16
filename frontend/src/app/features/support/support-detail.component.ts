@@ -53,6 +53,7 @@ import { CHIP_CSS, PRIORITY_LABEL, STATUS_LABEL, priorityTone, statusTone, timeL
     <div><div class="k muted">What happened</div><div class="v whitespace-pre-wrap">{{ d.ticket.description || d.ticket.message }}</div></div>
     @if (d.ticket.steps) { <div><div class="k muted">Steps</div><div class="v whitespace-pre-wrap">{{ d.ticket.steps }}</div></div> }
     @if (d.ticket.resolution) { <div><div class="k muted">Resolution</div><div class="v whitespace-pre-wrap">{{ d.ticket.resolution }}</div></div> }
+    @if (d.ticket.merged_into) { <div><div class="k muted">Merged</div><div class="v">⇢ {{ d.ticket.resolution }}</div></div> }
     @if (d.ticket.decision_reason) { <div><div class="k muted">Reason</div><div class="v">{{ d.ticket.decision_reason }}</div></div> }
 
     @if (d.desk) {
@@ -79,6 +80,13 @@ import { CHIP_CSS, PRIORITY_LABEL, STATUS_LABEL, priorityTone, statusTone, timeL
         @if (nextStatus === 'RESOLVED') { <label class="block text-sm">What was done *<textarea rows="2" [(ngModel)]="resolution"></textarea></label> }
         @if (needsReason()) { <label class="block text-sm">Reason * <span class="muted">(kept in the timeline)</span><input type="text" [(ngModel)]="reason" maxlength="500"></label> }
         <button class="btn-primary" [disabled]="busy() || (!nextStatus && priority === d.ticket.priority)" (click)="save({ status: nextStatus, priority, reason, resolution })">Save</button>
+        @if (d.kind === 'ISSUE' && !d.ticket.merged_into && d.ticket.status !== 'CLOSED' && d.ticket.status !== 'RESOLVED') {
+          <div class="flex flex-wrap gap-2 items-end border-t pt-3" style="border-color:var(--border)">
+            <label class="text-sm">Duplicate of <input type="text" [(ngModel)]="mergeInto" placeholder="SI-2612-0001" maxlength="20" class="ml-1" style="width:140px"></label>
+            <button class="btn-secondary" [disabled]="busy() || mergeInto.trim().length < 6" (click)="merge()">Merge and close</button>
+            <span class="text-xs muted">The raiser is told which number to follow.</span>
+          </div>
+        }
       </div>
     }
 
@@ -169,6 +177,12 @@ export class SupportDetailComponent implements OnChanges {
     if (payload.priority === d.ticket.priority) delete payload.priority;
     this.api.patch<any>(`/support/desk/${this.kind === 'ISSUE' ? 'issue' : 'feedback'}/${this.id}`, payload).subscribe({
       next: r => this.done(r, 'Saved.'), error: e => this.fail(e) });
+  }
+  mergeInto = '';
+  merge() {
+    const d = this.d(); this.busy.set(true);
+    this.api.post<any>(`/support/desk/issue/${this.id}/merge`, { into: this.mergeInto.trim(), version: d.ticket.version }).subscribe({
+      next: r => { this.mergeInto = ''; this.msg.set(r.message); this.changed.emit(); this.load(); }, error: e => this.fail(e) });
   }
   reopen() {
     this.busy.set(true);

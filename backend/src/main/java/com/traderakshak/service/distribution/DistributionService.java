@@ -26,6 +26,7 @@ import java.util.*;
  * takes TDS by the rule in force on that date, counting the whole financial year towards the threshold.</p>
  */
 @Service
+@lombok.extern.slf4j.Slf4j
 @RequiredArgsConstructor
 public class DistributionService {
 
@@ -395,23 +396,93 @@ public class DistributionService {
         if (!code.isEmpty()) seller = one("SELECT id FROM distributor_node WHERE referral_code = ?", code);
         else seller = b.get("seller_node_id") instanceof Number n ? one("SELECT id FROM distributor_node WHERE id = ?", n.longValue()) : null;
         if (seller == null) throw new SupportException(400, "DST-051", "Choose the selling distributor or give the referral code.");
+        if (booked(ref)) throw new SupportException(409, "DST-052", "Sale " + ref + " is already booked.");
+        Map<String, Object> plan = book(u.getId(), ((Number) seller.get("id")).longValue(), product, event, amount, on, ref, true);
+        int booked = ((Number) plan.get("booked")).intValue();
+        if (booked == 0) throw new SupportException(409, "DST-053", "No income rule covers this product, event and date for anyone in the chain; nothing was booked.");
+        audit.record(u, "SALE_BOOKED", "income_entry", null, ref, null, Map.of("product", product, "amount", amount, "entries", booked));
+        plan.put("note", booked + " entr" + (booked == 1 ? "y" : "ies") + " booked.");
+        return plan;
+    }
+
+    private boolean booked(String ref) {
         Integer dup = jdbc.queryForObject("SELECT COUNT(*) FROM income_entry WHERE sale_ref = ? AND kind IN ('SALE', 'RENEWAL')", Integer.class, ref);
-        if (dup != null && dup > 0) throw new SupportException(409, "DST-052", "Sale " + ref + " is already booked.");
-        Map<String, Object> plan = split(product, event, amount, on, chain(((Number) seller.get("id")).longValue()), true);
+        return dup != null && dup > 0;
+    }
+
+    /** One entry per node of the seller's chain that a rule covers; the plan with "booked" set. */
+    private Map<String, Object> book(Long createdBy, long sellerNodeId, String product, String event, BigDecimal amount, LocalDate on, String ref, boolean names) {
+        Map<String, Object> plan = split(product, event, amount, on, chain(sellerNodeId), names);
         int booked = 0;
         @SuppressWarnings("unchecked") List<Map<String, Object>> rows = (List<Map<String, Object>>) plan.get("rows");
         for (Map<String, Object> r : rows) {
             if (r.get("amount") == null || ((BigDecimal) r.get("amount")).signum() == 0) continue;
             jdbc.update("INSERT INTO income_entry (node_id, kind, rule_id, seller_node_id, product_code, sale_ref, sale_amount, amount, earned_on, hold_until, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                r.get("node_id"), event, r.get("rule_id"), seller.get("id"), product, ref, amount, r.get("amount"), java.sql.Date.valueOf(on),
-                java.sql.Date.valueOf(LocalDate.parse((String) r.get("hold_until"))), u.getId());
+                r.get("node_id"), event, r.get("rule_id"), sellerNodeId, product, ref, amount, r.get("amount"), java.sql.Date.valueOf(on),
+                java.sql.Date.valueOf(LocalDate.parse((String) r.get("hold_until"))), createdBy);
             booked++;
         }
-        if (booked == 0) throw new SupportException(409, "DST-053", "No income rule covers this product, event and date for anyone in the chain; nothing was booked.");
-        audit.record(u, "SALE_BOOKED", "income_entry", null, ref, null, Map.of("product", product, "amount", amount, "entries", booked));
         plan.put("booked", booked);
-        plan.put("note", booked + " entr" + (booked == 1 ? "y" : "ies") + " booked.");
         return plan;
+    }
+
+    // ── Automatic booking from payments, and the referral code at sign-up ────────
+
+    /** The product code a plan's income rules use: the plan name in capitals, other characters as _ ("Pro Plus" is PRO_PLUS). */
+    public static String planProduct(String planName) {
+        String p = planName == null ? "" : planName.trim().toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9_-]+", "_").replaceAll("^_+|_+$", "");
+        return p.length() > 40 ? p.substring(0, 40) : p;
+    }
+
+    /** The active distributor node a sign-up code names, or null. Codes are compared in capitals. */
+    public Long activeNodeByCode(String code) {
+        if (code == null || code.isBlank()) return null;
+        Map<String, Object> n = one("SELECT id FROM distributor_node WHERE referral_code = ? AND status = 'ACTIVE'", code.trim().toUpperCase(Locale.ROOT));
+        return n == null ? null : ((Number) n.get("id")).longValue();
+    }
+
+    /**
+     * Books the income for one successful payment, after the payment itself has committed (design v5 section 13:
+     * the base is the amount received after discount, excluding GST). The customer's first paid payment is a SALE,
+     * any later one a RENEWAL. Nothing is booked when the customer has no referral code, the code's distributor is not
+     * active, the payment is already booked, or no rule covers the plan; each of those is logged, never thrown, so a
+     * payment never fails because of commission.
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public Map<String, Object> bookPayment(long customerId, String planName, BigDecimal base, String paymentRef, LocalDate on, int earlierPaidPayments) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ref", paymentRef);
+        try {
+            String code = jdbc.queryForList("SELECT referred_by_code FROM users WHERE id = ?", String.class, customerId).stream().findFirst().orElse(null);
+            Long seller = activeNodeByCode(code);
+            String product = planProduct(planName);
+            String event = earlierPaidPayments > 0 ? "RENEWAL" : "SALE";
+            if (seller == null) { out.put("booked", 0); out.put("why", code == null || code.isBlank() ? "no referral code" : "the code's distributor is not active"); return out; }
+            if (base == null || base.signum() <= 0 || product.length() < 2) { out.put("booked", 0); out.put("why", "no amount or plan"); return out; }
+            if (booked(paymentRef)) { out.put("booked", 0); out.put("why", "already booked"); return out; }
+            Map<String, Object> plan = book(customerId, seller, product, event, base.setScale(2, java.math.RoundingMode.HALF_UP), on, paymentRef, false);
+            int n = ((Number) plan.get("booked")).intValue();
+            out.put("booked", n);
+            out.put("event", event);
+            out.put("product", product);
+            if (n == 0) out.put("why", "no income rule for " + product + " (" + event + ") on " + on);
+            audit.record(null, n > 0 ? "SALE_BOOKED_AUTO" : "SALE_NOT_BOOKED", "income_entry", null, paymentRef, null,
+                Map.of("product", product, "event", event, "amount", base, "entries", n, "customer", customerId));
+            if (n > 0) {
+                @SuppressWarnings("unchecked") List<Map<String, Object>> rows = (List<Map<String, Object>>) plan.get("rows");
+                for (Map<String, Object> r : rows) {
+                    if (r.get("amount") == null || ((BigDecimal) r.get("amount")).signum() == 0) continue;
+                    Map<String, Object> node = one("SELECT user_id FROM distributor_node WHERE id = ?", ((Number) r.get("node_id")).longValue());
+                    if (node != null) notices.notify(((Number) node.get("user_id")).longValue(), "COMMISSION_BOOKED",
+                        "Income booked: ₹" + r.get("amount"), ("SALE".equals(event) ? "A new sale" : "A renewal") + " of " + product + ". It shows in your next statement.", "/distributor");
+                }
+            }
+        } catch (Exception e) {
+            log.warn("[Distribution] Income for payment {} was not booked: {}", paymentRef, e.getMessage());
+            out.put("booked", 0);
+            out.put("why", e.getMessage());
+        }
+        return out;
     }
 
     /** Corrects an entry by adding its opposite; a stated entry is corrected in the next statement. */

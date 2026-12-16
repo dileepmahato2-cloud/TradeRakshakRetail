@@ -22,6 +22,8 @@ public class SubscriptionAdminController {
 
     @PersistenceContext
     private EntityManager em;
+    @org.springframework.beans.factory.annotation.Autowired @org.springframework.context.annotation.Lazy
+    private com.traderakshak.service.distribution.PaymentIncomeHook incomeHook;
 
     // ── Dashboard ─────────────────────────────────────────────────────────────
 
@@ -294,6 +296,10 @@ public class SubscriptionAdminController {
             .setParameter(11, DateUtil.now())
             .executeUpdate();
 
+        if ("success".equals(textOr(req.get("paymentStatus"), "pending")) && lng(req.get("userId")) != null) {
+            Number id = (Number) em.createNativeQuery("SELECT MAX(id) FROM payments").getSingleResult();
+            incomeHook.paid(lng(req.get("userId")), text(req.get("planName")), amount - discount, "PAY-" + id);
+        }
         return ResponseEntity.ok(ApiResponse.ok("Payment recorded. Invoice: " + invoiceNo));
     }
 
@@ -301,8 +307,16 @@ public class SubscriptionAdminController {
     @Transactional
     public ResponseEntity<ApiResponse<String>> updatePaymentStatus(@PathVariable Long id, @RequestBody Map<String, Object> req) {
         String status = textOr(req.get("paymentStatus"), "success");
+        @SuppressWarnings("unchecked") List<Object[]> before = em.createNativeQuery(
+                "SELECT p.payment_status, p.user_id, p.amount, p.discount, i.plan_name FROM payments p LEFT JOIN invoices i ON i.payment_id = p.id WHERE p.id=?")
+            .setParameter(1, id).getResultList();
         em.createNativeQuery("UPDATE payments SET payment_status=?,updated_at=? WHERE id=?")
             .setParameter(1, status).setParameter(2, DateUtil.now()).setParameter(3, id).executeUpdate();
+        if ("success".equals(status) && !before.isEmpty() && !"success".equals(before.get(0)[0]) && before.get(0)[1] != null) {
+            Object[] p = before.get(0);
+            double base = (p[2] == null ? 0 : ((Number) p[2]).doubleValue()) - (p[3] == null ? 0 : ((Number) p[3]).doubleValue());
+            incomeHook.paid(((Number) p[1]).longValue(), p[4] == null ? null : p[4].toString(), base, "PAY-" + id);
+        }
         if ("success".equals(status)) {
             em.createNativeQuery("UPDATE subscriptions SET subscription_status='active',payment_status='success',updated_at=? WHERE id=(SELECT subscription_id FROM payments WHERE id=?)")
                 .setParameter(1, DateUtil.now()).setParameter(2, id).executeUpdate();

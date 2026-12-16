@@ -38,6 +38,15 @@ import { CHIP_CSS, PRIORITY_LABEL, STATUS_LABEL, priorityTone, statusTone, timeL
     </div>
   </div>
 
+  @for (i of incidents(); track i.id) {
+    <div class="tcard p-3 flex flex-wrap gap-2 items-center" role="status" style="border-left:4px solid #D97706">
+      <span class="font-semibold">⚠ Known problem: {{ i.title }}</span>
+      <span class="text-sm">{{ i.message }}</span>
+      <span class="text-xs muted">{{ i.module ? i.module + ' · ' : '' }}since {{ i.created_at | date:'d MMM, HH:mm' }}{{ i.ticket_ref ? ' · ' + i.ticket_ref : '' }} · {{ i.followers }} affected</span>
+      <button class="btn-secondary ml-auto" (click)="follow(i)">{{ i.following ? '✓ Following · stop' : 'This affects me too' }}</button>
+    </div>
+  }
+
   @if (form === 'ISSUE') {
     <div class="tcard p-4 space-y-3">
       <h2 class="font-semibold">Report a problem</h2>
@@ -122,6 +131,7 @@ import { CHIP_CSS, PRIORITY_LABEL, STATUS_LABEL, priorityTone, statusTone, timeL
 </div>`
 })
 export class MyRequestsComponent implements OnInit {
+  incidents = signal<any[]>([]);
   data = signal<any>(null); opts = signal<any>(null); loading = signal(true); busy = signal(false); msg = signal('');
   tab: 'ISSUE' | 'FEEDBACK' = 'ISSUE'; sel: number | null = null; form: '' | 'ISSUE' | 'FEEDBACK' = '';
   issue = this.blankIssue(); fb = this.blankFb();
@@ -133,6 +143,12 @@ export class MyRequestsComponent implements OnInit {
     const open = this.route.snapshot.queryParamMap.get('open');
     if (open) { const [k, id] = open.split('-'); if (k === 'FEEDBACK' || k === 'ISSUE') { this.tab = k; this.sel = Number(id) || null; } }
     this.load();
+    this.loadIncidents();
+  }
+  loadIncidents() { this.api.get<any>('/support/incidents').subscribe({ next: r => this.incidents.set(r.data || []), error: () => {} }); }
+  follow(i: any) {
+    this.api.post<any>(`/support/incidents/${i.id}/follow`, { follow: !i.following }).subscribe({
+      next: r => { this.msg.set(r.message); this.loadIncidents(); }, error: e => this.msg.set('⚠ ' + (e?.error?.message || 'That did not work.')) });
   }
   blankIssue() { return { module: '', impact: '', title: '', description: '', steps: '', sample: false, pageUrl: '', clientInfo: '' }; }
   blankFb() { return { category: '', module: '', title: '', description: '', rating: 0, sample: false }; }

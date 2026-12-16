@@ -62,8 +62,23 @@ GET     /api/data-hub/cleanup/preview                     data_hub.delete
 POST    /api/data-hub/requests                            data_hub.delete
 POST    /api/data-hub/requests/{id}/decide                data_hub.approve
 POST    /api/data-hub/requests/{id}/cancel                data_hub.delete
+GET     /api/data-hub/backups                             data_hub.view
+POST    /api/data-hub/backups/preview                     data_hub.view
+POST    /api/data-hub/backups                             data_hub.create
+POST    /api/data-hub/backups/{id}/verify                 data_hub.create
+GET     /api/data-hub/backups/{id}/download               data_hub.create
+POST    /api/data-hub/backups/{id}/restore-preview        data_hub.delete
+POST    /api/data-hub/backups/{id}/restore                data_hub.delete
+POST    /api/data-hub/archive-clear                       data_hub.delete
 # Phase 6: support desks (design: TradeRakshak_Feedback_SystemIssue_Design). Desk lines come before {kind}/{id}.
 # The service also checks visibility and the desk for each kind, so a desk sees only its own queue.
+GET     /api/support/incidents                            signed_in
+POST    /api/support/incidents/{id}/follow                signed_in
+GET     /api/support/desk/incidents                       issue_desk.view
+POST    /api/support/desk/incidents                       issue_desk.view
+POST    /api/support/desk/incidents/{id}/resolve          issue_desk.view
+POST    /api/support/desk/issue/{id}/merge                issue_desk.view
+GET     /api/support/desk/reports                         issue_desk.view|feedback_desk.view
 GET     /api/support/desk/issues                          issue_desk.view
 GET     /api/support/desk/feedback                        feedback_desk.view
 PATCH   /api/support/desk/{kind}/{id}                     issue_desk.view|feedback_desk.view
@@ -86,6 +101,9 @@ GET     /api/home/summary                                 dashboard.view
 # Phase 6: notification centre (own notices only)
 GET     /api/notification-center                          notifications.view
 GET     /api/notification-center/unread-count             notifications.view
+GET     /api/notification-center/prefs                    notifications.view
+PUT     /api/notification-center/prefs                    notifications.view
+GET     /api/notification-center/delivery                 notification_delivery.view
 POST    /api/notification-center/{id}/read                notifications.view
 POST    /api/notification-center/read-all                 notifications.view
 
@@ -94,6 +112,7 @@ GET     /api/brand/public                                 public
 GET     /api/brand/asset/{id}                             public
 GET     /api/brand/mine                                   signed_in
 GET     /api/brand/institutions                           white_label.edit|brand.edit
+PUT     /api/brand/institutions/{inst}/allowed            white_label.edit
 GET     /api/brand/editor/{inst}                          white_label.edit|brand.edit
 PUT     /api/brand/editor/{inst}/draft                    white_label.edit|brand.edit
 POST    /api/brand/editor/{inst}/publish                  white_label.edit|brand.edit
@@ -140,6 +159,7 @@ POST    /api/learning/my/lessons/{id}/complete            learning.view
 POST    /api/learning/my/tests/{id}/start                 learning.view
 POST    /api/learning/my/attempts/{id}/submit             learning.view
 GET     /api/learning/certificates/{id}                   signed_in
+GET     /api/learning/certificates/{id}/pdf               signed_in
 GET     /api/learning/certificates/verify/{token}         public
 GET     /api/learning/fees                                fees.edit
 POST    /api/learning/fees                                fees.edit
@@ -186,6 +206,10 @@ GET     /api/feedback/download                            feedback.view
 POST    /api/feedback                                     feedback.create
 
 # ── Trading: paper. Real orders need real_trading.create too (TradingController) ──
+# Kill switch (design v5 17): own switch for anyone; the controller allows platform switches to kill_switch.edit only
+GET     /api/trading/kill-switch                          signed_in
+POST    /api/trading/kill-switch                          signed_in
+POST    /api/trading/kill-switch/{id}/off                 signed_in
 GET     /api/trading/dashboard                            trading.view
 GET     /api/trading/demo-account                         trading.view
 GET     /api/trading/demo-account/ledger                  trading.view

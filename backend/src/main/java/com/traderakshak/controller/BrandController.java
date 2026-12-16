@@ -49,13 +49,18 @@ public class BrandController {
     @GetMapping("/mine")
     public ResponseEntity<ApiResponse<Map<String, Object>>> mine(@AuthenticationPrincipal User u) { return ResponseEntity.ok(ApiResponse.ok(brands.forUser(u))); }
 
-    /** Institutes a login may brand: all for the platform's brand staff, their own for an Institute Admin. */
+    /** Institutes a login may brand: every one for a Super Admin, the assigned ones for brand staff, their own for an Institute Admin. */
     @GetMapping("/institutions")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> institutions(@AuthenticationPrincipal User u) {
-        boolean all = permissions.of(u).contains(BrandService.ADMIN_PERM);
-        return ResponseEntity.ok(ApiResponse.ok(all
-            ? jdbc.queryForList("SELECT id, name, short_code FROM institutions ORDER BY id")
-            : jdbc.queryForList("SELECT id, name, short_code FROM institutions WHERE id = ? AND id <> 1", u.getInstitutionId())));
+        return ResponseEntity.ok(ApiResponse.ok(brands.editable(u)));
+    }
+
+    /** Super Admin: whether white label is included for an institute (design v5 11, "when the plan includes it"). */
+    @PutMapping("/institutions/{inst}/allowed")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> allowed(@PathVariable long inst, @RequestBody Map<String, Object> b, @AuthenticationPrincipal User u) {
+        boolean on = Boolean.TRUE.equals(b.get("allowed"));
+        brands.setAllowed(u, inst, on);
+        return ResponseEntity.ok(ApiResponse.ok(on ? "White label is on for this institute." : "White label is off; its brand no longer shows.", Map.of("id", inst, "allowed", on)));
     }
 
     @GetMapping("/editor/{inst}")

@@ -27,6 +27,8 @@ public class SubscriptionService {
 
     private final UserRepository      userRepo;
     private final SubscriptionRepository subRepo;
+    @org.springframework.beans.factory.annotation.Autowired @org.springframework.context.annotation.Lazy
+    private com.traderakshak.service.distribution.PaymentIncomeHook incomeHook;
     private final CouponRepository    couponRepo;
     private final WalletRepository    walletRepo;
     private final AuditService        auditService;
@@ -116,6 +118,9 @@ public class SubscriptionService {
         recordPayment(userId, planName, billingCycle, basePrice, gst, total,
                       discount - walletUsed, couponCode, paymentMethod, gatewayPaymentId,
                       startDate, endDate, invoiceNumber);
+
+        // Distributor income for this sale or renewal, after the payment commits (design v5 section 13).
+        if (total > 0) incomeHook.paid(userId, planName, total - gst, invoiceNumber);
 
         // Log subscription change
         logSubChange(userId, user.getPlan(), planName, "activate", null);

@@ -43,6 +43,9 @@ GET     /api/live-prices/status                            none
 GET     /api/live-prices/quotes                            none
 
 # Paper trading on delayed prices (fills, open positions and P&L at the cut-off close)
+GET     /api/trading/kill-switch                           none
+POST    /api/trading/kill-switch                           none
+POST    /api/trading/kill-switch/{id}/off                  none
 GET     /api/trading/dashboard                             lagged trading.dashboard
 GET     /api/trading/demo-account                          none
 GET     /api/trading/demo-account/ledger                   none
@@ -174,6 +177,13 @@ POST    /api/sb/paper/sessions/{id}/resume                 none
 DELETE  /api/sb/paper/sessions/{id}                        none
 
 # Phase 6: support desks and notification centre carry no market data.
+GET     /api/support/incidents                             none
+POST    /api/support/incidents/{id}/follow                 none
+GET     /api/support/desk/incidents                        none
+POST    /api/support/desk/incidents                        none
+POST    /api/support/desk/incidents/{id}/resolve           none
+POST    /api/support/desk/issue/{id}/merge                 none
+GET     /api/support/desk/reports                          none
 GET     /api/support/desk/{kind}/template                  none
 POST    /api/support/desk/{kind}/upload                    none
 GET     /api/support/desk/{kind}/export                    none
@@ -192,6 +202,9 @@ GET     /api/support/{kind}/{id}                           none
 POST    /api/support/{kind}/{id}/comments                  none
 GET     /api/notification-center                           none
 GET     /api/notification-center/unread-count              none
+GET     /api/notification-center/prefs                     none
+PUT     /api/notification-center/prefs                     none
+GET     /api/notification-center/delivery                  none
 POST    /api/notification-center/{id}/read                 none
 POST    /api/notification-center/read-all                  none
 
@@ -200,6 +213,7 @@ GET     /api/brand/public                                  none
 GET     /api/brand/asset/{id}                              none
 GET     /api/brand/mine                                    none
 GET     /api/brand/institutions                            none
+PUT     /api/brand/institutions/{inst}/allowed             none
 GET     /api/brand/editor/{inst}                           none
 PUT     /api/brand/editor/{inst}/draft                     none
 POST    /api/brand/editor/{inst}/publish                   none
@@ -246,6 +260,7 @@ POST    /api/learning/my/lessons/{id}/complete             none
 POST    /api/learning/my/tests/{id}/start                  none
 POST    /api/learning/my/attempts/{id}/submit              none
 GET     /api/learning/certificates/{id}                    none
+GET     /api/learning/certificates/{id}/pdf                none
 GET     /api/learning/certificates/verify/{token}          none
 GET     /api/learning/fees                                 none
 POST    /api/learning/fees                                 none
