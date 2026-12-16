@@ -150,7 +150,18 @@ public class JournalMarketService {
                 log.debug("[JournalMarket] Equity prices skipped: {}", e.getMessage());
             }
         }
-        if (!contracts.isEmpty()) {
+        var lagged = DataView.current();
+        if (!contracts.isEmpty() && lagged.isPresent()) {
+            // Institute request: the contract's last stored close on or before the cut-off; no broker call.
+            LocalDate cut = lagged.get().cutoff().cutOff();
+            Map<String, Map<LocalDate, Double>> past = closes(contracts, cut.minusDays(DataLagService.CLOSE_LOOKBACK_DAYS), cut);
+            for (String k : contracts) {
+                var days = past.get(k);
+                if (days == null || days.isEmpty()) continue;
+                LocalDate last = java.util.Collections.max(days.keySet());
+                out.put(k, new Mark(days.get(last), last.toString(), "DELAYED_CLOSE"));
+            }
+        } else if (!contracts.isEmpty()) {
             String today = DateUtil.today();
             Map<String, Double> live = liveContractPrices(contracts);
             Map<String, Mark> stored = latestStored(contracts);
@@ -225,6 +236,9 @@ public class JournalMarketService {
     @SuppressWarnings("unchecked")
     public Map<String, Map<LocalDate, Double>> closes(Collection<String> keys, LocalDate from, LocalDate to) {
         Map<String, Map<LocalDate, Double>> out = new HashMap<>();
+        var lagged = DataView.current();
+        if (lagged.isPresent() && to != null && to.isAfter(lagged.get().cutoff().cutOff()))
+            to = lagged.get().cutoff().cutOff();   // institute request: nothing after the cut-off
         if (keys == null || keys.isEmpty() || from == null || to == null || from.isAfter(to)) return out;
         List<String> equities = keys.stream().filter(k -> k != null && !k.startsWith("FNO:") && !k.isBlank())
             .map(k -> k.toUpperCase(Locale.ROOT)).distinct().toList();
@@ -268,7 +282,7 @@ public class JournalMarketService {
 
     /** The day's live refresh, kept as that day's close unless an official close is stored. */
     public void recordLive(Map<String, Double> prices, LocalDate day) {
-        if (prices == null || prices.isEmpty()) return;
+        if (prices == null || prices.isEmpty() || DataView.current().isPresent()) return;   // a delayed close is not a live mark
         String now = DateUtil.now();
         try {
             tx.executeWithoutResult(s -> {

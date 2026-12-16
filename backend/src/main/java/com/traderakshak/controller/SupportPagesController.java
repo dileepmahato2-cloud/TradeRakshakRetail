@@ -30,9 +30,11 @@ public class SupportPagesController {
     @PersistenceContext
     private EntityManager em;
     private final PasswordEncoder passwordEncoder;
+    private final com.traderakshak.service.support.SupportDeskService supportDesk;
 
-    public SupportPagesController(PasswordEncoder passwordEncoder) {
+    public SupportPagesController(PasswordEncoder passwordEncoder, com.traderakshak.service.support.SupportDeskService supportDesk) {
         this.passwordEncoder = passwordEncoder;
+        this.supportDesk = supportDesk;
     }
 
     @GetMapping("/profile")
@@ -96,19 +98,10 @@ public class SupportPagesController {
             return ResponseEntity.badRequest().body(ApiResponse.error("ISSUE-REQUIRED", "Module, issue type and description are required."));
         }
         if (severity.isBlank()) severity = "Medium";
-        String ticketId = "TR-" + DateUtil.today().replace("-", "") + "-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase(Locale.ROOT);
-        em.createNativeQuery("INSERT INTO support_tickets(ticket_id,user_id,institution_id,category,subject,description,priority,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)")
-            .setParameter(1, ticketId)
-            .setParameter(2, userId)
-            .setParameter(3, institutionId(user))
-            .setParameter(4, module)
-            .setParameter(5, issueType)
-            .setParameter(6, description)
-            .setParameter(7, severity)
-            .setParameter(8, "Open")
-            .setParameter(9, DateUtil.now())
-            .setParameter(10, DateUtil.now())
-            .executeUpdate();
+        // Phase 6: numbered (SI-YYMM-NNNN), timed and queued by the support desk service.
+        String impact = switch (severity) { case "High" -> "BLOCKED"; case "Low" -> "COSMETIC"; default -> "WORKAROUND"; };
+        Map<String, Object> made = supportDesk.createIssue(user, Map.of("module", module, "title", issueType, "description", description, "impact", impact));
+        String ticketId = String.valueOf(made.get("ref_no"));
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("issues", loadIssues(user));
         data.put("ticketId", ticketId);
@@ -141,15 +134,11 @@ public class SupportPagesController {
             return ResponseEntity.badRequest().body(ApiResponse.error("FEEDBACK-REQUIRED", "Section and feedback are required."));
         }
         if (priority.isBlank()) priority = "Medium";
-        em.createNativeQuery("INSERT INTO feedback(user_id,section,sub_section,message,priority,status,created_at) VALUES(?,?,?,?,?,?,?)")
-            .setParameter(1, userId)
-            .setParameter(2, section)
-            .setParameter(3, subSection)
-            .setParameter(4, message)
-            .setParameter(5, priority)
-            .setParameter(6, "Open")
-            .setParameter(7, DateUtil.now())
-            .executeUpdate();
+        // Phase 6: numbered (FB-YYMM-NNNN) and queued for the Feedback desk.
+        Map<String, Object> fb = new java.util.HashMap<>(Map.of("category", "Suggestion", "module", section, "title", message.length() > 80 ? message.substring(0, 80) : message,
+            "description", message, "rating", req.get("rating") instanceof Number n ? n.intValue() : 0, "ratingOptional", true));
+        if (!subSection.isBlank()) fb.put("suggestion", subSection);
+        supportDesk.createFeedback(user, fb);
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("feedback", loadFeedback(user));
         return ResponseEntity.ok(ApiResponse.ok("Feedback submitted.", data));

@@ -6,7 +6,9 @@ import { AuthService } from './auth.service';
 /** One sidebar entry. The icon is the d attribute of a 24x24 stroked path. */
 export interface NavItem { route: string; label: string; icon: string; children?: { route: string; label: string }[]; }
 export interface NavGroup { label: string; items: NavItem[]; }
-export interface Access { role: string; roleLabel: string; permissions: string[]; menu: NavGroup[]; home: string | null; }
+export interface Access { role: string; roleLabel: string; permissions: string[]; menu: NavGroup[]; home: string | null;
+  /** Switches the server holds for everyone, such as the new Strategy Builder. Missing = off. */
+  features?: Record<string, boolean>; }
 
 /**
  * What the signed-in login may open, as the server answered it: the sidebar, the page guards and

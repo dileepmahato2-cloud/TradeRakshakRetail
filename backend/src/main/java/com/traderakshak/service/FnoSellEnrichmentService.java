@@ -487,7 +487,7 @@ public class FnoSellEnrichmentService {
     }
 
     /**
-     * All five conditions replayed on daily candles over the last {@code days} sessions, with the
+     * All four conditions replayed on daily candles over the last {@code days} sessions, with the
      * checks daily data can answer, and the first three alone for comparison. Nothing is stored.
      */
     @SuppressWarnings("unchecked")
@@ -564,10 +564,10 @@ public class FnoSellEnrichmentService {
                 List<FnoStochSellRules.Bar> series = new ArrayList<>();
                 for (int k = Math.max(0, i - 299); k <= i; k++)
                     series.add(new FnoStochSellRules.Bar(LocalDate.ofEpochDay((long) b.get(k)[0]).atTime(FnoStochSellRules.OPEN), b.get(k)[3]));
-                FnoStochSellRules.Reading cross = FnoStochSellRules.read(engine, series, FnoStochSellRules.Timeframe.DAILY, d.atTime(16, 0),
+                FnoStochSellRules.Reading stoch = FnoStochSellRules.read(engine, series, FnoStochSellRules.Timeframe.DAILY, d.atTime(16, 0),
                     d.atTime(FnoStochSellRules.OPEN), false, dates::contains).reading();
-                if (cross == null) notJudged++;
-                if (cross == null || !cross.qualifies()) continue;
+                if (stoch == null) notJudged++;
+                if (stoch == null || !stoch.qualifies()) continue;
                 tracked.add(t);
                 if (sample.size() < 400) {
                     Map<String, Object> s = new LinkedHashMap<>();
@@ -593,7 +593,7 @@ public class FnoSellEnrichmentService {
         out.put("groups", groups);
         out.put("signals_sample", sample);
         out.put("not_in_backtest", List.of("BUILDUP", "VWAP", "OPTION_OI", "NEXT_CANDLE", "TIMING"));
-        out.put("note", "Replays all five conditions on daily candles: the day's close, its full volume and the Stoch RSI of the daily "
+        out.put("note", "Replays all four conditions on daily candles: the day's close, its full volume and the Stoch RSI of the daily "
             + "candle, so it matches the Daily setting, not the 1 hour one. OI buildup, VWAP, the option chain, next-candle and "
             + "timing need intraday or derivative history that is not stored, so they are NA here. The F&O list is today's, so "
             + "stocks that left the segment are missing." + (notJudged > 0 ? " " + notJudged

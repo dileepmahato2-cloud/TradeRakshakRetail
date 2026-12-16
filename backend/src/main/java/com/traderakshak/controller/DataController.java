@@ -1333,6 +1333,11 @@ public class DataController {
                 .body(("Unknown table: " + key).getBytes(StandardCharsets.UTF_8));
         }
         String tableName = String.valueOf(table.get().get("tableName"));
+        if (isProtectedCleanTable(tableName)) {
+            // Logins, password hashes, permissions, broker secrets and audit trails never leave through this tool.
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body("This system table is protected and cannot be downloaded from Backend Data Tables.".getBytes(StandardCharsets.UTF_8));
+        }
         String label = String.valueOf(table.get().get("label"));
         List<String> columns = getColumns(tableName);
         StringBuilder csv = new StringBuilder();
@@ -1381,6 +1386,10 @@ public class DataController {
         }
         String label = String.valueOf(table.get().get("label"));
         String tableName = String.valueOf(table.get().get("tableName"));
+        if (isProtectedCleanTable(tableName)) {
+            // Rows uploaded here could create a login or grant a permission without any of the checks.
+            return ResponseEntity.badRequest().body(ApiResponse.error("DATA-TABLE-PROTECTED", "This system table is protected and cannot be uploaded into from Backend Data Tables."));
+        }
         long totalBytes = Arrays.stream(files).mapToLong(MultipartFile::getSize).sum();
         int imported = 0;
         int failed = 0;
@@ -2154,21 +2163,22 @@ public class DataController {
         return identifier != null && identifier.matches("[A-Za-z_][A-Za-z0-9_]*");
     }
 
-    private boolean isProtectedCleanTable(String tableName) {
+    /**
+     * Tables the Backend Data Tables tool may not download, upload into or clean: logins and password
+     * hashes, permissions (all acl_ tables), settings, broker secrets and sessions, and every audit trail.
+     * The list was written before the acl_ tables (V82), application_settings, the audit tables (V84)
+     * and data_use_log (V89) existed; it covers them now.
+     */
+    static final Set<String> PROTECTED_TABLES = Set.of(
+        "flyway_schema_history", "users", "institutions", "permissions", "role_permissions", "feature_config",
+        "system_settings", "application_settings", "config_audit_log", "backup_registry",
+        "broker_credentials", "broker_connections", "broker_sessions", "mfa_settings", "password_reset_tokens",
+        "user_trading_permissions", "activity_logs", "consent_log", "security_log", "audit_log", "login_activity",
+        "login_history", "user_management_audit", "trading_audit_log", "tracker_audit_log", "ai_audit_log", "data_use_log");
+
+    static boolean isProtectedCleanTable(String tableName) {
         String t = tableName == null ? "" : tableName.toLowerCase(Locale.ROOT);
-        return Set.of(
-            "flyway_schema_history",
-            "users",
-            "institutions",
-            "permissions",
-            "feature_config",
-            "broker_credentials",
-            "backup_registry",
-            "activity_logs",
-            "consent_log",
-            "security_log",
-            "system_settings"
-        ).contains(t);
+        return t.isEmpty() || t.startsWith("acl_") || PROTECTED_TABLES.contains(t);
     }
 
     private String slug(String tableName) {

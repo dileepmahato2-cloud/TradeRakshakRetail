@@ -36,6 +36,7 @@ public class AuthService {
     private final AppConfigService config;
     private final SessionService  sessions;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+    private final TwoFactorService twoFactor;
 
     private static final String SEBI =
         "TradeRakshak™ is NOT a SEBI-registered Investment Advisor. For educational purposes only.";
@@ -49,7 +50,8 @@ public class AuthService {
     private static final Map<String, Set<String>> LOGIN_TYPES = Map.of(
         "ADMIN", Set.of("SUPER_ADMIN", "ADMIN", "STAFF"),
         "RETAIL", Set.of("RETAIL"),
-        "INSTITUTE", Set.of("INSTITUTE", "FACILITATOR", "STUDENT"));
+        "INSTITUTE", Set.of("INSTITUTE", "FACILITATOR", "STUDENT"),
+        "DISTRIBUTOR", Set.of("DISTRIBUTOR"));
 
     /** One text for every reason, so nobody learns which accounts exist or what they are. */
     private static TradeRakshakException refused() {
@@ -81,10 +83,15 @@ public class AuthService {
             throw refused();
         }
 
+        // Section 5: admins and employees lock after 5 wrong passwords, everyone else after 10; answers slow down from the 3rd.
+        boolean adminRole = TwoFactorService.isAdminRole(user);
+        int lockAfter = adminRole ? config.getInt("security.lockout.admin_after", 5) : config.getInt("security.lockout.user_after", 10);
+        int lockMinutes = config.getInt("security.lockout.minutes", props.getSecurity().getLockoutMinutes());
+        int slowFrom = config.getInt("security.lockout.slow_from", 3);
+
         if (!user.isAccountNonLocked()) {
             sessions.refused(user.getId(), typed, type, "Locked after too many wrong passwords", ip, device);
-            throw new LockedException("Account locked. Try again in " +
-                props.getSecurity().getLockoutMinutes() + " min. (AUTH-003)");
+            throw new LockedException("Account locked. Try again in " + lockMinutes + " min. (AUTH-003)");
         }
 
         if (!encoder.matches(req.getPassword(), user.getPassword())) {
@@ -92,9 +99,10 @@ public class AuthService {
             if (user.getLockoutUntil() != null) { user.setFailedLoginCount(0); user.setLockoutUntil(null); }
             int cnt = user.getFailedLoginCount() + 1;
             user.setFailedLoginCount(cnt);
-            if (cnt >= props.getSecurity().getMaxFailedLogins()) {
+            if (cnt >= slowFrom) pause(Math.min(5000L, 500L * (cnt - slowFrom + 1)));
+            if (cnt >= lockAfter) {
                 user.setLockoutUntil(LocalDateTime.now()
-                    .plusMinutes(props.getSecurity().getLockoutMinutes())
+                    .plusMinutes(lockMinutes)
                     .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
                 log.warn("Account locked for user {} after {} attempts", user.getId(), cnt);
             }
@@ -105,16 +113,19 @@ public class AuthService {
 
         // Only said to someone who knows the password.
         if (!user.isEnabled()) {
-            sessions.refused(user.getId(), typed, type, "Login is switched off", ip, device);
-            throw new TradeRakshakException("AUTH-005","Account inactive. Contact support.");
+            String st = user.getStatus() == null ? "" : user.getStatus().toLowerCase(Locale.ROOT);
+            sessions.refused(user.getId(), typed, type, "Login is " + (st.isEmpty() ? "switched off" : st), ip, device);
+            switch (st) {
+                case "deleted" -> throw refused();
+                case "pending" -> throw new TradeRakshakException("AUTH-006", "This login is not activated yet. Use the link you were sent, or ask your administrator.");
+                case "locked" -> throw new TradeRakshakException("AUTH-003", "This login is locked by an administrator. Contact support.");
+                case "suspended" -> throw new TradeRakshakException("AUTH-007", "This login is suspended. Contact support.");
+                default -> throw new TradeRakshakException("AUTH-005", "Account inactive. Contact support.");
+            }
         }
         if (instituteIsOff(user)) {
             sessions.refused(user.getId(), typed, type, "The institute is switched off", ip, device);
             throw new TradeRakshakException("AUTH-005", "Your institute's access is switched off. Please contact your institute.");
-        }
-        if (PermissionService.DISTRIBUTOR.equals(user.getRoleCode())) {
-            sessions.refused(user.getId(), typed, type, "Distributor logins are not open yet", ip, device);
-            throw new TradeRakshakException("AUTH-010", "Distributor login is coming soon.");
         }
         if (!type.isEmpty() && !LOGIN_TYPES.getOrDefault(type, Set.of()).contains(PermissionService.roleOf(user))) {
             sessions.refused(user.getId(), typed, type, "Wrong login type chosen", ip, device);
@@ -123,6 +134,31 @@ public class AuthService {
         // The sample passwords are printed in the source code, so anyone may know them.
         if (!props.isSeedDemoUsers() && DataInitializer.isPublished(req.getPassword())) user.setMustChangePassword(true);
 
+        // Two-factor on: the password alone opens nothing; the second step finishes the sign-in.
+        if (twoFactor.enabled(user.getId())) {
+            user.setFailedLoginCount(0); user.setLockoutUntil(null);
+            userRepo.save(user);
+            return AuthResponse.builder().mfaRequired(true).mfaTicket(twoFactor.openChallenge(user, typed, type, ip, device))
+                .mfaMode(twoFactor.mode()).sebiDisclaimer(props.getSebiDisclaimer()).build();
+        }
+        return finish(user, typed, type, ip, device);
+    }
+
+    /** The second sign-in step: the ticket from the first step and a code from the app (or a backup code). */
+    @Transactional(noRollbackFor = TradeRakshakException.class)
+    public AuthResponse verifyMfa(String ticket, String code, String ip, String device) {
+        TwoFactorService.Challenge c = twoFactor.useChallenge(ticket,
+            uid -> userRepo.findById(uid).map(u -> twoFactor.verify(u, code, true)).orElse(false));
+        User user = userRepo.findById(c.userId()).orElseThrow(AuthService::refused);
+        if (!user.isEnabled() || !user.isAccountNonLocked()) throw refused();
+        return finish(user, c.typed(), c.loginType(), ip, device);
+    }
+
+    private static void pause(long ms) {
+        try { Thread.sleep(ms); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+    }
+
+    private AuthResponse finish(User user, String typed, String type, String ip, String device) {
         user.setFailedLoginCount(0); user.setLockoutUntil(null);
         user.setLoginCount(user.getLoginCount() + 1);
         user.setLastLogin(DateUtil.now()); user.setConsentAcceptedAt(DateUtil.now());
@@ -142,7 +178,7 @@ public class AuthService {
         User user = userRepo.findById(actor.getId()).orElseThrow(AuthService::refused);
         if (current == null || !encoder.matches(current, user.getPassword()))
             throw new TradeRakshakException("PWD-002", "The current password is not right.");
-        UserAccessService.checkPassword(wanted);
+        UserAccessService.checkPassword(wanted, twoFactor.enabled(user.getId()), user.getEmail(), user.getLoginName(), user.getName());
         if (encoder.matches(wanted, user.getPassword()))
             throw new TradeRakshakException("PWD-003", "Choose a password that is different from the current one.");
         user.setPassword(encoder.encode(wanted));
@@ -230,6 +266,7 @@ public class AuthService {
             .hierarchyLevel(user.getHierarchyLevel())
             .plan(user.getPlan()).planExpiry(user.getPlanExpiry())
             .planStatus(user.getPlanStatus())
-            .sebiDisclaimer(props.getSebiDisclaimer()).build();
+            .sebiDisclaimer(props.getSebiDisclaimer())
+            .mfaSetupRequired(twoFactor.setupRequired(user)).mfaMode(twoFactor.mode()).build();
     }
 }

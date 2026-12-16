@@ -137,7 +137,7 @@ class LoginIT {
     }
 
     @Test
-    void temporaryPasswordHasToBeChangedFirst() throws Exception {
+    void aTemporaryPasswordOpensEverythingAndCanBeChanged() throws Exception {
         String boss = token("admin", "ADMIN");
         Answer made = call(boss, "POST", "/api/admin/management/users", Map.of("name", "New Person", "email", "new.person@p.local", "role", "paid_subscriber"));
         assertEquals(200, made.status, made.message());
@@ -146,9 +146,7 @@ class LoginIT {
         Answer in = login("new.person", temporary, "RETAIL");
         assertTrue(in.data().path("mustChangePassword").asBoolean());
         String first = in.data().path("token").asText();
-        Answer blocked = call(first, "GET", "/api/profile", null);
-        assertEquals(403, blocked.status);
-        assertEquals("PWD-001", blocked.code());
+        assertEquals(200, call(first, "GET", "/api/profile", null).status, "nobody is forced to change a password");
         assertEquals(200, call(first, "GET", "/api/access/me", null).status);
 
         String path = "/api/auth/change-password";
@@ -253,7 +251,7 @@ class LoginIT {
     }
 
     @Test
-    void firstSuperAdminHasToReplaceThePasswordFromTheFile() {
+    void firstSuperAdminIsMarkedAsUsingThePasswordFromTheFile() {
         assertTrue(users.findByEmail("superadmin@traderakshak.local").orElseThrow().isMustChangePassword());
     }
 }

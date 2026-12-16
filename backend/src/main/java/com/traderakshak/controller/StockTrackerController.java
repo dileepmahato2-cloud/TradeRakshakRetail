@@ -249,15 +249,20 @@ public class StockTrackerController {
      */
     @GetMapping("/eligible/qualified")
     @Operation(summary = "Eligible Stocks 0-5%: crossing, 0-5% return, volume > 20-session average, "
-                       + "RSI 45-65, month return 0-10%, Stochastic RSI (RSI 14) 28,3,3 cross; ranked by RS")
+                       + "RSI 45-65, month return 0-10%, Stochastic RSI (RSI 14) 28,3,3 cross on the session or the one before; ranked by RS")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getEligibleQualified(
             @RequestParam(required = false) String date,
             @RequestParam(defaultValue = "false") boolean includeFailed,
+            @RequestParam(defaultValue = "false") boolean fresh,
             @AuthenticationPrincipal User user) {
+        if (date != null && !date.isBlank()) date = day(date);
+        // fresh: the screen's date box asks how a day looks under today's rules, with every figure.
+        // Records keep neither the volume nor the Stochastic RSI, and older ones were judged by
+        // earlier rules. Such an answer is shown, not stored over the record.
         // A stored session is served from the record, so a past day reads back as it was judged
         // rather than being re-screened against today's prices. Only a date with no record is
         // computed, and that result is then stored so the next read is history too.
-        List<Map<String, Object>> stored = date == null || date.isBlank() ? List.of()
+        List<Map<String, Object>> stored = fresh || date == null || date.isBlank() ? List.of()
             : eligibleQualification.storedFor(user.getId(), user.getInstitutionId(), date, !includeFailed);
 
         Map<String, Object> r;
@@ -273,7 +278,7 @@ public class StockTrackerController {
                 user.getId(), user.getInstitutionId(), date));
             // A live session is still moving: storing it would freeze an intraday snapshot as
             // that day's record. It is stored once the session is complete.
-            if (!Boolean.TRUE.equals(r.get("live_session"))) {
+            if (!fresh && !Boolean.TRUE.equals(r.get("live_session"))) {
                 eligibleQualification.record(user.getId(), user.getInstitutionId(), r);
             }
             r.put("source", "computed");
@@ -285,6 +290,22 @@ public class StockTrackerController {
             }
         }
         return ResponseEntity.ok(ApiResponse.ok(r));
+    }
+
+    /** Why one stock is, or is not, in a session's list: each rule with its figure. */
+    @GetMapping("/eligible/check")
+    @Operation(summary = "Check one stock against the Eligible Stocks 0-5% rules for a session")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> checkEligible(@RequestParam String symbol,
+            @RequestParam(required = false) String date, @AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(ApiResponse.ok(eligibleQualification.check(user.getId(), user.getInstitutionId(), symbol,
+            date == null || date.isBlank() ? null : day(date))));
+    }
+
+    private static String day(String date) {
+        try { return java.time.LocalDate.parse(date.trim()).toString(); }
+        catch (java.time.format.DateTimeParseException e) {
+            throw new com.traderakshak.exception.TradeRakshakException("TRK-400", "Choose a valid date.");
+        }
     }
 
     /** Which trading sessions have a stored qualification record. */
@@ -1125,11 +1146,11 @@ public class StockTrackerController {
     }
 
     /**
-     * F&O Volume Sell Signals: the F&O stocks meeting all five conditions. {@code date} picks an earlier
+     * F&O Volume Sell Signals: the F&O stocks meeting all four conditions. {@code date} picks an earlier
      * trading day; without it, today once the market has opened, else the last trading day with a list.
      */
     @GetMapping("/fno-volume-sell")
-    @Operation(summary = "F&O Volume Sell: F&O stocks meeting all five conditions, by day and Stoch RSI candle width")
+    @Operation(summary = "F&O Volume Sell: F&O stocks meeting all four conditions, by day and Stoch RSI candle width")
     public ResponseEntity<ApiResponse<Map<String, Object>>> fnoVolumeSell(
             @RequestParam(required = false) String date,
             @RequestParam(defaultValue = "60") String timeframe,
@@ -1156,7 +1177,7 @@ public class StockTrackerController {
         return ResponseEntity.ok(ApiResponse.ok(fnoSellLayer.stats(timeframe)));
     }
 
-    /** All five conditions replayed on daily candles over the last N sessions, split the same way. Nothing is stored. */
+    /** All four conditions replayed on daily candles over the last N sessions, split the same way. Nothing is stored. */
     @GetMapping("/fno-volume-sell/backtest")
     @Operation(summary = "F&O Volume Sell: backtest over the last N sessions on daily candles")
     public ResponseEntity<ApiResponse<Map<String, Object>>> fnoVolumeSellBacktest(

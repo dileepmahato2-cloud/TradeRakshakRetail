@@ -169,8 +169,8 @@ public class UserHierarchyService {
     @Transactional
     public void blockUser(User actor, Long targetId, String reason) {
         User target = getAndAuthorize(actor, targetId, "block");
-        access.requireSafeChange(actor, target, null, "blocked");
-        target.setStatus("blocked");
+        access.requireSafeChange(actor, target, null, "suspended");
+        target.setStatus("suspended");
         target.setSuspendedReason(reason);
         target.setUpdatedAt(DateUtil.now());
         userRepo.save(target);

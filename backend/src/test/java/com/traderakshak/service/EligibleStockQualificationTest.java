@@ -203,10 +203,10 @@ class EligibleStockQualificationTest {
     }
 
     @Test
-    @DisplayName("Stochastic RSI matches its definition on both sessions, and the rule is the cross")
+    @DisplayName("Stochastic RSI matches its definition on both sessions, and the rule is a cross today or the session before")
     void stochasticRsiCross() {
         var rnd = new java.util.Random(7);
-        int crossed = 0, differsFromPrice = 0;
+        int crossed = 0, dayBefore = 0, fellBack = 0, differsFromPrice = 0;
         for (int run = 0; run < 300; run++) {
             java.util.List<StockTrackerService.DayBar> b = new java.util.ArrayList<>();
             java.util.List<Double> c = new java.util.ArrayList<>();
@@ -222,13 +222,19 @@ class EligibleStockQualificationTest {
             assertArrayEquals(new double[]{now[0], now[1], before[0], before[1]}, got, 1e-6);
 
             boolean cross = before[0] <= before[1] && now[0] > now[1];
-            assertEquals(cross ? "PASS" : "FAIL", eval(b, 101).get("stoch_condition_status"));
-            if (cross) crossed++;
+            double[] twoBack = byDefinition(c.subList(0, 118));
+            boolean crossBefore = twoBack[0] <= twoBack[1] && before[0] > before[1], above = now[0] > now[1];
+            var r = eval(b, 101);
+            assertEquals(cross || (crossBefore && above) ? "PASS" : "FAIL", r.get("stoch_condition_status"));
+            if (cross) { crossed++; assertEquals(b.get(0).date(), r.get("stoch_last_cross")); }
+            if (crossBefore && above) { dayBefore++; assertEquals(b.get(1).date(), r.get("stoch_last_cross")); }
+            if (crossBefore && !above) fellBack++;                       // crossed, and back below: not a pass
             java.util.List<Double> h = c.stream().map(x -> x * 1.01).toList(), lo = c.stream().map(x -> x * 0.99).toList();
             double[] p1 = new TechnicalIndicatorEngine().stochastic(h, lo, c, 28, 3, 3);
             if (Math.abs(p1[0] - now[0]) > 1) differsFromPrice++;
         }
-        assertTrue(crossed > 10, "the sample must contain crosses: " + crossed);
+        assertTrue(crossed > 10 && dayBefore > 10 && fellBack > 0,
+            "the sample must contain each case: " + crossed + " / " + dayBefore + " / " + fellBack);
         assertTrue(differsFromPrice > 200, "this is the stochastic of RSI, not of price");
     }
 

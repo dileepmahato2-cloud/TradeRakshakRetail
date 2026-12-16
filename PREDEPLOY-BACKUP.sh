@@ -42,6 +42,20 @@ KEEP_COUNT="${KEEP_COUNT:-10}"
 MIN_DUMP_BYTES=$((1024 * 1024))          # a real dump of this database is hundreds of MB
 MIGRATION_DIR="backend/src/main/resources/db/migration/postgresql"
 
+# Migration file names. From the source folder when there is one (a checkout that start.sh builds);
+# otherwise from inside the jar that will start (a release folder that holds only the jar). Without
+# the second, a jar-only server saw "no pending migrations" and started without the backup.
+migration_names() {
+  [ -d "$MIGRATION_DIR" ] && { ls "$MIGRATION_DIR"; return 0; }
+  local j="${JAR:-}"
+  [ -n "$j" ] && [ -f "$j" ] || j="traderakshak.jar"
+  [ -f "$j" ] || j="$(ls -t backend/target/traderakshak-backend-*.jar 2>/dev/null | grep -v '\.original$' | head -1 || true)"
+  [ -n "$j" ] && [ -f "$j" ] || return 0
+  { if command -v unzip >/dev/null 2>&1; then unzip -Z1 "$j"; else jar tf "$j"; fi; } 2>/dev/null \
+    | sed -n 's#^BOOT-INF/classes/db/migration/postgresql/##p' | grep '\.sql$' || true
+}
+have_migrations() { [ -n "$(migration_names | head -1)" ]; }
+
 ok()   { echo "  [OK] $*"; }
 info() { echo "  [..] $*"; }
 fail() { echo "  [!]  $*" >&2; echo; echo "  NOT SAFE TO DEPLOY - fix the above first." >&2; exit 1; }
@@ -81,11 +95,11 @@ applied_max() { psql_q "SELECT COALESCE(MAX(version::int),0) FROM flyway_schema_
 # version, not "newer than the highest": Flyway runs out-of-order here, so a V62 added after
 # V70 is pending although 62 < 70.
 pending_list() {
-  [ -d "$MIGRATION_DIR" ] || return 0
+  have_migrations || return 0
   local applied
   # tr -d '\r': psql on Windows ends lines with CRLF, and "74\r" never matches "74".
   applied="$(psql_q "SELECT version FROM flyway_schema_history WHERE success AND version ~ '^[0-9.]+$'" | tr -d '\r' | tr '\n' ' ')"
-  ls "$MIGRATION_DIR" | sed -n 's/^V\([0-9.]*\)__\(.*\)\.sql$/\1 \2/p' | sort -n \
+  migration_names | sed -n 's/^V\([0-9.]*\)__\(.*\)\.sql$/\1 \2/p' | sort -n \
     | awk -v a=" $applied " 'index(a, " " $1 " ") == 0 {print "V"$1"  "$2}'
 }
 history_exists() { [ "$(psql_q "SELECT to_regclass('public.flyway_schema_history') IS NOT NULL" | tr -d '\r')" = "t" ]; }
@@ -115,7 +129,7 @@ if [ "$MODE" = "--verify" ]; then
   FAILED="$(psql_q "SELECT COUNT(*) FROM flyway_schema_history WHERE NOT success")"
   [ "$FAILED" = "0" ] || { echo "  [!]  $FAILED migration(s) recorded as FAILED. Put the previous build back and send this output." >&2; exit 1; }
   HAVE="$(applied_max)"
-  if [ -d "$MIGRATION_DIR" ]; then
+  if have_migrations; then
     LEFT="$(pending_list)"
     if [ -n "$LEFT" ]; then
       printf '%s\n' "$LEFT" | sed 's/^/         /' >&2

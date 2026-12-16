@@ -20,12 +20,14 @@ public class AccessController {
     private final PermissionService permissions;
     private final UserRepository users;
     private final com.traderakshak.security.AdminScreenFiles screenFiles;
+    private final com.traderakshak.security.StrategyBuilderFlag strategyBuilder;
+    private final com.traderakshak.service.brand.BrandService brand;
 
     @GetMapping("/me")
     public ResponseEntity<ApiResponse<Map<String, Object>>> me(@AuthenticationPrincipal User user, jakarta.servlet.http.HttpServletRequest request,
             jakarta.servlet.http.HttpServletResponse response) {
         screenFiles.pass(user, request, response);
-        return ResponseEntity.ok(ApiResponse.ok(permissions.me(user)));
+        return ResponseEntity.ok(ApiResponse.ok(brand.applyTo(strategyBuilder.addTo(permissions.me(user)), user)));
     }
 
     @GetMapping("/catalogue")

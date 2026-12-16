@@ -41,11 +41,6 @@ public class GlobalExceptionHandler {
         return error(HttpStatus.LOCKED, "AUTH-003", ex.getMessage());
     }
 
-    @ExceptionHandler(com.traderakshak.security.PasswordChangeDueException.class)
-    public ResponseEntity<Map<String, Object>> handlePasswordDue(com.traderakshak.security.PasswordChangeDueException ex) {
-        return error(HttpStatus.FORBIDDEN, com.traderakshak.security.PasswordChangeDueException.CODE, ex.getMessage());
-    }
-
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<Map<String, Object>> handleAccessDenied(AccessDeniedException ex) {
         return error(HttpStatus.FORBIDDEN, "AUTH-403", "Access denied. Insufficient permissions.");

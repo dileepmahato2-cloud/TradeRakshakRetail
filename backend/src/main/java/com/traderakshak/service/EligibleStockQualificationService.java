@@ -272,6 +272,41 @@ public class EligibleStockQualificationService {
         cacheGeneration = "";
         historyCache.clear();
         closeCache.clear();
+        coveredCache.clear();
+    }
+
+    private record Covered(long at, String newestStored, String session) {}
+    private final Map<String, Covered> coveredCache = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * The newest day whose daily prices are stored for at least 80% of these stocks, or null when
+     * none of the last 30 days is. Measured on the stocks of the list alone: the market-wide rule
+     * (2,000 symbols) ignored a day fetched for the 1,300 uploaded stocks only, and the list stayed
+     * on the day before that fetch without a word. Volume is needed too: 27 November was once stored
+     * with prices alone.
+     */
+    @SuppressWarnings("unchecked")
+    private String newestCoveredSession(String owner, List<String> syms, String newestStored) {
+        if (syms.isEmpty() || newestStored == null) return null;
+        String key = owner + "|" + syms.size();
+        Covered hit = coveredCache.get(key);
+        long now = System.currentTimeMillis();
+        if (hit != null && now - hit.at() < UNIVERSE_TTL_MS && newestStored.equals(hit.newestStored())) return hit.session();
+        String session = null;
+        try {
+            List<Object> days = em.createNativeQuery(
+                "SELECT trade_date FROM broker_market_candles WHERE UPPER(COALESCE(candle_mode,'')) = 'DAILY' AND close > 0 AND volume > 0 "
+              + "AND trade_date >= :from AND UPPER(symbol) IN (:syms) GROUP BY trade_date "
+              + "HAVING COUNT(DISTINCT UPPER(symbol)) >= :least ORDER BY trade_date DESC LIMIT 1")
+                .setParameter("from", LocalDate.parse(DateUtil.today()).minusDays(30).toString())
+                .setParameter("syms", syms)
+                .setParameter("least", (long) Math.ceil(syms.size() * 0.8)).getResultList();
+            if (!days.isEmpty()) session = String.valueOf(days.get(0));
+        } catch (Exception e) {
+            log.warn("[Eligible] Could not find the newest day with prices: {}", e.getMessage());
+        }
+        coveredCache.put(key, new Covered(now, newestStored, session));
+        return session;
     }
 
     private void syncCacheGeneration(String newestStored) {
@@ -304,11 +339,19 @@ public class EligibleStockQualificationService {
     }
 
     private Map<String, Double> closesOnCached(List<String> syms, String date) {
-        Map<String, Double> cached = closeCache.get(date);
-        if (cached != null) return cached;
-        Map<String, Double> fresh = new HashMap<>(tracker.closesOn(syms, date));
-        closeCache.put(date, fresh);
-        return fresh;
+        // Remembered per stock, not per day. Kept as "the closes of this day", the answer to whoever
+        // asked first was given to everybody: a login without uploaded stocks opened the list, an
+        // empty set was kept, and the owner of 1,300 stocks was shown no list either (2026-12-14).
+        // NaN: asked, and not stored.
+        Map<String, Double> known = closeCache.computeIfAbsent(date, d -> new java.util.concurrent.ConcurrentHashMap<>());
+        List<String> missing = syms.stream().filter(s -> !known.containsKey(s)).toList();
+        if (!missing.isEmpty()) {
+            Map<String, Double> loaded = tracker.closesOn(missing, date);
+            for (String s : missing) known.put(s, loaded.getOrDefault(s, Double.NaN));
+        }
+        Map<String, Double> out = new HashMap<>();
+        for (String s : syms) if (!known.get(s).isNaN()) out.put(s, known.get(s));
+        return out;
     }
 
     private Map<String, List<StockTrackerService.DayBar>> history(List<String> syms, String asOf) {
@@ -338,7 +381,8 @@ public class EligibleStockQualificationService {
      *       measured and does not qualify - nothing is waved through as "not measurable".</li>
      *   <li>Daily RSI(14) 45.0 to 65.0 inclusive, AND current-month return above 0% and below
      *       10%, from the previous month's last trading session close to the live price</li>
-     *   <li>Stochastic RSI (RSI 14; 28, 3, 3): %K crossed above %D on the current session</li>
+     *   <li>Stochastic RSI (RSI 14; 28, 3, 3): %K crossed above %D on the current session, or on
+     *       the session before it and is still above (user's decision of 2026-12-14)</li>
      * </ol>
      *
      * <p>While the market is open every figure is live: the price and cumulative volume are the
@@ -359,14 +403,11 @@ public class EligibleStockQualificationService {
         long uid = userId == null ? 1L : userId;
         long inst = institutionId == null ? 1L : institutionId;
 
-        String newest = tracker.newestStoredSession();
-        syncCacheGeneration(newest);
-        String today = DateUtil.today();
-        boolean asked = qualificationDate != null && !qualificationDate.isBlank();
-        boolean live = (!asked || today.equals(qualificationDate.trim()))
-            && newest != null && newest.compareTo(today) < 0 && tracker.todaySessionStarted();
-        String session = live ? today
-            : asked ? qualificationDate.trim() : latestCompletedSession();
+        List<Object[]> uni = universe(uid, inst);
+        List<String> allSyms = uni.stream().map(r -> String.valueOf(r[0])).toList();
+        Session at = resolve(qualificationDate, uid + "|" + inst, allSyms);
+        String newest = at.newest(), session = at.date();
+        boolean asked = at.asked(), live = at.live();
 
         out.put("qualification_date", session);
         out.put("live_session", live);
@@ -376,7 +417,7 @@ public class EligibleStockQualificationService {
         out.put("rsi_band", RSI_MIN + " to " + RSI_MAX + " inclusive");
         out.put("month_return_band", "above " + MONTH_RETURN_MIN + "% and below " + MONTH_RETURN_MAX + "%");
         out.put("stochastic", "Stochastic RSI (RSI " + STOCH_RSI_PERIOD + ") " + STOCH_LEN + "," + STOCH_K
-            + "," + STOCH_D + " - %K crossed above %D");
+            + "," + STOCH_D + " - %K crossed above %D on the session or the one before");
 
         if (session == null) {
             out.put("tested", 0);
@@ -392,13 +433,28 @@ public class EligibleStockQualificationService {
             String expected = String.valueOf(tracker.lastMarketDay());
             if (session.compareTo(expected) < 0)
                 out.put("behind", "These are the prices of " + session + ". Daily prices up to the last market day, " + expected
-                    + ", are not stored yet, so stocks that qualified after " + session + " cannot appear. Fetch the missing days on the Data page.");
+                    + ", are not stored yet for most of your stocks, so stocks that qualified after " + session + " cannot appear. Fetch the missing days on the Data page.");
+        }
+
+        if (at.missingDay() != null) {
+            out.put("missing_day", at.missingDay());
+            if (live) {
+                // The newest stored close is not yesterday's, so "previous close below base", the 20
+                // sessions and the Stochastic RSI would all be of the wrong days. A stock that crossed
+                // days ago would be listed as crossing now. No list is better than that one.
+                out.put("scanned", 0);
+                out.put("qualified", 0);
+                out.put("stocks", List.of());
+                out.put("message", "Today's list cannot be judged: daily prices are stored only up to " + newest + ", and the close of "
+                    + at.missingDay() + " is needed. Fetch the missing days on the Data page; the list then appears by itself.");
+                return out;
+            }
+            out.put("behind", (out.get("behind") == null ? "" : out.get("behind") + " ") + "The prices of " + at.missingDay()
+                + ", the market day before " + session + ", are not stored, so stocks may be missing or listed by mistake.");
         }
 
         // ── 1-3: price conditions, across the whole universe ─────────────────────────────
         long tU = System.currentTimeMillis();
-        List<Object[]> uni = universe(userId, inst);
-        List<String> allSyms = uni.stream().map(r -> String.valueOf(r[0])).toList();
         Map<String, Double> prevClose;
         Map<String, Double> price = new HashMap<>();
         Map<String, StockTrackerService.DayBar> liveBars = Map.of();
@@ -409,7 +465,7 @@ public class EligibleStockQualificationService {
                 price.put(e.getKey(), e.getValue().close());
             }
         } else {
-            String prevSession = previousTradingSession(session);
+            String prevSession = at.previous();
             prevClose = prevSession == null ? Map.of() : closesOnCached(allSyms, prevSession);
             price.putAll(closesOnCached(allSyms, session));
         }
@@ -522,7 +578,7 @@ public class EligibleStockQualificationService {
         funnel.add(step("Passed Month Return Condition", passRsi, passMonth, failMonth, 0,
             "Above 0% and below 10% from the previous month's last session close"));
         funnel.add(step("Passed Stochastic RSI Condition", passMonth, passStoch, failStoch, 0,
-            "Stochastic RSI (RSI 14) 28,3,3: %K crossed above %D on the current session"));
+            "Stochastic RSI (RSI 14) 28,3,3: %K crossed above %D on the current session, or on the one before and is still above"));
         funnel.add(step("Final Eligible Stocks", passStoch, finals.size(), 0, 0,
             "Ordered by RS vs Nifty 500, volume ratio breaking ties"));
         out.put("diagnostics", funnel);
@@ -544,7 +600,7 @@ public class EligibleStockQualificationService {
         out.put("failed_stochastic", failStoch);
         out.put("stocks", ordered);
         if (live) out.put("live_quotes", liveBars.size());
-        if (live && liveBars.isEmpty()) {
+        if (live && liveBars.isEmpty() && !uni.isEmpty()) {
             // Not "nothing qualified": nothing could be judged. Saying so points at the feed (a
             // lapsed broker token, the live service stopped) instead of at the strategy.
             out.put("message", "The market session has started but no live quote has been received today, "
@@ -552,13 +608,136 @@ public class EligibleStockQualificationService {
                 + "and the live price service; the list fills in as soon as quotes arrive.");
         } else if (finals.isEmpty()) {
             out.put("message", live
-                ? "No stock satisfies every condition on live prices yet. The diagnostics show where each one stopped."
+                ? uni.isEmpty() ? NOTHING_UPLOADED : "No stock satisfies every condition on live prices yet. The diagnostics show where each one stopped."
+                : uni.isEmpty() ? NOTHING_UPLOADED
+                : price.isEmpty() ? "No daily prices are stored for " + session + ". It may be a day the market was closed, or a day still to be fetched on the Data page."
                 : "No stock satisfied every condition on " + session + ". The diagnostics show where each one stopped.");
         }
         log.info("[Eligible] {} {}: scanned {}, price-qualified {}, eligible {} in {} ms",
             live ? "LIVE" : "session", session, scanned, rows.size(), finals.size(),
             timing.get("total_ms"));
         return out;
+    }
+
+    /**
+     * The session a question is about.
+     *
+     * @param previous   the stored session before it, whose close is the "previous close"
+     * @param missingDay the market day before it when that day's prices are not stored, else null
+     */
+    private record Session(String date, boolean live, boolean asked, String newest, String previous, String missingDay) {}
+
+    private Session resolve(String date, String owner, List<String> syms) {
+        String stored = tracker.newestStoredSession();
+        syncCacheGeneration(stored);
+        String covered = newestCoveredSession(owner, syms, stored);
+        String newest = covered == null ? stored : covered;
+        String today = DateUtil.today();
+        boolean asked = date != null && !date.isBlank();
+        boolean live = (!asked || today.equals(date.trim()))
+            && newest != null && newest.compareTo(today) < 0 && tracker.todaySessionStarted();
+        String session = live ? today : asked ? date.trim() : covered != null ? covered : latestCompletedSession();
+        if (session == null) return new Session(null, false, asked, newest, null, null);
+        String previous = live ? newest : previousTradingSession(session);
+        LocalDate d = LocalDate.parse(session).minusDays(1);
+        for (int i = 0; i < 15 && !tracker.isTradingDay(d); i++) d = d.minusDays(1);
+        boolean missing = previous == null || previous.compareTo(d.toString()) < 0;
+        return new Session(session, live, asked, newest, previous, missing ? d.toString() : null);
+    }
+
+    /**
+     * Why one stock is, or is not, in the list of a session: every rule with its figure, also for a
+     * stock the price rules stopped, which the list itself only counts. Same figures, same
+     * {@link #evaluate} as the list.
+     */
+    public Map<String, Object> check(Long userId, Long institutionId, String symbol, String date) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        String key = tracker.normalizeSymbol(symbol);
+        out.put("symbol", key);
+        long uid = userId == null ? 1L : userId, inst = institutionId == null ? 1L : institutionId;
+        List<Object[]> mine = universe(uid, inst);
+        Session at = resolve(date, uid + "|" + inst, mine.stream().map(r -> String.valueOf(r[0])).toList());
+        out.put("qualification_date", at.date());
+        out.put("live_session", at.live());
+        if (mine.isEmpty()) return stopped(out, NOTHING_UPLOADED);
+        Object[] u = mine.stream()
+            .filter(r -> key.equals(tracker.normalizeSymbol(String.valueOf(r[0])))).findFirst().orElse(null);
+        if (u == null) return stopped(out, key + " is not in your uploaded stocks with a base price, so it is never tested.");
+        if (at.date() == null) return stopped(out, "No daily prices are stored.");
+        if (at.missingDay() != null) {
+            out.put("missing_day", at.missingDay());
+            if (at.live()) return stopped(out, "Daily prices are stored only up to " + at.newest() + "; the close of " + at.missingDay() + " is needed first.");
+        }
+        String sym = String.valueOf(u[0]);
+        double base = ((Number) u[1]).doubleValue();
+        Double prev = at.previous() == null ? null : tracker.closesOn(List.of(sym), at.previous()).get(sym);
+        StockTrackerService.DayBar quote = at.live() ? tracker.liveSessionBars(List.of(sym), at.newest()).get(key) : null;
+        Double price = at.live() ? (quote == null ? null : quote.close()) : tracker.closesOn(List.of(sym), at.date()).get(sym);
+        out.put("base_price", base);
+        if (price == null) return stopped(out, at.live() ? "No live price has been received today for " + key + "."
+            : "No closing price of " + key + " is stored for " + at.date() + ".");
+
+        List<StockTrackerService.DayBar> bars = new ArrayList<>();
+        List<StockTrackerService.DayBar> stored = history(List.of(sym), at.live() ? at.newest() : at.date()).getOrDefault(sym, List.of());
+        if (quote != null) bars.add(quote);
+        if (at.live() || (!stored.isEmpty() && at.date().equals(stored.get(0).date()))) bars.addAll(stored);
+        double ret = Math.round(((price - base) / base) * 10000.0) / 100.0;
+        Map<String, Object> e = evaluate(sym, base, price, prev == null ? 0 : prev, ret, bars,
+            LocalDate.parse(at.date()).withDayOfMonth(1), indicator, at.date());
+
+        List<Map<String, Object>> rules = new ArrayList<>();
+        rules.add(rule("Previous close below base price", prev == null ? "No close stored for " + at.previous()
+            : money(prev) + " on " + at.previous() + ", base " + money(base), prev == null ? null : prev < base));
+        rules.add(rule((at.live() ? "Live price" : "Close") + " at or above base price", money(price) + ", base " + money(base), price >= base));
+        rules.add(rule("0% to 5% above base price", ret + "%", ret >= RETURN_MIN && ret <= RETURN_MAX));
+        rules.add(rule("Volume above the 20-day average", String.format("%,d, average %,d", e.get("volume"), e.get("avg_20d_volume")), verdict(e, "volume_condition_status")));
+        rules.add(rule("RSI(14) from 45 to 65", shown(e.get("rsi14")), verdict(e, "rsi_condition_status")));
+        rules.add(rule("Month return above 0% and below 10%", e.get("current_month_return_pct") == null ? "-" : e.get("current_month_return_pct") + "%", verdict(e, "month_return_condition_status")));
+        rules.add(rule("Stochastic RSI (RSI 14) 28,3,3: %K crossed above %D on this day, or the day before and still above", e.get("stoch_k") == null ? "-"
+            : "%K " + e.get("stoch_k") + " / %D " + e.get("stoch_d") + "; day before " + e.get("stoch_k_prev") + " / " + e.get("stoch_d_prev")
+                + (e.get("stoch_last_cross") == null ? "" : "; last crossed on " + e.get("stoch_last_cross")), verdict(e, "stoch_condition_status")));
+        boolean all = rules.stream().allMatch(r -> "PASS".equals(r.get("result")));
+        out.put("rules", rules);
+        out.put("eligible", all);
+        out.put("message", all ? key + " meets all seven conditions on " + at.date() + "." : key + " is not in the list of " + at.date() + ": "
+            + rules.stream().filter(r -> !"PASS".equals(r.get("result"))).count() + " of 7 conditions not met.");
+        return out;
+    }
+
+    /** The list is judged from the stocks of the login that looks at it; another login sees none of them. */
+    private static final String NOTHING_UPLOADED = "This login has no uploaded stocks with a base price, so there is nothing to test. "
+        + "Uploaded stocks belong to the login that uploaded them: sign in with that login, or upload the list here.";
+
+    private static Map<String, Object> stopped(Map<String, Object> out, String why) {
+        out.put("rules", List.of());
+        out.put("eligible", false);
+        out.put("message", why);
+        return out;
+    }
+
+    private static Map<String, Object> rule(String name, String value, Boolean ok) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("rule", name);
+        m.put("value", value);
+        m.put("result", ok == null ? "NOT_MEASURABLE" : ok ? "PASS" : "FAIL");
+        return m;
+    }
+
+    private static Boolean verdict(Map<String, Object> e, String status) {
+        return switch (String.valueOf(e.get(status))) { case "PASS" -> true; case "FAIL" -> false; default -> null; };
+    }
+
+    private static String shown(Object v) { return v == null ? "-" : String.valueOf(v); }
+    private static String money(double v) { return String.format(Locale.ROOT, "%.2f", v); }
+
+    /** The newest of the ten sessions before {@code bars[0]} on which %K crossed above %D, or null. */
+    private static String lastCross(List<StockTrackerService.DayBar> bars, List<Double> closes, TechnicalIndicatorEngine indicator) {
+        for (int back = 1; back <= 10 && back < bars.size(); back++) {
+            double[] s = indicator.stochasticRsi(closes.subList(0, closes.size() - back), STOCH_RSI_PERIOD, STOCH_LEN, STOCH_K, STOCH_D);
+            if (s == null) return null;
+            if (s[2] <= s[3] && s[0] > s[1]) return bars.get(back).date();
+        }
+        return null;
     }
 
     private static Map<String, Object> step(String label, int tested, int passed, int failed,
@@ -637,18 +816,25 @@ public class EligibleStockQualificationService {
         r.put("month_return_condition_status",
             ref == null ? "NO_REFERENCE_PRICE" : monthOk ? "PASS" : "FAIL");
 
-        // 6. Stochastic RSI (RSI 14) 28,3,3: %K crossed above %D on this session.
+        // 6. Stochastic RSI (RSI 14) 28,3,3: %K crossed above %D on this session, or on the one before
+        // and is still above. HLEGLAS passed the other six on 11 December having crossed on the 10th by
+        // a third of a point; the user decided on 2026-12-14 that such a cross counts.
         boolean stochOk = false;
+        String crossed = null;
         Double k = null, d = null, kPrev = null, dPrev = null;
         double[] sr = indicator.stochasticRsi(closes, STOCH_RSI_PERIOD, STOCH_LEN, STOCH_K, STOCH_D);
         if (sr != null) {
             k = round2(sr[0]); d = round2(sr[1]); kPrev = round2(sr[2]); dPrev = round2(sr[3]);
-            stochOk = sr[2] <= sr[3] && sr[0] > sr[1];
+            boolean now = sr[2] <= sr[3] && sr[0] > sr[1];
+            crossed = now ? bars.get(0).date() : lastCross(bars, closes, indicator);
+            stochOk = now || (sr[0] > sr[1] && crossed != null && crossed.equals(bars.get(1).date()));
         }
         r.put("stoch_k", k);
         r.put("stoch_d", d);
         r.put("stoch_k_prev", kPrev);
         r.put("stoch_d_prev", dPrev);
+        // "It did cross" is the usual answer to this verdict, and it did: on another day.
+        r.put("stoch_last_cross", crossed);
         r.put("stoch_condition_status", k == null ? "NOT_MEASURABLE" : stochOk ? "PASS" : "FAIL");
 
         // Judged in the order of the rules: the first condition missed is the reason.
@@ -659,7 +845,8 @@ public class EligibleStockQualificationService {
         r.put("final_eligibility_status", failed == null ? "ELIGIBLE" : "NOT_ELIGIBLE");
         r.put("rs_55d", null);
         r.put("qualification_reason", failed == null
-            ? "All conditions passed."
+            ? crossed != null && !crossed.equals(bars.get(0).date())
+                ? "All conditions passed. Stochastic RSI crossed the session before, on " + crossed + "." : "All conditions passed."
             : switch (failed) {
                 case "VOLUME" -> !vol.full()
                     ? "Volume: only " + vol.sessionsUsed() + " completed session(s) stored; 20 are needed."
@@ -671,7 +858,10 @@ public class EligibleStockQualificationService {
                     ? "No close stored for the previous month's last session."
                     : "Month return " + monthRet + "% is not above 0% and below 10%.";
                 default -> k == null ? "Stochastic RSI could not be measured (too little history)."
-                    : "Stochastic RSI %K " + k + " did not cross above %D " + d + " (previous " + kPrev
+                    : k > d && crossed != null
+                    ? "Stochastic RSI: %K was already above %D. It crossed on " + crossed + ", earlier than the session before (%K " + k + " / %D " + d
+                      + ", previous session " + kPrev + " / " + dPrev + ")."
+                    : "Stochastic RSI %K " + k + (k > d ? " did not cross above %D " : " is not above %D ") + d + " (previous " + kPrev
                       + " / " + dPrev + ").";
             });
         return r;
@@ -851,6 +1041,7 @@ public class EligibleStockQualificationService {
         List<Map<String, Object>> rows = session == null ? List.of()
             : storedFor(userId, institutionId, session, false);
         String source = "stored record";
+        Object untested = null;
         if (rows.isEmpty()) {
             Map<String, Object> computed = qualify(userId, institutionId, session);
             session = String.valueOf(computed.get("qualification_date"));
@@ -860,6 +1051,7 @@ public class EligibleStockQualificationService {
                    .map(x -> (Map<String, Object>) x).toList()
                 : List.of();
             source = "computed now";
+            untested = computed.get("missing_day") == null || !rows.isEmpty() ? null : computed.get("message");
         }
         if (!includeFailed) {
             rows = rows.stream()
@@ -879,7 +1071,7 @@ public class EligibleStockQualificationService {
                  + "Eligibility Return 0%-5% inclusive, AND cumulative volume > average of the "
                  + "previous 20 completed sessions, AND daily RSI(14) 45-65 inclusive, AND current "
                  + "month return above 0% and below 10%, AND Stochastic RSI (RSI 14; 28,3,3) %K "
-                 + "crossed above %D. Qualified rows are ordered by RS vs Nifty 500 (55 sessions), volume ratio "
+                 + "crossed above %D on the session, or on the one before and still above. Qualified rows are ordered by RS vs Nifty 500 (55 sessions), volume ratio "
                  + "breaking ties.\n");
         csv.append("Rows: ").append(rows.size())
            .append(includeFailed ? " (qualified and failed)" : " (qualified only)").append("\n");
@@ -919,8 +1111,8 @@ public class EligibleStockQualificationService {
                .append(csvCell(r.get("qualification_reason"))).append('\n');
         }
         if (rows.isEmpty()) {
-            csv.append("No stock qualified on this session.");
-            if (!includeFailed) {
+            csv.append(untested == null ? "No stock qualified on this session." : csvCell(untested));
+            if (untested == null && !includeFailed) {
                 csv.append(" Add includeFailed=true to see which condition each one missed.");
             }
             csv.append('\n');

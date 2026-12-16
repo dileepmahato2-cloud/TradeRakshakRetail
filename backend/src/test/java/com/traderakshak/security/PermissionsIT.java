@@ -182,7 +182,7 @@ class PermissionsIT {
         assertEquals(List.of("Dashboard", "My Students", "Login Activity", "Profile", "Issues", "Feedback"), menu(facilitator));
         assertEquals(List.of("Profile"), menu(staff));
         List<String> all = List.of("Stock Tracker Dashboard", "Qualified Stocks", "Stock Upload", "Trading", "Trade Journal", "Profit & Loss", "Data Warehouse", "Events Calendar",
-            "Broker", "Reports", "F&O Volume Sell", "Auto Buy & Sell", "Strategy Builder", "Strategy Tester", "User Hierarchy", "Unusual Alerts",
+            "Broker", "Reports", "F&O Volume Sell", "Option Strike Price", "Auto Buy & Sell", "Strategy Builder", "Strategy Tester", "User Hierarchy", "Unusual Alerts",
             "Users", "Institutes", "Permissions", "Login Activity", "Audit Log", "Indicator Engine", "Profile", "Issues", "Feedback");
         assertEquals(all, menu(superAdmin));
         assertEquals(all, menu(admin));
@@ -299,10 +299,12 @@ class PermissionsIT {
     }
 
     @Test
-    void aDistributorCannotSignInYet() throws Exception {
-        person("distributor", "distributor", 1L);
+    void aDistributorSignsInAndSeesOnlyTheirOwnIncome() throws Exception {
+        User d = person("distributor", "distributor", 1L);
         var res = call(null, "POST", "/api/auth/login", "{\"email\":\"distributor@p.local\",\"password\":\"Correct#distributor\",\"consent\":true}");
-        assertTrue(res.getContentAsString().contains("AUTH-010"), res.getContentAsString());
+        assertFalse(res.getContentAsString().contains("AUTH-010"), res.getContentAsString());
+        assertEquals(200, call(d, "GET", "/api/distribution/me", null).getStatus());
+        assertEquals(403, call(d, "GET", "/api/distribution/admin/overview", null).getStatus());
     }
 
     @Test

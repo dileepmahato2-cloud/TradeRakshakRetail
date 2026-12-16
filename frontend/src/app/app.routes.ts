@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/guards/auth.guard';
 import { homeGuard, permissionGuard } from './core/guards/access.guard';
+import { strategyModuleMatcher, strategyModuleOn } from './features/strategy-builder/strategy-module.route';
 
 export const routes: Routes = [
   // The server says which page each login starts on.
@@ -29,7 +30,7 @@ export const routes: Routes = [
       { path: 'strategy',            loadComponent: () => import('./features/strategy/strategy.component').then(m => m.StrategyComponent) },
       { path: 'backtesting',         loadComponent: () => import('./features/backtesting/backtesting.component').then(m => m.BacktestingComponent) },
       { path: 'trading',             data: { perm: 'trading.view' }, loadComponent: () => import('./features/trading/trading.component').then(m => m.TradingComponent) },
-      { path: 'paper',               loadComponent: () => import('./features/paper-trading/paper-trading.component').then(m => m.PortfolioComponent) },
+      { path: 'paper',               data: { perm: 'trading.view' }, loadComponent: () => import('./features/paper-trading/paper-trading.component').then(m => m.PortfolioComponent) },
       { path: 'pnl',                 data: { perm: 'pnl.view' }, loadComponent: () => import('./features/pnl/pnl-dashboard.component').then(m => m.PnlDashboardComponent) },
       // Trade Journal: four pages of one component; `view` says which.
       { path: 'journal', data: { perm: 'journal.view' }, children: [
@@ -44,6 +45,23 @@ export const routes: Routes = [
       { path: 'stocks',              loadComponent: () => import('./features/stocks/stocks.component').then(m => m.StocksComponent) },
       { path: 'checklist',           loadComponent: () => import('./features/checklist/checklist.component').then(m => m.ChecklistComponent) },
       { path: 'events',              data: { perm: 'events.view' }, loadComponent: () => import('./features/events/events.component').then(m => m.EventsComponent) },
+      { path: 'broker/connections', data: { perm: 'broker.view' }, loadComponent: () => import('./features/broker/broker-connections.component').then(m => m.BrokerConnectionsComponent) },
+      { path: 'fii-dii',             data: { perm: 'fii_dii.view' }, loadComponent: () => import('./features/fii-dii/fii-dii.component').then(m => m.FiiDiiComponent) },
+      // Phase 9: distributor network and income
+      { path: 'admin/distribution',  data: { perm: 'distribution.edit' }, loadComponent: () => import('./features/distribution/distribution-admin.component').then(m => m.DistributionAdminComponent) },
+      { path: 'distributor',         data: { perm: 'distributor.view' }, loadComponent: () => import('./features/distribution/my-income.component').then(m => m.MyIncomeComponent) },
+      // Phase 7: white label
+      { path: 'admin/white-label',   data: { perm: 'white_label.edit' }, loadComponent: () => import('./features/white-label/white-label.component').then(m => m.WhiteLabelComponent) },
+      { path: 'institute/brand',     data: { perm: 'brand.edit' }, loadComponent: () => import('./features/white-label/institute-brand.component').then(m => m.InstituteBrandComponent) },
+      { path: 'learning/manage',     data: { perm: 'learning.edit' }, loadComponent: () => import('./features/learning/learning-manage.component').then(m => m.LearningManageComponent) },
+      { path: 'learning/fees',       data: { perm: 'fees.edit' }, loadComponent: () => import('./features/learning/fee-records.component').then(m => m.FeeRecordsComponent) },
+      { path: 'learning',            data: { perm: 'learning.view' }, loadComponent: () => import('./features/learning/my-learning.component').then(m => m.MyLearningComponent) },
+      // Phase 6: support desks and request tracking
+      { path: 'admin/issue-desk',    data: { perm: 'issue_desk.view', type: 'ISSUE' }, loadComponent: () => import('./features/support/support-desk.component').then(m => m.SupportDeskComponent) },
+      { path: 'admin/feedback-desk', data: { perm: 'feedback_desk.view', type: 'FEEDBACK' }, loadComponent: () => import('./features/support/support-desk.component').then(m => m.SupportDeskComponent) },
+      { path: 'support/requests',    data: { perm: 'notifications.view' }, loadComponent: () => import('./features/support/my-requests.component').then(m => m.MyRequestsComponent) },
+      { path: 'notification-center', data: { perm: 'notifications.view' }, loadComponent: () => import('./features/notification-center/notification-center.component').then(m => m.NotificationCenterComponent) },
+      { path: 'admin/data-hub',      data: { perm: 'data_hub.view' }, loadComponent: () => import('./features/data-hub/data-hub.component').then(m => m.DataHubComponent) },
       { path: 'broker',              data: { perm: 'broker.view' }, loadComponent: () => import('./features/broker/broker.component').then(m => m.BrokerComponent) },
       { path: 'competitions',        loadComponent: () => import('./features/competitions/competitions.component').then(m => m.CompetitionsComponent) },
       { path: 'subscription',        loadComponent: () => import('./features/subscription/subscription.component').then(m => m.SubscriptionComponent) },
@@ -56,6 +74,11 @@ export const routes: Routes = [
       { path: 'user-hierarchy',      data: { perm: 'user_hierarchy.view' }, loadComponent: () => import('./features/user-hierarchy/user-hierarchy.component').then(m => m.UserHierarchyComponent) },
 
       // ── Admin Feature Config ────────────────────────────────────────────────
+      { path: 'admin/accounts',     data: { perm: 'accounts.view' }, loadComponent: () => import('./features/accounts/accounts.component').then(m => m.AccountsComponent) },
+      { path: 'admin/employee-templates', data: { perm: 'employee_templates.view' }, loadComponent: () => import('./features/accounts/employee-templates.component').then(m => m.EmployeeTemplatesComponent) },
+      { path: 'admin/institute-ceiling', data: { perm: 'institute_ceiling.view' }, loadComponent: () => import('./features/accounts/institute-ceiling.component').then(m => m.InstituteCeilingComponent) },
+      { path: 'two-factor',         data: { perm: 'profile.view' }, loadComponent: () => import('./features/security/two-factor.component').then(m => m.TwoFactorComponent) },
+      { path: 'admin/data-lag',      data: { perm: 'data_lag.view' }, loadComponent: () => import('./features/data-lag/data-lag-settings.component').then(m => m.DataLagSettingsComponent) },
       { path: 'admin/feature-config', data: { perm: 'system.view' }, loadComponent: () => import('./features/admin-feature-config/admin-feature-config.component').then(m => m.AdminFeatureConfigComponent) },
       // ── User Notification Settings ──────────────────────────────────────────
       { path: 'notifications',        loadComponent: () => import('./features/notification-settings/notification-settings.component').then(m => m.NotificationSettingsComponent) },
@@ -64,7 +87,7 @@ export const routes: Routes = [
       { path: 'indicator-settings',   data: { perm: 'indicator.view' }, loadComponent: () => import('./features/indicator-settings/indicator-settings.component').then(m => m.IndicatorSettingsComponent) },
 
       // ── Enterprise Modules ───────────────────────────────────────────────────
-      { path: 'portfolio',           loadComponent: () => import('./features/paper-trading/paper-trading.component').then(m => m.PortfolioComponent) },
+      { path: 'portfolio',           data: { perm: 'trading.view' }, loadComponent: () => import('./features/paper-trading/paper-trading.component').then(m => m.PortfolioComponent) },
 
       // ── Stock Upload & Performance Tracker
       { path: 'stock-tracker', data: { perm: 'stock_upload.view' }, loadComponent: () => import('./features/stock-tracker/stock-tracker.component').then(m => m.StockTrackerComponent) },
@@ -73,10 +96,12 @@ export const routes: Routes = [
       { path: 'tracker-dashboard', data: { perm: 'stock_upload.view' }, loadComponent: () => import('./features/tracker-dashboard/tracker-dashboard.component').then(m => m.TrackerDashboardComponent) },
 
       // ── Future & Option: F&O Volume Sell Signals (moved from the Stock Tracker Dashboard)
+      { path: 'option-strikes', data: { perm: 'option_strikes.view' }, loadComponent: () => import('./features/futures-options/option-strikes.component').then(m => m.OptionStrikesComponent) },
       { path: 'futures-options', data: { perm: 'fno_signals.view' }, loadComponent: () => import('./features/futures-options/fno-volume-sell.component').then(m => m.FnoVolumeSellComponent) },
 
       // ── Market Breadth Dashboard
-      { path: 'market-breadth', data: { perm: 'tracker.view' }, loadComponent: () => import('./features/market-breadth/market-breadth.component').then(m => m.MarketBreadthComponent) },
+      { path: 'market-breadth', data: { perm: 'tracker.view' }, loadComponent: () => import('./features/market-intel/market-intel.component').then(m => m.MarketIntelComponent) },
+      { path: 'market-breadth/classic', data: { perm: 'tracker.view' }, loadComponent: () => import('./features/market-breadth/market-breadth.component').then(m => m.MarketBreadthComponent) },
 
       // ── Stock Ranking Engine ────────────────────────────────────────────────
       { path: 'stock-ranking',         loadComponent: () => import('./features/stock-ranking/stock-ranking.component').then(m => m.StockRankingComponent) },
@@ -85,6 +110,11 @@ export const routes: Routes = [
       // The grouped canvas is the Strategy Builder. The text-conversion workspace it replaced
       // is kept at /classic rather than deleted: pasting Chartink or plain English and having it
       // converted is a real feature the canvas does not have.
+      // New Strategy Builder (tools/strategy-builder), while Application Settings > New Strategy Builder
+      // is on. Off, this matches nothing and every address below works as before. The scanner keeps an
+      // address of its own either way.
+      { matcher: strategyModuleMatcher, canMatch: [strategyModuleOn], data: { perm: 'my_logic.view' }, loadComponent: () => import('./features/strategy-builder/strategy-module.component').then(m => m.StrategyModuleComponent) },
+      { path: 'strategy-builder/scanner',      data: { perm: 'my_logic.view' }, loadComponent: () => import('./features/strategy-builder/scanner-builder.component').then(m => m.ScannerBuilderComponent) },
       // Chartink-style scanner builder. The earlier canvas (with Backtest, Monte Carlo and alerts)
       // lives on at /strategy-builder/canvas, linked from the builder's header.
       { path: 'strategy-builder',              data: { perm: 'my_logic.view' }, loadComponent: () => import('./features/strategy-builder/scanner-builder.component').then(m => m.ScannerBuilderComponent) },

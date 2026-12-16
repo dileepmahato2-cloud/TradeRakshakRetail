@@ -99,7 +99,7 @@ public class AdminManagementController {
 
     private String create(Map<String, Object> req, User actor, String name, String email, String role) {
         access.requireAssignable(actor, role);
-        if (count("SELECT COUNT(*) FROM users WHERE LOWER(email)='" + escSql(email) + "'") > 0)
+        if (count("SELECT COUNT(*) FROM users WHERE LOWER(email)=LOWER(?)", email) > 0)
             throw new TradeRakshakException("USR-002", "Email already registered: " + email);
         Long institutionId = access.instituteFor(actor, lng(req.get("institutionId")), 1L);
         String typed = text(req.get("password"));
@@ -125,7 +125,7 @@ public class AdminManagementController {
             .setParameter(16, DateUtil.now())
             .setParameter(17, DateUtil.now())
             .executeUpdate();
-        Long createdId = lng(single("SELECT id FROM users WHERE email='" + escSql(email) + "'"));
+        Long createdId = lng(single("SELECT id FROM users WHERE email=?", email));
         saveTradingPermission(createdId, institutionId, req, actor);
         audit(actor, createdId, "USER_CREATED", req);
         return typed.isBlank() ? "User created. Temporary password (shown once): " + password : "User created.";
@@ -141,7 +141,7 @@ public class AdminManagementController {
         access.requireAssignable(actor, role);
         String status = textOr(req.get("status"), target.getStatus());
         access.requireSafeChange(actor, target, role, status);
-        if (count("SELECT COUNT(*) FROM users WHERE id<>" + id + " AND LOWER(email)='" + escSql(email) + "'") > 0)
+        if (count("SELECT COUNT(*) FROM users WHERE id<>? AND LOWER(email)=LOWER(?)", id, email) > 0)
             throw new TradeRakshakException("USR-002", "Email already registered: " + email);
         Long institutionId = access.instituteFor(actor, lng(req.get("institutionId")), target.getInstitutionId());
         em.createNativeQuery("UPDATE users SET institution_id=?,name=?,email=?,role=?,user_type=?,level=?,plan=?,segments=?,status=?,mobile=?,otp_enabled=?,plan_expiry=?,updated_at=? WHERE id=?")
@@ -316,10 +316,16 @@ public class AdminManagementController {
         return "\"" + s.replace("\"", "\"\"") + "\"";
     }
 
-    private long count(String sql) {
-        try { Object r = em.createNativeQuery(sql).getSingleResult(); return r == null ? 0 : ((Number) r).longValue(); } catch (Exception e) { return 0; }
+    /** Binds each value to the next ? in order; values never become part of the SQL text. */
+    private jakarta.persistence.Query bound(String sql, Object... params) {
+        jakarta.persistence.Query q = em.createNativeQuery(sql);
+        for (int i = 0; i < params.length; i++) q.setParameter(i + 1, params[i]);
+        return q;
     }
-    private Object single(String sql) { try { return em.createNativeQuery(sql).getSingleResult(); } catch (Exception e) { return null; } }
+    private long count(String sql, Object... params) {
+        try { Object r = bound(sql, params).getSingleResult(); return r == null ? 0 : ((Number) r).longValue(); } catch (Exception e) { return 0; }
+    }
+    private Object single(String sql, Object... params) { try { return bound(sql, params).getSingleResult(); } catch (Exception e) { return null; } }
     private String text(Object v) { return v == null ? "" : String.valueOf(v).trim(); }
     private String textOr(Object v, String fallback) { String s = text(v); return s.isBlank() ? fallback : s; }
     private boolean bool(Object v) { return Boolean.TRUE.equals(v) || "true".equalsIgnoreCase(String.valueOf(v)) || "1".equals(String.valueOf(v)); }

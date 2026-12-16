@@ -248,6 +248,8 @@ public class QualifiedStocksRecorder {
     /** Why this qualification cannot stand as the day's record; null when it can. */
     static String unusable(Map<String, Object> q, LocalDate day, LocalDateTime newestQuote, LocalDateTime now) {
         if (!day.toString().equals(str(q.get("qualification_date")))) return "No prices for this day.";
+        if (Boolean.TRUE.equals(q.get("live_session")) && q.get("missing_day") != null)
+            return "The daily prices of " + q.get("missing_day") + " are missing, so this day cannot be judged.";
         if (!(q.get("scanned") instanceof Number s) || s.intValue() == 0) return "No stock could be tested.";
         if (!Boolean.TRUE.equals(q.get("live_session"))) return null;        // the day's official closes are stored
         double quotes = q.get("live_quotes") instanceof Number n ? n.doubleValue() : 0;

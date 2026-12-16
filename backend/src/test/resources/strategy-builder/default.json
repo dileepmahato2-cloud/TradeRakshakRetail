@@ -1,0 +1,140 @@
+{
+ "definition": {
+  "schemaVersion": 1,
+  "setup": {
+   "segment": "NSE_EQ",
+   "style": "SWING",
+   "direction": "LONG",
+   "universe": "NIFTY50",
+   "symbols": [],
+   "timeframe": "1D"
+  },
+  "entry": {
+   "long": {
+    "type": "group",
+    "id": "n1",
+    "op": "AND",
+    "items": [
+     {
+      "type": "condition",
+      "id": "n2",
+      "left": {
+       "kind": "indicator",
+       "id": "RSI",
+       "output": "value",
+       "params": {
+        "period": 14
+       }
+      },
+      "cmp": "gte",
+      "right": {
+       "kind": "value",
+       "value": 45
+      },
+      "tf": "1D",
+      "candle": "completed",
+      "offset": 0,
+      "enabled": true
+     },
+     {
+      "type": "condition",
+      "id": "n3",
+      "left": {
+       "kind": "indicator",
+       "id": "CLOSE",
+       "output": "value",
+       "params": {}
+      },
+      "cmp": "gt",
+      "right": {
+       "kind": "indicator",
+       "id": "EMA",
+       "output": "value",
+       "params": {
+        "period": 20
+       }
+      },
+      "tf": "1D",
+      "candle": "completed",
+      "offset": 0,
+      "enabled": true
+     }
+    ],
+    "enabled": true
+   },
+   "short": {
+    "type": "group",
+    "id": "n4",
+    "op": "AND",
+    "items": [],
+    "enabled": true
+   },
+   "timing": "next_open",
+   "orderType": "market",
+   "orderOffsetPct": 0.5,
+   "maxSlippagePct": 0.1,
+   "window": {
+    "from": "09:15",
+    "to": "15:00"
+   },
+   "reentry": "allow"
+  },
+  "exit": {
+   "stopLoss": {
+    "type": "pct",
+    "value": 2
+   },
+   "target": {
+    "type": "pct",
+    "value": 4
+   },
+   "trailing": null,
+   "indicatorExitLong": {
+    "type": "group",
+    "id": "n5",
+    "op": "AND",
+    "items": [],
+    "enabled": true
+   },
+   "indicatorExitShort": {
+    "type": "group",
+    "id": "n6",
+    "op": "AND",
+    "items": [],
+    "enabled": true
+   },
+   "oppositeSignal": false,
+   "timeExit": null,
+   "maxHoldBars": 10,
+   "eodExit": "15:15"
+  }
+ },
+ "settings": {
+  "range": "1Y",
+  "from": "",
+  "to": "",
+  "timeframe": "1D",
+  "capital": 100000,
+  "sizing": {
+   "method": "pct_capital",
+   "value": 10
+  },
+  "maxOpenPositions": 5,
+  "maxAllocPct": 20,
+  "compounding": true,
+  "slippagePct": 0.05,
+  "sameCandleRule": "flag",
+  "adjusted": true,
+  "charges": {
+   "segment": "NSE_EQ",
+   "brokeragePct": 0.03,
+   "brokerageCap": 20,
+   "sebiPct": 0.0001,
+   "gstPct": 18,
+   "sttBuyPct": 0.1,
+   "sttSellPct": 0.1,
+   "exchangePct": 0.00297,
+   "stampBuyPct": 0.015
+  }
+ }
+}

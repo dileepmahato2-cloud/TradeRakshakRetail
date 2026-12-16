@@ -115,6 +115,8 @@ public class SecurityConfig {
                     "/api/v3/api-docs/**",
                     "/api/swagger-ui.html").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/broker/list").permitAll()
+                // Phase 7: the login page draws the institute brand before anyone signs in (looks only, no data).
+                .requestMatchers(HttpMethod.GET, "/api/brand/public", "/api/brand/asset/*", "/api/learning/certificates/verify/*").permitAll()
                 // Live-price SSE stream authenticates via its own ?token= query param
                 // (LivePriceController.validateToken). Leaving it under /api/** →
                 // authenticated() caused AccessDeniedException on the async re-dispatch

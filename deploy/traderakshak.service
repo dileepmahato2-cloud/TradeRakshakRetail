@@ -1,0 +1,24 @@
+# systemd unit. Copy to /etc/systemd/system/traderakshak.service, then:
+#   sudo systemctl daemon-reload && sudo systemctl enable --now traderakshak
+#   journalctl -u traderakshak -f
+[Unit]
+Description=TradeRakshak
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=traderakshak
+WorkingDirectory=/opt/traderakshak
+EnvironmentFile=/etc/traderakshak.env
+# Backup first when this jar carries migrations the database has not applied (no-op otherwise).
+ExecStartPre=/bin/bash /opt/traderakshak/PREDEPLOY-BACKUP.sh --if-pending
+ExecStart=/bin/bash /opt/traderakshak/start-server.sh
+ExecStop=/bin/bash /opt/traderakshak/stop.sh
+TimeoutStartSec=900
+TimeoutStopSec=90
+Restart=on-failure
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target

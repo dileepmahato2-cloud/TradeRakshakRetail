@@ -499,7 +499,7 @@ public final class FnoSellRules {
      */
     public static List<Map<String, Object>> stats(List<Tracked> rows) {
         List<Map<String, Object>> out = new ArrayList<>();
-        out.add(group("Every signal (all five conditions)", "ALL", rows));
+        out.add(group("Every signal (all four conditions)", "ALL", rows));
         for (String lbl : List.of("Strong", "Moderate", "Weak"))
             out.add(group("Score: " + lbl, "LABEL_" + lbl.toUpperCase(), rows.stream().filter(r -> lbl.equals(r.label())).toList()));
         for (Buildup b : Buildup.values())

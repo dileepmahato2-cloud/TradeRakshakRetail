@@ -33,7 +33,12 @@ class WebConfigCachingTest {
         // Only static files are served here, so the permission check has nothing to ask.
         @org.springframework.context.annotation.Bean
         com.traderakshak.security.PermissionInterceptor permissions() {
-            return new com.traderakshak.security.PermissionInterceptor(new com.traderakshak.security.EndpointRules(), null);
+            return new com.traderakshak.security.PermissionInterceptor(new com.traderakshak.security.EndpointRules(), null, null);
+        }
+
+        @org.springframework.context.annotation.Bean
+        com.traderakshak.security.DataViewInterceptor dataView() {
+            return new com.traderakshak.security.DataViewInterceptor(new com.traderakshak.security.InstituteDataRules(), null);
         }
     }
 

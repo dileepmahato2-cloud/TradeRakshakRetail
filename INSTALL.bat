@@ -165,8 +165,6 @@ echo  [..] Downloading Apache Maven 3.9.8 (one-time, ~10 MB^)...
 echo  Trying multiple download sources...
 set "MVN_ZIP=%APP_DIR%\maven_download.zip"
 
-:: Mirror 1: GitHub release (most reliable globally)
-set "MVN_URL1=https://github.com/nickvdyck/webbundle/releases/download/0.0.1/apache-maven-3.9.8-bin.zip"
 :: Mirror 1: Apache archive (reliable)
 set "MVN_URL1=https://archive.apache.org/dist/maven/maven-3/3.9.8/binaries/apache-maven-3.9.8-bin.zip"
 :: Mirror 2: Apache CDN
@@ -191,6 +189,18 @@ curl -L --ssl-no-revoke -o "%MVN_ZIP%" "%MVN_URL1%" --connect-timeout 30 --max-t
 if exist "%MVN_ZIP%" goto :mvn_downloaded
 
 echo.
+:: Last resort before giving up: Maven already on the PATH, or the wrapper shipped in backend\
+:: (it fetches the same Apache release into %USERPROFILE%\.m2 and reuses it afterwards).
+where mvn >nul 2>nul && (
+    set "MVN_EXE=mvn"
+    echo  [OK] Using Maven from the system PATH
+    goto :run_build
+)
+if exist "%APP_DIR%\backend\mvnw.cmd" (
+    set "MVN_EXE=%APP_DIR%\backend\mvnw.cmd"
+    echo  [OK] Using the Maven wrapper in backend\
+    goto :run_build
+)
 echo  [!!] Maven download failed from all mirrors.
 echo.
 echo  Please download Maven manually:
@@ -250,7 +260,7 @@ echo  Starting build... watch for BUILD SUCCESS below
 echo.
 
 cd /d "%APP_DIR%\backend"
-"%MVN_EXE%" clean package -Dmaven.test.skip=true --no-transfer-progress 2>&1
+call "%MVN_EXE%" clean package -Dmaven.test.skip=true --no-transfer-progress 2>&1
 cd /d "%APP_DIR%"
 
 set "JAR_FILE="

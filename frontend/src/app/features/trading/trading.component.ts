@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { ApiService } from '../../core/services/api.service';
 import { LivePriceService } from '../../core/services/live-price.service';
+import { DataLagService } from '../../core/services/data-lag.service';
 import { environment } from '../../../environments/environment';
 import { ActivatedRoute } from '@angular/router';
 import { Subscription } from 'rxjs';
@@ -52,7 +53,14 @@ import { Subscription } from 'rxjs';
             <div><label>Exchange</label><select class="select" [(ngModel)]="order.exchange"><option>NSE</option><option>BSE</option></select></div>
             <div><label>Symbol</label><input class="input" [(ngModel)]="order.symbol" (input)="preview()" placeholder="RELIANCE"></div>
             <div><label>Sector</label><input class="input" [(ngModel)]="order.sector" placeholder="Energy"></div>
-            <div><label>Price</label><input class="input" type="number" [(ngModel)]="order.price" (input)="preview()"></div>
+            @if (delayed) {
+              <div><label>Fill price <span class="mk mk-warn">Delayed 30 D</span></label>
+                <input class="input" type="number" [ngModel]="calc.price ?? null" readonly aria-readonly="true" placeholder="Enter a symbol"
+                       [attr.aria-describedby]="'fill-note'">
+                <div id="fill-note" class="subtle" style="margin-top:4px">{{ calc.priceAsOf ? 'Close of ' + calc.priceAsOf + ', set by the server.' : 'Set by the server from the close on or before the cut-off.' }}</div></div>
+            } @else {
+              <div><label>Price</label><input class="input" type="number" [(ngModel)]="order.price" (input)="preview()"></div>
+            }
             <div><label>Investment Amount</label><input class="input" type="number" [(ngModel)]="order.investmentAmount" (input)="preview()"></div>
             <div><label>Quantity</label><input class="input" type="number" [(ngModel)]="order.quantity" (input)="preview()"></div>
             @if (realOrders) { <div><label>Dhan Security ID</label><input class="input" [(ngModel)]="order.securityId" placeholder="Required for real Dhan orders"></div> }
@@ -69,7 +77,9 @@ import { Subscription } from 'rxjs';
 
         <section class="panel">
           <div class="panel-title">Order Calculation</div>
+          @if (previewError) { <p class="chip warnchip" role="alert" style="margin-bottom:10px;white-space:normal">&#9670; {{ previewError }}</p> }
           <div class="calc">
+            @if (calc.priceAsOf) { <div><span class="subtle">Fill price (delayed)</span><strong>{{ number(calc.price) }}</strong><span class="subtle">Close of {{ calc.priceAsOf }}</span></div> }
             <div><span class="subtle">Quantity</span><strong>{{ calc.quantity || 0 }}</strong></div>
             <div><span class="subtle">Order Value</span><strong>{{ money(calc.orderValue) }}</strong></div>
             <div><span class="subtle">Margin Utilization</span><strong>{{ calc.marginUtilizationPct || 0 }}%</strong></div>
@@ -195,6 +205,7 @@ import { Subscription } from 'rxjs';
           <div><span class="subtle">Symbol</span><strong>{{ order.symbol }}</strong></div>
           <div><span class="subtle">Qty</span><strong>{{ calc.quantity }}</strong></div>
           <div><span class="subtle">Value</span><strong>{{ money(calc.orderValue) }}</strong></div>
+          @if (calc.priceAsOf) { <div><span class="subtle">Fill price</span><strong>{{ number(calc.price) }}</strong><span class="subtle">Close of {{ calc.priceAsOf }} (30-day delayed)</span></div> }
         </div>
         <label><input type="checkbox" [(ngModel)]="order.confirmed"> I confirm this trading action.</label>
         <div class="actions" style="justify-content:flex-end;margin-top:14px">
@@ -241,7 +252,11 @@ export class TradingComponent implements OnInit, OnDestroy {
   private liveSub?: Subscription;
 
   constructor(private api: ApiService, private http: HttpClient, private livePrices: LivePriceService,
-              private route: ActivatedRoute) {}
+              private route: ActivatedRoute, public dataLag: DataLagService) {}
+
+  /** Institute logins: the server fills paper orders at the close on or before the 30-day cut-off. */
+  get delayed(): boolean { return this.dataLag.isInstitute(); }
+  previewError = '';
   ngOnInit() {
     // The sidebar's "Executed Trades" links straight here. Without this it landed on the
     // trade desk and the journal it promised was one unmarked click away.
@@ -311,7 +326,23 @@ export class TradingComponent implements OnInit, OnDestroy {
   private normalizeSymbol(value: any): string {
     return String(value || '').toUpperCase().replace('.NS', '').replace('.BO', '').replace(/-(EQ|BE|BZ|SM|ST)$/,'').replace(/\s+/g, '');
   }
-  preview() { this.api.post<any>('/trading/order/preview', this.order).subscribe({ next: r => { this.calc = r.data || {}; if (!this.order.quantity) this.order.quantity = this.calc.quantity || 0; } }); }
+  preview() {
+    this.api.post<any>('/trading/order/preview', this.order).subscribe({
+      next: r => {
+        this.previewError = '';
+        this.calc = r.data || {};
+        // The server priced it (institute logins): keep the form in step with what will be filled.
+        if (this.calc.priceAsOf) this.order.price = Number(this.calc.price || 0);
+        if (!this.order.quantity) this.order.quantity = this.calc.quantity || 0;
+      },
+      error: e => {
+        // Only the delayed-price refusal is shown here; other preview errors stay quiet as before.
+        if (e?.error?.errorCode === 'TRADING-DELAYED-PRICE') {
+          this.previewError = e.error.message; this.calc = {};
+        }
+      }
+    });
+  }
   openConfirm() { this.order.confirmed = false; this.confirmOpen = true; }
   submitOrder() {
     this.order.quantity = this.order.quantity || this.calc.quantity || 0;

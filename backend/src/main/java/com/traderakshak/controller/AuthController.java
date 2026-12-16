@@ -53,6 +53,14 @@ public class AuthController {
         return ResponseEntity.ok(ApiResponse.ok("Login successful.", auth));
     }
 
+    /** Second sign-in step for a login with two-factor on: { ticket, code }. Public: the ticket is the proof. */
+    @PostMapping("/mfa/verify")
+    @Operation(summary = "Two-factor: finish signing in with the ticket and an app code or a backup code")
+    public ResponseEntity<ApiResponse<AuthResponse>> verifyMfa(@RequestBody Map<String, String> body, HttpServletRequest httpReq) {
+        AuthResponse auth = authService.verifyMfa(body.get("ticket"), body.get("code"), httpReq.getRemoteAddr(), httpReq.getHeader("User-Agent"));
+        return ResponseEntity.ok(ApiResponse.ok("Login successful.", auth));
+    }
+
     @GetMapping("/options")
     @Operation(summary = "What the sign-in page may offer - public")
     public ResponseEntity<ApiResponse<Map<String, Object>>> options() {

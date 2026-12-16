@@ -121,7 +121,7 @@ JAR_FILE=$(newest_jar)
 STALE=""
 if [ -n "$JAR_FILE" ]; then
     # Same list as start.sh and START.bat; static/ is build output, not source.
-    STALE=$(find "$APP_DIR/backend/src/main/java" "$APP_DIR/backend/src/main/resources/application.yml"                  "$APP_DIR/backend/src/main/resources/db" "$APP_DIR/backend/src/main/resources/logback-spring.xml"                  "$APP_DIR/backend/pom.xml" "$APP_DIR/frontend/src" "$APP_DIR/frontend/package.json"                  "$APP_DIR/frontend/package-lock.json" "$APP_DIR/frontend/angular.json"                  "$APP_DIR/frontend/tailwind.config.js" "$APP_DIR/frontend/tsconfig.json"                  "$APP_DIR/frontend/tsconfig.app.json"                  -newer "$JAR_FILE" -type f -print -quit 2>/dev/null || true)
+    STALE=$(find "$APP_DIR/backend/src/main/java" "$APP_DIR/backend/src/main/resources/application.yml"                  "$APP_DIR/backend/src/main/resources/db" "$APP_DIR/backend/src/main/resources/logback-spring.xml" "$APP_DIR/backend/src/main/resources/access" "$APP_DIR/backend/src/main/resources/strategy-builder" "$APP_DIR/backend/src/main/resources/support-templates"                  "$APP_DIR/backend/pom.xml" "$APP_DIR/frontend/src" "$APP_DIR/frontend/package.json"                  "$APP_DIR/frontend/package-lock.json" "$APP_DIR/frontend/angular.json"                  "$APP_DIR/frontend/tailwind.config.js" "$APP_DIR/frontend/tsconfig.json"                  "$APP_DIR/frontend/tsconfig.app.json"                  -newer "$JAR_FILE" -type f -print -quit 2>/dev/null || true)
 fi
 
 if [ -n "$JAR_FILE" ] && [ -z "$STALE" ]; then

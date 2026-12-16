@@ -1,17 +1,21 @@
-import { Component, OnDestroy, HostListener, signal } from '@angular/core';
+import { BrandService } from './core/services/brand.service';
+import { NotificationBellComponent } from './features/notification-center/notification-bell.component';
+import { Component, OnDestroy, HostListener, signal, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink, RouterLinkActive, RouterOutlet, Router, NavigationEnd } from '@angular/router';
 import { Subscription, filter } from 'rxjs';
 import { AuthService } from './core/services/auth.service';
 import { AccessService, NavGroup, NavItem } from './core/services/access.service';
 import { LivePriceService } from './core/services/live-price.service';
+import { DataLagService } from './core/services/data-lag.service';
 import { SyncBannerComponent } from './shared/sync-banner.component';
+import { PopBoxComponent } from './shared/pop-box.component';
 import { ThemeService, ThemeChoice } from './core/services/theme.service';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, RouterOutlet, RouterLink, RouterLinkActive, SyncBannerComponent],
+  imports: [CommonModule, RouterOutlet, RouterLink, RouterLinkActive, SyncBannerComponent, PopBoxComponent, NotificationBellComponent],
   template: `
 <app-sync-banner />
 @if (!isAuthPage()) {
@@ -38,6 +42,14 @@ import { ThemeService, ThemeChoice } from './core/services/theme.service';
            aria-label="Main navigation">
       <div class="h-[var(--topbar-h)] px-4 flex items-center justify-between gap-2 border-b border-[color:var(--border)] flex-shrink-0">
         <a routerLink="/stock-tracker" class="flex items-center gap-2.5 min-w-0" (click)="closeNav()">
+          @if (instBrand(); as b) {
+            @if (brands.logoUrl(b.logoLight)) { <img [src]="brands.logoUrl(b.logoLight)" alt="" class="w-8 h-8 rounded-lg object-contain flex-shrink-0"> }
+            @else { <span class="brand-mark" aria-hidden="true">{{ (b.shortName || b.displayName).slice(0, 1) }}</span> }
+            <span class="min-w-0 leading-tight">
+              <span class="block text-[15px] font-bold tracking-[-0.02em] text-[color:var(--text)] truncate">{{ b.displayName }}</span>
+              <span class="block text-[10.5px] font-medium tracking-wide text-slate-500 truncate">{{ b.tagline || (b.poweredBy ? 'Powered by TradeRakshak' : '') }}</span>
+            </span>
+          } @else {
           <span class="brand-mark" aria-hidden="true">
             <svg viewBox="0 0 24 24" class="w-[18px] h-[18px]">
               <path d="M12 2.5l7.5 2.8v5.6c0 4.7-3.2 8.8-7.5 10.3-4.3-1.5-7.5-5.6-7.5-10.3V5.3z" fill="rgba(7,11,21,.22)" stroke="#1a1204" stroke-width="1.6" stroke-linejoin="round"/>
@@ -48,6 +60,7 @@ import { ThemeService, ThemeChoice } from './core/services/theme.service';
             <span class="block text-[15px] font-bold tracking-[-0.02em] text-[color:var(--text)]">TradeRakshak<span class="text-gold">™</span></span>
             <span class="block text-[10.5px] font-medium tracking-wide text-slate-500">v11.5</span>
           </span>
+          }
         </a>
         <!-- Closing from inside the drawer: the backdrop is easy to miss on a small screen. -->
         <button type="button" (click)="closeNav()" aria-label="Close menu"
@@ -137,7 +150,7 @@ import { ThemeService, ThemeChoice } from './core/services/theme.service';
             <path d="M4 7h16M4 12h16M4 17h16" stroke-linecap="round"/>
           </svg>
         </button>
-        <span class="lg:hidden text-gold font-bold text-[15px]" [ngClass]="pageTitle ? 'hidden sm:inline' : ''">TradeRakshak</span>
+        <span class="lg:hidden text-gold font-bold text-[15px]" [ngClass]="pageTitle ? 'hidden sm:inline' : ''">{{ instBrand()?.shortName || instBrand()?.displayName || 'TradeRakshak' }}</span>
         @if (pageTitle) {
           <span class="hidden sm:inline lg:hidden text-slate-600" aria-hidden="true">/</span>
           <h1 class="text-[15px] lg:text-[16px] font-semibold tracking-[-0.01em] text-[color:var(--text)] truncate min-w-0">{{ pageTitle }}</h1>
@@ -174,14 +187,27 @@ import { ThemeService, ThemeChoice } from './core/services/theme.service';
               </div>
             }
           </div>
-          <!-- Live price feed state, straight from LivePriceService - not a decoration. -->
+          <span class="session-chip hidden sm:inline-flex" [class.is-open]="sessionOpen()"
+                title="Based on NSE hours, Monday to Friday 09:15 to 15:30 IST. Exchange holidays are not considered.">
+            {{ sessionOpen() ? '● Session hours' : '○ Outside session' }}
+          </span>
+          <!-- Data scope from the server (SEBI 30-day rule): fixed, never hidden by a brand. -->
+          @if (dataLag.info(); as d) {
+            <span class="mk data-chip" [ngClass]="dataLag.chipClass(d)" [title]="dataLag.tooltip(d)" [attr.aria-label]="dataLag.label(d) + '. ' + dataLag.tooltip(d)">
+              {{ dataLag.label(d) }}
+            </span>
+          }
+          <!-- Live price feed state, straight from LivePriceService - not a decoration. Institute logins get no feed. -->
+          @if (!dataLag.isInstitute()) {
           <span class="status-pill" [ngClass]="'is-' + livePrices.connectionState()"
                 [title]="'Live price feed: ' + feedLabel()">
             <span class="status-dot"></span>
             <span class="hidden sm:inline">{{ feedLabel() }}</span>
           </span>
+          }
           <span class="hidden md:inline-flex items-center whitespace-nowrap text-[12px] font-medium text-slate-400 tabular" [title]="'India Standard Time'">{{ istNow() }}</span>
         </div>
+        @if (auth.currentUser()) { <app-notification-bell class="ml-1 flex-shrink-0" /> }
         @if (auth.currentUser(); as u) {
           <div class="hidden md:flex items-center gap-2.5 pl-3 ml-1 border-l border-[color:var(--border)]">
             <span class="text-right leading-tight whitespace-nowrap">
@@ -193,13 +219,33 @@ import { ThemeService, ThemeChoice } from './core/services/theme.service';
         }
       </header>
 
-      <main class="flex-1 overflow-y-auto">
+      <main class="flex-1 overflow-y-auto has-bottomnav">
         <router-outlet />
         <footer class="px-4 py-5 text-center text-[11px] leading-5 text-slate-500 border-t border-[color:var(--border)] bg-[color:rgb(var(--bg-deep-rgb)/.6)]">
           {{ sebiDisclaimer }}
+          @if (instBrand(); as b) {
+            <span class="block mt-1">{{ b.displayName }} uses TradeRakshak, a technology platform operated by the TradeRakshak team.{{ b.poweredBy ? ' Powered by TradeRakshak.' : '' }}</span>
+          }
         </footer>
       </main>
     </div>
+
+    <!-- Long jobs: floating, snaps to a corner; a bottom sheet on phones. Hidden while no job runs. -->
+    @defer (on idle) { <app-pop-box /> }
+
+    <!-- Phones and tablets: the four most used pages plus the full menu. -->
+    <nav class="bottomnav" aria-label="Quick navigation">
+      @for (item of bottomItems(); track item.route) {
+        <a [routerLink]="item.route" routerLinkActive="active" [attr.aria-label]="item.label">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path [attr.d]="item.icon"/></svg>
+          <span>{{ item.label }}</span>
+        </a>
+      }
+      <button type="button" (click)="toggleNav()" aria-label="More: open the full menu" [attr.aria-expanded]="navOpen">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <span>More</span>
+      </button>
+    </nav>
   </div>
 } @else {
   <div class="min-h-screen flex flex-col">
@@ -244,7 +290,11 @@ export class AppComponent implements OnDestroy {
   closeThemeMenu(): void { this.themeMenuOpen = false; }
 
   constructor(public auth: AuthService, public access: AccessService, private router: Router, public livePrices: LivePriceService,
-              public theme: ThemeService) {
+              public theme: ThemeService, public dataLag: DataLagService, public brands: BrandService) {
+    // The brand comes with the access info; signing out returns to the platform's look.
+    effect(() => { const info: any = this.access.info(); this.brands.set(this.auth.currentUser() ? info?.brand : null); }, { allowSignalWrites: true });
+    // Ask the server for this login's data scope whenever the login changes.
+    effect(() => { if (this.auth.currentUser()) this.dataLag.load(); else this.dataLag.load(true); }, { allowSignalWrites: true });
     // A drawer left open across a route change would cover the page the user just asked for.
     // Closing on NavigationEnd also covers navigation that did not come from a nav tap -
     // a redirect, a back gesture, or a link inside the page content.
@@ -257,6 +307,9 @@ export class AppComponent implements OnDestroy {
         for (const g of this.navGroups()) for (const i of g.items) if (i.children && this.inSection(i)) this.openMenus.add(i.route);
       });
   }
+
+  /** A published institute brand, or null for the platform's own look. */
+  instBrand() { const b = this.brands.brand(); return b && b.institute ? b : null; }
 
   /** Parent entries whose pages are showing in the sidebar. */
   readonly openMenus = new Set<string>();
@@ -282,7 +335,28 @@ export class AppComponent implements OnDestroy {
 
   /** Wall-clock time in India, refreshed every 15 s; the market runs on IST whatever the viewer's zone. */
   istNow = signal(this.formatIst());
-  private clockTimer = setInterval(() => this.istNow.set(this.formatIst()), 15_000);
+  /** True between 09:15 and 15:30 IST on weekdays. A display hint only: holidays are not considered. */
+  sessionOpen = signal(this.calcSession());
+  private clockTimer = setInterval(() => {
+    this.istNow.set(this.formatIst());
+    const open = this.calcSession();
+    // LIVE and CLOSE change at the session bounds; re-ask the server then, not on a guess here.
+    if (open !== this.sessionOpen() && this.auth.currentUser()) this.dataLag.load(true);
+    this.sessionOpen.set(open);
+  }, 15_000);
+
+  private calcSession(): boolean {
+    const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
+      .formatToParts(new Date());
+    const get = (t: string) => p.find(x => x.type === t)?.value || '';
+    const mins = (+get('hour') % 24) * 60 + +get('minute');
+    return !['Sat', 'Sun'].includes(get('weekday')) && mins >= 9 * 60 + 15 && mins <= 15 * 60 + 30;
+  }
+
+  /** The first four top-level pages of this login's menu, for the bottom bar. */
+  bottomItems(): NavItem[] {
+    return this.navGroups().flatMap(g => g.items).filter(i => i.icon).slice(0, 4);
+  }
 
   private formatIst(): string {
     return new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric',
@@ -333,6 +407,6 @@ export class AppComponent implements OnDestroy {
 
   isAuthPage(): boolean {
     const url = this.router.url;
-    return /^\/(login|register)([/?#]|$)/.test(url) || (url.startsWith('/change-password') && this.auth.passwordDue());
+    return /^\/(login|register)([/?#]|$)/.test(url);
   }
 }

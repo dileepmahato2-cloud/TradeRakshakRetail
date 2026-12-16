@@ -275,6 +275,37 @@ public class DhanBrokerAdapter implements AuthenticationProvider, OrderExecution
         throw new BrokerException("OPTION-CHAIN-DHAN", lastError);
     }
 
+    /** POST /v2/optionchain/expirylist: the expiries listed for an underlying now. */
+    @Override
+    public List<LocalDate> optionExpiries(BrokerAccount a, String underlyingSymbol) throws BrokerException {
+        if (a == null) throw new BrokerException("OPTION-CHAIN-LOGIN", "No usable Dhan login (token missing or expired).");
+        Instrument ins = resolveInstrument(underlyingSymbol, null, "NSE_EQ");
+        if (ins == null) throw new BrokerException("OPTION-CHAIN-MAPPING", "Dhan mapping missing for " + underlyingSymbol + ".");
+        String lastError = "no expiries returned";
+        for (String seg : STOCK_CHAIN_SEGMENTS) {
+            try {
+                Map<String, Object> body = new LinkedHashMap<>();
+                body.put("UnderlyingScrip", Integer.parseInt(ins.securityId().trim()));
+                body.put("UnderlyingSeg", seg);
+                pace();
+                List<LocalDate> out = parseExpiries(mapper.readTree(http.postJson(DHAN_API + "/optionchain/expirylist", headers(a), body, 15000)));
+                if (!out.isEmpty()) return out;
+            } catch (Exception e) {
+                lastError = seg + ": " + e.getMessage();
+            }
+        }
+        throw new BrokerException("OPTION-EXPIRIES-DHAN", lastError);
+    }
+
+    static List<LocalDate> parseExpiries(JsonNode json) {
+        java.util.TreeSet<LocalDate> out = new java.util.TreeSet<>();
+        JsonNode data = json == null ? null : json.path("data");
+        if (data != null && data.isArray()) for (JsonNode d : data) {
+            try { out.add(LocalDate.parse(d.asText().trim().substring(0, 10))); } catch (Exception ignored) { /* not a date */ }
+        }
+        return new ArrayList<>(out);
+    }
+
     private void pace() throws InterruptedException {
         synchronized (chainPace) {
             long wait = lastChainCallMs + CHAIN_SPACING_MS - System.currentTimeMillis();
@@ -508,6 +539,50 @@ public class DhanBrokerAdapter implements AuthenticationProvider, OrderExecution
         return new BrokerModels.DetailedQuotes(eqOut, fnoOut);
     }
 
+    /** Ids from the instrument master in one query, then /marketfeed/quote at its limit of 1,000 instruments a request. */
+    @Override
+    @SuppressWarnings("unchecked")
+    public List<BrokerModels.ListedOption> listedOptions(BrokerAccount a, Collection<String> underlyings, LocalDate expiry) throws BrokerException {
+        if (a == null) throw new BrokerException("QUOTE-LOGIN", "No usable Dhan login (token missing or expired).");
+        if (underlyings.isEmpty()) return List.of();
+        List<Object[]> rows = em.createNativeQuery(
+                "SELECT DISTINCT ON (security_id) security_id, UPPER(TRIM(underlying_symbol)), UPPER(option_type), strike_price, lot_size "
+              + "FROM dhan_instruments WHERE exchange_segment='NSE_FNO' AND UPPER(COALESCE(instrument,'')) LIKE 'OPT%' "
+              + "AND SUBSTRING(COALESCE(expiry_date,''),1,10)=:e AND UPPER(TRIM(underlying_symbol)) IN (:u) "
+              + "AND UPPER(COALESCE(option_type,'')) IN ('CE','PE') AND strike_price > 0 AND security_id ~ '^[0-9]+$' ORDER BY security_id")
+            .setParameter("e", expiry.toString()).setParameter("u", underlyings).getResultList();
+        List<BrokerModels.ListedOption> out = new ArrayList<>();
+        for (int i = 0; i < rows.size(); i += 1000) {
+            List<Object[]> part = rows.subList(i, Math.min(rows.size(), i + 1000));
+            JsonNode json;
+            try {
+                synchronized (quotePace) {
+                    long wait = lastQuoteCallMs + 1100 - System.currentTimeMillis();
+                    if (wait > 0) Thread.sleep(wait);
+                    lastQuoteCallMs = System.currentTimeMillis();
+                }
+                json = mapper.readTree(http.postJson(DHAN_API + "/marketfeed/quote", headers(a),
+                    Map.of("NSE_FNO", part.stream().map(r -> Long.parseLong(str(r[0]))).toList()), 30000));
+            } catch (Exception e) {
+                throw new BrokerException("LISTED-OPTIONS-DHAN", String.valueOf(e.getMessage()), e);
+            }
+            out.addAll(parseListed(part, json.path("data").path("NSE_FNO")));
+        }
+        return out;
+    }
+
+    /** Rows of [id, underlying, CE|PE, strike, lot] joined with their quotes. */
+    static List<BrokerModels.ListedOption> parseListed(List<Object[]> rows, JsonNode quotes) {
+        List<BrokerModels.ListedOption> out = new ArrayList<>();
+        for (Object[] r : rows) {
+            JsonNode q = quotes.path(str(r[0]));
+            int lot = r[4] instanceof Number n ? n.intValue() : 0;
+            out.add(new BrokerModels.ListedOption(str(r[1]), str(r[2]), ((Number) r[3]).doubleValue(), str(r[0]), lot > 0 ? lot : null,
+                positiveOrNull(nullableNum(q, "last_price")), positiveOrNull(nullableNum(q, "oi")), positiveOrNull(nullableNum(q, "volume"))));
+        }
+        return out;
+    }
+
     /** One instrument of a /marketfeed/quote answer; null when it carries no price. */
     static BrokerModels.DetailedQuote parseDetailedQuote(JsonNode q) {
         if (q == null || q.isMissingNode() || !q.isObject()) return null;
@@ -567,6 +642,39 @@ public class DhanBrokerAdapter implements AuthenticationProvider, OrderExecution
         } catch (Exception e) {
             throw new BrokerException("CONTRACT-HISTORY-DHAN", String.valueOf(e.getMessage()), e);
         }
+    }
+
+    @Override
+    public List<BrokerModels.ContractBar> contractDailyHistory(BrokerAccount a, BrokerModels.ContractRef contract, String instrumentId,
+                                                               LocalDate from, LocalDate to) throws BrokerException {
+        if (a == null) throw new BrokerException("CONTRACT-LOGIN", "No usable Dhan login (token missing or expired).");
+        // The id from Dhan's own chain first: a strike listed since the last instrument download has no row here.
+        Instrument ins = instrumentId != null && !instrumentId.isBlank()
+            ? new Instrument(instrumentId, "NSE_FNO", "FUT".equals(contract.instrumentType()) ? "FUTSTK" : "OPTSTK", contract.underlying(), "")
+            : resolveContract(contract);
+        if (ins == null) throw new BrokerException("CONTRACT-MAPPING", "No Dhan contract listed for " + contract + ".");
+        DhanHistoricalBackfillService svc = backfill.getIfAvailable();
+        if (svc == null) throw new BrokerException("BACKFILL-UNAVAILABLE", "Dhan backfill service is not running.");
+        try {
+            return parseContractBars(svc.fetchCandlesForAdapter(a.clientId(), a.accessToken(), ins.securityId(),
+                "NSE_FNO", ins.instrumentType(), "DAILY", 0, from, to));
+        } catch (Exception e) {
+            // DH-907 is "no data present": the contract is listed and has never traded.
+            if (String.valueOf(e.getMessage()).contains("DH-907")) return List.of();
+            throw new BrokerException("CONTRACT-HISTORY-DHAN", String.valueOf(e.getMessage()), e);
+        }
+    }
+
+    static List<BrokerModels.ContractBar> parseContractBars(JsonNode json) {
+        List<BrokerModels.ContractBar> out = new ArrayList<>();
+        JsonNode oi = json == null ? null : json.path("open_interest");
+        int i = 0;
+        for (Candle c : parseCandles(json)) {
+            JsonNode v = oi == null ? null : oi.path(i++);
+            out.add(new BrokerModels.ContractBar(LocalDate.parse(c.time().substring(0, 10)), c.open(), c.high(), c.low(), c.close(),
+                c.volume(), v != null && v.isNumber() ? v.asDouble() : null));
+        }
+        return out;
     }
 
     // ── Instrument lookup (moved from TradingController) ─────────────────────

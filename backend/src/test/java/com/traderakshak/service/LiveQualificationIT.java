@@ -36,6 +36,10 @@ class LiveQualificationIT {
     @SuppressWarnings("unchecked")
     void crossingStocksQualifyOnLivePrices() {
         String today = DateUtil.today();
+        // A newest day with incomplete prices is refused (TodayNotJudgedIT). Without it, the day before is the newest.
+        Map<String, Object> stored = svc.getVolumeBreakoutCurrent(1L, 1L, 0, false, Boolean.FALSE);
+        if (stored.get("missing_day") != null)
+            em.createNativeQuery("DELETE FROM broker_market_candles WHERE trade_date > ?1").setParameter(1, stored.get("as_of")).executeUpdate();
         Object newest = em.createNativeQuery("SELECT MAX(trade_date) FROM broker_market_candles "
             + "WHERE UPPER(COALESCE(candle_mode,''))='DAILY'").getSingleResult();
         Assumptions.assumeTrue(svc.todaySessionStarted() && newest != null

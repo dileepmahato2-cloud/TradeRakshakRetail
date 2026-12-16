@@ -88,6 +88,17 @@ public final class BrokerModels {
     public record Candle(String time, double open, double high, double low, double close,
                          double volume) {}
 
+    /** One session of one futures or options contract. Volume and open interest in shares; a figure the broker did not send is null. */
+    public record ContractBar(LocalDate date, double open, double high, double low, double close,
+                              double volume, Double openInterest) {}
+
+    /**
+     * One listed stock option with its latest quote, and the id this broker knows it by. A figure the
+     * broker did not send, such as the OI of a contract nobody holds, is null.
+     */
+    public record ListedOption(String underlying, String optionType, double strike, String instrumentId, Integer lotSize,
+                               Double ltp, Double openInterest, Double volume) {}
+
     /** The bar widths Phase 7 asks every backfill provider to be addressed in. */
     public enum Interval {
         MIN_1, MIN_5, MIN_15, HOUR_1, DAY_1, WEEK_1, MONTH_1

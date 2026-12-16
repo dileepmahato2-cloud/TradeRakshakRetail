@@ -1,3 +1,4 @@
+import { BrandService } from '../../../core/services/brand.service';
 import { Component, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -27,8 +28,17 @@ import { AuthService } from '../../../core/services/auth.service';
             <path d="M8 13.6l2.7-2.7 1.9 1.9 3.5-4" fill="none" stroke="#1a1204" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         </span>
-        <span class="text-xl font-bold tracking-[-0.02em] text-[color:var(--text)]">TradeRakshak<span class="text-gold">™</span></span>
+        @if (instBrand(); as b) { <span class="text-xl font-bold tracking-[-0.02em] text-[color:var(--text)]">{{ b.displayName }}</span> }
+        @else { <span class="text-xl font-bold tracking-[-0.02em] text-[color:var(--text)]">TradeRakshak<span class="text-gold">™</span></span> }
       </div>
+      @if (instBrand(); as b) {
+        @if (brands.logoUrl(b.logoLight)) { <img [src]="brands.logoUrl(b.logoLight)" alt="" class="h-16 mb-6 object-contain"> }
+        @if (b.loginHeading) { <h2 class="text-[2.2rem] leading-[1.1] font-bold tracking-[-0.03em] text-[color:var(--text)]">{{ b.loginHeading }}</h2> }
+        @if (b.loginText) { <p class="mt-4 text-slate-400">{{ b.loginText }}</p> }
+        @if (b.supportEmail || b.supportPhone) { <p class="mt-6 text-sm text-slate-400">Help: {{ b.supportEmail }}{{ b.supportEmail && b.supportPhone ? ' · ' : '' }}{{ b.supportPhone }}</p> }
+        @if (b.termsUrl || b.privacyUrl) { <p class="mt-2 text-sm">@if (b.termsUrl) { <a [href]="b.termsUrl" target="_blank" rel="noopener noreferrer" class="underline">Terms</a> } @if (b.privacyUrl) { <a [href]="b.privacyUrl" target="_blank" rel="noopener noreferrer" class="underline ml-3">Privacy</a> }</p> }
+        @if (b.poweredBy) { <p class="mt-8 text-xs text-slate-500">Powered by TradeRakshak</p> }
+      } @else {
       <h2 class="text-[2.6rem] leading-[1.1] font-bold tracking-[-0.035em] text-[color:var(--text)]">
         Protecting Capital.<br><span class="auth-hero-accent">Powering Decisions.</span>
       </h2>
@@ -46,6 +56,7 @@ import { AuthService } from '../../../core/services/auth.service';
           <span><strong>Strategy, execution and review</strong><br>Strategy builder and tester, auto buy &amp; sell, trade journal and P&amp;L in one place.</span>
         </li>
       </ul>
+      }
     </section>
 
   <div class="w-full max-w-md mx-auto">
@@ -57,8 +68,8 @@ import { AuthService } from '../../../core/services/auth.service';
             <path d="M8 13.6l2.7-2.7 1.9 1.9 3.5-4" fill="none" stroke="#1a1204" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         </span></div>
-      <h1 class="text-3xl font-bold text-gold">TradeRakshak™</h1>
-      <p class="text-slate-400 text-sm mt-1">Protecting Capital. Powering Decisions.</p>
+      <h1 class="text-3xl font-bold text-gold">{{ instBrand()?.displayName || 'TradeRakshak™' }}</h1>
+      <p class="text-slate-400 text-sm mt-1">{{ instBrand() ? (instBrand()!.tagline || '') : 'Protecting Capital. Powering Decisions.' }}</p>
     </div>
 
     <div class="auth-card p-6 sm:p-8">
@@ -70,6 +81,20 @@ import { AuthService } from '../../../core/services/auth.service';
         </div>
       }
 
+      @if (ticket()) {
+        <form (ngSubmit)="onCode()" class="space-y-4">
+          <p class="text-sm text-slate-400">Enter the 6-digit code from your authenticator app. Lost the phone? Enter one of your backup codes.</p>
+          <div>
+            <label class="block text-sm text-slate-400 mb-1" for="mfa-code">Code</label>
+            <input id="mfa-code" name="code" class="input auth-input" [(ngModel)]="code" required autocomplete="one-time-code"
+                   inputmode="text" autocapitalize="characters" spellcheck="false" placeholder="123456" autofocus />
+          </div>
+          <button type="submit" class="btn-primary w-full py-2.5 text-[15px]" [disabled]="loading() || !code.trim()">
+            @if (loading()) { Checking… } @else { Verify and sign in }
+          </button>
+          <button type="button" class="btn-secondary w-full text-sm" (click)="cancelCode()">Back</button>
+        </form>
+      } @else {
       <form (ngSubmit)="onLogin()" #loginForm="ngForm">
         <fieldset class="mb-5">
           <legend class="block text-sm text-slate-400 mb-2">Login type</legend>
@@ -117,6 +142,7 @@ import { AuthService } from '../../../core/services/auth.service';
           @if (loading()) { Signing in… } @else { Sign In }
         </button>
       </form>
+      }
 
       <p class="text-center text-sm text-slate-500 mt-4">
         @if (canRegister()) {
@@ -143,7 +169,7 @@ export class LoginComponent {
     { key: 'ADMIN',       label: 'Admin',              note: 'Platform team', soon: false },
     { key: 'RETAIL',      label: 'Retail',             note: 'Individual users', soon: false },
     { key: 'INSTITUTE',   label: 'Training Institute', note: 'Institutes, facilitators, students', soon: false },
-    { key: 'DISTRIBUTOR', label: 'Distributor',        note: 'Coming soon', soon: true },
+    { key: 'DISTRIBUTOR', label: 'Distributor',        note: 'Distributor network', soon: false },
   ];
   type     = this.lastType();
   email    = '';
@@ -152,14 +178,41 @@ export class LoginComponent {
   loading  = signal(false);
   error    = signal('');
   canRegister = signal(false);
+  /** Set after a right password on a login with two-factor on. */
+  ticket = signal('');
+  code = '';
 
-  constructor(private auth: AuthService, private router: Router) {
+  instBrand() { const b = this.brands.brand(); return b && b.institute ? b : null; }
+
+  constructor(private auth: AuthService, private router: Router, public brands: BrandService) {
+    this.brands.loadPublic();
     this.auth.registrationOpen().subscribe(open => this.canRegister.set(open));
   }
 
   private lastType(): string {
-    try { const t = localStorage.getItem('tr_login_type'); if (t === 'ADMIN' || t === 'RETAIL' || t === 'INSTITUTE') return t; } catch { /* private window */ }
+    try { const t = localStorage.getItem('tr_login_type'); if (t === 'ADMIN' || t === 'RETAIL' || t === 'INSTITUTE' || t === 'DISTRIBUTOR') return t; } catch { /* private window */ }
     return 'RETAIL';
+  }
+
+  onCode() {
+    this.loading.set(true);
+    this.error.set('');
+    this.auth.verifyMfa(this.ticket(), this.code.trim()).subscribe({
+      next: res => this.landed(res.data),
+      error: err => {
+        const expired = err.error?.errorCode === 'MFA-003';
+        this.error.set(err.error?.message || 'That code is not right.');
+        if (expired) this.cancelCode();
+        this.loading.set(false);
+      },
+    });
+  }
+
+  cancelCode() { this.ticket.set(''); this.code = ''; }
+
+  /** Admins and employees without two-factor go to its set-up first. */
+  private landed(u: { mfaSetupRequired?: boolean } | null | undefined) {
+    this.router.navigate([u?.mfaSetupRequired ? '/two-factor' : '/']);
   }
 
   onLogin() {
@@ -170,9 +223,15 @@ export class LoginComponent {
     this.loading.set(true);
     this.error.set('');
     this.auth.login(this.email.trim(), this.password, this.consent, this.type).subscribe({
-      next: () => {
+      next: res => {
         try { localStorage.setItem('tr_login_type', this.type); } catch { /* private window */ }
-        this.router.navigate(['/']);
+        if (res.data?.mfaRequired && res.data.mfaTicket) {
+          this.password = '';
+          this.ticket.set(res.data.mfaTicket);
+          this.loading.set(false);
+          return;
+        }
+        this.landed(res.data);
       },
       error: err => {
         this.error.set(err.error?.message || 'Login failed. Please try again.');

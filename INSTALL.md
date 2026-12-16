@@ -36,8 +36,8 @@
   `data/FIRST-LOGIN.txt`; sign in, change it, then delete that file.
 - Choose the card that fits the login: **Admin**, **Retail** or **Training Institute** (institutes,
   their facilitators and students). With the wrong card the login is refused.
-- Email or username both work. A login created or reset by someone else, and any login still using a
-  sample password, must choose its own password at the next sign-in.
+- Email or username both work. Nobody is forced to change a password. Before other people can reach the
+  site, change any sample password yourself: choose **Change password** on the Profile page.
 
 ### Keep `data/keys` with your backups
 Stored broker logins are encrypted with a key in `data/keys`, which is not part of the database

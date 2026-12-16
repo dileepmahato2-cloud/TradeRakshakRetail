@@ -64,7 +64,22 @@ public class EnterpriseController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> addTrade(
             @PathVariable Long id, @RequestBody Map<String, Object> req,
             @AuthenticationPrincipal User user) {
-        return ResponseEntity.ok(ApiResponse.ok("Trade added.", portfolioService.addTrade(user, id, req)));
+        // The fill price and its session come from the server for an institute login: the close on or before the
+        // 30-day cut-off (the data view is open because institute-data.txt lists this address as lagged).
+        Map<String, Object> body = new HashMap<>(req);
+        String day = DateUtil.today();
+        var view = com.traderakshak.service.DataView.current();
+        if (view.isPresent()) {
+            String key = String.valueOf(body.getOrDefault("symbol", "")).trim().toUpperCase(Locale.ROOT);
+            var close = key.isEmpty() ? null : view.get().closes(List.of(key)).get(key);
+            if (close == null || close.price() <= 0)
+                return ResponseEntity.badRequest().body(ApiResponse.error("PRT-DELAYED-PRICE", "No closing price on or before " + view.get().cutoff().cutOff() + " for " + key + ", so the paper trade cannot be priced."));
+            body.put("price", close.price());
+            day = close.tradeDate();
+        } else if (com.traderakshak.service.DataLagService.scopeOf(user) == com.traderakshak.service.DataLagService.Scope.INSTITUTE) {
+            return ResponseEntity.status(403).body(ApiResponse.error("PRT-INSTITUTE", "Institute logins paper trade on delayed prices only."));
+        }
+        return ResponseEntity.ok(ApiResponse.ok("Trade added.", portfolioService.addTrade(user, id, body, day)));
     }
 
     @GetMapping("/portfolios/{id}/rebalance")

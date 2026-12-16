@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
+import { DataLagService } from '../../core/services/data-lag.service';
 import { InrPipe, PctPipe, PnlClassPipe } from '../../shared/pipes/inr.pipe';
 
 @Component({
@@ -43,8 +44,9 @@ import { InrPipe, PctPipe, PnlClassPipe } from '../../shared/pipes/inr.pipe';
 <div class="p-6">
   <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
     <div>
-      <h1 class="section-title">💼 Trading — Virtual &amp; Real</h1>
-      <p class="text-slate-400 text-sm">Choose virtual (paper) trading with simulated money, or real trading through your broker.</p>
+      <h1 class="section-title">💼 Paper Portfolio</h1>
+      <p class="text-slate-400 text-sm">Paper trading with simulated money. Nothing on this page reaches a broker.</p>
+      @if (delayed) { <p class="text-xs mt-1">⏱ Delayed prices: each trade fills at the close on or before {{ dataLag.info()?.cut_off }} ({{ dataLag.info()?.lag_days }}-day delay), set by the server.</p> }
     </div>
     <div class="flex gap-2">
       <button (click)="showCreate.set(true)" class="btn-secondary text-sm">+ Portfolio</button>
@@ -55,7 +57,7 @@ import { InrPipe, PctPipe, PnlClassPipe } from '../../shared/pipes/inr.pipe';
   <!-- SEBI Disclaimer -->
   <div style="background:var(--bg-451a03, #451a03);border:1px solid var(--bd-d97706, #d97706);border-radius:8px;padding:8px 14px;margin-bottom:16px;font-size:11px;color:var(--tx-fcd34d, #fcd34d);">
     ⚠ <strong>SEBI Disclaimer:</strong> TradeRakshak™ is NOT a SEBI-registered Investment Advisor.
-    For educational purposes only. Real trades require a connected broker and are your sole responsibility.
+    For educational purposes only. Paper trades use simulated money.
   </div>
 
   @if (loading()) { <div class="text-center text-slate-400 py-12">Loading…</div> }
@@ -67,8 +69,8 @@ import { InrPipe, PctPipe, PnlClassPipe } from '../../shared/pipes/inr.pipe';
         <button (click)="selectedIdx.set(i); loadDetail(p[0])"
           class="flex-shrink-0 px-4 py-2 rounded-lg text-sm transition-colors"
           [class]="selectedIdx()===i ? 'bg-blue-700/50 text-blue-200 border border-blue-600' : 'bg-slate-800 text-slate-400 hover:bg-slate-700'">
-          {{ p[2] || 'Portfolio' }}
-          <span class="text-xs ml-1 text-slate-500">{{ p[3] === 'paper' ? 'Paper' : 'Portfolio' }}</span>
+          {{ p[3] || 'Portfolio' }}
+          <span class="text-xs ml-1 text-slate-500">{{ p[5] === 'paper' ? 'Paper' : 'Portfolio' }}</span>
         </button>
       }
     </div>
@@ -78,20 +80,18 @@ import { InrPipe, PctPipe, PnlClassPipe } from '../../shared/pipes/inr.pipe';
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-5">
         <div class="card text-center">
           <div class="text-2xl font-bold text-white">₹{{ detail.portfolio?.[7] | inr }}</div>
-          <div class="text-xs text-slate-400 mt-1">Current Value</div>
+          <div class="text-xs text-slate-400 mt-1">Starting Capital</div>
         </div>
         <div class="card text-center">
-          <div class="text-2xl font-bold" [class]="(detail.portfolio?.[10] || 0) >= 0 ? 'text-green-400' : 'text-red-400'">
-            ₹{{ detail.portfolio?.[10] | inr }}
-          </div>
-          <div class="text-xs text-slate-400 mt-1">Unrealised P&L</div>
+          <div class="text-2xl font-bold text-white">₹{{ detail.totalInvested | inr }}</div>
+          <div class="text-xs text-slate-400 mt-1">Invested (at cost)</div>
         </div>
         <div class="card text-center">
           <div class="text-2xl font-bold text-blue-400">{{ detail.openPositions }}</div>
           <div class="text-xs text-slate-400 mt-1">Open Positions</div>
         </div>
         <div class="card text-center">
-          <div class="text-2xl font-bold text-yellow-400">₹{{ detail.portfolio?.[8] | inr }}</div>
+          <div class="text-2xl font-bold text-yellow-400">₹{{ detail.portfolio?.[9] | inr }}</div>
           <div class="text-xs text-slate-400 mt-1">Cash Balance</div>
         </div>
       </div>
@@ -104,22 +104,19 @@ import { InrPipe, PctPipe, PnlClassPipe } from '../../shared/pipes/inr.pipe';
             <table class="table-base">
               <thead><tr>
                 <th>Symbol</th><th>Sector</th><th>Qty</th>
-                <th class="text-right">Avg Price</th><th class="text-right">Current</th>
-                <th class="text-right">Invested</th><th class="text-right">P&L</th>
-                <th class="text-right">Return</th><th>Mode</th>
+                <th class="text-right">Avg Price</th><th class="text-right">Invested</th>
+                <th>Since</th><th>Mode</th>
               </tr></thead>
               <tbody>
                 @for (pos of detail.positions; track pos) {
                   <tr>
                     <td class="font-bold text-white">{{ pos[6] }}</td>
-                    <td class="text-xs text-slate-400">{{ pos[7] }}</td>
+                    <td class="text-xs text-slate-400">{{ pos[8] || '—' }}</td>
                     <td>{{ pos[11] }}</td>
                     <td class="text-right">₹{{ pos[12] | inr }}</td>
-                    <td class="text-right">₹{{ pos[13] | inr }}</td>
                     <td class="text-right">₹{{ pos[14] | inr }}</td>
-                    <td class="text-right font-bold" [class]="(pos[16]||0)>=0?'text-green-400':'text-red-400'">₹{{ pos[16] | inr }}</td>
-                    <td class="text-right" [class]="(pos[17]||0)>=0?'text-green-400':'text-red-400'">{{ pos[17] | number:'1.1-1' }}%</td>
-                    <td><span [class]="pos[18]==='real'?'badge-gold':'badge-green'" style="font-size:9px;">{{ pos[18]==='real' ? '💰 Real' : '🎭 Virtual' }}</span></td>
+                    <td class="text-xs">{{ pos[20] }}</td>
+                    <td><span class="badge-green" style="font-size:9px;">🎭 Paper</span></td>
                   </tr>
                 }
               </tbody>
@@ -139,19 +136,20 @@ import { InrPipe, PctPipe, PnlClassPipe } from '../../shared/pipes/inr.pipe';
               <thead><tr>
                 <th>Trade ID</th><th>Symbol</th><th>Type</th><th>Qty</th>
                 <th class="text-right">Price</th><th class="text-right">Amount</th>
-                <th>Mode</th><th>Date</th>
+                <th class="text-right">Charges</th><th>Mode</th><th>Date</th>
               </tr></thead>
               <tbody>
                 @for (t of detail.recentTrades; track t) {
                   <tr>
-                    <td class="font-mono text-xs text-blue-300">{{ t[3] }}</td>
-                    <td class="font-bold text-white">{{ t[6] }}</td>
-                    <td><span class="badge text-xs" [ngClass]="t[8]==='BUY'?'badge-green':'badge-red'">{{ t[8] }}</span></td>
-                    <td>{{ t[9] }}</td>
-                    <td class="text-right">₹{{ t[10] | inr }}</td>
+                    <td class="font-mono text-xs text-blue-300">{{ t[5] }}</td>
+                    <td class="font-bold text-white">{{ t[7] }}</td>
+                    <td><span class="badge text-xs" [ngClass]="t[9]==='BUY'?'badge-green':'badge-red'">{{ t[9] === 'BUY' ? '▲ BUY' : '▼ SELL' }}</span></td>
+                    <td>{{ t[10] }}</td>
                     <td class="text-right">₹{{ t[11] | inr }}</td>
-                    <td><span style="font-size:9px;" [class]="t[19]==='real'?'badge-gold':'badge-green'">{{ t[19]==='real' ? '💰 Real' : '🎭 Virtual' }}</span></td>
-                    <td class="text-xs text-slate-500">{{ t[18] }}</td>
+                    <td class="text-right">₹{{ t[12] | inr }}</td>
+                    <td class="text-right">₹{{ (t[13] || 0) + (t[14] || 0) | inr }}</td>
+                    <td><span class="badge-green" style="font-size:9px;">🎭 Paper</span></td>
+                    <td class="text-xs text-slate-500">{{ t[20] }}</td>
                   </tr>
                 }
               </tbody>
@@ -380,8 +378,12 @@ import { InrPipe, PctPipe, PnlClassPipe } from '../../shared/pipes/inr.pipe';
               <input [(ngModel)]="newTrade.qty" type="number" class="input text-sm" />
             </div>
             <div>
-              <label class="label">Price (₹) *</label>
-              <input [(ngModel)]="newTrade.price" type="number" step="0.05" class="input text-sm" />
+              <label class="label">Price (₹) {{ delayed ? '' : '*' }}</label>
+              @if (delayed) {
+                <p class="text-xs" style="padding-top:6px;">Set by the server: the close on or before {{ dataLag.info()?.cut_off }}.</p>
+              } @else {
+                <input [(ngModel)]="newTrade.price" type="number" step="0.05" class="input text-sm" />
+              }
             </div>
             @if (newTrade.tradeMode === 'real') {
               <div>
@@ -443,7 +445,7 @@ import { InrPipe, PctPipe, PnlClassPipe } from '../../shared/pipes/inr.pipe';
           }
 
           <div style="display:flex;gap:10px;justify-content:space-between;">
-            <button class="btn-secondary" (click)="tradeStep.set(1)">← Back</button>
+            <span></span>
             <div style="display:flex;gap:10px;">
               <button class="btn-secondary" (click)="closeTrade()">Cancel</button>
               <button (click)="addTrade()" [disabled]="!canSubmitTrade()"
@@ -494,9 +496,12 @@ export class PortfolioComponent implements OnInit {
     riskConsent: false
   };
 
-  constructor(private api: ApiService) {}
+  constructor(private api: ApiService, public dataLag: DataLagService) {}
 
-  ngOnInit() { this.loadPortfolios(); this.loadActiveBrokers(); }
+  /** Institute logins: the server sets the fill price to the delayed close (the browser's copy is display only). */
+  get delayed(): boolean { return this.dataLag.isInstitute(); }
+
+  ngOnInit() { this.dataLag.load(); this.loadPortfolios(); }
 
   loadPortfolios() {
     this.loading.set(true);
@@ -533,7 +538,8 @@ export class PortfolioComponent implements OnInit {
     this.newTrade = { symbol:'', tradeType:'BUY', qty:0, price:0,
       tradeMode:'virtual', brokerCredentialId:null,
       orderType:'MARKET', productType:'CNC', riskConsent:false };
-    this.tradeStep.set(1);
+    // Paper only: real orders are placed from the Trading screen, where the real-trading permission is checked.
+    this.tradeStep.set(2);
     this.tradeError.set('');
     this.showTrade.set(true);
   }
@@ -544,10 +550,7 @@ export class PortfolioComponent implements OnInit {
     this.tradeStep.set(1);
   }
 
-  selectRealMode() {
-    this.newTrade.tradeMode = 'real';
-    this.loadActiveBrokers();
-  }
+  selectRealMode() { this.newTrade.tradeMode = 'virtual'; }
 
   goToStep2() {
     if (!this.canProceedStep1()) return;
@@ -566,7 +569,7 @@ export class PortfolioComponent implements OnInit {
   }
 
   canSubmitTrade(): boolean {
-    if (!this.newTrade.symbol || !this.newTrade.qty || !this.newTrade.price) return false;
+    if (!this.newTrade.symbol || !this.newTrade.qty || (!this.delayed && !this.newTrade.price)) return false;
     if (this.newTrade.tradeMode === 'real' && !this.newTrade.riskConsent) return false;
     return true;
   }
@@ -583,9 +586,10 @@ export class PortfolioComponent implements OnInit {
   }
 
   addTrade() {
-    if (!this.newTrade.symbol || !this.newTrade.qty || !this.newTrade.price) {
-      this.tradeError.set('Symbol, quantity, and price are required.'); return;
+    if (!this.newTrade.symbol || !this.newTrade.qty || (!this.delayed && !this.newTrade.price)) {
+      this.tradeError.set(this.delayed ? 'Symbol and quantity are required.' : 'Symbol, quantity, and price are required.'); return;
     }
+    this.newTrade.tradeMode = 'virtual';
     if (this.newTrade.tradeMode === 'real' && !this.newTrade.riskConsent) {
       this.tradeError.set('You must confirm the real money risk consent to place a real order.'); return;
     }
@@ -598,9 +602,7 @@ export class PortfolioComponent implements OnInit {
       portfolioId: pid
     };
 
-    const endpoint = this.newTrade.tradeMode === 'real'
-      ? `/enterprise/portfolios/${pid}/real-trade`
-      : `/enterprise/portfolios/${pid}/trade`;
+    const endpoint = `/enterprise/portfolios/${pid}/trade`;
 
     this.api.post<any>(endpoint, payload).subscribe({
       next: () => {

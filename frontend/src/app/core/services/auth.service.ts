@@ -15,6 +15,10 @@ export interface AuthUser {
   role: string; userType: string;
   plan: string; planExpiry: string; planStatus: string;
   sebiDisclaimer: string;
+  /** Two-factor (design v5, section 3): the password was right, a code from the app is still needed. */
+  mfaRequired?: boolean; mfaTicket?: string;
+  /** An admin or employee without two-factor yet; ENFORCE mode blocks other screens until it is set up. */
+  mfaSetupRequired?: boolean; mfaMode?: string;
 }
 
 export interface ApiResponse<T> {
@@ -36,6 +40,12 @@ export class AuthService {
   login(email: string, password: string, consent: boolean, loginType: string) {
     return this.http.post<ApiResponse<AuthUser>>(`${this.API}/auth/login`,
       { email, password, consent, loginType }).pipe(
+      tap(res => { if (res.success && res.data && !res.data.mfaRequired) { this.screenCache.clear(); this.storeUser(res.data); } }));
+  }
+
+  /** Second step of sign-in: the ticket from the first step and a code from the app (or a backup code). */
+  verifyMfa(ticket: string, code: string) {
+    return this.http.post<ApiResponse<AuthUser>>(`${this.API}/auth/mfa/verify`, { ticket, code }).pipe(
       tap(res => { if (res.success && res.data) { this.screenCache.clear(); this.storeUser(res.data); } }));
   }
 
@@ -43,15 +53,6 @@ export class AuthService {
   changePassword(currentPassword: string, newPassword: string) {
     return this.http.post<ApiResponse<AuthUser>>(`${this.API}/auth/change-password`, { currentPassword, newPassword }).pipe(
       tap(res => { if (res.success && res.data) { this.screenCache.clear(); this.storeUser(res.data); } }));
-  }
-
-  passwordDue(): boolean { return !!this.currentUser()?.mustChangePassword; }
-
-  /** The server said so before this browser knew: the password was reset while it was open. */
-  markPasswordDue() {
-    const u = this.currentUser();
-    if (u && !u.mustChangePassword) { u.mustChangePassword = true; localStorage.setItem(this.USER_KEY, JSON.stringify(u)); this.currentUser.set({ ...u }); }
-    this.router.navigate(['/change-password']);
   }
 
   /** Whether the site lets people create their own login. Closed when the answer is unknown. */

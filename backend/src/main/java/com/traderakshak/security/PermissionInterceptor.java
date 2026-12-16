@@ -13,7 +13,6 @@ import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.HandlerMapping;
 
 import java.util.List;
-import java.util.Set;
 
 /**
  * Asks {@link PermissionService} before any of our controllers runs. Runs after the sign-in check
@@ -29,15 +28,19 @@ public class PermissionInterceptor implements HandlerInterceptor {
 
     private final EndpointRules rules;
     private final PermissionService permissions;
+    /** Optional so that test slices without the database still build the interceptor. */
+    private final org.springframework.beans.factory.ObjectProvider<com.traderakshak.service.TwoFactorService> twoFactor;
 
-    private static final Set<String> WHILE_PASSWORD_IS_DUE = Set.of("/api/auth/change-password", "/api/access/me");
+    /** While two-factor is ENFORCEd and an admin has not set it up, only these answer. */
+    static final List<String> MFA_SETUP_OPEN = List.of("/api/auth/", "/api/security/two-factor", "/api/access/me", "/api/users/me",
+        "/api/tracker/data-lag", "/api/sync/status", "/api/broker/list", "/api/user-hierarchy/my-permissions");
 
     /**
      * Refused also while the check is only watching. Watching is there so that nobody suddenly loses what
      * they already use; these came with the roles, so nobody uses them yet, and they hold other people's accounts.
      */
     private static final List<String> NEW_WITH_ROLES = List.of("/api/institute/", "/api/institutes", "/api/facilitator/",
-        "/api/qualified-stocks", "/api/login-activity", "/api/audit-log", "/api/access/");
+        "/api/qualified-stocks", "/api/login-activity", "/api/audit-log", "/api/access/", "/api/sb/");
 
     static boolean ours(HandlerMethod h) { return h.getBeanType().getName().startsWith("com.traderakshak."); }
 
@@ -52,7 +55,9 @@ public class PermissionInterceptor implements HandlerInterceptor {
         if (rule != null && rule.open()) return true;
         Authentication who = SecurityContextHolder.getContext().getAuthentication();
         if (who == null || !(who.getPrincipal() instanceof User user)) throw AccessGuard.denied();
-        if (user.isMustChangePassword() && !WHILE_PASSWORD_IS_DUE.contains(address)) throw new PasswordChangeDueException();
+        com.traderakshak.service.TwoFactorService tf = twoFactor == null ? null : twoFactor.getIfAvailable();
+        if (tf != null && MFA_SETUP_OPEN.stream().noneMatch(address::startsWith) && tf.blocking(user))
+            throw new org.springframework.security.access.AccessDeniedException("Set up two-factor sign-in first (MFA-SETUP).");
         boolean ok = rule == null ? AccessGuard.operator(user) : permissions.allows(user, rule);
         if (!ok) permissions.refuse(user, method, address, rule == null ? "(no rule)" : rule.text(), NEW_WITH_ROLES.stream().anyMatch(address::startsWith));
         return true;

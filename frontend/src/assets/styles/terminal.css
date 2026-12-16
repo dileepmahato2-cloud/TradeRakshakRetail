@@ -1,0 +1,156 @@
+/* ============================================================================
+   TradeRakshak - terminal layer (design v4.0, section 14)
+   Loaded after global.css. Additive: it adds classes and tokens and changes no
+   existing rule, so every current screen keeps working. New and revamped
+   screens opt in by using these classes.
+
+   Rule of the layer: colour is never the only signal. Every market or status
+   class below prints an icon and the screen adds a word.
+   ========================================================================== */
+
+:root {
+  /* Market semantics. Teal-green, not pure green, so it separates from red. */
+  --mk-up:        #22c3a6;  --mk-up-text:   #4fe0c4;  --mk-up-soft:   #0c2a2a;  --mk-up-line:   #14675a;
+  --mk-down:      #f2545b;  --mk-down-text: #ff8a8f;  --mk-down-soft: #2c1316;  --mk-down-line: #7f1d1d;
+  --mk-warn:      #f5b83d;  --mk-warn-text: #fbd06b;  --mk-warn-soft: #2d2009;  --mk-warn-line: #92400e;
+  --mk-flat:      #94a3b8;  --mk-flat-text: #b6c2d3;  --mk-flat-soft: #172236;  --mk-flat-line: #2f405e;
+  --mk-info:      #3b82f6;  --mk-info-text: #7db0ff;  --mk-info-soft: #13274a;  --mk-info-line: #1e4180;
+  --mk-trade:     #8b5cf6;  --mk-trade-text:#b79bff;  --mk-trade-soft:#1e1638;  --mk-trade-line:#4c2f99;
+  --bottomnav-h: 3.5rem;
+}
+:root[data-theme="light"] {
+  --mk-up:        #0f766e;  --mk-up-text:   #0f766e;  --mk-up-soft:   #e6f7f4;  --mk-up-line:   #9fd8cf;
+  --mk-down:      #dc2626;  --mk-down-text: #b91c1c;  --mk-down-soft: #fef1f1;  --mk-down-line: #f4b7b7;
+  --mk-warn:      #b45309;  --mk-warn-text: #92400e;  --mk-warn-soft: #fff7e8;  --mk-warn-line: #f2d08f;
+  --mk-flat:      #56657a;  --mk-flat-text: #475569;  --mk-flat-soft: #f1f4f9;  --mk-flat-line: #cdd6e2;
+  --mk-info:      #1d4ed8;  --mk-info-text: #1d4ed8;  --mk-info-soft: #eaf1fe;  --mk-info-line: #bcd2fb;
+  --mk-trade:     #6d28d9;  --mk-trade-text:#6d28d9;  --mk-trade-soft:#f2edff;  --mk-trade-line:#cdbdf7;
+}
+
+  /* ── Market and status chips: icon + word + colour ─────────────────── */
+  .mk {
+    display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap;
+    padding: .18rem .55rem; border-radius: 999px; border: 1px solid var(--mk-flat-line);
+    background: var(--mk-flat-soft); color: var(--mk-flat-text);
+    font-size: .6875rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; line-height: 1.1rem;
+  }
+  .mk::before { content: '■'; font-size: .7em; }
+  .mk-up    { background: var(--mk-up-soft);    color: var(--mk-up-text);    border-color: var(--mk-up-line); }
+  .mk-up::before    { content: '▲'; }
+  .mk-down  { background: var(--mk-down-soft);  color: var(--mk-down-text);  border-color: var(--mk-down-line); }
+  .mk-down::before  { content: '▼'; }
+  .mk-warn  { background: var(--mk-warn-soft);  color: var(--mk-warn-text);  border-color: var(--mk-warn-line); }
+  .mk-warn::before  { content: '◆'; }
+  .mk-info  { background: var(--mk-info-soft);  color: var(--mk-info-text);  border-color: var(--mk-info-line); }
+  .mk-info::before  { content: '◔'; }
+  .mk-trade { background: var(--mk-trade-soft); color: var(--mk-trade-text); border-color: var(--mk-trade-line); }
+  .mk-trade::before { content: '◉'; }
+  .mk-ok::before    { content: '●'; }
+  .mk-off::before   { content: '○'; }
+  .mk-err::before   { content: '✕'; }
+
+  /* Figures: up and down text with their arrows, for a price change cell. */
+  .chg-up   { color: var(--mk-up-text); }   .chg-up::before   { content: '▲ '; font-size: .75em; }
+  .chg-down { color: var(--mk-down-text); } .chg-down::before { content: '▼ '; font-size: .75em; }
+  .chg-flat { color: var(--mk-flat-text); } .chg-flat::before { content: '■ '; font-size: .6em; }
+  .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+  /* ── KPI tile and interactive card ─────────────────────────────────── */
+  .kpi {
+    background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-lg);
+    padding: .85rem 1rem; box-shadow: var(--shadow-card); min-width: 0;
+  }
+  .kpi-label { font-size: .6875rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-muted); }
+  .kpi-value { margin-top: .2rem; font-size: 1.6rem; font-weight: 700; letter-spacing: -.02em; color: var(--text); font-variant-numeric: tabular-nums; }
+  .kpi-sub   { margin-top: .15rem; font-size: .75rem; color: var(--text-muted); }
+  .kpi-up    { border-left: 3px solid var(--mk-up); }
+  .kpi-down  { border-left: 3px solid var(--mk-down); }
+  .kpi-warn  { border-left: 3px solid var(--mk-warn); }
+  .kpi-flat  { border-left: 3px solid var(--mk-flat); }
+
+  .tcard { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-card); }
+  .tcard-btn { width: 100%; text-align: left; cursor: pointer; transition: border-color .15s, transform .15s, box-shadow .15s; }
+  .tcard-btn:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+  .tcard-btn[aria-expanded="true"] { border-color: var(--primary-soft-border); }
+
+  /* ── Strips of conditions (market status, sector ladder) ───────────── */
+  .cond-strip { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); }
+  .cond-card  { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-card); padding: .7rem .85rem; }
+  .cond-name  { font-size: .8125rem; font-weight: 600; color: var(--text); }
+  .cond-meta  { margin-top: .2rem; font-size: .6875rem; color: var(--text-faint); }
+
+  /* ── Top-bar chips (session hours) ─────────────────────────────────── */
+  .session-chip { display: inline-flex; align-items: center; gap: .35rem; font-size: .6875rem; font-weight: 700; letter-spacing: .05em;
+                  text-transform: uppercase; padding: .2rem .55rem; border-radius: 999px; border: 1px solid var(--mk-flat-line);
+                  background: var(--mk-flat-soft); color: var(--mk-flat-text); white-space: nowrap; }
+  .session-chip.is-open { background: var(--mk-up-soft); color: var(--mk-up-text); border-color: var(--mk-up-line); }
+
+  /* ── Bottom navigation (below lg; the drawer remains for everything else) ── */
+  .bottomnav {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex;
+    height: calc(var(--bottomnav-h) + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom);
+    background: var(--bg-deep); border-top: 1px solid var(--border);
+  }
+  .bottomnav a, .bottomnav button {
+    flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    color: var(--text-muted); font-size: .625rem; font-weight: 600; min-height: 44px; background: none; border: 0; cursor: pointer;
+  }
+  .bottomnav svg { width: 20px; height: 20px; }
+  .bottomnav a.active { color: var(--primary-text); }
+  .bottomnav span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 .15rem; }
+  @media (min-width: 1024px) { .bottomnav { display: none; } }
+  @media (max-width: 1023.98px) { .has-bottomnav { padding-bottom: calc(var(--bottomnav-h) + env(safe-area-inset-bottom)); } }
+
+  /* ── Tables that become stacked cards on a phone ───────────────────────
+     Add class "stack-sm" to the table and data-label="Column" to each td. */
+  @media (max-width: 640px) {
+    table.stack-sm thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    table.stack-sm, table.stack-sm tbody, table.stack-sm tr, table.stack-sm td { display: block; width: 100%; }
+    table.stack-sm tr { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: .6rem; padding: .35rem .2rem; }
+    table.stack-sm td { display: flex; justify-content: space-between; gap: 1rem; padding: .3rem .7rem; border: 0; text-align: right; }
+    table.stack-sm td::before { content: attr(data-label); color: var(--text-muted); font-weight: 600; text-align: left; }
+  }
+
+  /* ── Pop box for long jobs (used by the Market Data Hub step) ─────────── */
+  .popbox { position: fixed; z-index: 60; width: 22rem; max-width: calc(100vw - 1.5rem); background: var(--surface-raised);
+            border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
+  .popbox-head { display: flex; align-items: center; gap: .5rem; padding: .5rem .75rem; cursor: grab; touch-action: none; border-bottom: 1px solid var(--border); }
+  .popbox.is-dragging { opacity: .92; user-select: none; }
+  .popbox.is-dragging .popbox-head { cursor: grabbing; }
+  .popbox-title { flex: 1; min-width: 0; font-size: .8125rem; font-weight: 700; color: var(--text); }
+  .popbox-btn { min-width: 2rem; min-height: 2rem; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius);
+                background: none; border: 1px solid transparent; color: var(--text-muted); cursor: pointer; }
+  .popbox-btn:hover, .popbox-btn:focus-visible { border-color: var(--border-strong); color: var(--text); }
+  .popbox-body { max-height: min(60vh, 26rem); overflow-y: auto; padding: .35rem .75rem .6rem; }
+  .popbox-job { padding: .5rem 0; border-bottom: 1px solid var(--border); }
+  .popbox-job:last-child { border-bottom: 0; }
+  .popbox-job-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; font-size: .8125rem; font-weight: 600; color: var(--text); }
+  .popbox-bar { height: .4rem; margin: .4rem 0 .3rem; border-radius: 999px; background: var(--mk-flat-soft); overflow: hidden; }
+  .popbox-bar > i { display: block; height: 100%; background: var(--primary); border-radius: inherit; transition: width .3s; }
+  .popbox-bar.is-warn > i { background: var(--mk-warn); }
+  .popbox-bar.is-down > i { background: var(--mk-down); }
+  .popbox-meta { display: flex; flex-wrap: wrap; gap: .25rem .75rem; font-size: .6875rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  /* Shrunk: a small pill in the same corner, still showing how many jobs run and the lowest percent. */
+  .popbox.is-pill { width: auto; border-radius: 999px; }
+  .popbox.is-pill .popbox-head { border-bottom: 0; padding: .35rem .5rem .35rem .85rem; }
+  @media (max-width: 640px) { .popbox { left: 0 !important; right: 0 !important; top: auto !important; bottom: calc(var(--bottomnav-h) + env(safe-area-inset-bottom)) !important;
+                                   width: 100%; max-width: 100%; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+                              .popbox-head { cursor: default; }
+                              .popbox.is-pill { left: auto !important; right: .75rem !important; width: auto; bottom: calc(var(--bottomnav-h) + env(safe-area-inset-bottom) + .5rem) !important; border-radius: 999px; } }
+
+  /* ── Card parts and KPI grid ── */
+  .tcard-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .75rem 1rem; border-bottom: 1px solid var(--border); }
+  .tcard-title { font-size: .8125rem; font-weight: 700; color: var(--text); }
+  .tcard-body { padding: .85rem 1rem; }
+  .tcard-foot { padding: .5rem 1rem; border-top: 1px solid var(--border); font-size: .6875rem; color: var(--text-muted); }
+  .kpi-grid { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); }
+  @media (max-width: 640px) { .kpi-grid { grid-template-columns: 1fr 1fr; } }
+  .kpi-delta { margin-top: .2rem; font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  /* Respect people who ask for less motion. */
+  @media (prefers-reduced-motion: reduce) { .tcard-btn, .bottomnav *, .popbox-bar > i { transition: none !important; } }
+
+  /* ── Data chip (step 2a): DELAYED n D / LIVE / CLOSE, from GET /tracker/data-lag. Never hidden by a brand. ── */
+  .mk-flat  { background: var(--mk-flat-soft);  color: var(--mk-flat-text);  border-color: var(--mk-flat-line); }
+  .mk-live::before  { content: '●'; }
+  .data-chip { cursor: help; }

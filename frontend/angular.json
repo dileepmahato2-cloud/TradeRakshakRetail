@@ -31,7 +31,9 @@
             ],
             "styles": [
               "src/assets/styles/global.css",
-              "src/assets/styles/theme-light-map.css"
+              "src/assets/styles/terminal.css",
+              "src/assets/styles/theme-light-map.css",
+              "src/assets/strategy-builder/theme-bridge.css"
             ],
             "scripts": []
           },

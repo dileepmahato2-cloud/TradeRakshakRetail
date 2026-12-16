@@ -121,10 +121,28 @@ public class StrategyBuilderService {
 
         existing.setName((String) req.getOrDefault("name", existing.getName()));
         existing.setDescription((String) req.getOrDefault("description", existing.getDescription()));
-        existing.setConditionsJson(toJson(req.getOrDefault("conditions", null)));
+        // A key the caller left out keeps what was saved: an update that only renames a strategy
+        // must not wipe its conditions or risk settings.
+        if (req.containsKey("conditions")) existing.setConditionsJson(toJson(req.get("conditions")));
         existing.setEntryConditionsJson((String) req.getOrDefault("entryLogicText", existing.getEntryConditionsJson()));
         existing.setExitConditionsJson((String) req.getOrDefault("exitLogicText", existing.getExitConditionsJson()));
-        existing.setRiskManagementJson(toJson(req.getOrDefault("riskManagement", null)));
+        if (req.containsKey("riskManagement")) existing.setRiskManagementJson(toJson(req.get("riskManagement")));
+        if (req.containsKey("positionSizing")) existing.setPositionSizingJson(toJson(req.get("positionSizing")));
+        if (req.containsKey("multiTimeframe")) existing.setMultiTimeframeJson(toJson(req.get("multiTimeframe")));
+        if (req.containsKey("visualBlocks")) existing.setVisualJson(toJson(req.get("visualBlocks")));
+        // These were only ever read on create, so editing them in the builder saved "successfully"
+        // while the stored strategy kept its old universe, timeframe, holding period and window.
+        existing.setBuilderLevel(getInt(req, "builderLevel", existing.getBuilderLevel() != null ? existing.getBuilderLevel() : 1));
+        existing.setSegment((String) req.getOrDefault("segment", existing.getSegment()));
+        existing.setStrategyCategory((String) req.getOrDefault("strategyCategory", existing.getStrategyCategory()));
+        existing.setStrategyType((String) req.getOrDefault("strategyType", existing.getStrategyType()));
+        existing.setTimeframe((String) req.getOrDefault("timeframe", existing.getTimeframe()));
+        existing.setUniverse((String) req.getOrDefault("universe", existing.getUniverse()));
+        existing.setHoldingDays(getInt(req, "holdingDays", existing.getHoldingDays() != null ? existing.getHoldingDays() : 22));
+        existing.setRiskPerTradePct(getDouble(req, "riskPerTradePct", existing.getRiskPerTradePct() != null ? existing.getRiskPerTradePct() : 2.0));
+        existing.setMaxPerSector(getInt(req, "maxPerSector", existing.getMaxPerSector() != null ? existing.getMaxPerSector() : 2));
+        existing.setTradeWindowStart((String) req.getOrDefault("tradeWindowStart", existing.getTradeWindowStart()));
+        existing.setTradeWindowEnd((String) req.getOrDefault("tradeWindowEnd", existing.getTradeWindowEnd()));
         // Blank clears the reference point and falls back to the uploaded base price, so an
         // empty string must not be stored as one.
         if (req.containsKey("ruleAst")) {
@@ -141,10 +159,13 @@ public class StrategyBuilderService {
         existing.setVersion((existing.getVersion() != null ? existing.getVersion() : 1) + 1);
         existing.setUpdatedAt(DateUtil.now());
 
-        // Re-save conditions
-        em.createNativeQuery("DELETE FROM strategy_conditions WHERE strategy_id=:id")
-            .setParameter("id", id).executeUpdate();
-        saveConditions(id, req);
+        // Re-save conditions, only when new ones were sent (otherwise the rows would be deleted
+        // and nothing written back, leaving the screener with an empty rule).
+        if (req.containsKey("conditions")) {
+            em.createNativeQuery("DELETE FROM strategy_conditions WHERE strategy_id=:id")
+                .setParameter("id", id).executeUpdate();
+            saveConditions(id, req);
+        }
 
         return stratRepo.save(existing);
     }

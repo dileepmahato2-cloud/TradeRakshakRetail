@@ -36,6 +36,19 @@ public interface HistoricalDataProvider extends BrokerAdapter {
     }
 
     /**
+     * Daily price, volume and open interest of one contract, in one request. An empty list means the
+     * contract never traded in these dates; a contract the broker cannot serve is an exception.
+     *
+     * @param instrumentId this broker's own id of the contract when its option chain gave one, else null
+     */
+    default List<BrokerModels.ContractBar> contractDailyHistory(BrokerAccount account, BrokerModels.ContractRef contract,
+                                                                String instrumentId, java.time.LocalDate from, java.time.LocalDate to)
+            throws BrokerException {
+        throw new BrokerException("CONTRACT-HISTORY-UNSUPPORTED",
+            displayName() + " does not provide futures and options history.");
+    }
+
+    /**
      * End-of-day open interest of one futures or options contract, by session date. A day the
      * broker reported no open interest for is absent, never zero.
      */

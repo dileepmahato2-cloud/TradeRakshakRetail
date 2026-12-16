@@ -21,25 +21,20 @@ const STRICT_FILTERS: { key: string; label: string }[] = [
   { key: 'EVENT', label: 'No event today' },
 ];
 
-const BUILDUPS: { key: string; label: string }[] = [
-  { key: 'SHORT_BUILDUP', label: 'Short buildup' }, { key: 'LONG_UNWINDING', label: 'Long unwinding' },
-  { key: 'LONG_BUILDUP', label: 'Long buildup' }, { key: 'SHORT_COVERING', label: 'Short covering' },
-  { key: 'NEUTRAL', label: 'Neutral' }, { key: 'UNKNOWN', label: 'Unknown' },
-];
-
 /**
- * Future & Option > F&O Volume Sell Signals: one list of F&O stocks that meet all five conditions,
- * volume above the 20-day average and above yesterday, price below yesterday's close, and a Stoch RSI
- * (14, 28, 3, 3) bearish cross with both lines above 80 on the latest completed candle.
+ * Future & Option > F&O Volume Sell Signals: one list of F&O stocks that meet all four conditions,
+ * volume above the 20-day average and above yesterday, price below yesterday's close, and Stoch RSI
+ * (14, 28, 3, 3) %K and %D both above 80 on the latest completed candle.
  *
  * The server checks every minute, decides every row and keeps each trading day; this only shows them.
- * The OI buildup tag, score, checklist, PE suggestion and win rates describe the signals; only Strict
- * mode (off by default) or a buildup filter the user narrows can hide one.
+ * The OI buildup, score, checklist, PE suggestion and win rates describe the signals; only Strict
+ * mode (off by default) can hide one.
  */
 @Component({
   selector: 'app-fno-volume-sell',
   standalone: true,
   imports: [CommonModule, FormsModule],
+  host: { '(document:keydown.escape)': 'details = false' },
   styles: [`
     :host { display:block; }
     .page { padding:4px 0 24px; }
@@ -97,6 +92,16 @@ const BUILDUPS: { key: string; label: string }[] = [
     td.co { max-width:190px; overflow:hidden; text-overflow:ellipsis; }
     .tag.SIG { background:var(--bg-7f1d1d, #7f1d1d); color:#fecaca; }
     .tag.EARLIER { background:var(--surface); color:var(--text-muted); border:1px solid var(--border); }
+    .bd { color:var(--text-2); font-size:10.5px; margin-left:6px; }
+    .rule { border:1px solid var(--primary-soft-border); border-left:4px solid var(--primary); background:var(--primary-soft); color:var(--text); border-radius:8px; padding:10px 14px; }
+    .rule ol { margin:0; padding-left:18px; font-size:12px; line-height:1.9; font-weight:700; }
+    .strip { display:flex; flex-wrap:wrap; gap:6px 8px; align-items:center; padding:8px 12px; font-size:11.5px; font-weight:700; }
+    .strip i { font-style:normal; font-weight:600; color:var(--text-muted); }
+    .modal { position:fixed; inset:0; z-index:60; background:rgb(0 0 0 / .55); display:flex; justify-content:center; align-items:flex-start; padding:30px 16px; overflow:auto; }
+    .sheet { width:min(1000px, 100%); background:var(--surface); color:var(--text-2); border:1px solid var(--border-strong); border-radius:12px; padding:22px 24px; font-size:12px; line-height:1.8; }
+    .sheet h3 { font-size:15px; font-weight:800; color:var(--text); margin:0; }
+    .sheet h4 { font-size:11.5px; font-weight:800; color:var(--text); margin:16px 0 4px; }
+    .sheet ul { margin:0; padding-left:18px; }
     .up { color:var(--tx-22c55e, #22c55e); } .down { color:var(--tx-ef4444, #ef4444); }
   `],
   template: `
@@ -108,7 +113,7 @@ const BUILDUPS: { key: string; label: string }[] = [
         <div class="chips">
           <span class="lbl">Stoch RSI candle</span>
           <button type="button" class="chip" [class.on]="timeframe === '60'" (click)="setTimeframe('60')"
-                  title="09:15-10:15, 10:15-11:15 ... 15:15-15:30. A new cross can appear during the day.">1 hour</button>
+                  title="09:15-10:15, 10:15-11:15 ... 15:15-15:30. A new signal can appear during the day.">1 hour</button>
           <button type="button" class="chip" [class.on]="timeframe === 'DAILY'" (click)="setTimeframe('DAILY')"
                   title="During the market the latest completed daily candle is the previous session's; today's counts after the close.">Daily</button>
         </div>
@@ -118,18 +123,16 @@ const BUILDUPS: { key: string; label: string }[] = [
                 title="Trading days only. Weekends and market holidays are not listed.">
           @for (d of dates; track d) { <option [value]="d">{{ d }}{{ d === fno?.today ? ' (today)' : '' }}</option> }
         </select>
+        <button class="btn-outline fno-tab on" type="button" (click)="details = true">Strategy Details</button>
         <button class="btn-outline" style="font-size:10px; padding:3px 12px;" (click)="loadFno()" [disabled]="fnoLoading">
           {{ fnoLoading ? 'Loading...' : 'Refresh' }}
         </button>
       </div>
     </div>
 
-    <div style="font-size:10.5px; color:var(--text-muted); line-height:1.6; margin-bottom:8px;">
-      F&amp;O stocks only, meeting <strong style="color:var(--text);">all five</strong>: today's cumulative volume &gt; 20-day average volume, &gt; yesterday's total volume,
-      price &lt; yesterday's close, Stoch RSI (14, 28, 3, 3) %K crossed below %D, and both %K and %D above 80.
-      The cross is read on the latest <strong style="color:var(--text);">completed</strong> candle only. Checked every minute from 09:15; the first signal of a stock each day is stored.
-      Option: first OTM <strong style="color:var(--text);">PUT</strong> strike below the price, current-month expiry (next month if fewer than 5 trading days are left).
-      The buildup tag, score, checklist and PE suggestion describe a signal; they never add or remove one unless you turn on Strict mode.
+    <div class="rule strip" style="margin-bottom:10px;">
+      <span>Volume &gt; 20-day average</span><i>and</i><span>Volume &gt; yesterday</span><i>and</i>
+      <span>Price &lt; yesterday's close</span><i>and</i><span>Stoch RSI (14, 28, 3, 3) %K and %D both above 80</span>
     </div>
 
     <!-- Strict mode and filters -->
@@ -159,16 +162,6 @@ const BUILDUPS: { key: string; label: string }[] = [
           </select>
         </div>
       }
-      <div class="chips">
-        <span class="lbl">Buildup</span>
-        @for (b of buildups; track b.key) {
-          <button type="button" class="chip" [class.on]="buildupOn.has(b.key)" (click)="toggleBuildup(b.key)">{{ b.label }}</button>
-        }
-        @if (buildupOn.size < buildups.length) {
-          <button type="button" class="chip" (click)="allBuildups()">Show all</button>
-          <span style="font-size:10.5px; color:var(--tx-fbbf24, #fbbf24); font-weight:700;">{{ hiddenByBuildup }} hidden by the buildup filter</span>
-        }
-      </div>
     </div>
 
     @if (fnoError) {
@@ -191,8 +184,8 @@ const BUILDUPS: { key: string; label: string }[] = [
           } @else { Last check <strong>{{ c.last_check_at }}</strong> }
           &middot; {{ c.evaluated }} of {{ c.universe }} F&amp;O stocks checked
           &middot; {{ c.volume_price }} met volume and price
-          @if (c.crossed != null) { &middot; of those {{ c.crossed }} crossed, {{ c.overbought }} above 80 }
           &middot; <strong>{{ v.rows.length + hiddenByStrict }}</strong> signal{{ v.rows.length + hiddenByStrict === 1 ? '' : 's' }}
+          @if (c.old_rule) { <div style="color:var(--tx-fbbf24, #fbbf24);">This day was stored under the earlier rule, which also needed %K to cross below %D, so stocks may be missing.</div> }
         }
       </div>
       @for (n of (v.check?.notes || []); track $index) {
@@ -202,7 +195,7 @@ const BUILDUPS: { key: string; label: string }[] = [
       @if (marketNote) { <div style="font-size:10px; color:var(--tx-fbbf24, #fbbf24); margin-bottom:2px;">{{ marketNote }}</div> }
 
       <div class="rwd-scroll" style="margin-top:6px;" #tableScroll>
-        <table style="width:100%; border-collapse:collapse; min-width:2080px;">
+        <table style="width:100%; border-collapse:collapse; min-width:2240px;">
           <thead><tr>
             <th class="tbl-hdr" style="width:22px;"></th>
             @for (c of fnoCols; track c.key) {
@@ -229,14 +222,14 @@ const BUILDUPS: { key: string; label: string }[] = [
                 <td class="tbl-cell" style="text-align:right; font-weight:800; color:var(--tx-fca5a5, #fca5a5);">{{ r.volume_ratio | number:'1.2-2' }}x</td>
                 <td class="tbl-cell" style="text-align:right; color:var(--text-2);" [title]="'Previous candle ' + r.stoch_k_prev">{{ r.stoch_k | number:'1.2-2' }}</td>
                 <td class="tbl-cell" style="text-align:right; color:var(--text-2);" [title]="'Previous candle ' + r.stoch_d_prev">{{ r.stoch_d | number:'1.2-2' }}</td>
-                <td class="tbl-cell"><span class="tag" [ngClass]="r.status === 'EARLIER' ? 'EARLIER' : 'SIG'" [title]="crossTitle(r)">{{ r.status === 'EARLIER' ? 'Yes · earlier today' : 'Yes' }}</span></td>
+                <td class="tbl-cell"><span class="tag" [ngClass]="r.status === 'EARLIER' ? 'EARLIER' : 'SIG'" [title]="stochTitle(r)">{{ r.status === 'EARLIER' ? 'Yes · earlier today' : 'Yes' }}</span></td>
                 <td class="tbl-cell" style="color:var(--text-2);" [title]="r.signal_at + ', on the candle ' + r.candle_start + ' to ' + r.candle_end.slice(11)">{{ r.signal_at.slice(11) }}</td>
                 <td class="tbl-cell">
                   @if (r.buildup) {
-                    <span class="tag" [ngClass]="r.buildup" [title]="buildupTitle(r)">
+                    <span class="tag" [ngClass]="r.buildup" [title]="r.buildup_note || ''">
                       @if (r.buildup === 'SHORT_COVERING') { <span aria-hidden="true">⚠</span> }
                       {{ r.buildup_label }}@if (r.buildup === 'SHORT_COVERING') { <span style="font-weight:600;">&middot; against sell</span> }
-                    </span>
+                    </span><span class="bd">{{ buildupDetail(r) }}</span>
                   } @else { <span style="color:var(--text-faint);">-</span> }
                 </td>
                 <td class="tbl-cell" style="text-align:right;" [class.up]="r.fut_oi_change_pct > 0" [class.down]="r.fut_oi_change_pct < 0"
@@ -342,8 +335,8 @@ const BUILDUPS: { key: string; label: string }[] = [
         </table>
       </div>
       <div style="font-size:10px; color:var(--text-faint); margin-top:6px; line-height:1.6;">
-        Volume Ratio = cumulative volume / 20-day average. Signal Time is the first check at which all five held.
-        @if (v.live) { "Earlier today": all five held at that time but no longer do. }
+        Volume Ratio = cumulative volume / 20-day average. Signal Time is the first check at which all four held.
+        @if (v.live) { "Earlier today": all four held at that time but no longer do. }
         @if (fnoHasOptionGaps) { A dash in Premium, OI or Score: hover Premium for the reason. }
         For analysis only, not investment advice.
       </div>
@@ -400,6 +393,48 @@ const BUILDUPS: { key: string; label: string }[] = [
     }
   </div>
 </div>
+
+@if (details) {
+  <div class="modal" (click)="details = false">
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="fnoRules" (click)="$event.stopPropagation()">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:12px;">
+        <h3 id="fnoRules">F&amp;O Volume Sell Signals: Strategy Details</h3>
+        <button type="button" class="btn-outline" style="font-size:11px; padding:5px 16px;" (click)="details = false">Close</button>
+      </div>
+      <div class="rule">
+        <div style="font-size:11px; font-weight:800; letter-spacing:.4px; margin-bottom:4px;">A STOCK IS LISTED WHEN ALL FOUR ARE TRUE</div>
+        <ol>
+          <li>Today's cumulative volume &gt; average volume of the previous 20 trading days</li>
+          <li>Today's cumulative volume &gt; yesterday's total volume</li>
+          <li>Current price &lt; yesterday's close</li>
+          <li>Stoch RSI (14, 28, 3, 3): %K and %D both above 80</li>
+        </ol>
+      </div>
+      <h4>Which stocks</h4>
+      <div>Only stocks that have both futures and options on NSE today.</div>
+      <h4>When it is checked</h4>
+      <ul>
+        <li>Every minute from 09:15. The first signal of a stock each day is stored with its time, price and volume.</li>
+        <li>Volume and price are live. Stoch RSI is read on the latest completed candle only, 1 hour or Daily as chosen above the list.</li>
+        <li>14 is the RSI length, 28 the stochastic length, and the two 3s smooth %K and %D. Exactly 80 is not above 80.</li>
+      </ul>
+      <h4>OI Buildup column</h4>
+      <div>From the stock's near-month future, against the previous session. It describes a signal and never adds or removes one.</div>
+      <ul>
+        <li>Short buildup: price down, OI up</li>
+        <li>Long unwinding: price down, OI down</li>
+        <li>Long buildup: price up, OI up</li>
+        <li>Short covering: price up, OI down (against a sell)</li>
+        <li>Neutral: OI moved too little to say</li>
+      </ul>
+      <h4>Option shown beside a signal</h4>
+      <div>The first PUT strike below the price, current-month expiry; next month when fewer than 5 trading days are left.</div>
+      <h4>Score and Strict mode</h4>
+      <div>The score, checklist and PE suggestion describe a signal. Signals are hidden only when you turn on Strict mode.</div>
+      <div class="disc">For analysis only, not investment advice.</div>
+    </div>
+  </div>
+}
   `
 })
 export class FnoVolumeSellComponent implements OnInit, OnDestroy {
@@ -428,11 +463,10 @@ export class FnoVolumeSellComponent implements OnInit, OnDestroy {
   }
 
   readonly strictFilters = STRICT_FILTERS;
-  readonly buildups = BUILDUPS;
   strict = false;
   strictOn = new Set<string>(['BUILDUP_BEARISH']);
   minScore: number | null = null;
-  buildupOn = new Set<string>(BUILDUPS.map(b => b.key));
+  details = false;
 
   stats: any = null;
   statsMode: 'live' | 'backtest' | '' = '';
@@ -452,8 +486,8 @@ export class FnoVolumeSellComponent implements OnInit, OnDestroy {
       { key: 'volume_ratio', label: 'Volume Ratio', right: true },
       { key: 'stoch_k', label: 'Stoch RSI %K', right: true, title: 'On the latest completed candle at the signal' },
       { key: 'stoch_d', label: 'Stoch RSI %D', right: true, title: 'On the latest completed candle at the signal' },
-      { key: 'status', label: 'Bearish Crossover' }, { key: 'signal_at', label: 'Signal Time' },
-      { key: 'buildup', label: 'OI Buildup', title: 'From the near-month future: price change and OI change vs the previous session' },
+      { key: 'status', label: '%K and %D above 80' }, { key: 'signal_at', label: 'Signal Time' },
+      { key: 'buildup', label: 'OI Buildup Details', title: 'From the near-month future: price change and OI change vs the previous session' },
       { key: 'fut_oi_change_pct', label: 'Fut OI Chg %', right: true, title: 'Sort by futures OI change %' },
       { key: 'score', label: 'Score', title: 'Confidence 0-100: a signal is 50, confirmations add, penalties subtract' },
       { key: 'strike', label: 'OTM Strike', right: true },
@@ -482,14 +516,9 @@ export class FnoVolumeSellComponent implements OnInit, OnDestroy {
 
   get hiddenByStrict(): number { return this.fno?.hidden_by_strict || 0; }
 
-  get hiddenByBuildup(): number {
-    return (this.fno?.rows || []).filter((r: any) => !this.buildupOn.has(r.buildup || 'UNKNOWN')).length;
-  }
-
   /** The shown list, sorted; Volume Ratio high to low unless a header was clicked. */
   get fnoRows(): any[] {
-    const all = this.buildupOn.size === BUILDUPS.length;
-    const rows = (this.fno?.rows || []).filter((r: any) => all || this.buildupOn.has(r.buildup || 'UNKNOWN'));
+    const rows: any[] = this.fno?.rows || [];
     const { key, dir } = this.fnoSort;
     const sign = dir === 'desc' ? -1 : 1;
     return [...rows].sort((a, b) => {
@@ -516,14 +545,14 @@ export class FnoVolumeSellComponent implements OnInit, OnDestroy {
   }
 
   emptyText(v: any): string {
-    if (this.hiddenByStrict > 0 || this.hiddenByBuildup > 0) return 'Every signal is hidden by the filters above.';
+    if (this.hiddenByStrict > 0) return 'Every signal is hidden by Strict mode.';
     return v.message || 'No stock qualifies.';
   }
 
-  buildupTitle(r: any): string {
+  buildupDetail(r: any): string {
     const p = r.fut_price_change_pct, o = r.fut_oi_change_pct;
-    if (p == null || o == null) return r.buildup_note || 'Futures price or OI change not available yet';
-    return `Futures price ${p > 0 ? '+' : ''}${p}%, OI ${o > 0 ? '+' : ''}${o}%`;
+    const f = (v: number) => (v > 0 ? '+' : '') + v.toFixed(2) + '%';
+    return [p != null ? `Future ${f(p)}` : '', o != null ? `OI ${f(o)}` : ''].filter(Boolean).join(' · ');
   }
 
   outcomeLabel(o: string): string {
@@ -542,17 +571,10 @@ export class FnoVolumeSellComponent implements OnInit, OnDestroy {
   setStrict(on: boolean): void { this.strict = on; this.save(); this.loadFno(); }
   toggleStrict(k: string): void { this.strictOn.has(k) ? this.strictOn.delete(k) : this.strictOn.add(k); this.save(); this.loadFno(); }
   setMinScore(v: number | null): void { this.minScore = v; this.save(); this.loadFno(); }
-  toggleBuildup(k: string): void {
-    if (this.buildupOn.has(k)) { if (this.buildupOn.size > 1) this.buildupOn.delete(k); }
-    else this.buildupOn.add(k);
-    this.save();
-  }
-  allBuildups(): void { this.buildupOn = new Set(BUILDUPS.map(b => b.key)); this.save(); }
 
   private save(): void {
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify({ strict: this.strict, filters: [...this.strictOn], minScore: this.minScore,
-        buildups: [...this.buildupOn] }));
+      localStorage.setItem(STORE_KEY, JSON.stringify({ strict: this.strict, filters: [...this.strictOn], minScore: this.minScore }));
     } catch { /* storage blocked: choices are just not remembered */ }
   }
 
@@ -564,10 +586,6 @@ export class FnoVolumeSellComponent implements OnInit, OnDestroy {
       this.strict = !!s.strict;
       if (Array.isArray(s.filters)) this.strictOn = new Set(s.filters.filter((f: string) => STRICT_FILTERS.some(x => x.key === f)));
       this.minScore = s.minScore === 60 || s.minScore === 75 ? s.minScore : null;
-      if (Array.isArray(s.buildups)) {
-        const b = s.buildups.filter((x: string) => BUILDUPS.some(y => y.key === x));
-        if (b.length) this.buildupOn = new Set(b);
-      }
     } catch { /* a corrupt entry falls back to the defaults */ }
   }
 
@@ -575,8 +593,8 @@ export class FnoVolumeSellComponent implements OnInit, OnDestroy {
   fmtVol(v: any): string { return v == null ? '-' : Math.round(Number(v)).toLocaleString('en-IN'); }
   fmtSigned(v: any): string { const n = Math.round(Number(v)); return (n > 0 ? '+' : '') + n.toLocaleString('en-IN'); }
 
-  crossTitle(r: any): string {
-    return `%K ${r.stoch_k_prev} / %D ${r.stoch_d_prev} on the previous candle, then %K ${r.stoch_k} below %D ${r.stoch_d} on the candle ${r.candle_start} to ${r.candle_end.slice(11)}`;
+  stochTitle(r: any): string {
+    return `%K ${r.stoch_k} and %D ${r.stoch_d} on the candle ${r.candle_start} to ${r.candle_end.slice(11)}`;
   }
 
   setTimeframe(tf: '60' | 'DAILY'): void {

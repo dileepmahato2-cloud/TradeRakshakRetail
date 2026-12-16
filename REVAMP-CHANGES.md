@@ -1,0 +1,551 @@
+# TradeRakshak revamp: change log
+
+Working copy of `TradeRakshak` (v11.5). The original folder is untouched.
+Excluded from the copy: node_modules, .git, dist, target, backups, data, exports, logs.
+
+## Decisions (15 Dec 2026)
+- 30-day lag on price data applies to INSTITUTE scope only (Institute Admin, Facilitator, Student, any login with an institute); Retail, Super Admin, staff, jobs and Data Hub stay live. Corrected 15 Dec 2026 to match design v5 15.4 (this line first said ALL roles).
+- Re-skin the existing Angular screens; no front-end rebuild.
+- Distributor stays "Coming soon" until phase 5 of design v4.0.
+- Broker connection becomes schema driven: any broker can be added without code (Dhan becomes one entry).
+
+## Step 1 - design layer and shell (done)
+- NEW  frontend/src/assets/styles/terminal.css: market-condition chips (.mk-up/.mk-down/.mk-warn/.mk-flat/.mk-info/.mk-trade, icon + word + colour), price-change classes (.chg-up/.chg-down), KPI tiles (.kpi), interactive cards (.tcard, .tcard-btn), condition strip, session chip, bottom navigation, stacked tables (.stack-sm + data-label), pop box styles. Additive only; no existing rule changed.
+- EDIT frontend/angular.json: terminal.css added to styles after global.css.
+- EDIT frontend/src/app/app.component.ts: bottom navigation bar below lg (first four menu pages + More), session-hours chip in the top bar (NSE hours Mon-Fri 09:15-15:30 IST, holidays not considered), bottom padding on main.
+- Checked: production build passes (ng build --configuration production). Not yet checked in a browser with the live back end.
+
+## Note
+package-lock.json was already out of sync with package.json in the original (npm ci fails, npm install works). Not changed.
+
+## Step 2a - Data Lag Service and data chip (done, 15 Dec 2026)
+- NEW  backend/src/main/resources/db/migration/postgresql/V89__data_lag.sql: settings data.lag_days.institute (30, min 30) and data.lag_days.platform (0) in application_settings with is_editable = 0, so System Settings, bulk update and import cannot change them; table data_use_log; admin-only permissions data_lag.view, .edit, .export (view and export granted to ADMIN; edit only to SUPER_ADMIN, who has everything). No menu item: there is no screen yet.
+- NEW  service/DataLagService.java: the one place that decides scope and cut-off. Scope from the account only: role INSTITUTE, FACILITATOR or STUDENT, or any institution_id other than 1 (except SUPER_ADMIN and ADMIN), is institute scope; an unknown caller is treated as institute. Institute lag is read as at least 30 whatever the row says. Cut-off = today (IST) minus lag; as-of = last trading day on or before it (MarketCalendarService, holiday-aware). Mode DELAYED / LIVE / CLOSE. requireLive() refuses live prices to institute scope; recordRead() writes data_use_log for institute reads only; update() is Super Admin only, refuses institute values below 30, audited in config_audit_log.
+- NEW  controller/DataLagController.java: GET /api/tracker/data-lag (chip, any login), GET and PUT /api/settings/data-lag, GET /api/settings/data-lag/use-log?from&to (CSV, at most 366 days, formula cells neutralised).
+- EDIT service/AppConfigService.java: updateLockedSetting() for module-owned read-only settings (min/max and audit still apply); setValue() refuses data.lag_days.* keys.
+- EDIT controller/LivePriceController.java: /live-prices/status and /quotes refuse institute scope (403); /live-prices/stream answers a bare 403 to institute logins.
+- EDIT resources/access/endpoints.txt: the four new addresses (chip line placed before /api/tracker/**).
+- NEW  frontend core/services/data-lag.service.ts; EDIT core/services/live-price.service.ts (does not open the stream for institute scope; the server refuses it anyway); EDIT app.component.ts (data chip DELAYED n D amber with diamond, LIVE teal with dot, CLOSE grey with square, as-of date in the tooltip; live-feed pill hidden for institute logins; re-asks the server at session open and close); EDIT assets/styles/terminal.css (.mk-flat, .mk-live, .data-chip).
+- NEW  tests: service/DataLagServiceTest.java (9 tests: scope rules, the design's 15 Dec -> 13 Nov example, holiday walk-back, LIVE/CLOSE, floor of 30, Super Admin only, live refusal, platform reads not logged), controller/DataLagControllerTest.java (CSV cells).
+- Checked in a scratch copy (outside this folder): mvnw test: 877 run, 876 pass. The one failure, AdminScreenFilesTest, was there before this step: admin-screens.txt and V88 list app-option-strikes but this copy's frontend has no option-strikes component or route (the E: drive repo has frontend/src/app/features/futures-options/option-strikes.component.ts). ng build --configuration production passes, with a warning: initial bundle 512.75 kB against a 512 kB budget (749 bytes over). Migration V89 not yet run against a database; the app was not started; not checked in a browser.
+- Still open: (1) the data chip is the only screen reading the service; the dashboard (step 2b) and every other price screen must call cutoffFor() and recordRead() - until then institute logins still get today's prices on tracker, scanners, option chain and charts; (2) white-label host as a source of institute scope (white label not built); (3) a Super Admin screen for the two values and the use-log export; (4) the bundle budget overrun (see the next entry).
+
+## Option Strike Price screen copied in (15 Dec 2026)
+- This copy had the backend of the Option Strike Price screen (V88, OptionStrikeController, OptionStrikeService, admin-screens.txt) but not its frontend, so AdminScreenFilesTest failed. On your instruction the screen was copied from the E: drive repo (E:\Stock Market\TradeRakshak, read only, not changed).
+- NEW  frontend/src/app/features/futures-options/option-strikes.component.ts: byte-for-byte copy.
+- EDIT frontend/src/app/app.routes.ts: route option-strikes (perm option_strikes.view, admin only), the same line as in the E: repo.
+- Checked before copying: OptionStrikeController.java and OptionStrikeService.java are identical in both copies; ApiService is identical; AccessService.can, ThemeService.applied and ThemeService.cssVar, which the screen uses, exist in this copy.
+- Checked in the scratch copy: mvnw test: 877 run, 877 pass. ng build --configuration production passes; initial bundle 513.68 kB against the 512 kB budget (1.68 kB over, a warning). Not checked in a browser.
+- Still open: this copy is older than the E: drive working code, which has uncommitted changes in about 20 frontend files and many backend files. Other recent work may be missing here too; not compared yet.
+
+## Comparison with the E: drive code (15 Dec 2026, read only, nothing changed)
+- Compared E:\Stock Market\TradeRakshak (main working tree) with this copy, without node_modules, target, dist, .git, data, logs. 70 files differ: 53 only in line endings (CRLF vs LF), identical content. Database migrations V1-V88 and the backend are identical, apart from the step 2a files and StrategyBuilderService.java.
+- Newer on the E: drive (this copy is behind), frontend only:
+  - Forced password change removed (owner decision 14 Dec): auth.service.ts, access.guard.ts, error.interceptor.ts, change-password.component.ts, app.component.ts (one line in isAuthPage), institutes.component.ts and people.component.ts wording. This copy's backend already has it removed, so the frontend here still expects a server signal that no longer comes.
+  - stock-tracker.component.ts: Eligible 0-5% day picker, "Why is a stock in the list, or not?" check, RSI 45 NOT JUDGED TODAY tag, Stoch RSI cross wording.
+  - fno-volume-sell.component.ts: the V88 four-condition rule and Strategy Details sheet. This copy still describes the older five-condition rule with a cross, which the backend no longer applies.
+  - global.css: --series-ce and --series-pe colours (both themes). The Option Strike Price screen copied in today uses them, so its CE/PE bars have no colour here until these are added.
+- Only in this copy: StrategyBuilderService.java update fix (a partial update keeps saved conditions, risk settings, universe, timeframe and so on). It came from the D:\ original, where the file was written at 20:16 on 15 Dec; it is not on E: main or on any E: branch or worktree.
+- E:-only folders mvn_home, reports, runtime-tmp, uploads are runtime output, not code.
+- Open: whether to bring the 11 newer frontend files and the two colours into this copy; whether the StrategyBuilderService fix should also go to the E: code (not done: the E: folder is not changed from here).
+
+## Newer E: drive frontend files brought in (15 Dec 2026)
+- On your instruction, copied from E:\Stock Market\TradeRakshak (read only): core/services/auth.service.ts, core/guards/access.guard.ts, core/interceptors/error.interceptor.ts, features/auth/change-password/change-password.component.ts, features/institute/institutes.component.ts, features/institute/people.component.ts, features/stock-tracker/stock-tracker.component.ts, features/futures-options/fno-volume-sell.component.ts, assets/styles/global.css (--series-ce, --series-pe). app.component.ts: isAuthPage line taken from E: by hand (the rest of the file keeps the revamp changes). Only files identical to the D:\ original were replaced, so no revamp work was overwritten. No passwordDue reference is left.
+- The StrategyBuilderService.java fix that exists only here was not sent to E: (that folder is not changed from here).
+
+## Security re-check (15 Dec 2026)
+- PASS 1 Endpoint rules deny by default: PermissionInterceptor.java:52 (no rule -> operator only). Note: an install that already had logins runs acl_mode LOG, where refusals are only recorded.
+- FAIL->FIXED 2 Protected tables: DataController.isProtectedCleanTable (line 2179) listed 11 tables written before V82-V89 and guarded only clean. Now: every acl_ table, application_settings, config_audit_log, audit_log, login_activity, login_history, user_management_audit, trading/tracker/ai audit logs, broker_connections, broker_sessions, mfa_settings, password_reset_tokens, user_trading_permissions, role_permissions, data_use_log added; the check now guards download (line 1336), upload (1389) and clean (1436). REMOVE DATABASE keeps its own typed-confirmation path (unchanged).
+- PASS 3 Broker secrets: SecretCipher.java:62 AES/GCM; BrokerController.java:301 masks. The DataController download of broker_credentials/users was the leak; closed by item 2.
+- PASS 4 Role assignment: AccessGuard.java:41 mayAssign; UsersController.java:36 and :63 requireAssignable.
+- PASS 5 Demo accounts: application.yml:150 SEED_DEMO_USERS default false; DataInitializer.java:93.
+- PASS 6 Weak JWT secret: application.yml:121 default contains CHANGE-THIS; LocalKeys.java:47 and :72 replace a weak key.
+- PASS 7 No passwords in audit: AuditLog.java:30 and :59 drop password/secret/token/totp/pin/api_key keys.
+- PASS 8 Self-registration off: AuthService.java:46 default false, :159 refuses.
+- FAIL->FIXED 9 String-built SQL with user input (hand-escaped with esc/escSql), now bound parameters:
+  - AdminManagementController.java:102, :128, :144 (email checks on create/update)
+  - SubscriptionAdminController.java:67 (users search), :175-177 (subscriptions status/search), :242-246 (payments status/gateway/mode/search), :347 (plan_category)
+  - EventCalendarService.java:186-195 (events filters), :320 (upsert duplicate check)
+  - TradingController.java:1614-1618 (journal search/strategy/outcome)
+  - Still string-built but not user input (left as is): server dates and constants in DataController:1555, EnterpriseController:371, TradingController:1362, EventCalendarService:230-232, BrokerFundsService:135/166; whitelisted symbol lists in DhanHistoricalBackfillService:2279/3462.
+- NEW test controller/DataControllerProtectionTest.java.
+
+## Data Lag Service, design 15.4/21.6 changes (15 Dec 2026)
+- EDIT DataLagService.update: the Super Admin may change the platform value only. Any institute value is refused (below 30 with the SEBI reason, otherwise "locked"). Every change goes through AppConfigService.updateLockedSetting -> config_audit_log.
+- EDIT DataLagController: GET /settings/data-lag and GET /settings/data-lag/use-log also call AccessGuard.requireOperator, so they stay admin-only while acl_mode is LOG.
+- EDIT DataLagServiceTest: update test now checks platform-only.
+- Screen reads through the cut-off: done in the next entry (your answer: students paper-trade on 30-day prices).
+
+## Design layer: pop box, cards, KPI grid (15 Dec 2026)
+- terminal.css: no @layer (checked). Added pop box parts (head, title, buttons, job rows, progress bar with warn/fail variants, meta line, shrunk pill, phone bottom sheet), card parts (.tcard-head/-title/-body/-foot), .kpi-grid (two columns on phones), .kpi-delta; reduced-motion covers the bar. Uses only existing tokens, so dark and light both work; no new colours, so tools/theme-codemod.py was not needed.
+- NEW core/services/pop-box.service.ts (job list: upsert, remove, clearFinished) and shared/pop-box.component.ts (drag by the head, snaps to the nearest corner on release, corner button for keyboard users, shrink to a pill, remembers corner and size per login in localStorage; status as word and icon). Mounted in app.component.ts with @defer (on idle); hidden while no job is listed. No screen pushes jobs yet (Market Data Hub step).
+- Already present from step 1: market colour tokens, .mk chips, KPI tiles, session chip, bottom navigation.
+
+## Checks (15 Dec 2026, scratch copy outside this folder)
+- mvnw -o test: 879 run, 879 pass.
+- ng build --configuration production: passes. Warning: initial bundle 522.03 kB against the 512 kB budget (10.03 kB over). The pop box is in its own lazy chunk; the growth came mostly with the E: files above. Not fixed (warning only).
+- Not run: migration V89 against a database; the app was not started; nothing checked in a browser.
+
+## Data view: institute screens read 30-day prices (15 Dec 2026)
+- Decision (yours): students paper-trade on 30-day delayed prices.
+- How it works: one interceptor (security/DataViewInterceptor, registered after the permission check) takes the scope from the signed-in account on the server. For an INSTITUTE login it opens service/DataView for the request; while open, the shared price reads return the last daily close on or before the cut-off (DataLagService.closesOnOrBefore). Platform logins and jobs get no view and read live. No parameter, header or body is read to decide it.
+- Deny by default for institutes: NEW resources/access/institute-data.txt lists every address an institute login may call, as `none` (no market data) or `lagged <screen>` (prices through the view; one data_use_log row per request). Any other address is refused to institute scope even if a permission is granted later, so a market screen stays closed until it is checked and listed. Listed: the 84 addresses the institute roles reach by default; 11 of them are `lagged`.
+- Queries and reads changed (all parameterised):
+  - NEW DataLagService.LAGGED_CLOSE_SQL: `SELECT DISTINCT ON (UPPER(COALESCE(symbol,''))) ... FROM broker_market_candles WHERE UPPER(COALESCE(candle_mode,''))='DAILY' AND UPPER(COALESCE(symbol,'')) IN (?..) AND trade_date >= ? AND trade_date <= ? AND close > 0` (uses idx_bmc_daily_usym_date; 60-day lookback; no new table, no copy of data).
+  - NEW DataLagService.instituteUserIds: `SELECT id, role_code, institution_id FROM users WHERE id IN (?..)`.
+  - StockTrackerService.executablePricePoints (daily-close query + live_price_quotes): under the view returns the delayed close instead. Callers covered: TradingController /positions/open, PnlDashboardService.dashboard (open positions), JournalMarketService equities, PositionMonitorService.
+  - StockTrackerService.resolveCurrentPricesBatch (tracked_stocks + live quotes + bulk cache): under the view returns the delayed close, before the cache, so nothing delayed is cached for live callers. Callers covered: TradingController.applyLivePnl (trading dashboard, /trading/journal) and the 19 tracker callers (tracker screens are refused to institutes anyway).
+  - StockTrackerService.liveCurrentPrices (live_price_quotes): returns nothing under the view.
+  - JournalMarketService.currentPrices: F&O contracts get the last stored close on or before the cut-off, no broker call. JournalMarketService.closes: the `trade_date BETWEEN :f AND :t` upper bound is cut to the cut-off (journal_mark_prices and broker_market_candles). JournalMarketService.recordLive: stores nothing under the view. Covers /journal/v2, /open, /export, /equity-curve.
+  - TradingController /order/preview and /order/submit (paper, and bulk orders through submitPaperOrder): the fill price is set on the server to the delayed close, whatever price the browser sent; no close -> 400 TRADING-DELAYED-PRICE. Real orders are refused to institute logins (403). The preview answer adds price, priceAsOf, priceSource.
+  - PositionMonitorService.sweep (scheduled job, no request): positions owned by institute logins are judged on the delayed close; everyone else stays live.
+- Jobs, the Data Hub and platform logins keep live access. /live-prices/* keep their own 403 for institutes.
+- NEW tests: security/DataViewInterceptorTest (institute view opened and logged; unlisted market screens refused; headers X-Data-Scope / X-Institution-Id / X-Lag-Days and parameters scope / lag_days / institutionId change nothing; platform stays live whatever it claims; view closed after the request and never inherited), security/DataViewRulesTest (every address institute roles reach is listed; every line is a real address; the price screens are `lagged`), service/DataViewPriceTest (tracker and journal reads under the view return nothing after the cut-off and touch no live source; the delayed query binds the cut-off and the symbols; platform has no view). EDIT config/WebConfigCachingTest (bean for the new interceptor).
+- Checks: mvnw -o test 895 run, 895 pass. ng build --configuration production passes (frontend unchanged; same 522.03 kB budget warning).
+- Not done / open: (1) dates fixed in a later entry; (2) done in the next entry; (3) no database test: the delayed query has not been run against Postgres, the app was not started, nothing checked in a browser; (4) work moved to another thread inside a request does not carry the view (none found on the listed addresses); (5) the white-label host as a source of institute scope (white label not built).
+
+## Trading screen shows the delayed fill price (15 Dec 2026)
+- EDIT frontend features/trading/trading.component.ts (uses the existing DataLagService; the scope still comes from GET /tracker/data-lag, decided on the server):
+  - Institute logins: the Price box becomes a read-only "Fill price" with a "Delayed 30 D" chip (amber, diamond icon, and the words), filled from the server's preview, with "Close of <date>, set by the server." under it.
+  - Order Calculation panel and the confirm dialog show the fill price and "Close of <date>" whenever the server priced the order.
+  - When the server has no close on or before the cut-off (400 TRADING-DELAYED-PRICE), the panel says so instead of showing an empty calculation.
+  - Platform logins: unchanged (editable price, live quotes).
+- Checks: ng build --configuration production passes (same 522.03 kB budget warning); mvnw -o test 895 run, 895 pass (backend unchanged in this step). Not checked in a browser.
+
+## Institute paper trades dated on the cut-off session (15 Dec 2026)
+- On the institute data view a paper trade now carries the session of the delayed close it was filled at, not today. Platform logins and jobs are unchanged (today).
+- EDIT controller/TradingController.java: new sessionDay(req) / sessionTime(req) (the priceAsOf session, else the view's as-of session; the time is that session's 15:30 close).
+  - paper BUY: paper_trades.entry_date and the trade id date.
+  - paper SELL: paper_trades.exit_date, never earlier than the position's entry_date (query now also reads entry_date).
+  - trading_journal: the ref date, and signal_at set to the session close whatever the browser sent. created_at, updated_at and order_placed_at keep the real time the row was written, and trading_audit_log keeps real time, so the audit trail stays true.
+  - Portfolio summary "today P&L": exit_date = the session day on the view.
+- EDIT service/PositionMonitorService.java: exits of institute positions (scheduled sweep and own sweep) are dated on the cut-off session; the volbreakout time-exit compares with that session and its candle check is now bounded `trade_date > ? AND trade_date <= ?`, so it never looks past the judged session (for platform positions the bound is today, so no change).
+- NEW test service/DataViewSessionDateTest.java (session date and time on the view, browser signalAt ignored, platform keeps today; time-exit bound).
+- Checks: mvnw -o test 897 run, 897 pass. ng build --configuration production passes (frontend unchanged; same 522.03 kB budget warning). Not run against a database; not checked in a browser.
+- Open: rows already written before this change keep today's date (none exist outside a database where V89 has run).
+
+## Bundle budget warning fixed (15 Dec 2026)
+- Measured with ng build --stats-json: @angular/animations was 60.8 kB of the initial JavaScript, loaded by provideAnimations() in app.config.ts, while no component uses an animation.
+- EDIT frontend/src/app/app.config.ts: provideAnimations() -> provideAnimationsAsync() (same @angular/platform-browser package, no new library). Animations now load on first use, outside the first page.
+- Result: initial bundle 522.03 kB -> 462.26 kB (about 50 kB under the 512 kB budget); no warning. The budget in angular.json was not changed.
+- Checks: ng build --configuration production passes with no warnings; mvnw -o test 897 run, 897 pass. Not checked in a browser.
+
+## Local database migration attempt, V83-V89 (15 Dec 2026) - STOPPED at V84
+- Target: local Postgres `traderakshak` (localhost:5432), which was at V82 (V83-V88 were pending as well). On your choice, all pending migrations were applied in order.
+- Backup first: `backups/traderakshak-before-V83-V89-2026-12-15.dump` (pg_dump custom format, 95 MB, 350 tables of data, readable by pg_restore -l). Restore with pg_restore into a new database if ever needed.
+- Run with the app's own Flyway 10.10 library and the application.yml settings (baseline-on-migrate, validate, out-of-order), no Spring context, so no seeders or jobs ran. Validation passed for 89 migrations.
+- Result: V83 and V84 committed (23:03:30). While committing V85 a PostgreSQL backend process crashed (Windows Application Error: postgres.exe, exception 0xc0000409 in ucrtbase.dll). The server reset itself and crash recovery rolled V85 back completely. V86-V89 did not run. **The database is at V84, consistent**; V89 (data lag) is NOT applied.
+- Checked after recovery: flyway history ends at V84 success; users 17, daily candles 1,094,478, login_activity (V84) present, no V85 rows, no data_use_log.
+- The server log has no record of the crash: since 14 Dec 20:00 its log writer fails with "could not write to log file: Permission denied" (seen in the Windows Application event log), so the cause cannot be read from Postgres.
+- Not retried: a second crash would again reset every connection on the server.
+
+## V83-V89 tested on a restored copy (15 Dec 2026)
+- Restored the pre-migration backup into a new database `traderakshak_v85test` (pg_restore --no-owner --no-tablespaces, 1 min 36 s, no errors; 1,761 MB; at V82 with the same 1,094,478 daily candles).
+- Ran the same Flyway runner against the copy only: all 7 migrations V83-V89 applied in 0.185 s, success. No crash this time (the only Application Error / Windows Error Reporting events tonight are the three from the 23:03 crash).
+- V89 checked on the copy: data.lag_days.institute = 30 (min 30, max 365, not editable), data.lag_days.platform = 0 (min 0, max 365, not editable); acl_permissions data_lag.view/edit/export (admin only) with ADMIN granted view and export; table data_use_log with its columns and two indexes.
+- Reading: V85 is not the cause; the 23:03 crash did not repeat with the same SQL on the same server, so it looks transient (cause unknown while the server log cannot be written).
+- State: main `traderakshak` still at V84 (untouched by this test). `traderakshak_v85test` still exists (1.7 GB) for comparison.
+
+## V85-V89 applied to the local database (15 Dec 2026)
+- On your go-ahead after the clean test run. Fresh backup first: `backups/traderakshak-at-V84-before-V85-V89-2026-12-15.dump` (95 MB, 352 tables of data).
+- Flyway (same runner, same settings): V85, V86, V87, V88, V89 applied at 23:09:05 in 0.146 s, success. **Local `traderakshak` is now at V89.**
+- Checked: flyway history V83-V89 all success; data.lag_days.institute 30 (min 30, max 365, not editable), data.lag_days.platform 0 (min 0, max 365, not editable); data_lag.view/edit/export admin-only, ADMIN has view and export; data_use_log present with 3 indexes (pkey + 2), 0 rows; users 17 and daily candles 1,094,478 unchanged; server not in recovery; no new crash in the Windows event log.
+- Afterwards, on your instruction, the test copy `traderakshak_v85test` was dropped (no connections were open). Remaining databases: postgres, traderakshak (V89). Both backup files stay in `backups/`. The Postgres log-folder permission fault is not fixed.
+- Note: the E: drive app shares this database; its code has V1-V88, the same files as here, so it now sees one migration (V89) it does not have. Flyway ignores a future migration by default, so it still starts; the two data_lag settings and three permissions are inert there.
+
+## Data Lag screen for the Super Admin (15 Dec 2026)
+- NEW frontend/src/app/features/data-lag/data-lag-settings.component.ts (`app-data-lag-settings`, route /admin/data-lag, perm data_lag.view):
+  - Institute card: 30 days, "Locked by SEBI rule" chip, today's cut-off and as-of date, institute reads logged in the last 7 days. Not editable.
+  - Platform card: current value (Live or n days) with the LIVE / CLOSE / DELAYED chip; for the Super Admin a form with the new value (0-365) and a required reason (5+ characters), a warning and a confirm when the value is above 0, Undo; the top-bar chip refreshes after a save. Other admins see "Only the Super Admin can change the platform lag."
+  - Data-use log: From/To dates (last 30 days by default, IST) and Download CSV, shown with data_lag.export.
+  - Change history: every change from config_audit_log (when, which setting, from, to, by, reason), table scrolls sideways on phones.
+  - Status by word and icon as well as colour; uses existing tokens, so dark and light both work.
+- EDIT controller/DataLagController.java: GET /settings/data-lag also returns institute_now and platform_now (today's cut-off per scope), can_edit (decided on the server: Super Admin), history (last 50 changes) and institute_reads_7d. No new endpoint.
+- EDIT service/DataLagService.java: history(limit) and useLogCount(from, to), both parameterised; update() now refuses a change without a reason of at least 5 characters.
+- EDIT resources/access/admin-screens.txt (app-data-lag-settings), frontend app.routes.ts (route).
+- NEW db/migration V90__data_lag_screen.sql: acl_menu_items row `data_lag` (Administration, "Data Lag", /admin/data-lag, data_lag.view, for_admin). No new permission (V89 has them); data_lag.edit stays granted to no role.
+- EDIT tests: DataLagServiceTest checks the reason rule.
+- Checks: ng build --configuration production passes, no warnings; mvnw -o test 897 run, 897 pass. V90 dry-run on the local database inside a transaction that was rolled back: inserts one row, no error. Not checked in a browser.
+- V90 applied to the local `traderakshak` on your go-ahead (23:17:52, 0.011 s, success) after a backup: `backups/traderakshak-at-V89-before-V90-2026-12-15.dump` (95 MB). Checked: flyway history ends at V90; menu row data_lag (Administration, "Data Lag", /admin/data-lag, data_lag.view, admin only, sort 165) present; server not in recovery; no crash in the Windows event log. The E: drive app (code to V88) now sees two migrations it lacks (V89, V90); Flyway ignores future migrations by default.
+
+## Market Intelligence dashboard (15-16 Dec 2026)
+- NEW frontend features/market-intel/market-intel.component.ts (`app-market-intel`, perm tracker.view). Route /market-breadth loads it; the old screen is now /market-breadth/classic. Tabs: Overview, Breadth, Sectors (heatmap/table/drawer), History, Alerts, Coverage, Download. Shows "No data" instead of zero. Heatmap colours are blue/orange, always with arrows. The tab strip scrolls on phones.
+- NEW controller/MarketIntelController.java: GET /tracker/intel and GET /tracker/intel/export?what=status|sectors.
+- NEW service/MarketIntelService.java:
+  - Platform logins: live engine plus a live sector scan, cached for 10 minutes.
+  - Institute logins: the stored market_health_history row on or before the cut-off, with the breakdown rebuilt from it; sector_snapshot rows, index closes and the CSV are all bounded the same way. The live engine is never called.
+- NEW service/SectorSnapshotService.java: weekdays and Saturday at 16:15–23:15 and 08:15. Each run writes the newest daily session only if it is missing, as one transaction.
+- NEW migration V91__sector_snapshot.sql (table plus an index). NOT applied to the local database.
+- EDIT MarketRegimeService: one shared score-breakdown formula (scoreBreakdown) used by the engine and the rebuild; history(limit, onOrBefore) and historyCsv(limit, onOrBefore); LIMIT is now a bound parameter.
+- Access: endpoints.txt (2 lines, tracker.view); institute-data.txt (2 lines, lagged); admin-screens.txt (app-market-intel).
+- NEW test MarketIntelServiceTest (10 tests).
+- Checks: ng build --configuration production passes with no warnings (market-intel chunk 42.8 kB); mvnw -o test: 907 run, 907 pass.
+- 16 Dec: ran the build from the Terminal panel on port 8095 against a COPY of the database (traderakshak_preview; broker tokens and secrets wiped in the copy so nothing can reach the broker). V90 and V91 applied cleanly on the copy. The copy has no Nifty 500 member list, so a stand-in list (500 symbols with the most daily candles, source PREVIEW-STAND-IN) was added to the copy only. Fixes from the screenshots: score moved below the gauge needle, KPI cards 3 per row (2 on phones), breakdown figures no longer wrap, index closes rounded to 2 decimals. Screenshots in screenshots/phase2-market-intel/ (1280 and 390 px). The local sector data has no sector names (all "Unclassified").
+- Open: no Super Admin switch for the illustrative size guide yet (it is hidden for institute logins). The local DB has only 4 history rows, none on or before the cut-off, so institute logins will see "No data".
+
+## Phase 3: roles, permissions, accounts (16 Dec 2026)
+- NEW migration V92__accounts_templates_ceiling_mfa.sql. Applied to the preview COPY only (traderakshak_preview), NOT to the local database.
+  - users: status_reason, status_changed_at/by, deleted_at, status_before_delete; old "blocked" becomes "suspended".
+  - New tables: account_status_history, acl_role_templates, acl_template_permissions, acl_user_templates, acl_institute_permissions (the ceiling), mfa_challenge. mfa_settings gets last_used_step (stops a code being used twice).
+  - New permissions (administrators only): accounts.view/edit/delete, employee_templates.view/edit/assign, institute_ceiling.view/edit. ADMIN gets accounts.view/edit, employee_templates.view, institute_ceiling.view. Menu items from acl_menu_items: Accounts, Employee templates, Institute ceiling, Two-factor (Settings, everyone).
+  - Seven employee templates: Support, Sales, Finance, Content, Brand setup (empty until white label exists), Data operator, Data admin.
+  - Settings: security.mfa.admin_mode=PROMPT, security.password.breach_check_online=true, security.lockout.admin_after=5, user_after=10, minutes=15, slow_from=3.
+- Two-factor (security/Totp.java, service/TwoFactorService.java, SecurityAccessController):
+  - Authenticator-app codes (RFC 6238; checked against the RFC test vectors), one step of clock drift allowed, replay refused. 10 one-time backup codes, stored hashed.
+  - The secret is encrypted with SecretCipher, shown once at set-up, never returned again and never logged (checked in the log and in the copy's database).
+  - Sign-in: a right password on a login with two-factor returns a 5-minute ticket and no token; POST /auth/mfa/verify finishes it (5 tries).
+  - Required for Super Admin, Admin and Staff. Mode PROMPT (default): they are sent to the set-up screen at every sign-in until done. Mode ENFORCE: every other address refuses with MFA-SETUP until done. OFF: not asked. Admin logins cannot turn it off themselves; another admin can clear it from Accounts (lost phone) with a reason.
+- Password rules (security/PasswordPolicy.java): 15 characters minimum, or 8 with two-factor on; up to 128; no forced symbols; refuses common and breached passwords, all-one-character passwords and ones equal to the email or name.
+  - The online breached-password check sends only the first 5 characters of the SHA-1 hash (k-anonymity), gives up after 3 s, and is skipped if it fails.
+  - The rules apply only when a password is set or changed. Nobody is forced to change an existing one.
+- Lockout: admins after 5 wrong passwords, others after 10, for 15 minutes; a growing pause from the 3rd failure. Messages now say Pending, Locked or Suspended; a deleted login gets the same answer as a wrong password.
+- Accounts (service/AccountStatusService.java, controller/AccountsController.java, screen /admin/accounts `app-accounts`):
+  - Statuses Pending, Active, Locked, Inactive, Suspended, Deleted. Every change needs a reason (5+ characters), goes into account_status_history and the audit log, and is shown in the History pop-up.
+  - Delete is soft and can be restored within 30 days, back to the earlier status. User IDs are never reused.
+  - Suspend and delete pause the login's broker connections.
+  - Still refused: changing your own login and switching off the last active Super Admin. NEW: switching off an institute's last active Institute Admin is refused too.
+- Employee templates (`app-employee-templates`, /admin/employee-templates): edit a template; apply it to a Staff login, which replaces their own grants with exactly the template. Nobody can grant or template a permission they do not hold, and nobody changes their own access.
+- Institute ceiling (`app-institute-ceiling`, /admin/institute-ceiling): what an institute may hold. It is applied when access is worked out (PermissionService.effective), so removing a permission takes it from every login of that institute at once. No rows = no ceiling. An Institute Admin passes permissions to their own facilitators and students only within the ceiling and within what they hold (GET/PUT /institute/people/{id}/permissions).
+- Two-factor screen (`app-two-factor`, /two-factor, everyone): set up, backup codes (copy, print), new codes, turn off (non-admins only). The login screen has a second step for the code.
+- Access: endpoints.txt has 21 new lines (auth/mfa/verify is public; two-factor is signed_in; the rest use the new permissions). institute-data.txt has 8 lines (no market data). admin-screens.txt has app-accounts, app-employee-templates and app-institute-ceiling. app-two-factor is open to all logins, so it is not on the admin list.
+- Tests: NEW Phase3SecurityTest (7) and AccountStatusServiceTest (5). PasswordPolicy now makes its HTTP client on first use; before, merely loading the class opened a socket.
+- Checks: ng build --configuration production passes with no warnings. mvnw -o test: 919 run, 919 pass. Preview on port 8095 against the copy: V92 applied cleanly. Two-factor was set up, signed out and signed in again with a code, end to end. Screenshots in screenshots/phase3-accounts/ (1280 and 390 px). The two frames showing the test key and backup codes were not saved.
+- NOT done in Phase 3:
+  - Limiting an employee to named institutes or distributors (design 2, "scope") is not built; employees see what their permissions allow, everywhere.
+  - Suspending does not yet cancel open trade intents or live checks (those arrive in later phases).
+  - Email/SMS alerts for status changes wait for the Phase 6 notification centre.
+  - The online breached-password check was not exercised here: the sandbox has no internet. It is skipped when unreachable.
+  - V92 is not applied to the local database. It needs the same restore-and-test routine as V85-V90 before the local DB.
+
+## Phase 4: generic broker layer and Market Data Hub (16 Dec 2026)
+- NEW migration V93__generic_broker.sql: tables broker, broker_field, broker_connection, secret_vault (one encrypted row per secret field), data_upload_batch, data_upload_row, data_quarantine, data_hub_request (a database CHECK stops the asker approving their own request). Permissions data_hub.view/create/delete/approve (admin only) and fii_dii.view; menu items Broker connections, Market Data Hub, FII / DII flows.
+  - Broker catalogue: Dhan (working), and Angel One, Fyers and Groww as connect-only. Login fields were checked against each broker's developer docs (Angel One against its official SDK README, because its docs site would not render). Angel One: API key, client code, PIN, TOTP secret. Fyers: client (app) ID, secret key, redirect URL, Fyers ID. Groww: API key, API secret, TOTP secret.
+  - Existing Dhan connections are linked to broker_connection. Their secrets stay in broker_credentials, where the Dhan adapter reads them; nothing was copied.
+- Broker connections screen (`app-broker-connections`, /broker/connections). The connect form is drawn from broker_field.
+  - Health chips always carry text and an arrow, never colour alone. There are Test, Replace (per secret field) and Static IP buttons; the static IP must be a public address.
+  - Secrets are write-only: the API returns only "stored yes/no". Each one is encrypted on its own (SecretCipher, `enc1:`) and removed from audit entries.
+  - For Dhan, Test runs the existing token check. For the other three it checks the details are complete and says plainly that their adapter is not built.
+- Market Data Hub (`app-data-hub`, /admin/data-hub), in four tabs:
+  - Upload: choose a template, download it, check the file, preview, then commit or discard. Each upload can be rolled back. Rollback is refused if a later upload changed the same days; if earlier figures were overwritten, they are put back.
+  - Uploads also accept NSE's own FII/DII file: its headings are recognised and its title line is skipped.
+  - Quarantine: failed rows wait at 10 per page. Each can be discarded, or fixed and re-checked as a new upload.
+  - Tables: a viewer over a fixed list of tables, 10 rows per page. Columns whose names look like secrets are never shown.
+  - Cleanup & approvals: a delete-by-date preview, then a request that a second person must approve.
+  - Progress shows in the pop-box job list.
+  - FII/DII rows go into the existing master table institutional_activity (data source 4 "Manual Entry"), with each change kept in institutional_activity_revision. No second FII table was made.
+- FII / DII flows screen (`app-fii-dii`, /fii-dii): latest net figures, the sum of the sessions shown, and a table with ▲ bought / ▼ sold bars. It is bounded by the reader's data cut-off from DataLagService; institute logins get the 30-day delay and their reads are logged (institute-data.txt `lagged fii_dii`). A delay notice shows only when there is a delay.
+- Fixed along the way:
+  - FII/DII asks the shared list query once per category. Leaving the category out made Hibernate fail with "Gap between ?2 and ?4".
+  - The table viewer and cleanup preview send dates as text, not milliseconds.
+  - A row estimate is no longer shown as "~0" for a table that has never been analysed.
+- Access: endpoints.txt has 22 new lines (broker-hub 7, fii-dii 1, data-hub 14), and institute-data.txt 2. admin-screens.txt has app-data-hub. Broker connections and FII/DII are open to logins that hold the permission, so they are not on the admin list.
+- Tests: NEW Phase4BrokerDataHubTest (9). mvnw -o test: 928 run, 928 pass. ng build --configuration production passes.
+- Checked on the preview copy (port 8095):
+  - V93 applied cleanly.
+  - A test Angel One connection was added with made-up values. GET /api/broker-hub contained none of them and no `enc1:`. The log and audit_log contain none of them. secret_vault holds only `enc1:` ciphertext.
+  - An NSE-style file was uploaded: 3 good rows, 2 sent to quarantine with reasons. It was committed (3 new), shown on FII/DII, then rolled back (3 removed).
+  - Screenshots in screenshots/phase4-broker-datahub/ at 1280 and 390 px. The pane shows the leftmost ~1024 px of the 1280 layout; the page itself has no sideways overflow.
+- NOT done in Phase 4:
+  - Dhan secrets are not moved into secret_vault, and the Dhan adapter does not read it. broker_credentials is still Dhan's store.
+  - There are no adapters for Angel One, Fyers or Groww. They can be connected and checked for completeness only; prices and orders still come only from Dhan.
+  - Angel One's token lifetime and static-IP rule are not confirmed from its docs.
+  - Backup, restore and archive-clear are not built. Only cleanup has the second-person approval.
+  - The progress pop box, Retry and Continue-after-failure cover Data Hub actions only, not the existing fetch jobs.
+  - Only the FII/DII cash template exists. Other datasets need their own templates.
+  - V93 is not on the local database (copy only).
+
+## Phase 5: Strategy Builder embed and screen re-skin (16 Dec 2026)
+- The Strategy Builder from TradeRakshak-Strategy-Builder-source.zip is brought in from the earlier, tested integration (E: branch `feature/strategy-builder`, 9 commits, never merged there). It was ported here, not rewritten.
+  - Module source: tools/strategy-builder (with its own tests).
+  - Built page bundle: frontend/src/assets/strategy-builder.
+  - Server engine: backend/src/main/resources/strategy-builder/engine.mjs (Node 20+, one job at a time).
+  - Java: controller/SbController, service/strategybuilder/*, security/StrategyBuilderFlag.
+- Covers F1-F8 and F10-F11: wizard and condition builder; strategies with versions, drafts, duplicate, archive and JSON export; backtest with charges, the trade ledger, CSV and print; optimisation; compare; paper trading on simulated fills; notifications. F9 and F12 are deferred, as the brief says.
+- NEW migration V94__strategy_builder_v2.sql (the branch's V89, renumbered because V89-V93 are taken here) and its hand-run undo, db/rollback/postgresql/V94__strategy_builder_v2_down.sql. The tables are strategy, strategy_version, backtest_run, backtest_trade, optimization_job, paper_session and paper_trade.
+- Switch: Application Settings > New Strategy Builder (`feature.strategy_builder_v2`), default OFF. Off, /strategy-builder is the scanner as before. On, the scanner moves to /strategy-builder/scanner. Limits and engine settings are under STRATEGY_BUILDER.
+- NEW test windows (SbRuns.checkWindow), enforced on the server: daily and weekly up to 3 years, hourly up to 1 year, below one hour up to 6 months. Every window ends at the login's data cut-off from DataLagService, which is 30 days back for institute logins. Longer windows, or an end after the cut-off, are refused with a plain message.
+- Institute scope (institute-data.txt): the builder's data, backtest and optimisation addresses are `lagged strategy_builder`, so their reads are logged; strategy editing is `none`. Paper trading is not listed, so institute logins are refused it, because it follows today's prices.
+- Re-skin, with no change to logic or calls:
+  - Watchlist: a table instead of raw JSON, with empty and error states.
+  - Screener: a table with every column. /api/screener has no server address, so the screen now says so and points to the Strategy Builder instead of showing a blank page.
+  - Stock Ranking and Unusual Alerts: decorative emoji dropped from their headings.
+  - Stock Upload and Qualified Stocks already use the design layer; at 390 px they have no sideways page overflow, and their tables scroll.
+- Access: endpoints.txt has 37 new /api/sb lines (my_logic.*), and /api/sb/ is added to the interceptor's checked prefixes. No new admin screen: app-strategy-module needs my_logic.view, so it is not on admin-screens.txt (AdminScreenFilesTest passes).
+- Tests: StrategyBuilderFlagTest and SbMarketDataTest came with the port. NEW SbWindowTest (4). mvnw -o test: 943 run, 943 pass. ng build --configuration production passes. StrategyBuilderIT and StrategyBuilderMigrationIT came too; they use throw-away databases of their own and do not run under `mvn test`.
+- Checked on the preview copy:
+  - V94 applied cleanly.
+  - With the switch on (preview copy only), a strategy (RSI ≥ 45 and close > EMA 20, 10 large stocks) ran a 1-year daily backtest through the Node engine on stored NSE prices: 05 Dec 2025 → 04 Dec 2026, 209 trades.
+  - A 5-year request was refused: "A test on this bar size may cover at most 3 years."
+  - Screenshots in screenshots/phase5-strategy-builder/.
+- NOT done in Phase 5:
+  - The module runs daily and weekly bars only (first-release decision). Hourly and sub-hour backtests need intraday bars, which local storage lacks for Nov-2025 to Oct-2026 and for 5-minute bars; the window rules are in place for when they arrive.
+  - The page still offers a 5Y range button. The server refuses it; removing the button needs a module rebuild (npm in tools/strategy-builder).
+  - The Nifty 50 / 100 / 200 lists are empty in the local copy (no index membership rows), so those universes say "list is empty" here. The server has them.
+  - The module's charge rates are still unconfirmed (see the integration notes). They differ from the app's own.
+  - No "Opportunity Scanner" screen exists in this code. The closest, the Screener stub, was re-skinned.
+  - V94 is not on the local database (copy only). The Node engine on the server needs Node 20+ once the switch is turned on.
+
+## Phase 6: notification centre, System Issue and Feedback desks (16 Dec 2026)
+- Built to TradeRakshak_Feedback_SystemIssue_Design (Part C). One request flow for everyone; two separate desks.
+  - **System issues** are numbered SI-YYMM-NNNN. Statuses: New → Assigned → In progress → (Waiting on user) → Resolved → Closed, plus Reopened.
+  - **Feedback** is numbered FB-YYMM-NNNN. Statuses: Submitted → Under review → Planned → Released → Closed, or Declined (a reason is required and the user sees it).
+- NEW migration V95__support_desk_notifications.sql. It extends the existing tables instead of adding second copies (no-duplicate rule):
+  - support_tickets gains ref_no, impact, steps, SLA due times, pause fields, escalation marks, reopen count and version. Old rows are converted: Open → NEW; High/Medium/Low → P2/P3/P4.
+  - feedback gains ref_no, category, title, owner, decision reason and version.
+  - ticket_messages is now used for replies on both kinds, through parent_type.
+  - notification_delivery_log holds the in-app notices, with a new `link` column.
+  - New tables: support_status_history (the timeline), support_sla_policy (targets, Super Admin editable) and support_ref_counter (gap-free numbers).
+  - New permissions: issue_desk.view, feedback_desk.view, support_sla.edit (admin-only) and notifications.view (every role). New templates: "System Issue Executive" and "Feedback Executive". Four menu entries.
+- SLA (SupportSla, SupportDeskService):
+  - The impact suggests the priority: many blocked or security → P1; blocked → P2; workaround → P3; cosmetic → P4.
+  - P1 is 15 min to respond and 2 h to resolve, on a 24x7 clock. P2 to P4 count business hours, Mon–Fri 09:00–18:00 IST, with NSE holidays off.
+  - Waiting on user pauses both clocks and keeps the minutes left; the raiser's reply resumes them.
+  - A job runs every minute. It sends one due-soon notice at 75% of the time used and one breach escalation to Super Admins and the desk. It auto-closes Resolved tickets after 3 business days.
+  - Reopen is allowed within 7 days of resolution. The raiser can give a 1–5 satisfaction score.
+  - Changing priority needs a reason, which goes to the timeline and the audit log.
+- Visibility is decided on the server for every read and write:
+  - Others see their own requests.
+  - An Institute Admin sees the institute's; a Facilitator sees their own and their students' (users.parent_user_id).
+  - The issue desk sees only issues, and the feedback desk only feedback.
+  - A ticket outside scope answers 404. Staff-only notes are never sent to the raiser. A stale update answers 409.
+- Excel, with the two supplied templates (shipped unchanged in resources/support-templates):
+  - Each desk can download its template, upload a filled one and export its queue.
+  - The upload checks every row: User ID exists, list values match the template's Lists sheet, mandatory cells, Observed On as DD-MM-YYYY HH:MM, at most 500 rows. Header names and order must match exactly, and a cell that looks like a password, OTP, PIN or long account number is refused.
+  - Each row gets its own errors. Nothing is imported while any row fails; a clean file is previewed first, then imported for the user named on each row, and the timeline says it came from Excel.
+  - The module, category and impact lists now match the templates.
+- The old Issues and Feedback forms (/api/issues, /api/feedback) now go through the same service, so they get numbers, SLA and notices too. A rating the old form never asked for is stored as not given.
+- Screens:
+  - Notifications (/notification-center) and a header bell with the unread count. The /notifications address stays the existing notification settings page.
+  - My Requests (/support/requests): raise, list, timeline, reply, reopen and rate.
+  - System Issue Desk and Feedback Desk (/admin/issue-desk and /admin/feedback-desk, one component, app-support-desk): KPIs, a queue sorted by time left, assign to me, move, priority with reason, staff notes, and Super Admin response targets.
+  - Every status and priority chip carries its words, and breaches add ⚠. Tables scroll sideways.
+- Access:
+  - endpoints.txt: 20 new lines (/api/support/*, /api/notification-center/*).
+  - institute-data.txt: the same addresses as `none` (no market data).
+  - admin-screens.txt: app-support-desk. app-my-requests and app-notification-center are open screens, so they are not listed.
+- Tests: NEW SupportExcelTest (5): moved column, row errors, secret guard, clean import, wrong desk. NEW SupportDeskTest (9) covers business-hour maths with a holiday, P1 on the 24x7 clock, impact to priority, student/institute/facilitator scope, desk separation (403 both ways), flows and the 7-day reopen. mvnw -o test: 957 run, 957 pass. ng build --configuration production passes.
+- Checked on the preview copy, with V95 applied, through the API:
+  - Student 1 raised SI-2612-0001 as P1; Student 2 got 404 opening it, and the student got 403 on the desk.
+  - Assign, then a second update with the old version: 409.
+  - The student saw the public reply but not the staff note, and was refused a staff note (403).
+  - Waiting on user paused the SLA; the student's reply moved it to In progress.
+  - The trainer saw the linked student's issue only. The link was set in the preview copy only, because the demo students have no facilitator there.
+  - With a due time backdated, the breach notice fired once, within 2.5 minutes.
+  - The old form produced SI-2612-0002.
+  - Excel: the template download was byte-identical to the supplied file, and export returned a workbook. An empty template or a non-Excel file was refused with a plain message, and a student was refused the export (403).
+  - Screenshots in screenshots/phase6-support/ (1280 and 390).
+- NOT done in Phase 6:
+  - Notification centre, design section 12: email, SMS and browser push are not sent (in-app only). Preferences by category and channel, quiet hours, dedupe and retry are not built. The existing Notification Settings page is unchanged. notification_delivery_log is ready for more channels.
+  - Attachments, the malware scan and screenshot capture are not built.
+  - Known-incident banner, duplicate merge (the merged_into column exists, no screen), the 90-day VOC report and CSAT/SLA reports.
+  - On a phone the header's status chips push the bell off-screen; the Notifications menu entry reaches the page. The header overflow is older.
+  - V95 is not on the local database (copy only).
+
+## Phase 7: white label and institute learning (16 Dec 2026)
+
+- NEW migration V96__white_label_learning.sql:
+  - brand_version (numbered versions; 0 is the draft, one live per institute), brand_asset (re-saved PNG/JPEG logos and favicon) and brand_domain (sub-domain now; custom domain with CNAME + TXT proof).
+  - Learning: lessons.pdf_url, quiz_questions.chart_symbol, quiz_attempts.deadline_at, a new journal_comment table, and fee receipts (student_fee_payments.batch_id, receipt_no, fee_due, is_void, void_reason; fee_receipt_counter).
+  - Permissions: white_label.edit (Super Admin, any institute), brand.edit (Institute Admin, own institute), learning.view (Institute, Facilitator, Student), learning.edit (Institute, Facilitator) and fees.edit (Institute). Menu entries for each.
+- White label (design section 11):
+  - Draft, then publish as version 1, 2, 3…; re-publish any earlier version (rollback). Every publish is audited.
+  - The live preview shows the login page or "View as student": the institute's colours around the fixed up, down and warning colours and the DELAYED 30 D chip.
+  - Checks before publishing: text on the primary and accent colours must reach 4.5:1, brand colours too close to the market colours are refused, and names that imitate the platform, a broker, an exchange or a regulator are reserved.
+  - Logos: PNG or JPEG under 200 KB and 2000 px, re-drawn on the server; SVG is refused.
+  - XML export and import (import becomes the draft after the same checks; no DTD or external entities).
+  - Sub-domain under the platform domain; custom domain with a TXT code and CNAME, checked through DNS; only Super Admin marks it verified, and a verified domain that stops resolving is marked dangling.
+  - Students, facilitators and the Institute Admin see their institute's name, colours, footer line and login page; modules the institute switches off leave the menu (support, notifications and profile always stay). "Powered by TradeRakshak" can be hidden by Super Admin only.
+- Learning (design section 17), on the existing teaching tables:
+  - Courses & Batches (/learning/manage): courses with modules and lessons (text, PDF link, video or image link, https only), publish, tests with multiple-choice questions, batches with seats and dates, enrol and remove, live classes (Zoom or Meet link plus recording link; the batch is told), progress per batch (lessons, best score, attempts, certificate, paper trades), and a read-only view of a student's trade journal with facilitator comments.
+  - An Institute Admin manages the whole institute; a facilitator only their own courses and the batches they teach. Students can comment on nothing and see only their own data.
+  - My Learning (/learning): enrolled and free courses, lessons, timed tests (the server sets the deadline and scores; answers are never sent before submit, late answers score 0), live classes, comments on the student's journal, and a printable certificate.
+  - A certificate is issued once every published lesson is done and every published test is passed. Anyone can check it by its verification code at /api/learning/certificates/verify/{code} (name, course, date only).
+  - Fee Records (/learning/fees, Institute Admin): record cash, bank, UPI or cheque payments with receipt numbers RCPT-YYYY-NNNNN, balances by student and batch, printable receipt, void with a reason (never edit or delete), CSV export. No payment gateway.
+- Access:
+  - endpoints.txt: 15 /api/brand lines and 39 /api/learning lines. GET /api/brand/public, /api/brand/asset/* and /api/learning/certificates/verify/* are public (also permitAll in SecurityConfig).
+  - institute-data.txt: all of them `none` (no market data).
+  - admin-screens.txt: app-white-label. app-institute-brand, app-brand-editor, app-learning-manage, app-my-learning and app-fee-records are open screens, so they are not listed.
+- Fixes found while checking: certificates need an enrolment, so a free course taken without a batch gets a self-enrolment; batch dates are required (the table needs them); the fee date used the UTC day (yesterday before 05:30 IST); new form fields had no border; the brand editor ran off a phone screen.
+- Tests: NEW BrandRulesTest (5) and NEW LearningRulesTest (4: https-only links, text limits, ISO dates, CSV formula guard). mvnw -o test: 966 run, 966 pass. ng build --configuration production passes.
+- Checked on the preview copy, with V96 applied, through the API and the browser:
+  - An empty course could not be published (409); an http:// video link was refused; a facilitator could not edit the Institute Admin's course (403); a one-seat batch refused a second student (409).
+  - Student 1 finished both lessons and passed the test (100%); certificate TR-CERT-2026-… was issued and verified publicly. Student 2 got 404 on it, and a second submit of the same attempt got 409.
+  - The trainer commented on Student 1's journal (the student was told) and got 403 on Student 2, who is not in the trainer's batch.
+  - Fees: RCPT-2026-00001 and 00002, a future date refused, a short void reason refused, void kept the row struck through, the CSV export prefixed a "=" cell, and the trainer got 403 on fees.
+  - Brand: grey #777777 failed the contrast check and could not be published (409); "NSE Official Academy" was reserved; the institute could not open the platform brand (403) or hide Powered by. Version 1 published; Student 1 then saw the academy brand and lost the Strategy Builder menu entry.
+  - Screenshots at 1280 and 390 in screenshots/phase7-learning/ and screenshots/phase7-white-label/.
+- NOT done in Phase 7:
+  - Learner identity check (mobile and email codes, ID upload, staff review): one-time codes need an SMS and email provider, and storing ID documents needs the legal sign-off (Decision 16).
+  - Protected video playback (signed links, moving watermark, one session per learner, view log): lessons are links to outside sites, so there is nothing on the platform to sign or watermark. This needs video hosting on the platform first.
+  - The plan check that white label is included in the institute's plan is not enforced; brand-setup staff are not limited to their assigned institutes (white_label.edit opens every institute).
+  - white_label.platform_domain is empty, so sub-domains cannot be issued until it is set; custom-domain TLS certificates are not issued.
+  - Certificates print from the browser; there is no PDF file and no QR code.
+  - Test charts name a symbol only; the chart is not drawn inside the test.
+  - V96 is not on the local database (copy only).
+
+## Phase 8: live logic check (skipped)
+
+- Not built. The brief puts it after the legal confirmation (Decision 6), and that has not arrived. Nothing in the code depends on it.
+
+## Phase 9: distributor network, income and TDS (2026-12-16)
+
+- NEW migration V97__distributor_income.sql:
+  - distributor_node: levels 1 to 3 (level 1 has no upline; 2 and 3 must have one), a unique referral code, status ACTIVE / SUSPENDED / CLOSED, a PAN-checked flag, and legacy_agent_id.
+  - income_rule: dated, one product, event (sale or renewal) and level each, percent or fixed, optional cap and hold days. Two rules never overlap in dates.
+  - tds_rule: dated section, rate, rate without a checked PAN, and a yearly threshold.
+  - income_entry: kind SALE, RENEWAL, OTHER or REVERSAL.
+  - other_income: needs a second person to approve.
+  - income_statement: with a counter per financial year.
+  - Database triggers refuse any UPDATE or DELETE of a statement, and any change to an entry except attaching it to a statement once.
+  - Agent merge: agents become level-1 nodes, their sub-agents level 2 and 3; agent logins become level-1 distributors. RETAIL logins in the network become role distributor.
+  - Permissions:
+    - distributor.view: Distributor role, its own data only. It is a separate module because modules with any admin-only function are admin screens.
+    - distribution.edit and distribution.approve: admin-only.
+  - Menu: Administration › Distribution (/admin/distribution) and Distributor › My Network & Income (/distributor).
+- NEW migration V98__distributor_landing.sql: the My Network & Income menu entry sorts first, so a distributor lands there. Only the Distributor role holds it, so nobody else's landing page changes.
+- Distribution admin (/admin/distribution), with tabs Network, Income rules, Sales & entries, Other income, Statements, TDS and Calculator:
+  - Network: add a login under an upline (level = upline + 1, at most 3, upline must be active); set status and PAN checked.
+  - Income rules: add and close dated rules. Overlaps are refused; the three levels' percent rules for one product and event may not add up to more than 100%. A rule can only be closed earlier, and never before income it already paid.
+  - Sales: book a sale or renewal by seller or referral code, with an invoice or payment reference. One entry is made for each active person in the chain that a rule covers. A reference can be booked once, and a sale nobody earns from is refused.
+  - Reverse an entry with a reason (at most once; a reversal is a new negative entry).
+  - Other income (prizes, adjustments): requested by one admin, approved or rejected by another.
+  - Statements: for one distributor and one period that ended yesterday or earlier, inside one financial year, with no overlap. A statement collects every released entry not yet on a statement, including earlier leftovers. TDS follows the rule in force on the last day; the threshold counts the whole financial year, so the first statement that crosses it deducts on the full year's income. The higher rate applies while the PAN is not checked. The distributor is told.
+  - Calculator: previews a split for a seller or a level and saves nothing.
+- My Network & Income (/distributor, Distributor login):
+  - Referral code, level, upline and status.
+  - Held, released and stated totals, and the team two levels down.
+  - Every entry with its state in words (⏳ Held to date, ✓ Released, ▣ Stated), not colour only.
+  - Statements to view and print, and the same calculator, fixed to the distributor's own chain.
+- Distributor login enabled: the Distributor card on the login page works, AUTH-010 is gone, and the role gets its own permissions instead of none.
+- Access:
+  - endpoints.txt: 18 /api/distribution lines.
+    - GET /me and /me/statements/{id}: distributor.view.
+    - POST /calculator: distributor.view|distribution.edit.
+    - /admin/* : distribution.edit.
+    - /admin/other-income/{id}/approve and /reject: distribution.approve.
+  - institute-data.txt: all `none`.
+  - admin-screens.txt: app-distribution-admin. app-my-income and app-statement-view are open screens, so they are not listed.
+- Fixes found while checking:
+  - Dates came back as epoch numbers; they are now YYYY-MM-DD.
+  - A distributor landed on Notifications; now they land on their own page.
+  - The statement's "PAN not checked" note read today's flag rather than the one at issue; removed, since the printed rate already records it.
+- Tests:
+  - NEW DistributionRulesTest (4): percent, fixed and cap; financial year; TDS threshold catch-up; input checks.
+  - PermissionsIT now checks that a distributor signs in, reads /api/distribution/me (200) and is refused the admin overview (403).
+  - mvnw -o test: 970 run, 970 pass. ng build --configuration production passes.
+- Checked on the preview copy, with V97 and V98 applied:
+  - Network:
+    - agentl2 became a level-1 distributor; two RETAIL logins were added at levels 2 and 3.
+    - A downline under level 3 was refused (409).
+  - Rules:
+    - Rules were L3 20%, L2 10% capped at ₹500, and L1 ₹200 fixed with a 30-day hold.
+    - An overlapping rule was refused; 60% + 50% was refused as over 100%.
+    - The calculator on ₹10,000 showed ₹2,000 / ₹500 (capped) / ₹200 held to 15 Jan.
+  - Sales:
+    - Booking a sale made 3 entries; the same invoice again was refused (409).
+    - A renewal with no rule was refused, with nothing booked.
+    - A reversal was accepted once, and the second attempt was refused.
+  - Other income:
+    - ₹15,000 other income could not be approved by the person who asked (403); a second admin approved it.
+  - Statements:
+    - Without a TDS rule, the statement was refused. With 194H 2% / 20% and a ₹20,000 threshold (test values only), IS-2026-27-00001 (₹2,000, TDS 0) and IS-2026-27-00002 were issued.
+    - Overlapping periods and periods ending today were refused.
+    - psql UPDATE and DELETE on income_entry and income_statement were refused by the triggers.
+  - Distributor login:
+    - The distributor signed in and landed on /distributor, and saw only their own menu.
+    - The distributor got 403 on the admin overview and on booking a sale, and 404 on another distributor's statement. Their calculator showed only their own share.
+  - No pin, TOTP, secret, password or token field in any distribution response.
+  - Screenshots at 1280 and 390 in screenshots/phase9-distribution/.
+  - The preview's compliance@demo.local was made a platform admin, in the copy only, to act as the second approver.
+- NOT done in Phase 9:
+  - Sales are booked by hand; payments and subscriptions do not book income automatically.
+  - The referral code is not asked for at sign-up yet.
+  - No payout or bank transfer, and no Form 16A.
+  - No TDS rate is seeded: the admin enters the section, rates and threshold the tax adviser confirms.
+  - A node cannot be moved to another upline; a suspended or closed node earns nothing on new sales.
+  - The old /api/agents endpoints and agent tables are left as they were (the merge copies, it does not remove).
+  - V97 and V98 are not on the local database (copy only).
+
+## Paper trading opened further (2026-12-16)
+
+- Decisions (yours):
+  - Retail logins paper-trade on live prices (already the case on the Trading screen).
+  - Institute logins (students, trainers, institute admins) stay on the 30-day delayed prices everywhere.
+  - Open the Strategy Builder paper sessions to institutes, and the older paper page to students.
+- Strategy Builder paper sessions for institute logins:
+  - SbPaper decides the scope from the stored account, never the browser.
+  - An institute session reads candles only up to the institute as-of session (DataLagService), so it moves forward one session a day, 30 days behind. Start, resume and the stale-feed check use the same delayed day.
+  - NEW migration V99__paper_trading_open.sql: paper_session.data_scope (PLATFORM / INSTITUTE). A session started as INSTITUTE stays delayed.
+  - institute-data.txt:
+    - /api/sb/paper/{versionId}/start, /sessions and /sessions/{id}: lagged strategy_builder (reads are logged).
+    - stop, pause, resume and delete: none.
+  - Who may open the Strategy Builder at all is unchanged: my_logic.* (admins by default; a Super Admin can grant it on the Permissions screen).
+- Paper Portfolio page (/portfolio and /paper, app-portfolio; the "old paper trading page"):
+  - The route now needs trading.view (Retail and Student hold it by default), and app-portfolio is out of admin-screens.txt.
+  - V99 adds the menu entry Market Analytics › Paper Portfolio.
+  - endpoints.txt: GET and POST /api/enterprise/portfolios and GET /{id} / POST /{id}/trade under trading.view / trading.create. Rebalance and risk stay under the old /api/enterprise/** rule (admin tools).
+  - Institute logins: POST /{id}/trade is `lagged paper_portfolio`. The server sets the fill price to the close on or before the cut-off and dates the trade on that session, whatever the browser sends. Without the data view an institute login gets 403.
+  - Paper only: the Real-currency choice is gone from the page (its endpoint never existed). Real orders stay on the Trading screen behind real_trading.create.
+- Fixes found while opening the page to more people:
+  - A trade could be booked into anyone's portfolio by id; now only the owner's active portfolio is accepted.
+  - Opening someone else's portfolio gave a 500; now "not found".
+  - A SELL with nothing held still added cash; selling more than held was allowed. Both are refused now.
+  - A sale added its charges to the cash instead of taking them off.
+  - The browser could choose the portfolio type and any starting capital; now always paper, ₹1,000 to ₹1 crore, name up to 60 characters.
+  - The page read table columns at the wrong positions: names, cash, trade rows and "invested" (which added up quantities). The cards that showed never-updated values (current value, unrealised P&L) now show starting capital and invested at cost, and the positions table no longer shows a "current price" nobody measures.
+- Tests: mvnw -o test: 970 run, 970 pass. ng build --configuration production passes.
+- Checked on the preview copy, with V99 applied:
+  - Student portfolio:
+    - Buying RELIANCE with price 1 and a forged date filled at ₹1,344.80, dated 2026-11-16 (the delayed close).
+    - Selling 9 of 5 and selling TCS (not held) were refused; selling 2 filled at the delayed close.
+    - Cash is ₹45,953.36 = 50,000 − 6,732.74 + 2,686.10.
+    - Four reads were logged as paper_portfolio.
+  - Retail portfolio:
+    - Bought at the entered price, dated today.
+    - Booking into the student's portfolio and opening it were both refused ("Portfolio not found").
+  - Student Strategy Builder (preview copy only, my_logic granted for the test and removed afterwards):
+    - The backtest ended at 2026-11-16.
+    - The paper session started as INSTITUTE, first session 2026-11-17, cursor 2026-11-16; stop worked.
+  - Screenshots at 1280 and 390 in screenshots/paper-trading/.
+- Seen while checking, not changed:
+  - The permission check is still in watching mode (acl_mode LOG). Logins without trading.* (trainer, institute admin, distributor) were not refused a paper order on /api/trading/order/submit; it was only recorded. That is the rollout setting, switched on the Permissions screen.
+  - Test paper orders from this check are left on the preview copy.
+- NOT done:
+  - Retail fills on the Paper Portfolio page use the price the user types; the server does not look up the live price there (the Trading screen takes the screen's live price, as before).
+  - Strategy Builder sessions read daily candles only, as before.
+  - V99 is not on the local database (copy only).
+
+## Production hosting check and release (2026-12-16)
+
+- **Built:** every source and config file confirmed in the revamp folder; hosting gaps fixed; the production package is in `release/TradeRakshak-11.5-revamp-2026-12-16/` (and `.zip`).
+- **Found and fixed:**
+  - Earlier verification builds used an old `frontend/angular.json` without `src/assets/strategy-builder/theme-bridge.css`, so the Strategy Builder module was unstyled. The source was right; the release jar now carries it (checked in the bundle).
+  - `PREDEPLOY-BACKUP.sh` found migrations only in a source checkout. On a server holding just the jar it saw "no pending migrations" and started without a backup. It now reads the migration list from the jar (`unzip -Z1`, or `jar tf`).
+  - `start.sh`, `START.bat` and `install.sh` did not rebuild when `resources/access`, `resources/strategy-builder` or `resources/support-templates` changed, so a permission-file change could run on the old jar. Added.
+  - `start-server.sh`: under `SPRING_PROFILE=prod` with no keystore and `SERVER_SSL_ENABLED` unset, Spring died with a stack trace. Now a readable message offers both choices (TLS in nginx or a Java keystore).
+  - `.env.example` production block lists `SERVER_SSL_ENABLED`, `CORS_ORIGINS` and an absolute `DATA_DIR`.
+- **New:** `deploy/DEPLOY.md` (requirements, layout, upgrade from V80+, first install, checks, rollback), `deploy/traderakshak.env.example`, `deploy/traderakshak.service` (systemd, backup before start), `deploy/nginx-traderakshak.conf` (HTTPS, Host passed through for white label, live-price stream unbuffered, 50 MB uploads, 600 s API timeout).
+- **Checks:** 970/970 back-end tests; `ng build --configuration production` OK; jar packaged (89 MB). The jar was started with `SPRING_PROFILE=prod`, `SERVER_SSL_ENABLED=false` against the preview copy (V99): profile prod active, Flyway up to date, health UP, sign-in OK, unauthenticated API 401, `/api/v3/api-docs` not served (SPA page), theme-bridge.css served.
+- **Open:** Node 20 is needed on the server only if `feature.strategy_builder_v2` is switched on. The server database needs migrations V81-V99 (whichever it lacks); the backup runs first. Demo logins must not exist on the server (`SEED_DEMO_USERS=false`, or start once with `DEACTIVATE_DEMO_ACCOUNTS=true`). Access control remains in watching mode.
+
+### START.bat would not start the revamp folder (2026-12-16)
+
+- **Cause:** the revamp folder had never been built in place (no `backend\target` jar, no `frontend\dist`). Maven was not installed (no `mvn_home`, no `mvn` on the PATH), so START.bat stopped with "Application not built yet and Maven was not found". The "system cannot find the drive specified" line in `logs\startup.err.log` is the known harmless message, not the cause.
+- **Fix:** START.bat now falls back to the project's own Maven wrapper, `backend\mvnw.cmd`. The tested release jar and Angular build were placed in `backend\target` and `frontend\dist`.
+- **Result:** START.bat backed up the local database (`E:\TradeRakshak-Backups\traderakshak-premigration-20261216-070230.dump`, 95.1 MB, verified), applied V91-V99 (local database now at V99), and the app is up on http://localhost:8080 (health UP).
+
+## Strategy Builder on, Nifty 500 loaded, Market Intelligence menu, start scripts (2026-12-16)
+
+What changed
+- Local app: `feature.strategy_builder_v2` switched on (Application Settings). The new Strategy Builder menu (Create Strategy, My Strategies, Backtest, Optimize, Paper Trading) now shows.
+- Local app: index membership fetched from NSE (Data > Index membership refresh): 24 lists, 1,821 rows, Nifty 500 = 500. The Market Intelligence dashboard had said `NIFTY500_MEMBERSHIP_MISSING`; it now reads 490 of 500 stocks (98% coverage) and shows a condition for 16 Dec.
+- `V100__market_intelligence_menu.sql`: the menu entry and the permission module are now called "Market Intelligence" (labels only; keys, route and grants unchanged).
+- START.bat and INSTALL.bat had lost their Windows (CRLF) line endings. cmd then broke the `^` line continuations of the java command: on every stop it printed a bogus "is not recognized" error that showed the database password. Both files are CRLF again; START.bat stop/start was run twice to confirm a clean stop.
+- INSTALL.bat: removed a download address on a third-party GitHub account (the Apache mirrors remain). Added a fallback to Maven on the PATH or `backend\mvnw.cmd` when every mirror fails. Maven is run with `call` so the script continues after the build.
+- START.bat and start-server.sh print a warning when Node.js is missing: the app still starts, but Strategy Builder backtests need Node.js 20+.
+- STOP.bat checked: it finds the app by its port, asks it to close (open candles saved), and only forces as a last resort. No change.
+- The revamp source was copied into `E:\Stock Market\TradeRakshak` (312 files; not committed). E:'s previous uncommitted work is backed up in `E:\TradeRakshak-Backups\source-before-revamp-20261216`.
+
+Checks
+- Backend tests 970/970; `ng build --configuration production` OK; jar packaged with V100.
+- START.bat applied V100 to the local database; `/api/tracker/intel` returns `available: true`; the Strategy Builder and Market Intelligence screens were opened in the browser.

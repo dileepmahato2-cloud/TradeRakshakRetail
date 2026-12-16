@@ -20,17 +20,19 @@ public class PortfolioService {
     // ── Portfolio CRUD ─────────────────────────────────────────────────────────
     @Transactional
     public Map<String, Object> createPortfolio(User user, Map<String, Object> req) {
-        String name = (String) req.getOrDefault("name", "My Portfolio");
+        String name = String.valueOf(req.getOrDefault("name", "My Portfolio")).trim();
+        if (name.isEmpty() || name.length() > 60) throw new TradeRakshakException("PRT-005", "Give the portfolio a name of up to 60 characters.");
         double capital = getDouble(req, "initialCapital", 100000.0);
+        if (!(capital >= 1000 && capital <= 10_000_000)) throw new TradeRakshakException("PRT-006", "Starting capital must be between ₹1,000 and ₹1,00,00,000.");
         em.createNativeQuery(
             "INSERT INTO portfolios(user_id,institution_id,name,description,portfolio_type," +
             "initial_capital,current_value,cash_balance,is_default,risk_profile,status,created_at,updated_at) " +
             "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)")
             .setParameter(1, user.getId()).setParameter(2, user.getInstitutionId())
             .setParameter(3, name).setParameter(4, req.getOrDefault("description",""))
-            .setParameter(5, req.getOrDefault("portfolioType","paper"))
+            .setParameter(5, "paper")                      // only paper portfolios: nothing here reaches a broker
             .setParameter(6, capital).setParameter(7, capital).setParameter(8, capital)
-            .setParameter(9, req.getOrDefault("isDefault", 0))
+            .setParameter(9, 0)
             .setParameter(10, req.getOrDefault("riskProfile","moderate"))
             .setParameter(11, "active")
             .setParameter(12, DateUtil.now()).setParameter(13, DateUtil.now()).executeUpdate();
@@ -44,15 +46,17 @@ public class PortfolioService {
     }
 
     public Map<String, Object> getPortfolioDetail(Long portfolioId, Long userId) {
-        Object[] p = (Object[]) em.createNativeQuery("SELECT * FROM portfolios WHERE id=:id AND user_id=:uid")
-            .setParameter("id", portfolioId).setParameter("uid", userId).getSingleResult();
+        List<?> mine = em.createNativeQuery("SELECT * FROM portfolios WHERE id=:id AND user_id=:uid")
+            .setParameter("id", portfolioId).setParameter("uid", userId).getResultList();
+        if (mine.isEmpty()) throw new TradeRakshakException("PRT-404", "Portfolio not found.");
+        Object[] p = (Object[]) mine.get(0);
         List<?> positions = em.createNativeQuery("SELECT * FROM positions WHERE portfolio_id=:pid AND status='open' ORDER BY created_at DESC")
             .setParameter("pid", portfolioId).getResultList();
         List<?> recentTrades = em.createNativeQuery("SELECT * FROM trades WHERE portfolio_id=:pid ORDER BY created_at DESC LIMIT 20")
             .setParameter("pid", portfolioId).getResultList();
         // Risk metrics
         double invested = positions.stream().mapToDouble(pos -> {
-            Object[] r = (Object[]) pos; return r[11] != null ? ((Number)r[11]).doubleValue() : 0;
+            Object[] r = (Object[]) pos; return r[14] != null ? ((Number)r[14]).doubleValue() : 0;   // 14 = invested_value
         }).sum();
         return Map.of("portfolio", p, "positions", positions, "recentTrades", recentTrades,
                       "totalInvested", invested, "openPositions", positions.size());
@@ -60,28 +64,44 @@ public class PortfolioService {
 
     // ── Trade entry ────────────────────────────────────────────────────────────
     @Transactional
-    public Map<String, Object> addTrade(User user, Long portfolioId, Map<String, Object> req) {
-        String symbol = (String) req.get("symbol");
-        String tradeType = (String) req.getOrDefault("tradeType","BUY");
+    public Map<String, Object> addTrade(User user, Long portfolioId, Map<String, Object> req) { return addTrade(user, portfolioId, req, DateUtil.today()); }
+
+    /**
+     * A paper trade in the caller's own portfolio. {@code day} is the session the fill belongs to, decided by the
+     * server: today, or the delayed close's session for an institute login (the controller sets the price then too).
+     */
+    @Transactional
+    public Map<String, Object> addTrade(User user, Long portfolioId, Map<String, Object> req, String day) {
+        String symbol = req.get("symbol") == null ? "" : String.valueOf(req.get("symbol")).trim().toUpperCase(java.util.Locale.ROOT);
+        String tradeType = String.valueOf(req.getOrDefault("tradeType","BUY")).trim().toUpperCase(java.util.Locale.ROOT);
         int qty = getInt(req, "qty", 1);
         double price = getDouble(req, "price", 0);
-        if (symbol == null || price <= 0 || qty <= 0)
+        if (!symbol.matches("[A-Z0-9&._-]{1,30}") || price <= 0 || qty <= 0)
             throw new TradeRakshakException("PRT-001","Symbol, qty, and price are required.");
+        if (!tradeType.equals("BUY") && !tradeType.equals("SELL")) throw new TradeRakshakException("PRT-007", "Trade type is BUY or SELL.");
+
+        // Only the caller's own, active portfolio.
+        List<?> own = em.createNativeQuery("SELECT cash_balance FROM portfolios WHERE id=:id AND user_id=:uid AND status='active'")
+            .setParameter("id", portfolioId).setParameter("uid", user.getId()).getResultList();
+        if (own.isEmpty()) throw new TradeRakshakException("PRT-404", "Portfolio not found.");
 
         double amount = qty * price;
         double brok = Math.round(amount * 0.0003 * 100) / 100.0; // 0.03% brokerage
         double taxes = Math.round(amount * 0.001 * 100) / 100.0; // STT + other charges ~0.1%
-        double net = amount + brok + taxes;
+        // A buy costs the amount plus charges; a sale brings in the amount less charges.
+        double net = "BUY".equals(tradeType) ? amount + brok + taxes : amount - brok - taxes;
 
-        // Check cash balance for BUY
         if ("BUY".equals(tradeType)) {
-            Object pf = em.createNativeQuery("SELECT cash_balance FROM portfolios WHERE id=:id")
-                .setParameter("id", portfolioId).getSingleResult();
-            double cash = pf != null ? ((Number) pf).doubleValue() : 0;
+            double cash = own.get(0) != null ? ((Number) own.get(0)).doubleValue() : 0;
             if (cash < net) throw new TradeRakshakException("PRT-002","Insufficient cash balance.");
+        } else {
+            Object held = em.createNativeQuery("SELECT COALESCE(SUM(qty),0) FROM positions WHERE portfolio_id=:pid AND symbol=:sym AND status='open'")
+                .setParameter("pid", portfolioId).setParameter("sym", symbol).getSingleResult();
+            long have = held == null ? 0 : ((Number) held).longValue();
+            if (have < qty) throw new TradeRakshakException("PRT-004", have == 0 ? "You hold no " + symbol + " in this portfolio." : "You hold only " + have + " " + symbol + " in this portfolio.");
         }
 
-        String tradeId = "TR-" + DateUtil.today().replace("-","") + "-" +
+        String tradeId = "TR-" + day.replace("-","") + "-" +
                          symbol.substring(0,Math.min(symbol.length(),6)) + "-" +
                          (int)(Math.random()*9000+1000);
 
@@ -95,18 +115,18 @@ public class PortfolioService {
             .setParameter(8,tradeType).setParameter(9,qty).setParameter(10,price)
             .setParameter(11,amount).setParameter(12,brok).setParameter(13,taxes).setParameter(14,net)
             .setParameter(15,"manual").setParameter(16,req.get("strategyId"))
-            .setParameter(17,"executed").setParameter(18,DateUtil.today()).setParameter(19,DateUtil.now())
+            .setParameter(17,"executed").setParameter(18,day).setParameter(19,DateUtil.now())
             .executeUpdate();
 
         // Update position and portfolio
         updatePositionAfterTrade(portfolioId, symbol, (String)req.getOrDefault("exchange","NSE"),
-            tradeType, qty, price, net);
+            tradeType, qty, price, net, day);
         updatePortfolioAfterTrade(portfolioId, tradeType, net);
 
         auditService.logActivity(user.getId(),"Portfolio","Trade","success",
             tradeType+" "+qty+" "+symbol+" @ "+price,"","");
         return Map.of("tradeId",tradeId,"symbol",symbol,"qty",qty,"price",price,
-                      "amount",amount,"brokerage",brok,"taxes",taxes,"net",net);
+                      "amount",amount,"brokerage",brok,"taxes",taxes,"net",net,"tradeDate",day);
     }
 
     // ── Portfolio rebalancing ──────────────────────────────────────────────────
@@ -167,7 +187,7 @@ public class PortfolioService {
 
     @Transactional
     private void updatePositionAfterTrade(Long portfolioId, String symbol, String exchange,
-                                           String tradeType, int qty, double price, double net) {
+                                           String tradeType, int qty, double price, double net, String day) {
         try {
             long exists = ((Number) em.createNativeQuery(
                 "SELECT COUNT(*) FROM positions WHERE portfolio_id=:pid AND symbol=:sym AND status='open'")
@@ -192,7 +212,7 @@ public class PortfolioService {
                         "'EQ-SWG','LONG',:q,:p,:p,:amt,:amt,0,:d,'open',:t,:t)")
                         .setParameter("pid", portfolioId).setParameter("ex", exchange)
                         .setParameter("sym", symbol).setParameter("q", qty).setParameter("p", price)
-                        .setParameter("amt", net).setParameter("d", DateUtil.today())
+                        .setParameter("amt", net).setParameter("d", day)
                         .setParameter("t", DateUtil.now()).executeUpdate();
                 }
             } else if ("SELL".equals(tradeType) && exists > 0) {

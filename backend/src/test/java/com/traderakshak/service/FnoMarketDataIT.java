@@ -35,10 +35,10 @@ class FnoMarketDataIT {
     @Autowired AppConfigService settings;
     @Autowired MarketCalendarService calendar;
 
-    /** All five conditions replayed on daily candles; the first three alone must find more. */
+    /** All four conditions replayed on daily candles; the first three alone must find more. */
     @Test
     @SuppressWarnings("unchecked")
-    void theBacktestComparesFiveConditionsWithThree() {
+    void theBacktestComparesFourConditionsWithThree() {
         Map<String, Object> bt = layer.backtest(120);
         List<Map<String, Object>> groups = (List<Map<String, Object>>) bt.get("groups");
         System.out.println("BACKTEST " + bt.get("from") + " .. " + bt.get("to") + " sessions=" + bt.get("sessions") + " " + bt.get("note"));
@@ -134,7 +134,7 @@ class FnoMarketDataIT {
         return row;
     }
 
-    /** All five conditions on the stored one-hour candles of Apr-Sep 2025, at every candle close. */
+    /** All four conditions on the stored one-hour candles of Apr-Sep 2025, at every candle close. */
     @Test
     @SuppressWarnings("unchecked")
     void replayOnStoredMarketData() {
@@ -173,7 +173,7 @@ class FnoMarketDataIT {
             if (Math.abs(e.getValue() - x[1]) / x[1] <= 0.05) within++;
         }
 
-        int judged = 0, cross = 0, zone = 0, both = 0;
+        int judged = 0, both = 0;
         List<String> signals = new ArrayList<>();
         for (Map.Entry<String, List<Bar>> e : bars.entrySet()) {
             List<Bar> b = e.getValue();
@@ -185,8 +185,6 @@ class FnoMarketDataIT {
                     b.get(i).start(), true, x -> sessions.contains(x.toString())).reading();
                 if (r == null) continue;
                 judged++;
-                if (r.bearishCross()) cross++;
-                if (r.overbought()) zone++;
                 if (!r.qualifies()) continue;
                 both++;
                 String day = b.get(i).start().toLocalDate().toString();
@@ -199,9 +197,9 @@ class FnoMarketDataIT {
         }
         Collections.sort(signals);
         System.out.println("VOLUME days=" + days + " within5pct=" + within);
-        System.out.println("REPLAY judged=" + judged + " cross=" + cross + " zone=" + zone + " cross+zone=" + both + " allFive=" + signals.size());
+        System.out.println("REPLAY judged=" + judged + " above80=" + both + " allFour=" + signals.size());
         signals.forEach(x -> System.out.println("SIG " + x));
         assertTrue(judged > 10_000);
-        assertTrue(signals.size() > 0 && signals.size() < both && both < cross);
+        assertTrue(signals.size() > 0 && signals.size() < both && both < judged);
     }
 }

@@ -37,9 +37,13 @@ import java.util.concurrent.TimeUnit;
 public class WebConfig implements WebMvcConfigurer {
 
     private final PermissionInterceptor permissions;
+    private final com.traderakshak.security.DataViewInterceptor dataView;
 
     @Override
-    public void addInterceptors(InterceptorRegistry registry) { registry.addInterceptor(permissions); }
+    public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(permissions);
+        registry.addInterceptor(dataView);   // after the permission check: institute requests read the 30-day view
+    }
 
     @Override
     public void configurePathMatch(PathMatchConfigurer configurer) {

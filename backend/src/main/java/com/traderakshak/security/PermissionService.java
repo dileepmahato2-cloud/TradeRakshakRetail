@@ -44,7 +44,10 @@ public class PermissionService {
     public record Permission(String code, String module, String label, String function, boolean adminOnly) {}
 
     private record State(long loadedAt, Map<String, Permission> permissions, Map<String, Set<String>> roles,
-                         Map<Long, Map<String, Boolean>> users, boolean enforcing) {}
+                         Map<Long, Map<String, Boolean>> users, boolean enforcing, Map<Long, Set<String>> ceilings) {}
+
+    /** Roles an institute ceiling applies to (design v5, section 3). */
+    public static final Set<String> INSTITUTE_ROLES = Set.of("INSTITUTE", FACILITATOR, "STUDENT");
 
     private volatile State state;
 
@@ -69,7 +72,13 @@ public class PermissionService {
         });
         // Only the word LOG switches refusing off; a missing row does not.
         boolean watching = !jdbc.queryForList("SELECT 1 FROM acl_mode WHERE mode='LOG'").isEmpty();
-        return new State(System.currentTimeMillis(), permissions, roles, users, !watching);
+        Map<Long, Set<String>> ceilings = new HashMap<>();
+        try {
+            jdbc.query("SELECT institution_id,permission_code FROM acl_institute_permissions", r -> {
+                ceilings.computeIfAbsent(r.getLong(1), k -> new HashSet<>()).add(r.getString(2));
+            });
+        } catch (Exception e) { /* table not there yet (before V92) */ }
+        return new State(System.currentTimeMillis(), permissions, roles, users, !watching, ceilings);
     }
 
     /** Read again once the change is committed; before that another request would keep the old rows. */
@@ -88,11 +97,25 @@ public class PermissionService {
     private static boolean administrator(String role) { return SUPER.equals(role) || ADMIN.equals(role); }
 
     /** Everything this login may do, in the order of the Permissions screen. */
-    public Set<String> of(User u) { return effective(state(), roleOf(u), u.getId()); }
+    public Set<String> of(User u) { return effective(state(), roleOf(u), u.getId(), u.getInstitutionId()); }
 
-    private Set<String> effective(State s, String role, Long userId) {
-        if (SUPER.equals(role)) return s.permissions.keySet();
-        if (DISTRIBUTOR.equals(role)) return Set.of();
+    private Set<String> effective(State s, String role, Long userId) { return effective(s, role, userId, null); }
+
+    /**
+     * An institute login holds what its role and own overrides give, never more than its institute holds once a
+     * ceiling is set (no ceiling rows = no ceiling). Removing a permission from the institute removes it from all
+     * its users at once, because it is applied here rather than copied.
+     */
+    private Set<String> effective(State s, String role, Long userId, Long institutionId) {
+        Set<String> base = effectiveNoCeiling(s, role, userId);
+        Set<String> ceiling = institutionId == null || !INSTITUTE_ROLES.contains(role) ? null : s.ceilings.get(institutionId);
+        if (ceiling == null) return base;
+        base.retainAll(ceiling);
+        return base;
+    }
+
+    private Set<String> effectiveNoCeiling(State s, String role, Long userId) {
+        if (SUPER.equals(role)) return new LinkedHashSet<>(s.permissions.keySet());
         Set<String> fromRole = s.roles.getOrDefault(role, Set.of());
         Map<String, Boolean> own = userId == null ? Map.of() : s.users.getOrDefault(userId, Map.of());
         return s.permissions.values().stream()
@@ -244,7 +267,7 @@ public class PermissionService {
     public void saveUser(User actor, User target, Map<String, Boolean> overrides) {
         requireSuper(actor);
         String role = roleOf(target);
-        if (SUPER.equals(role) || DISTRIBUTOR.equals(role))
+        if (SUPER.equals(role))
             throw new TradeRakshakException("ACL-001", "This login's permissions cannot be changed.");
         State s = load();
         overrides.forEach((c, allow) -> {
@@ -301,6 +324,144 @@ public class PermissionService {
         audit.record(actor, "PERMISSION_MODE", null, null, null, null, Map.of("mode", mode));
         changed();
     }
+
+    // ── Institute ceiling ────────────────────────────────────────────────────
+
+    /** The permissions an institute may hold: the non-administrator ones (administrator permissions never reach institutes). */
+    public Map<String, Object> ceiling(Long institutionId) {
+        State s = load();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("institution_id", institutionId);
+        out.put("set", institutionId != null && s.ceilings.containsKey(institutionId));
+        out.put("allowed", new TreeSet<>(institutionId == null ? Set.of() : s.ceilings.getOrDefault(institutionId, Set.of())));
+        out.put("permissions", s.permissions.values().stream().filter(p -> !p.adminOnly).map(p -> Map.of(
+            "code", p.code, "module", p.module, "label", p.label, "function", p.function)).toList());
+        out.put("institutes", jdbc.queryForList("SELECT id, name, COALESCE(status,'active') AS status FROM institutions WHERE id <> ? ORDER BY name", 1L));
+        return out;
+    }
+
+    /** Sets the ceiling; {@code clear} removes it (the institute's users then follow their roles again). */
+    @Transactional
+    public void saveCeiling(User actor, Long institutionId, Collection<String> allowed, boolean clear) {
+        if (institutionId == null || institutionId == 1L) throw new TradeRakshakException("ACL-003", "Pick an institute.");
+        State s = load();
+        Set<String> before = new TreeSet<>(s.ceilings.getOrDefault(institutionId, Set.of())), after = new TreeSet<>();
+        if (!clear) for (String c : allowed) {
+            Permission p = known(s, c);
+            if (p.adminOnly) throw new TradeRakshakException("ACL-002", p.label + " is for administrators only.");
+            String view = p.module + ".view";
+            if (allowed.contains(view) || !s.permissions.containsKey(view)) after.add(c);
+        }
+        jdbc.update("DELETE FROM acl_institute_permissions WHERE institution_id=?", institutionId);
+        for (String c : after)
+            jdbc.update("INSERT INTO acl_institute_permissions(institution_id,permission_code,updated_by) VALUES (?,?,?)", institutionId, c, actor.getId());
+        audit.record(actor, clear ? "INSTITUTE_CEILING_CLEARED" : "INSTITUTE_CEILING", "INSTITUTE", institutionId, null, institutionId,
+            Map.of("added", minus(after, before), "removed", minus(before, after)));
+        changed();
+    }
+
+    /**
+     * An Institute Admin passes permissions to a facilitator or student of the same institute: never beyond the
+     * institute ceiling, and never what the admin does not hold. TRUE allows, FALSE blocks, absent follows the role.
+     */
+    @Transactional
+    public void saveUserWithinInstitute(User actor, User target, Map<String, Boolean> overrides) {
+        if (!"INSTITUTE".equals(roleOf(actor)) || target.getInstitutionId() == null
+                || !target.getInstitutionId().equals(actor.getInstitutionId()))
+            throw AccessGuard.denied();
+        String role = roleOf(target);
+        if (!FACILITATOR.equals(role) && !"STUDENT".equals(role))
+            throw new TradeRakshakException("ACL-001", "Only facilitators and students of your institute can be changed here.");
+        State s = load();
+        Set<String> mine = effective(s, roleOf(actor), actor.getId(), actor.getInstitutionId());
+        Set<String> ceiling = s.ceilings.get(actor.getInstitutionId());
+        overrides.forEach((c, allow) -> {
+            Permission p = Boolean.TRUE.equals(allow) ? givable(s, role, c) : known(s, c);
+            if (Boolean.TRUE.equals(allow) && (!mine.contains(c) || (ceiling != null && !ceiling.contains(c))))
+                throw new TradeRakshakException("ACL-004", p.label + " is not held by your institute, so it cannot be passed on.");
+        });
+        Map<String, Boolean> before = s.users.getOrDefault(target.getId(), Map.of());
+        jdbc.update("DELETE FROM acl_user_permissions WHERE user_id=?", target.getId());
+        overrides.forEach((c, allow) -> {
+            if (allow != null) jdbc.update("INSERT INTO acl_user_permissions(user_id,permission_code,allowed,updated_by) VALUES (?,?,?,?)",
+                target.getId(), c, allow, actor.getId());
+        });
+        audit.user(actor, "INSTITUTE_USER_PERMISSIONS", target, Map.of("before", before, "after", overrides));
+        changed();
+    }
+
+    // ── Employee templates ───────────────────────────────────────────────────
+
+    public Map<String, Object> templates() {
+        State s = load();
+        Map<String, Set<String>> perms = new HashMap<>();
+        jdbc.query("SELECT template_code, permission_code FROM acl_template_permissions", r -> {
+            perms.computeIfAbsent(r.getString(1), k -> new TreeSet<>()).add(r.getString(2));
+        });
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("templates", jdbc.queryForList("SELECT code, label, description FROM acl_role_templates ORDER BY sort_order").stream().map(t -> {
+            Map<String, Object> m = new LinkedHashMap<>(t);
+            m.put("permissions", perms.getOrDefault((String) t.get("code"), Set.of()));
+            return m;
+        }).toList());
+        out.put("catalogue", s.permissions.values().stream().filter(p -> !p.code.equals("permissions.edit")).map(p -> Map.of(
+            "code", p.code, "module", p.module, "label", p.label, "function", p.function)).toList());
+        out.put("employees", jdbc.queryForList("SELECT u.id, u.name, u.email, u.status, t.template_code, t.applied_at FROM users u "
+            + "LEFT JOIN acl_user_templates t ON t.user_id = u.id WHERE u.role_code = ? ORDER BY u.name", "STAFF"));
+        return out;
+    }
+
+    @Transactional
+    public void saveTemplate(User actor, String code, Collection<String> wanted) {
+        State s = load();
+        if (jdbc.queryForList("SELECT 1 FROM acl_role_templates WHERE code=?", code).isEmpty())
+            throw new TradeRakshakException("ACL-404", "Unknown template: " + code);
+        Set<String> mine = of(actor);
+        for (String c : wanted) {
+            known(s, c);
+            if (c.equals("permissions.edit")) throw new TradeRakshakException("ACL-002", "Changing permissions stays with the Super Admin.");
+            if (!mine.contains(c)) throw new TradeRakshakException("ACL-004", "You cannot put a permission you do not hold into a template: " + c);
+        }
+        jdbc.update("DELETE FROM acl_template_permissions WHERE template_code=?", code);
+        for (String c : new TreeSet<>(wanted))
+            jdbc.update("INSERT INTO acl_template_permissions(template_code,permission_code) VALUES (?,?)", code, c);
+        jdbc.update("UPDATE acl_role_templates SET updated_by=?, updated_at=now() WHERE code=?", actor.getId(), code);
+        audit.record(actor, "TEMPLATE_PERMISSIONS", "TEMPLATE", null, code, null, Map.of("permissions", new TreeSet<>(wanted)));
+    }
+
+    /**
+     * Gives an employee (STAFF login) exactly the permissions of a template, as their own overrides.
+     * Nobody grants what they do not hold, and nobody changes their own access.
+     */
+    @Transactional
+    public void applyTemplate(User actor, User target, String code) {
+        if (!"STAFF".equals(roleOf(target))) throw new TradeRakshakException("ACL-001", "Templates are for employee (Staff) logins.");
+        if (actor.getId().equals(target.getId())) throw new TradeRakshakException("ACL-005", "You cannot change your own access.");
+        if (jdbc.queryForList("SELECT 1 FROM acl_role_templates WHERE code=?", code).isEmpty())
+            throw new TradeRakshakException("ACL-404", "Unknown template: " + code);
+        State s = load();
+        Set<String> wanted = new TreeSet<>(jdbc.queryForList("SELECT permission_code FROM acl_template_permissions WHERE template_code=?", String.class, code));
+        Set<String> mine = of(actor);
+        for (String c : wanted) {
+            Permission p = givable(s, "STAFF", c);
+            if (!mine.contains(c)) throw new TradeRakshakException("ACL-004", "You do not hold " + p.label + " (" + c + "), so you cannot give it.");
+        }
+        Set<String> fromRole = s.roles.getOrDefault("STAFF", Set.of());
+        Map<String, Boolean> before = s.users.getOrDefault(target.getId(), Map.of());
+        jdbc.update("DELETE FROM acl_user_permissions WHERE user_id=?", target.getId());
+        for (Permission p : s.permissions.values()) {
+            if (!mayHold("STAFF", p)) continue;
+            boolean want = wanted.contains(p.code), role = fromRole.contains(p.code);
+            if (want != role) jdbc.update("INSERT INTO acl_user_permissions(user_id,permission_code,allowed,updated_by) VALUES (?,?,?,?)",
+                target.getId(), p.code, want, actor.getId());
+        }
+        jdbc.update("INSERT INTO acl_user_templates(user_id,template_code,applied_by,applied_at) VALUES (?,?,?,now()) "
+            + "ON CONFLICT (user_id) DO UPDATE SET template_code=EXCLUDED.template_code, applied_by=EXCLUDED.applied_by, applied_at=now()",
+            target.getId(), code, actor.getId());
+        audit.user(actor, "TEMPLATE_APPLIED", target, Map.of("template", code, "before", before, "permissions", wanted));
+        changed();
+    }
+
 
     private static void requireSuper(User actor) { if (!actor.isSuperAdmin()) throw AccessGuard.denied(); }
 

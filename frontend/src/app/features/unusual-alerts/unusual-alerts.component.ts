@@ -5,7 +5,7 @@ import { ApiService } from '../../core/services/api.service';
 @Component({ selector:'app-unusual-alerts', standalone:true, imports:[CommonModule,FormsModule],
   template:`
 <div class="p-6">
-  <h1 class="section-title">🚨 Unusual Activity Detection</h1>
+  <h1 class="section-title">Unusual Activity Detection</h1>
   <p class="text-slate-400 text-sm mb-5">18 detection types: volume spike, delivery spike, OI change, circuit, bulk/block deals, promoter activity.</p>
   <div class="flex gap-3 mb-5">
     <select [(ngModel)]="days" (ngModelChange)="load()" class="input w-24 text-sm"><option [value]="1">1d</option><option [value]="7">7d</option><option [value]="30">30d</option></select>
@@ -18,7 +18,7 @@ import { ApiService } from '../../core/services/api.service';
         <div class="card text-center"><div class="text-xl font-bold text-orange-400">{{entry.count}}</div><div class="text-xs text-slate-400 mt-1 capitalize">{{entry.type.replace('_',' ')}}</div></div>
       }
     </div>
-    <div class="card"><div class="card-header">🚨 Unusual Activity ({{data.total}} alerts, {{data.period}})</div>
+    <div class="card"><div class="card-header">Unusual Activity ({{data.total}} alerts, {{data.period}})</div>
       <div class="overflow-x-auto"><table class="table-base">
         <thead><tr><th>Symbol</th><th>Type</th><th>Severity</th><th>Value</th><th>Ratio</th><th>Message</th><th>Date</th></tr></thead>
         <tbody>@for(a of data.activities.slice(0,50);track a){

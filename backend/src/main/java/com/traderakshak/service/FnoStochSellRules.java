@@ -10,8 +10,9 @@ import java.util.TreeMap;
 import java.util.function.Predicate;
 
 /**
- * F&amp;O Volume Sell Signals, conditions 4 and 5: Stochastic RSI (14, 28, 3, 3) %K crossing below
- * %D on the latest completed candle, with both lines above {@value #OVERBOUGHT} on that candle.
+ * F&amp;O Volume Sell Signals, condition 4: Stochastic RSI (14, 28, 3, 3) with both %K and %D above
+ * {@value #OVERBOUGHT} on the latest completed candle. Until 2026-12-14 a fresh cross of %K below %D
+ * was needed as well; the owner removed it.
  * Pure functions; conditions 1-3 stay in {@link FnoVolumeSellService#evaluate}.
  *
  * <p>The formula is {@link TechnicalIndicatorEngine#stochasticRsi(List, int, int, int, int)}, the
@@ -68,11 +69,8 @@ final class FnoStochSellRules {
 
     /** %K and %D on the latest completed candle and on the one before it, unrounded. */
     record Reading(double k, double d, double kPrev, double dPrev, LocalDateTime candleStart, LocalDateTime candleEnd) {
-        /** Condition 4. */
-        boolean bearishCross() { return kPrev >= dPrev && k < d; }
-        /** Condition 5. */
-        boolean overbought() { return k > OVERBOUGHT && d > OVERBOUGHT; }
-        boolean qualifies() { return bearishCross() && overbought(); }
+        /** Condition 4. Which line is higher does not matter. */
+        boolean qualifies() { return k > OVERBOUGHT && d > OVERBOUGHT; }
     }
 
     /** A reading, or the reason there is none. */

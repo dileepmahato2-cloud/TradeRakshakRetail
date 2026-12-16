@@ -289,7 +289,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
       </button>
       <button class="btn-outline" (click)="toggleEligibleQualified()"
               [disabled]="eligibleLoading"
-              title="Show the qualified stocks on screen, live during the market: previous close below base, live price at or above base, 0-5% above base, volume above the 20-session average, daily RSI(14) 45-65, month return 0-10%, and a Stochastic RSI (RSI 14) 28,3,3 %K over %D cross today. Ranked by RS vs Nifty 500, then volume ratio.">
+              title="Show the qualified stocks on screen, live during the market: previous close below base, live price at or above base, 0-5% above base, volume above the 20-session average, daily RSI(14) 45-65, month return 0-10%, and a Stochastic RSI (RSI 14) 28,3,3 %K over %D cross today, or the day before and still above. Ranked by RS vs Nifty 500, then volume ratio.">
         @if (eligibleLoading && !eligibleData) { <span class="spin"></span> Loading... }
         @else { {{ eligibleOpen ? 'Hide' : 'View' }} Qualified Stocks }
       </button>
@@ -372,6 +372,16 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                      (ngModelChange)="loadEligibleQualified()" style="cursor:pointer;">
               Show stocks that failed
             </label>
+            <label style="font-size:10px; color:var(--text-2); display:inline-flex; align-items:center; gap:5px;">
+              Day
+              <input type="date" class="select-sm" [max]="todayIst()" [(ngModel)]="eligibleDate"
+                     (ngModelChange)="eligibleDayChanged()" style="width:auto; font-size:11px; padding:3px 6px;"
+                     title="Judge an earlier day on its closing prices. Empty: today while the market is open, otherwise the last day with prices.">
+            </label>
+            @if (eligibleDate) {
+              <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
+                      (click)="eligibleDate = ''; eligibleDayChanged()">Latest day</button>
+            }
             <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
                     (click)="loadEligibleQualified()" [disabled]="eligibleLoading">Refresh</button>
             <!-- No Download here. The "Eligible Stocks 0 to 5%" file now carries these same
@@ -387,10 +397,42 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
           from 0% to 5%; current cumulative volume <strong>above</strong> the average of the previous
           20 completed sessions; daily RSI(14) 45.0&ndash;65.0 inclusive; current-month return above
           0% and below 10% (from the previous month's last session close); Stochastic RSI
-          (RSI 14) 28,3,3 %K crossed above %D on the current session. Live values are used while the market is open.
+          (RSI 14) 28,3,3 %K crossed above %D on the current session, or on the one before and still above. Live values are used while the market is open.
           RS vs Nifty 500 over 55 sessions never rejects a stock: it orders the qualified list
           (highest RS, then highest volume ratio).
         </div>
+
+        <form (ngSubmit)="checkEligibleStock()" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+          <label for="eligible-check" style="font-size:11px; color:var(--text-2);">Why is a stock in the list, or not?</label>
+          <input id="eligible-check" name="eligibleSymbol" class="select-sm" [(ngModel)]="eligibleSymbol" placeholder="Symbol, e.g. HLEGLAS"
+                 autocomplete="off" style="width:180px; font-size:11px; padding:4px 8px;">
+          <button type="submit" class="btn-outline" style="font-size:10px; padding:4px 12px;"
+                  [disabled]="eligibleChecking || !eligibleSymbol.trim()">{{ eligibleChecking ? 'Checking...' : 'Check' }}</button>
+        </form>
+        @if (eligibleCheck; as c) {
+          <div style="border:1px solid var(--border); border-radius:8px; padding:10px; margin-bottom:10px;">
+            <div style="display:flex; justify-content:space-between; gap:10px; font-size:12px; font-weight:700;">
+              <span [style.color]="c.eligible ? 'var(--tx-22c55e, #22c55e)' : 'var(--text)'">{{ c.message }}</span>
+              <button class="btn-outline" style="font-size:9px; padding:2px 8px;" (click)="eligibleCheck = null">Close</button>
+            </div>
+            @if (c.rules?.length) {
+              <div class="rwd-scroll" style="margin-top:8px;">
+                <table style="width:100%; border-collapse:collapse; min-width:720px;">
+                  <thead><tr><th class="tbl-hdr">Condition</th><th class="tbl-hdr">{{ c.symbol }}</th><th class="tbl-hdr">Result</th></tr></thead>
+                  <tbody>
+                    @for (x of c.rules; track x.rule) {
+                      <tr>
+                        <td class="tbl-cell" style="color:var(--text-2);">{{ x.rule }}</td>
+                        <td class="tbl-cell" style="color:var(--text);">{{ x.value }}</td>
+                        <td class="tbl-cell"><strong [style.color]="statusColour(x.result)">{{ x.result === 'NOT_MEASURABLE' ? 'CANNOT TELL' : x.result }}</strong></td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </div>
+        }
 
         @if (eligibleData?.behind) {
           <div class="note note-warn" style="font-size:11px; margin-bottom:8px;">{{ eligibleData.behind }}</div>
@@ -459,7 +501,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                         [class]="r.current_month_return_pct == null ? '' : (r.current_month_return_pct >= 0 ? 'pos' : 'neg')">
                       {{ r.current_month_return_pct == null ? '-' : (r.current_month_return_pct | number:'1.2-2') + '%' }}</td>
                     <td class="tbl-cell" style="text-align:right; color:var(--text-2); white-space:nowrap;"
-                        [title]="r.stoch_k_prev == null ? '' : 'Previous session %K ' + r.stoch_k_prev + ' / %D ' + r.stoch_d_prev">
+                        [title]="r.stoch_k_prev == null ? '' : 'Previous session %K ' + r.stoch_k_prev + ' / %D ' + r.stoch_d_prev + (r.stoch_last_cross ? '. Crossed on ' + r.stoch_last_cross : '')">
                       {{ r.stoch_k == null ? '-' : (r.stoch_k | number:'1.1-1') + ' / ' + (r.stoch_d | number:'1.1-1') }}</td>
                     <td class="tbl-cell" style="text-align:right;"
                         [class]="r.rs_55d == null ? '' : (r.rs_55d >= 0 ? 'pos' : 'neg')">
@@ -1562,6 +1604,8 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                 @if (volPrev.avg_priced != null) {
                   <span style="color:var(--text-faint);">&middot; {{ volPrev.avg_priced }} of {{ volPrev.top10.length }} priced</span>
                 }
+              } @else if (volPrev?.today_not_judged) {
+                <span style="font-size:8px; font-weight:800; color:var(--tx-fbbf24, #fbbf24); letter-spacing:.3px;">NOT JUDGED TODAY</span>
               } @else {
                 <!-- Neither frozen nor live-with-stocks. Before the cut-off this means nothing
                      currently passes the entry test, which is a real answer and not the same as
@@ -2327,6 +2371,8 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                 } @else if (volPrevVolume?.top10?.length) {
                   <span style="font-size:8px; font-weight:800; color:var(--tx-f59e0b, #f59e0b); letter-spacing:.3px;">LIVE</span>
                   <span style="margin-left:6px;">qualifying now on live prices &mdash; not finalized yet; the top 5 are locked at 15:15</span>
+                } @else if (volPrevVolume?.today_not_judged) {
+                  <span style="font-size:8px; font-weight:800; color:var(--tx-fbbf24, #fbbf24); letter-spacing:.3px;">NOT JUDGED TODAY</span>
                 } @else { Nothing qualifies on live prices yet. Stocks appear as soon as they meet every condition; the top 5 are locked at 15:15. }
                 @if (volPrevReadAt) {
                   <span style="margin-left:6px; color:var(--text-faint);">&middot; prices read {{ volPrevReadAt }}</span>
@@ -5118,6 +5164,29 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
   eligibleError = '';
   eligibleIncludeFailed = false;
   eligibleData: any = null;
+  /** Empty: the current session. */
+  eligibleDate = '';
+  eligibleSymbol = '';
+  eligibleChecking = false;
+  eligibleCheck: any = null;
+
+  todayIst(): string { return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }); }
+
+  eligibleDayChanged(): void {
+    this.eligibleCheck = null;
+    this.loadEligibleQualified();
+  }
+
+  checkEligibleStock(): void {
+    const symbol = this.eligibleSymbol.trim(), date = this.eligibleDate;
+    if (!symbol || this.eligibleChecking) return;
+    this.eligibleChecking = true;
+    this.api.get<any>('/tracker/eligible/check', date ? { symbol, date } : { symbol })
+      .pipe(takeUntil(this.pageGone$)).subscribe({
+        next: r => { this.eligibleChecking = false; if (date === this.eligibleDate) this.eligibleCheck = r?.data || null; },
+        error: e => { this.eligibleChecking = false; this.eligibleCheck = { message: e?.error?.message || 'Could not check this stock.' }; }
+      });
+  }
 
   get eligibleQualifiedCount(): number {
     const rows: any[] = this.eligibleData?.stocks || [];
@@ -5166,12 +5235,14 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
     if (this.eligibleLoading) return;
     this.eligibleLoading = true;
     this.eligibleError = '';
+    const date = this.eligibleDate;
     this.api.get<any>('/tracker/eligible/qualified',
-                      { includeFailed: String(this.eligibleIncludeFailed) })
+                      { includeFailed: String(this.eligibleIncludeFailed), ...(date ? { date, fresh: 'true' } : {}) })
       .pipe(takeUntil(this.pageGone$)).subscribe({
         next: r => {
-          this.eligibleData = r?.data || null;
           this.eligibleLoading = false;
+          if (date !== this.eligibleDate) { this.loadEligibleQualified(); return; }   // the day was changed meanwhile
+          this.eligibleData = r?.data || null;
           this.eligibleLastLoaded = new Date().toLocaleTimeString('en-IN',
             { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' });
         },

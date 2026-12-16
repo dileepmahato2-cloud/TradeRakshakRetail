@@ -32,6 +32,11 @@ export class ApiService {
     return this.http.delete<T>(`${this.base}${path}`);
   }
 
+  /** A file from the server (the login token is added by the interceptor), for a Save dialog. */
+  blob(path: string): Observable<Blob> {
+    return this.http.get(`${this.base}${path}`, { responseType: 'blob' });
+  }
+
   upload<T = any>(path: string, formData: FormData): Observable<T> {
     return this.http.post<T>(`${this.base}${path}`, formData);
   }

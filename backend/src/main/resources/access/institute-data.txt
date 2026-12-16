@@ -1,0 +1,273 @@
+# Addresses an INSTITUTE-scope login may call (SEBI 30-day rule; design 15.4 and 21.6).
+#
+# Format: METHOD  address  none | lagged <screen>
+#   none           the address returns no market data
+#   lagged <name>  the address shows prices; during the request every shared price read
+#                  (StockTrackerService.executablePricePoints / resolveCurrentPricesBatch,
+#                  JournalMarketService.currentPrices / closes) returns the close on or before the
+#                  cut-off, and one row goes to data_use_log under <name>
+#
+# An address with no line here is REFUSED to institute scope, whatever permission the login holds.
+# So a market screen granted to an institute later stays closed until it is checked against the
+# data view and listed here. Platform scope (Retail, Super Admin, staff, jobs) is not affected.
+# The address is the one the controller declares (with {id}), the same as in endpoints.txt.
+# DataViewRulesTest checks that every address the institute roles reach by default is listed.
+
+# Sign-in, own account, shell
+*       /api/auth/login                                    none
+*       /api/auth/options                                  none
+*       /api/auth/register                                 none
+*       /api/auth/refresh                                  none
+*       /api/auth/logout                                   none
+*       /api/auth/health                                   none
+POST    /api/auth/change-password                          none
+GET     /api/broker/list                                   none
+GET     /api/sync/status                                   none
+GET     /api/access/me                                     none
+GET     /api/tracker/data-lag                              none
+GET     /api/users/me                                      none
+PUT     /api/users/me                                      none
+GET     /api/user-hierarchy/my-permissions                 none
+GET     /api/profile                                       none
+PUT     /api/profile                                       none
+GET     /api/issues                                        none
+POST    /api/issues                                        none
+GET     /api/feedback                                      none
+GET     /api/feedback/download                             none
+POST    /api/feedback                                      none
+
+# Live prices: listed so the controller can answer with its own 403 (DataLagService.requireLive)
+GET     /api/live-prices/stream                            none
+GET     /api/live-prices/status                            none
+GET     /api/live-prices/quotes                            none
+
+# Paper trading on delayed prices (fills, open positions and P&L at the cut-off close)
+GET     /api/trading/dashboard                             lagged trading.dashboard
+GET     /api/trading/demo-account                          none
+GET     /api/trading/demo-account/ledger                   none
+GET     /api/trading/checklists                            none
+POST    /api/trading/checklists/validate                   none
+POST    /api/trading/checklists                            none
+PUT     /api/trading/checklists/{id}/toggle                none
+DELETE  /api/trading/checklists/{id}                       none
+POST    /api/trading/order/preview                         lagged trading.order
+POST    /api/trading/order/submit                          lagged trading.order
+# Paper Portfolio: the trade's price and session are the delayed close's (EnterpriseController.addTrade)
+GET     /api/enterprise/portfolios                         none
+POST    /api/enterprise/portfolios                         none
+GET     /api/enterprise/portfolios/{id}                    none
+POST    /api/enterprise/portfolios/{id}/trade              lagged paper_portfolio
+POST    /api/trading/charges/preview                       none
+GET     /api/trading/pnl/dashboard                         lagged pnl.dashboard
+GET     /api/trading/audit-trail                           none
+GET     /api/trading/positions/open                        lagged pnl.positions
+POST    /api/trading/positions/sweep                       lagged pnl.positions
+GET     /api/trading/journal                               lagged journal
+GET     /api/trading/journal/export                        lagged journal
+
+# Journal (open rows are marked at the cut-off close)
+GET     /api/journal                                       none
+POST    /api/journal                                       none
+DELETE  /api/journal/{id}                                  none
+GET     /api/journal/v2                                    lagged journal
+GET     /api/journal/v2/open                               lagged journal
+GET     /api/journal/v2/equity-curve                       lagged journal.equity_curve
+GET     /api/journal/v2/symbols                            none
+GET     /api/journal/v2/fno/meta                           none
+GET     /api/journal/v2/fno/strikes                        none
+POST    /api/journal/v2/preview                            none
+GET     /api/journal/v2/export                             lagged journal
+GET     /api/journal/v2/upload-template                    none
+POST    /api/journal/v2/upload                             none
+POST    /api/journal/v2/manual                             none
+POST    /api/journal/v2/{id}/close                         none
+PUT     /api/journal/v2/{id}                               none
+DELETE  /api/journal/v2/{id}                               none
+
+# Events calendar (dates and titles, no prices)
+GET     /api/events                                        none
+GET     /api/events/today                                  none
+GET     /api/events/high-impact                            none
+GET     /api/events/export                                 none
+
+# Institute administration
+GET     /api/enterprise/reports/dashboard                  none
+GET     /api/enterprise/reports/user-report                none
+GET     /api/login-activity                                none
+GET     /api/institute/facilitators                        none
+POST    /api/institute/facilitators                        none
+PUT     /api/institute/facilitators/{id}                   none
+PUT     /api/institute/facilitators/{id}/status            none
+POST    /api/institute/facilitators/{id}/reset-password    none
+POST    /api/institute/facilitators/bulk                   none
+GET     /api/institute/facilitators/template               none
+GET     /api/institute/students                            none
+POST    /api/institute/students                            none
+PUT     /api/institute/students/{id}                       none
+PUT     /api/institute/students/{id}/status                none
+POST    /api/institute/students/{id}/reset-password        none
+POST    /api/institute/students/bulk                       none
+GET     /api/institute/students/template                   none
+GET     /api/institute/mapping                             none
+PUT     /api/institute/mapping                             none
+GET     /api/institute/mapping/history                     none
+GET     /api/facilitator/students                          none
+
+# Market Intelligence (design 15): stored reading and sector snapshot on or before the cut-off; never the live engine
+GET     /api/tracker/intel                                 lagged market_intel
+GET     /api/tracker/intel/export                          lagged market_intel_export
+
+# Phase 3: second sign-in step, own two-factor, Institute Admin grants to own people (no market data)
+POST    /api/auth/mfa/verify                               none
+GET     /api/security/two-factor                           none
+POST    /api/security/two-factor/setup                     none
+POST    /api/security/two-factor/confirm                   none
+POST    /api/security/two-factor/backup-codes              none
+POST    /api/security/two-factor/disable                   none
+GET     /api/institute/people/{id}/permissions             none
+PUT     /api/institute/people/{id}/permissions             none
+
+# Phase 4: FII/DII figures bounded by the cut-off; the broker connection list holds no market data
+GET     /api/fii-dii                                       lagged fii_dii
+GET     /api/broker-hub                                    none
+
+# New Strategy Builder (Phase 5). Backtests and optimisations end at the login's cut-off (SbRuns.checkWindow).
+# Paper trading follows today's prices, so it is not listed: institute logins are refused it.
+GET     /api/sb/catalog/indicators                         none
+GET     /api/sb/config                                     none
+GET     /api/sb/data/symbols                               lagged strategy_builder
+POST    /api/sb/data/coverage                              lagged strategy_builder
+POST    /api/sb/strategies/validate                        none
+GET     /api/sb/strategies                                 none
+POST    /api/sb/strategies                                 none
+GET     /api/sb/strategies/{id}                            none
+PUT     /api/sb/strategies/{id}                            none
+PUT     /api/sb/strategies/{id}/draft                      none
+POST    /api/sb/strategies/{id}/duplicate                  none
+PUT     /api/sb/strategies/{id}/watched                    none
+PUT     /api/sb/strategies/{id}/archived                   none
+DELETE  /api/sb/strategies/{id}                            none
+GET     /api/sb/strategies/{id}/versions                   none
+POST    /api/sb/strategies/{id}/versions/{versionId}/restore none
+GET     /api/sb/strategies/{id}/tunables                   lagged strategy_builder
+POST    /api/sb/backtests                                  lagged strategy_builder
+GET     /api/sb/backtests                                  lagged strategy_builder
+GET     /api/sb/backtests/{runId}                          lagged strategy_builder
+GET     /api/sb/backtests/{runId}/trades                   lagged strategy_builder
+POST    /api/sb/backtests/{runId}/cancel                   none
+DELETE  /api/sb/backtests/{runId}                          none
+POST    /api/sb/optimizations                              lagged strategy_builder
+GET     /api/sb/optimizations                              lagged strategy_builder
+GET     /api/sb/optimizations/{id}                         lagged strategy_builder
+POST    /api/sb/optimizations/{id}/cancel                  none
+POST    /api/sb/optimizations/{id}/variants                lagged strategy_builder
+DELETE  /api/sb/optimizations/{id}                         none
+GET     /api/sb/activity                                   none
+# Strategy Builder paper sessions: an institute session reads candles only up to the institute as-of session (SbPaper)
+POST    /api/sb/paper/{versionId}/start                    lagged strategy_builder
+POST    /api/sb/paper/{versionId}/stop                     none
+GET     /api/sb/paper/sessions                             lagged strategy_builder
+GET     /api/sb/paper/sessions/{id}                        lagged strategy_builder
+POST    /api/sb/paper/sessions/{id}/pause                  none
+POST    /api/sb/paper/sessions/{id}/resume                 none
+DELETE  /api/sb/paper/sessions/{id}                        none
+
+# Phase 6: support desks and notification centre carry no market data.
+GET     /api/support/desk/{kind}/template                  none
+POST    /api/support/desk/{kind}/upload                    none
+GET     /api/support/desk/{kind}/export                    none
+GET     /api/support/desk/issues                           none
+GET     /api/support/desk/feedback                         none
+PATCH   /api/support/desk/{kind}/{id}                      none
+GET     /api/support/sla                                   none
+PUT     /api/support/sla/{priority}                        none
+GET     /api/support/options                               none
+POST    /api/support/issues                                none
+POST    /api/support/feedback                              none
+GET     /api/support/mine                                  none
+POST    /api/support/issue/{id}/reopen                     none
+POST    /api/support/issue/{id}/rating                     none
+GET     /api/support/{kind}/{id}                           none
+POST    /api/support/{kind}/{id}/comments                  none
+GET     /api/notification-center                           none
+GET     /api/notification-center/unread-count              none
+POST    /api/notification-center/{id}/read                 none
+POST    /api/notification-center/read-all                  none
+
+# Phase 7: white label carries no market data.
+GET     /api/brand/public                                  none
+GET     /api/brand/asset/{id}                              none
+GET     /api/brand/mine                                    none
+GET     /api/brand/institutions                            none
+GET     /api/brand/editor/{inst}                           none
+PUT     /api/brand/editor/{inst}/draft                     none
+POST    /api/brand/editor/{inst}/publish                   none
+POST    /api/brand/editor/{inst}/rollback/{version}        none
+POST    /api/brand/editor/{inst}/asset/{kind}              none
+POST    /api/brand/editor/{inst}/subdomain                 none
+POST    /api/brand/editor/{inst}/domains                   none
+POST    /api/brand/editor/{inst}/domains/{id}/check        none
+DELETE  /api/brand/editor/{inst}/domains/{id}              none
+GET     /api/brand/editor/{inst}/export                    none
+POST    /api/brand/editor/{inst}/import                    none
+
+# Phase 7: learning and fee records carry no market data (lesson charts are text references only).
+GET     /api/learning/manage/overview                      none
+GET     /api/learning/manage/students                      none
+POST    /api/learning/manage/courses                       none
+GET     /api/learning/manage/courses/{id}                  none
+PUT     /api/learning/manage/courses/{id}                  none
+POST    /api/learning/manage/courses/{id}/publish          none
+POST    /api/learning/manage/courses/{id}/unpublish        none
+POST    /api/learning/manage/courses/{id}/modules          none
+PUT     /api/learning/manage/courses/{id}/modules/{mid}    none
+DELETE  /api/learning/manage/courses/{id}/modules/{mid}    none
+POST    /api/learning/manage/courses/{id}/lessons          none
+PUT     /api/learning/manage/courses/{id}/lessons/{lid}    none
+DELETE  /api/learning/manage/courses/{id}/lessons/{lid}    none
+POST    /api/learning/manage/courses/{id}/tests            none
+PUT     /api/learning/manage/courses/{id}/tests/{tid}      none
+POST    /api/learning/manage/courses/{id}/tests/{tid}/questions none
+DELETE  /api/learning/manage/courses/{id}/questions/{qid}  none
+POST    /api/learning/manage/batches                       none
+PUT     /api/learning/manage/batches/{id}                  none
+GET     /api/learning/manage/batches/{id}/students         none
+POST    /api/learning/manage/batches/{id}/students         none
+DELETE  /api/learning/manage/batches/{id}/students/{sid}   none
+GET     /api/learning/manage/batches/{id}/progress         none
+POST    /api/learning/manage/live-classes                  none
+PUT     /api/learning/manage/live-classes/{id}             none
+GET     /api/learning/manage/journal/{studentId}           none
+POST    /api/learning/manage/journal/{studentId}/comments  none
+GET     /api/learning/my                                   none
+GET     /api/learning/my/courses/{id}                      none
+POST    /api/learning/my/lessons/{id}/complete             none
+POST    /api/learning/my/tests/{id}/start                  none
+POST    /api/learning/my/attempts/{id}/submit              none
+GET     /api/learning/certificates/{id}                    none
+GET     /api/learning/certificates/verify/{token}          none
+GET     /api/learning/fees                                 none
+POST    /api/learning/fees                                 none
+GET     /api/learning/fees/{id}                            none
+POST    /api/learning/fees/{id}/void                       none
+GET     /api/learning/fees/export                          none
+
+# Phase 9: distribution carries no market data.
+GET     /api/distribution/me                                 none
+GET     /api/distribution/me/statements/{id}                 none
+POST    /api/distribution/calculator                         none
+GET     /api/distribution/admin/overview                     none
+GET     /api/distribution/admin/candidates                   none
+POST    /api/distribution/admin/nodes                        none
+PATCH   /api/distribution/admin/nodes/{id}                   none
+POST    /api/distribution/admin/rules                        none
+POST    /api/distribution/admin/rules/{id}/close             none
+POST    /api/distribution/admin/tds-rules                    none
+POST    /api/distribution/admin/tds-rules/{id}/close         none
+POST    /api/distribution/admin/sales                        none
+POST    /api/distribution/admin/entries/{id}/reverse         none
+POST    /api/distribution/admin/other-income                 none
+POST    /api/distribution/admin/other-income/{id}/approve    none
+POST    /api/distribution/admin/other-income/{id}/reject     none
+POST    /api/distribution/admin/statements                   none
+GET     /api/distribution/admin/statements/{id}              none

@@ -19,7 +19,7 @@ import java.util.Set;
 public class UserAccessService {
 
     public static final int MIN_PASSWORD = 8;
-    private static final Set<String> STATUSES = Set.of("active", "inactive", "suspended", "blocked", "pending");
+    public static final Set<String> STATUSES = Set.of("active", "inactive", "suspended", "pending", "locked");
     /** No look-alike characters: these get read out and typed. */
     private static final String LETTERS = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -67,16 +67,20 @@ public class UserAccessService {
         return users.findAll().stream().anyMatch(u -> u.isSuperAdmin() && u.isEnabled() && !Objects.equals(u.getId(), exceptId));
     }
 
+    /** A password set for someone else, or by someone without two-factor: the password-only rules (15 or more). */
     public static String checkPassword(String password) {
-        if (password == null || password.length() < MIN_PASSWORD)
-            throw new TradeRakshakException("USR-010", "The password must have at least " + MIN_PASSWORD + " characters.");
-        return password;
+        return com.traderakshak.security.PasswordPolicy.check(password, false);
+    }
+
+    /** A password chosen by its owner; 8 is enough once two-factor is on (design v5, section 5). */
+    public static String checkPassword(String password, boolean mfaOn, String... hints) {
+        return com.traderakshak.security.PasswordPolicy.check(password, mfaOn, hints);
     }
 
     /** One random password, shown once to the admin who asked. There is no shared default any more. */
     public static String temporaryPassword() {
         StringBuilder s = new StringBuilder("Tr@");
-        for (int i = 0; i < 10; i++) s.append(LETTERS.charAt(RANDOM.nextInt(LETTERS.length())));
+        for (int i = 0; i < 14; i++) s.append(LETTERS.charAt(RANDOM.nextInt(LETTERS.length())));   // 17 characters: above the 15 floor
         return s.toString();
     }
 }

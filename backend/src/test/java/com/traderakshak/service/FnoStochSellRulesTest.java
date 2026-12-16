@@ -26,26 +26,18 @@ class FnoStochSellRulesTest {
         return new Reading(k, d, kp, dp, DAY.atTime(10, 15), DAY.atTime(11, 15));
     }
 
-    // ── Conditions 4 and 5, each on its own ──────────────────────────────────
-
-    @Test
-    void crossNeedsKAtOrAboveDThenBelow() {
-        assertTrue(r(85, 88, 92, 90).bearishCross());
-        assertTrue(r(85, 88, 90, 90).bearishCross(), "equal on the previous candle counts as at or above");
-        assertFalse(r(88, 88, 92, 90).bearishCross(), "equal on the latest candle is not below");
-        assertFalse(r(85, 88, 89, 90).bearishCross(), "already below before: no new cross");
-        assertFalse(r(93, 91, 92, 90).bearishCross());
-    }
+    // ── Condition 4 ──────────────────────────────────────────────────────────
 
     @Test
     void bothLinesMustBeAboveEighty() {
-        assertTrue(r(80.01, 80.02, 90, 85).overbought());
-        assertFalse(r(80, 85, 90, 85).overbought(), "exactly 80 is not above 80");
-        assertFalse(r(79.99, 85, 90, 85).overbought());
-        assertFalse(r(85, 80, 90, 85).overbought());
+        assertTrue(r(80.01, 80.02, 90, 85).qualifies());
+        assertFalse(r(80, 85, 90, 85).qualifies(), "exactly 80 is not above 80");
+        assertFalse(r(79.99, 85, 90, 85).qualifies());
+        assertFalse(r(85, 80, 90, 85).qualifies());
         assertFalse(r(70, 75, 90, 85).qualifies(), "a cross below the zone does not qualify");
-        assertFalse(r(92, 90, 91, 89).qualifies(), "overbought without a cross does not qualify");
-        assertTrue(r(85, 88, 92, 90).qualifies());
+        assertTrue(r(92, 90, 91, 89).qualifies(), "no cross is needed");
+        assertTrue(r(85, 88, 92, 90).qualifies(), "%K below %D is as good as above it");
+        assertTrue(r(85, 88, 20, 30).qualifies(), "the candle before does not matter");
     }
 
     // ── Only completed candles ───────────────────────────────────────────────
@@ -148,7 +140,7 @@ class FnoStochSellRulesTest {
     @Test
     void readingMatchesTheDefinitionOnRandomSeries() {
         Random rnd = new Random(11);
-        int crosses = 0;
+        int signals = 0;
         for (int n = 0; n < 400; n++) {
             double[] p = walk(rnd, 180);
             LocalDateTime newest = DAY.atTime(13, 15);
@@ -158,9 +150,9 @@ class FnoStochSellRulesTest {
             assertEquals(e[1], x.d(), 1e-6);
             assertEquals(e[2], x.kPrev(), 1e-6);
             assertEquals(e[3], x.dPrev(), 1e-6);
-            if (x.qualifies()) crosses++;
+            if (x.qualifies()) signals++;
         }
-        assertTrue(crosses > 0, "the sample has to contain real signals");
+        assertTrue(signals > 0, "the sample has to contain real signals");
     }
 
     /** Wilder RSI 14, stochastic over 28, two 3-averages, written out from the definition. */
@@ -184,7 +176,7 @@ class FnoStochSellRulesTest {
         return new double[]{k[z], dd[z], k[z - 1], dd[z - 1]};
     }
 
-    // ── All five together ────────────────────────────────────────────────────
+    // ── All four together ────────────────────────────────────────────────────
 
     static Candidate cand(String s, double ratio) {
         return new Candidate(s, null, 98, 100, -2, 1_000_000 * ratio, 900_000, 1_000_000, ratio, "2026-12-09 11:20:00");
@@ -192,15 +184,13 @@ class FnoStochSellRulesTest {
 
     @Test
     void judgeKeepsOnlyFullSignalsOncePerStockHighestRatioFirst() {
-        Result good = new Result(r(85, 88, 92, 90), null), crossOnly = new Result(r(60, 70, 75, 72), null), hotOnly = new Result(r(92, 90, 91, 89), null);
+        Result good = new Result(r(85, 88, 92, 90), null), low = new Result(r(60, 70, 75, 72), null), above = new Result(r(92, 90, 91, 89), null);
         List<Candidate> c = List.of(cand("AAA", 1.2), cand("BBB", 3.4), cand("CCC", 2.0), cand("DDD", 2.5), cand("EEE", 5), cand("BBB", 3.4), cand("FFF", 9));
-        Map<String, Result> res = Map.of("AAA", good, "BBB", good, "CCC", crossOnly, "DDD", hotOnly, "EEE", Result.none("no completed candles"), "FFF", good);
+        Map<String, Result> res = Map.of("AAA", good, "BBB", good, "CCC", low, "DDD", above, "EEE", Result.none("no completed candles"), "FFF", good);
         FnoStochSellService.Check out = FnoStochSellService.judge(c, res, Map.of("BBB", "dhan"), Set.of("FFF"));
-        assertEquals(List.of("BBB", "AAA"), out.signals.stream().map(s -> s.c().symbol()).toList());
+        assertEquals(List.of("BBB", "DDD", "AAA"), out.signals.stream().map(s -> s.c().symbol()).toList());
         assertEquals("dhan", out.signals.get(0).source());
         assertEquals(4, out.judged);
-        assertEquals(3, out.crossed);
-        assertEquals(3, out.overbought);
         assertEquals(List.of("EEE"), out.notJudged.get("no completed candles"));
         assertEquals(List.of("FFF"), out.notJudged.get("price step that looks like a split or bonus"));
     }

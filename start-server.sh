@@ -120,6 +120,8 @@ export SERVER_THREADS_MAX="${SERVER_THREADS_MAX:-$THREADS}"
 export SERVER_THREADS_MIN="${SERVER_THREADS_MIN:-5}"
 
 mkdir -p logs
+# The new Strategy Builder runs its backtests in Node.js 20+ (sb.engine.node_path, default "node").
+command -v node >/dev/null 2>&1 || echo "  [!] Node.js was not found. The app starts, but Strategy Builder backtests will not run until Node.js 20+ is installed." >&2
 
 # ---------------------------------------------------------------------------
 #  Database environment guard.
@@ -160,6 +162,22 @@ if [ "$PROFILE" = "prod" ]; then
       echo ""
       echo "      Keep them in a root-owned file sourced before launch (chmod 600),"
       echo "      not in the repository. See DATABASE-ENVIRONMENTS.md."
+      echo ""
+    } >&2
+    exit 1
+  fi
+  # HTTPS under prod: application.yml defaults server.ssl.enabled to true, and with no keystore
+  # Spring stops with "SSL is enabled but no trust material is configured". Say which choice to make.
+  if [ "${SERVER_SSL_ENABLED:-true}" != "false" ] && [ -z "${SERVER_SSL_KEY_STORE:-}" ]; then
+    {
+      echo ""
+      echo "  [!] SPRING_PROFILE=prod serves HTTPS from Java by default, but no keystore is set."
+      echo "      Choose one and start again:"
+      echo "        TLS in nginx / a load balancer in front (usual):  export SERVER_SSL_ENABLED=false"
+      echo "        TLS in Java itself:  export SERVER_SSL_KEY_STORE=/path/keystore.p12"
+      echo "                             export SERVER_SSL_KEY_STORE_PASSWORD=..."
+      echo "                             export SERVER_SSL_KEY_STORE_TYPE=PKCS12"
+      echo "      See deploy/DEPLOY.md."
       echo ""
     } >&2
     exit 1

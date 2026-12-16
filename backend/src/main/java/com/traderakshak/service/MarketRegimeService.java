@@ -492,6 +492,12 @@ public class MarketRegimeService {
     /** The stored readings, newest first. */
     @SuppressWarnings("unchecked")
     public List<Map<String, Object>> history(int limit) {
+        return history(limit, null);
+    }
+
+    /** The stored readings on or before {@code onOrBefore} (yyyy-MM-dd; null for all), newest first. */
+    @SuppressWarnings("unchecked")
+    public List<Map<String, Object>> history(int limit, String onOrBefore) {
         try {
             List<Object[]> rows = em.createNativeQuery(
                 "SELECT trade_date,market_status,recommended_action,market_health_score,"
@@ -499,8 +505,11 @@ public class MarketRegimeService {
               + "advancing,declining,advance_decline_ratio,new_highs,new_lows,nh_nl_ratio,"
               + "volume_participation_pct,stocks_above_avg_volume,composite_rsi,"
               + "composite_rsi_state,composite_trend,total_stocks,universe,computed_at "
-              + "FROM market_health_history ORDER BY trade_date DESC LIMIT "
-              + Math.max(1, Math.min(limit, 2000))).getResultList();
+              + "FROM market_health_history WHERE (CAST(?1 AS TEXT) IS NULL OR trade_date <= CAST(?1 AS TEXT)) "
+              + "ORDER BY trade_date DESC LIMIT ?2")
+              .setParameter(1, onOrBefore)
+              .setParameter(2, Math.max(1, Math.min(limit, 2000)))
+              .getResultList();
             String[] keys = {"trade_date","market_status","recommended_action","market_health_score",
                 "pct_above_20dma","pct_above_50dma","pct_above_100dma","pct_above_200dma",
                 "advancing","declining","advance_decline_ratio","new_highs","new_lows","nh_nl_ratio",
@@ -528,7 +537,12 @@ public class MarketRegimeService {
      * than for every listed equity.
      */
     public byte[] historyCsv(int limit) {
-        List<Map<String, Object>> rows = history(limit);
+        return historyCsv(limit, null);
+    }
+
+    /** The CSV of the readings on or before {@code onOrBefore} (null for all). */
+    public byte[] historyCsv(int limit, String onOrBefore) {
+        List<Map<String, Object>> rows = history(limit, onOrBefore);
         StringBuilder csv = new StringBuilder();
         csv.append("TradeRakshak - Daily Market Status\n");
         csv.append("Generated: ").append(DateUtil.now()).append("\n");
@@ -709,13 +723,13 @@ public class MarketRegimeService {
         String rsiState = compRsi == null ? "UNKNOWN"
                         : compRsi > 60 ? "BULLISH" : compRsi < 40 ? "BEARISH" : "NEUTRAL";
 
-        double p20  = 15.0 * (pctAbove20  / 100.0);
-        double p50  = 25.0 * (pctAbove50  / 100.0);
-        double p200 = 25.0 * (pctAbove200 / 100.0);
+        double p20  = points(15, pctAbove20);
+        double p50  = points(25, pctAbove50);
+        double p200 = points(25, pctAbove200);
         double pAdr = 15.0 * adrFactor(adr);
-        double pVol = 10.0 * (volParticipation / 100.0);
-        double pTr  = "BULLISH".equals(trend)    ? 5.0 : "NEUTRAL".equals(trend)    ? 2.5 : 0.0;
-        double pRsi = "BULLISH".equals(rsiState) ? 5.0 : "NEUTRAL".equals(rsiState) ? 2.5 : 0.0;
+        double pVol = points(10, volParticipation);
+        double pTr  = statePoints(trend);
+        double pRsi = statePoints(rsiState);
         double score = Math.max(0, Math.min(100, p20 + p50 + p200 + pAdr + pVol + pTr + pRsi));
 
         // Strong Buy carries four conditions, not just the score: a score can reach 80 on
@@ -791,16 +805,35 @@ public class MarketRegimeService {
             "Equal-weighted index built from the constituents' average daily return. The published "
           + "Nifty 500 is free-float market-cap weighted, so this will not match it tick for tick.");
 
-        Map<String, Object> pts = new LinkedHashMap<>();
-        pts.put("above_20dma",          scoreRow(p20,  15));
-        pts.put("above_50dma",          scoreRow(p50,  25));
-        pts.put("above_200dma",         scoreRow(p200, 25));
-        pts.put("advance_decline",      scoreRow(pAdr, 15));
-        pts.put("volume_participation", scoreRow(pVol, 10));
-        pts.put("composite_trend",      scoreRow(pTr,   5));
-        pts.put("composite_rsi",        scoreRow(pRsi,  5));
-        out.put("score_breakdown", pts);
+        // adr is null here only when nothing declined (unbounded), which earns the full share.
+        out.put("score_breakdown", scoreBreakdown(pctAbove20, pctAbove50, pctAbove200, adr, adr == null,
+            volParticipation, trend, rsiState));
         return out;
+    }
+
+    /**
+     * The score breakdown from the breadth figures alone, by the same formulas as the engine above.
+     * The Market Intelligence screen rebuilds the breakdown of a stored history row with it (institute
+     * logins see the stored row on or before the 30-day cut-off), so the two can never disagree.
+     * A figure the row does not hold counts as nothing earned.
+     */
+    public static Map<String, Object> scoreBreakdown(Double pct20, Double pct50, Double pct200, Double adr,
+                                                     boolean adrUnbounded, Double volPct, String trend, String rsiState) {
+        Map<String, Object> pts = new LinkedHashMap<>();
+        pts.put("above_20dma",          scoreRow(pct20  == null ? 0 : points(15, pct20), 15));
+        pts.put("above_50dma",          scoreRow(pct50  == null ? 0 : points(25, pct50), 25));
+        pts.put("above_200dma",         scoreRow(pct200 == null ? 0 : points(25, pct200), 25));
+        pts.put("advance_decline",      scoreRow(adr == null && !adrUnbounded ? 0 : 15.0 * adrFactor(adr), 15));
+        pts.put("volume_participation", scoreRow(volPct == null ? 0 : points(10, volPct), 10));
+        pts.put("composite_trend",      scoreRow(statePoints(trend), 5));
+        pts.put("composite_rsi",        scoreRow(statePoints(rsiState), 5));
+        return pts;
+    }
+
+    private static double points(int max, double pct) { return max * (pct / 100.0); }
+
+    private static double statePoints(String state) {
+        return "BULLISH".equals(state) ? 5.0 : "NEUTRAL".equals(state) ? 2.5 : 0.0;
     }
 
     private static Map<String, Object> scoreRow(double earned, int max) {

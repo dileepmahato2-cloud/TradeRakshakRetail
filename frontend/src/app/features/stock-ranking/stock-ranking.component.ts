@@ -69,7 +69,7 @@ interface WeightConfig {
   <div class="flex flex-wrap items-start justify-between gap-3 mb-5">
     <div>
       <h1 class="text-2xl font-bold text-white flex items-center gap-2">
-        🏆 Stock Ranking Engine
+        Stock Ranking Engine
       </h1>
       <p class="text-slate-400 text-sm mt-0.5">
         Multi-parameter scoring · 11 weighted factors · Strategy-based logic filter

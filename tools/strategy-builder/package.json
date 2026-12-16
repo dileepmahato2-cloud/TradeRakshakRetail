@@ -1,0 +1,32 @@
+{
+  "name": "traderakshak-strategy-builder",
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "build:embed": "tsc --noEmit && vite build -c vite.embed.config.ts --mode embed-react && vite build -c vite.embed.config.ts --mode embed-script",
+    "build:server": "tsc --noEmit && vite build -c vite.server.config.ts",
+    "build:single": "SINGLE_FILE=1 vite build"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "zustand": "^4.5.7"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "@types/react": "^18.3.32",
+    "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-react": "^4.7.0",
+    "postcss": "^8.5.35",
+    "typescript": "^5.9.3",
+    "vite": "^5.4.21",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^1.6.1"
+  },
+  "private": true,
+  "type": "module"
+}

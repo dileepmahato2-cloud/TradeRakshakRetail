@@ -1,0 +1,5 @@
+node_modules/
+dist/
+dist-single/
+# Built by npm run build:embed; the copy the app serves is frontend/src/assets/strategy-builder/.
+dist-embed/

@@ -50,6 +50,31 @@ class DhanBrokerAdapterTest {
     }
 
     @Test
+    @DisplayName("every listed option comes back, also one that has no quote")
+    void listedOptionsParse() throws Exception {
+        var quotes = new ObjectMapper().readTree("{\"101\":{\"last_price\":20,\"oi\":1000,\"volume\":500},\"102\":{\"last_price\":3.5,\"oi\":0,\"volume\":0}}");
+        var l = DhanBrokerAdapter.parseListed(List.of(new Object[]{"101", "PIDILITIND", "CE", 1840.0, 500}, new Object[]{"102", "PIDILITIND", "PE", 1840.0, 500},
+            new Object[]{"103", "TCS", "CE", 3000.0, null}), quotes);
+        assertEquals(new BrokerModels.ListedOption("PIDILITIND", "CE", 1840, "101", 500, 20.0, 1000.0, 500.0), l.get(0));
+        assertEquals(new BrokerModels.ListedOption("PIDILITIND", "PE", 1840, "102", 500, 3.5, null, null), l.get(1));
+        assertEquals(new BrokerModels.ListedOption("TCS", "CE", 3000, "103", null, null, null, null), l.get(2));
+    }
+
+    @Test
+    @DisplayName("a contract's history carries its open interest, and a missing figure stays missing")
+    void contractHistoryParses() throws Exception {
+        var json = new ObjectMapper().readTree("{\"open\":[14,18],\"high\":[14,18],\"low\":[14,18],\"close\":[14,18],"
+            + "\"volume\":[1000,500],\"timestamp\":[1795631400,1795977000],\"open_interest\":[1000,null]}");
+        var b = DhanBrokerAdapter.parseContractBars(json);
+        assertEquals(List.of("2026-11-26", "2026-11-30"), b.stream().map(x -> x.date().toString()).toList());
+        assertEquals(1000.0, b.get(0).openInterest());
+        assertEquals(null, b.get(1).openInterest());
+        assertEquals(0, DhanBrokerAdapter.parseContractBars(new ObjectMapper().readTree("{}")).size());
+        assertEquals(List.of("2026-12-29", "2027-02-23"), DhanBrokerAdapter.parseExpiries(new ObjectMapper().readTree(
+            "{\"data\":[\"2027-02-23\",\"2026-12-29\",\"\"],\"status\":\"success\"}")).stream().map(Object::toString).toList());
+    }
+
+    @Test
     @DisplayName("Dhan's parallel arrays become one candle per timestamp, in IST")
     void candlesParse() throws Exception {
         var json = new ObjectMapper().readTree(

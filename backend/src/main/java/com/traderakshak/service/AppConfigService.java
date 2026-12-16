@@ -166,6 +166,29 @@ public class AppConfigService {
     }
 
     /**
+     * Changes a setting that is read-only on the generic settings screen (is_editable = 0), for
+     * the one module that owns it (for example DataLagService). The owner checks who may call it;
+     * min and max still apply, and the change is written to config_audit_log like any other.
+     */
+    @Transactional
+    public Map<String, Object> updateLockedSetting(String key, String newValue, User admin, String reason, String ip) {
+        ApplicationSetting setting = settingRepo.findBySettingKey(key)
+            .orElseThrow(() -> new IllegalStateException("Setting not found: " + key));
+        String validated = validateValue(setting, newValue);
+        String oldValue = setting.getSettingValue();
+        int newVersion = configVersion.incrementAndGet();
+        setting.setSettingValue(validated);
+        setting.setConfigVersion(newVersion);
+        setting.setUpdatedBy(admin.getId());
+        setting.setUpdatedAt(DateUtil.now());
+        settingRepo.save(setting);
+        logConfigChange(key, setting.getCategory(), oldValue, validated, admin, ip, null, reason, newVersion);
+        cache.put(key, validated);
+        log.info("Locked config updated: {}={} (was {}) by {} v{}", key, validated, oldValue, admin.getTrUserId(), newVersion);
+        return toMap(setting);
+    }
+
+    /**
      * Upsert a setting by key without requiring it to pre-exist or be flagged editable.
      * Creates the row (in the given category) if missing, otherwise updates the value.
      * Refreshes the in-memory cache so getString/getBoolean see the change immediately.
@@ -174,6 +197,7 @@ public class AppConfigService {
     @Transactional
     public void setValue(String key, String value, String category, String dataType, Long updatedBy) {
         if (key == null || key.isBlank()) return;
+        if (key.startsWith("data.lag_days.")) throw new IllegalStateException("Change " + key + " on the data-lag endpoint.");
         String val = value == null ? "" : value;
         ApplicationSetting s = settingRepo.findBySettingKey(key).orElse(null);
         if (s == null) {
@@ -753,6 +777,16 @@ public class AppConfigService {
         seed("TRADING", "positionmonitor.enabled", "Position Monitor Enabled", "false", "BOOLEAN", "false", null, null, "Let stop-loss, trailing stop, target and time-exit rules close PAPER positions. A real position's stop belongs at the broker as a resting order, where it survives this process stopping.", ++order, now);
         seed("TRADING", "reconciliation.enabled", "Order Reconciliation Enabled", "true", "BOOLEAN", "true", null, null, "Settle real orders against Dhan's order book every five minutes. Read-only at the broker: it never places, modifies or cancels anything.", ++order, now);
         seed("CURRENT_TOP10", "tracker.ranking.on_refresh", "Run Ranking On Every Price Refresh", "false", "BOOLEAN", "false", null, null, "OFF. This was about 3.3s of every 6s refresh on 1,314 stocks and the source of the [RankTiming] log lines. Nothing on screen depends on it: Today's Top 10 and the bulk-order flow both CALCULATE their list live. Stored runs remain only for history. The explicit Run Ranking button still works.", ++order, now);
+        seed("FEATURE_TOGGLE", "feature.strategy_builder_v2", "New Strategy Builder", "false", "BOOLEAN", "false", null, null, "Open the new Strategy Builder (wizard, backtest, optimise, paper trading) at /strategy-builder. Off: the stock scanner stays there.", ++order, now);
+        seed("WHITE_LABEL", "white_label.platform_domain", "White label: platform domain", "", "STRING", "", null, null, "The domain institute sub-domains live under (name.this-domain) and custom domains point their CNAME to (brands.this-domain). Empty: sub-domains and custom domains cannot be set up yet.", ++order, now);
+        seed("STRATEGY_BUILDER", "sb.limit.concurrent_backtests", "Backtests at a time per person", "2", "INTEGER", "2", "1", "10", "Queued or running. The server still works them off one by one.", ++order, now);
+        seed("STRATEGY_BUILDER", "sb.limit.stored_runs", "Backtests kept per person", "25", "INTEGER", "25", "1", "500", "Starting another removes the oldest finished one.", ++order, now);
+        seed("STRATEGY_BUILDER", "sb.limit.optimization_combinations", "Combinations per optimisation", "200", "INTEGER", "200", "1", "200", "At most this many parameter combinations in one optimisation.", ++order, now);
+        seed("STRATEGY_BUILDER", "sb.limit.stored_optimizations", "Optimisations kept per person", "10", "INTEGER", "10", "1", "100", "Starting another removes the oldest finished one.", ++order, now);
+        seed("STRATEGY_BUILDER", "sb.limit.active_paper_sessions", "Active paper sessions per person", "3", "INTEGER", "3", "1", "20", "Running or paused paper-trading sessions.", ++order, now);
+        seed("STRATEGY_BUILDER", "sb.engine.node_path", "Node.js program", "node", "STRING", "node", null, null, "The Node.js (20 or newer) that runs the calculations. A full path when it is not on the PATH.", ++order, now);
+        seed("STRATEGY_BUILDER", "sb.engine.memory_mb", "Memory per calculation (MB)", "384", "INTEGER", "384", "128", "4096", "The most one backtest or optimisation may use.", ++order, now);
+        seed("STRATEGY_BUILDER", "sb.engine.timeout_minutes", "Longest calculation (minutes)", "15", "INTEGER", "15", "1", "240", "A longer one is stopped and marked failed.", ++order, now);
 
         log.info("Seeded {} default application settings.", order);
     }

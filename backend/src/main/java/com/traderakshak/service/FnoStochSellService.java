@@ -45,11 +45,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * F&amp;O Volume Sell Signals, the one list of the section: the three volume and price conditions
- * {@link FnoVolumeSellService} judges, then the Stochastic RSI bearish cross above 80 of
+ * {@link FnoVolumeSellService} judges, then Stochastic RSI %K and %D both above 80, of
  * {@link FnoStochSellRules}. Only NSE F&amp;O stocks are scanned, stored or shown.
  *
  * <p><b>When.</b> Once a minute on a trading day, 09:15 to 16:00, on its own thread. Price and
- * volume are live; the cross is read only on candles that have closed. A page request never scans
+ * volume are live; the Stochastic RSI is read only on candles that have closed. A page request never scans
  * and never calls a broker: it shows the last check and the stored signals.
  *
  * <p><b>Candles.</b> Only the stocks that pass conditions 1-3 need candles, so the Backfill broker is
@@ -79,6 +79,8 @@ public class FnoStochSellService {
     static final int FETCHES_PER_PASS = 40;
     static final int GIVE_UP_AFTER_FAILURES = 3;
     static final long RETRY_AFTER_FAILURE_MS = 3 * 60_000L;
+    /** 1: %K crossed below %D with both above 80. 2: both above 80 (2026-12-14). A day kept under 1 is worked out again. */
+    static final int RULE = 2;
     static final String STORED = "STORED";
     static final String REBUILT = "REBUILT";
     /** Past trading days kept complete by {@link #rebuildMissing}. */
@@ -108,7 +110,7 @@ public class FnoStochSellService {
     private final Map<String, Series> hourCache = new ConcurrentHashMap<>();
     private final Map<String, Long> lastFailure = new ConcurrentHashMap<>();
 
-    /** One stock that meets all five conditions at a check. */
+    /** One stock that meets all four conditions at a check. */
     record Signal(Candidate c, Reading r, String source) {}
 
     /** What one check found for one candle width. */
@@ -117,8 +119,6 @@ public class FnoStochSellService {
         /** Why each unjudged stock was not judged: reason to symbols. */
         final Map<String, List<String>> notJudged = new TreeMap<>();
         int judged;
-        int crossed;
-        int overbought;
     }
 
     private record Snapshot(LocalDate day, LocalDateTime at, int universe, int evaluated, int volumePrice,
@@ -189,7 +189,7 @@ public class FnoStochSellService {
             Map.copyOf(scan.quotes), checks, List.copyOf(scan.notes));
     }
 
-    /** Conditions 4 and 5 on stocks that already meet 1-3. Highest volume ratio first, each stock once. */
+    /** Condition 4 on stocks that already meet 1-3. Highest volume ratio first, each stock once. */
     static Check judge(List<Candidate> candidates, Map<String, Result> results, Map<String, String> sources,
                        Set<String> priceSteps) {
         Check out = new Check();
@@ -203,8 +203,6 @@ public class FnoStochSellService {
                 continue;
             }
             out.judged++;
-            if (r.reading().bearishCross()) out.crossed++;
-            if (r.reading().overbought()) out.overbought++;
             if (r.reading().qualifies()) out.signals.add(new Signal(c, r.reading(), sources.getOrDefault(c.symbol(), STORED)));
         }
         out.signals.sort(Comparator.comparingDouble((Signal s) -> s.c().relativeVolume()).reversed()
@@ -360,17 +358,17 @@ public class FnoStochSellService {
         tx.executeWithoutResult(status -> checks.forEach((tf, check) -> {
             em.createNativeQuery(
                 "INSERT INTO fno_stoch_sell_runs(signal_date,timeframe,first_check_at,last_check_at,checks,universe_count,"
-              + "evaluated_count,volume_price,stoch_judged,note) VALUES (?1,?2,?3,?3,1,?4,?5,?6,?7,?8) "
+              + "evaluated_count,volume_price,stoch_judged,note,rule) VALUES (?1,?2,?3,?3,1,?4,?5,?6,?7,?8," + RULE + ") "
               + "ON CONFLICT (signal_date,timeframe) DO UPDATE SET last_check_at=EXCLUDED.last_check_at, "
               + "checks=fno_stoch_sell_runs.checks+1, universe_count=EXCLUDED.universe_count, evaluated_count=EXCLUDED.evaluated_count, "
-              + "volume_price=EXCLUDED.volume_price, stoch_judged=EXCLUDED.stoch_judged, note=EXCLUDED.note, rebuilt=FALSE")
+              + "volume_price=EXCLUDED.volume_price, stoch_judged=EXCLUDED.stoch_judged, note=EXCLUDED.note, rule=EXCLUDED.rule, rebuilt=FALSE")
                 .setParameter(1, Date.valueOf(today)).setParameter(2, tf.key).setParameter(3, at)
                 .setParameter(4, scan.universe).setParameter(5, scan.evaluated).setParameter(6, scan.candidates.size())
                 .setParameter(7, check.judged).setParameter(8, String.join(" ", notes(scan.notes, check)))
                 .executeUpdate();
             for (Signal s : check.signals) {
                 int added = insertSignal(today, tf, s, names, at);
-                if (added > 0) log.info("[FnoStochSell] {} {} at {}: price {} < {}, volume ratio {}, %K {} crossed below %D {}.",
+                if (added > 0) log.info("[FnoStochSell] {} {} at {}: price {} < {}, volume ratio {}, %K {} and %D {} above 80.",
                     tf.label, s.c().symbol(), now.toLocalTime().withNano(0), s.c().price(), s.c().prevClose(), s.c().relativeVolume(),
                     round2(s.r().k()), round2(s.r().d()));
             }
@@ -497,10 +495,10 @@ public class FnoStochSellService {
         }
     }
 
-    /** A check that judged no stock at all (no quotes) is no record of the day. */
+    /** A check that judged no stock at all (no quotes), or judged by an earlier rule, is no record of the day. */
     private boolean checked(LocalDate day, Timeframe tf) {
         Number n = tx.execute(s -> (Number) em.createNativeQuery(
-            "SELECT COUNT(*) FROM fno_stoch_sell_runs WHERE signal_date = ?1 AND timeframe = ?2 AND COALESCE(evaluated_count,0) > 0")
+            "SELECT COUNT(*) FROM fno_stoch_sell_runs WHERE signal_date = ?1 AND timeframe = ?2 AND COALESCE(evaluated_count,0) > 0 AND rule = " + RULE)
             .setParameter(1, Date.valueOf(day)).setParameter(2, tf.key).getSingleResult());
         return n != null && n.longValue() > 0;
     }
@@ -656,17 +654,18 @@ public class FnoStochSellService {
             List<Map<String, Object>> details = volumeSell.describeRebuilt(day, check.signals.stream().map(Signal::c).toList());
             for (int i = 0; i < check.signals.size(); i++) {
                 Signal s = check.signals.get(i);
-                insertSignal(day, tf, s, names, Timestamp.valueOf(signalAt.get(s.c().symbol())));
+                // Already there from a live check: what was recorded then is better than what candles can say now.
+                if (insertSignal(day, tf, s, names, Timestamp.valueOf(signalAt.get(s.c().symbol()))) == 0) continue;
                 Number id = (Number) em.createNativeQuery("SELECT id FROM fno_stoch_sell_signals WHERE signal_date=?1 AND timeframe=?2 AND symbol=?3")
                     .setParameter(1, Date.valueOf(day)).setParameter(2, tf.key).setParameter(3, s.c().symbol()).getSingleResult();
                 layer.persist(id.longValue(), details.get(i), true);
             }
             em.createNativeQuery(
                 "INSERT INTO fno_stoch_sell_runs(signal_date,timeframe,first_check_at,last_check_at,checks,universe_count,"
-              + "evaluated_count,volume_price,stoch_judged,note,rebuilt) VALUES (?1,?2,?3,?3,1,?4,?5,?6,?7,?8,TRUE) "
+              + "evaluated_count,volume_price,stoch_judged,note,rebuilt,rule) VALUES (?1,?2,?3,?3,1,?4,?5,?6,?7,?8,TRUE," + RULE + ") "
               + "ON CONFLICT (signal_date,timeframe) DO UPDATE SET first_check_at=EXCLUDED.first_check_at, last_check_at=EXCLUDED.last_check_at, "
               + "checks=1, universe_count=EXCLUDED.universe_count, evaluated_count=EXCLUDED.evaluated_count, volume_price=EXCLUDED.volume_price, "
-              + "stoch_judged=EXCLUDED.stoch_judged, note=EXCLUDED.note, rebuilt=TRUE")
+              + "stoch_judged=EXCLUDED.stoch_judged, note=EXCLUDED.note, rule=EXCLUDED.rule, rebuilt=TRUE")
                 .setParameter(1, Date.valueOf(day)).setParameter(2, tf.key).setParameter(3, at)
                 .setParameter(4, universe).setParameter(5, evaluated).setParameter(6, met)
                 .setParameter(7, check.judged).setParameter(8, String.join(" ", notes(missing, check)))
@@ -733,7 +732,7 @@ public class FnoStochSellService {
 
         List<Object[]> run = em.createNativeQuery(
             "SELECT to_char(first_check_at,'YYYY-MM-DD HH24:MI:SS'), to_char(last_check_at,'YYYY-MM-DD HH24:MI:SS'), checks, "
-          + "universe_count, evaluated_count, volume_price, stoch_judged, note, rebuilt FROM fno_stoch_sell_runs WHERE signal_date = ?1 AND timeframe = ?2")
+          + "universe_count, evaluated_count, volume_price, stoch_judged, note, rebuilt, rule FROM fno_stoch_sell_runs WHERE signal_date = ?1 AND timeframe = ?2")
             .setParameter(1, Date.valueOf(day)).setParameter(2, tf.key).getResultList();
         List<Object[]> stored = em.createNativeQuery(
             "SELECT id, symbol, sector, price, prev_close, volume, prev_volume, avg_volume_20, volume_ratio, company_name, stoch_k, stoch_d, "
@@ -777,7 +776,7 @@ public class FnoStochSellService {
             m.put("signal_at", x[16]);
             m.put("candle_source", x[17]);
             m.put("quoted", q != null);
-            // ACTIVE: all five hold at the last check. EARLIER: they held at signal_at, not now.
+            // ACTIVE: all four hold at the last check. EARLIER: they held at signal_at, not now.
             m.put("status", !live || check == null ? "RECORDED" : active.contains(sym) ? "ACTIVE" : "EARLIER");
             layer.readStored(m, x, 18, num(x[3]));
             rows.add(m);
@@ -818,8 +817,7 @@ public class FnoStochSellService {
             checked.put("volume_price", r[5]);
             checked.put("stoch_judged", r[6]);
             checked.put("rebuilt", r[8]);
-            checked.put("crossed", check == null ? null : check.crossed);
-            checked.put("overbought", check == null ? null : check.overbought);
+            checked.put("old_rule", num(r[9]) < RULE);
             checked.put("notes", r[7] == null || String.valueOf(r[7]).isBlank() ? List.of()
                 : check != null ? notes(snap.notes(), check) : List.of(r[7]));
         }
@@ -845,7 +843,7 @@ public class FnoStochSellService {
         if (checked != null) {
             if (num(checked.get("evaluated")) == 0)
                 return "No F&O stock could be checked " + (day.equals(today) ? "yet today" : "on " + day) + ": no live quotes or no daily history.";
-            return "No F&O stock met all five conditions " + (day.equals(today) ? (live ? "so far today." : "today.") : "on " + day + ".");
+            return "No F&O stock met all four conditions " + (day.equals(today) ? (live ? "so far today." : "today.") : "on " + day + ".");
         }
         if (live) return "Waiting for the first check; it runs within about two minutes of the application starting.";
         if (!calendar.isTradingDay(day)) return day + " was not a trading day.";

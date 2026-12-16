@@ -106,6 +106,7 @@ class EligibleQualificationIT {
         String newest = tracker.newestStoredSession();
         Assumptions.assumeTrue(tracker.todaySessionStarted() && newest != null && newest.compareTo(today) < 0,
             "only meaningful on a trading day after 09:15, before today's candle is stored");
+        Assumptions.assumeTrue(svc.qualify(1L, 1L, null).get("missing_day") == null, "yesterday's prices are not stored, so the live list is withheld");
         List<Object[]> cands = em.createNativeQuery(
             "SELECT ts.symbol, ts.base_price, c.volume, c.high, c.low FROM tracked_stocks ts "
           + "JOIN broker_market_candles c ON upper(c.symbol)=upper(ts.symbol) "
@@ -154,7 +155,7 @@ class EligibleQualificationIT {
             assertTrue(d(s, "daily_rsi14") >= 45 && d(s, "daily_rsi14") <= 65, s.get("symbol") + " rsi");
             assertTrue(d(s, "current_month_return_pct") > 0 && d(s, "current_month_return_pct") < 10,
                 s.get("symbol") + " month");
-            assertTrue(d(s, "stoch_k_prev") <= d(s, "stoch_d_prev") && d(s, "stoch_k") >= d(s, "stoch_d"),
+            assertTrue(s.get("stoch_last_cross") != null && d(s, "stoch_k") >= d(s, "stoch_d"),
                 s.get("symbol") + " stochastic");
         }
         for (int i = 1; i < eligible.size(); i++) {
@@ -181,8 +182,14 @@ class EligibleQualificationIT {
         for (int run = 1; run <= 2; run++) {
             long t = System.currentTimeMillis();
             r = svc.qualify(1L, 1L, null);
+            // On a trading day the list is today's, and without yesterday's prices it is refused: judge the stored day.
+            if (r.get("diagnostics") == null) {
+                assertNotNull(r.get("missing_day"), String.valueOf(r.get("message")));
+                r = svc.qualify(1L, 1L, "2026-12-04");
+            }
             System.out.println("ELIGIBLE run" + run + " " + (System.currentTimeMillis() - t) + " ms "
-                + r.get("timing") + " session=" + r.get("qualification_date") + " live=" + r.get("live_session"));
+                + r.get("timing") + " session=" + r.get("qualification_date") + " live=" + r.get("live_session")
+                + " missing=" + r.get("missing_day") + " " + r.get("message"));
         }
         for (Map<String, Object> s : (List<Map<String, Object>>) r.get("diagnostics")) {
             System.out.println("ELIGIBLE  " + s.get("condition") + ": tested " + s.get("tested") + ", passed "
@@ -205,7 +212,7 @@ class EligibleQualificationIT {
             assertTrue(d(s, "daily_rsi14") >= 45 && d(s, "daily_rsi14") <= 65, s.get("symbol") + " rsi");
             assertTrue(d(s, "current_month_return_pct") > 0 && d(s, "current_month_return_pct") < 10,
                 s.get("symbol") + " month");
-            assertTrue(d(s, "stoch_k_prev") <= d(s, "stoch_d_prev") && d(s, "stoch_k") >= d(s, "stoch_d"),
+            assertTrue(s.get("stoch_last_cross") != null && d(s, "stoch_k") >= d(s, "stoch_d"),
                 s.get("symbol") + " stochastic");
         }
         for (int i = 1; i < eligible.size(); i++) {

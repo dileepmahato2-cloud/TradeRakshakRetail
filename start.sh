@@ -46,7 +46,9 @@ newest_jar() {
 FRONTEND_SOURCES=(frontend/src frontend/package.json frontend/package-lock.json frontend/angular.json
                   frontend/tailwind.config.js frontend/tsconfig.json frontend/tsconfig.app.json)
 BACKEND_SOURCES=(backend/src/main/java backend/pom.xml backend/src/main/resources/application.yml
-                 backend/src/main/resources/db backend/src/main/resources/logback-spring.xml)
+                 backend/src/main/resources/db backend/src/main/resources/logback-spring.xml
+                 backend/src/main/resources/access backend/src/main/resources/strategy-builder
+                 backend/src/main/resources/support-templates)
 
 newer_than() {   # first file under the given paths that is newer than $1, or nothing
     local ref="$1"; shift

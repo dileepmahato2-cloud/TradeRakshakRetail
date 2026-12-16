@@ -36,7 +36,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 /**
- * F&O Volume Sell Signals, the one five-condition list: a trading day from check to screen, and a
+ * F&O Volume Sell Signals, the one four-condition list: a trading day from check to screen, and a
  * day worked out later from stored candles. Builds its own database from all migrations and drops
  * it afterwards; the broker and the live scan are fakes.
  */
@@ -112,16 +112,16 @@ class FnoStochSellIT {
         });
     }
 
-    /** A price path whose candle at {@code crossAt} is a qualifying cross and the ones after it are not. */
+    /** A price path whose candle at {@code crossAt} qualifies while the ones beside it do not. */
     private List<Bar> pathCrossingAt(LocalDateTime crossAt, LocalDateTime end) {
-        for (int seed = 0; seed < 4000; seed++) {
+        for (int seed = 0; seed < 20000; seed++) {
             Random rnd = new Random(seed);
             double[] p = new double[200];
             double v = 500;
             for (int i = 0; i < p.length; i++) p[i] = v *= 1 + rnd.nextGaussian() * 0.004;
             List<Bar> bars = FnoStochSellRulesTest.hours(end, 200, i -> p[i]);
             boolean ok = true;
-            for (Bar b : bars.subList(197, 200)) {
+            for (Bar b : bars.subList(196, 200)) {
                 LocalDateTime done = Timeframe.HOUR.endOf(b.start()).plusMinutes(2);
                 Reading r = FnoStochSellRules.read(engine, bars, Timeframe.HOUR, done, b.start(), true, FnoStochSellRulesTest.WEEKDAYS).reading();
                 if (r == null || r.qualifies() != b.start().equals(crossAt)) ok = false;
@@ -167,7 +167,7 @@ class FnoStochSellIT {
         at(DAY.atTime(10, 40));
         Map<String, Object> v = service.view(DAY, Timeframe.HOUR, clock);
         assertEquals(List.of(), v.get("rows"));
-        assertEquals("No F&O stock met all five conditions so far today.", v.get("message"));
+        assertEquals("No F&O stock met all four conditions so far today.", v.get("message"));
         assertEquals(2, ((Map<String, Object>) v.get("check")).get("volume_price"));
         assertEquals(1, ((Map<String, Object>) v.get("check")).get("stoch_judged"), "TCS has no candles and is not judged");
         assertTrue(String.valueOf(((Map<String, Object>) v.get("check")).get("notes")).contains("TCS"));
@@ -183,8 +183,6 @@ class FnoStochSellIT {
         assertEquals("2000-01-05 11:17:00", row.get("signal_at"));
         assertEquals("fake", row.get("candle_source"));
         assertEquals("RELIANCE", row.get("company_name"), "no company name is stored here: the symbol stands in");
-        assertTrue((double) row.get("stoch_k") < (double) row.get("stoch_d"));
-        assertTrue((double) row.get("stoch_k_prev") >= (double) row.get("stoch_d_prev"));
         assertTrue((double) row.get("stoch_k") > 80 && (double) row.get("stoch_d") > 80);
         for (String k : List.of("price", "prev_close", "volume", "avg_volume_20", "prev_volume", "volume_ratio")) assertNotNull(row.get(k), k);
 
@@ -218,7 +216,7 @@ class FnoStochSellIT {
         assertEquals(100.0, ((Map<String, Object>) row.get("plan")).get("stop_loss"));
         assertEquals(true, jdbc.queryForObject("SELECT details_final FROM fno_stoch_sell_signals", Boolean.class));
 
-        // 12:20 - the next candle closed without a cross: the signal stays on record as an earlier one.
+        // 12:20 - the next candle closed below 80: the signal stays on record as an earlier one.
         at(DAY.atTime(12, 20));
         row = ((List<Map<String, Object>>) service.view(DAY, Timeframe.HOUR, clock).get("rows")).get(0);
         assertEquals("EARLIER", row.get("status"));
@@ -287,7 +285,9 @@ class FnoStochSellIT {
             List<Bar> b = FnoStochSellRulesTest.hours(end, 200, i -> p[i]);
             Bar at = b.stream().filter(x -> x.start().equals(cross)).findFirst().orElseThrow();
             Reading r = FnoStochSellRules.read(engine, b, Timeframe.HOUR, cross.plusMinutes(62), cross, true, FnoStochSellRulesTest.WEEKDAYS).reading();
-            if (r != null && r.qualifies() && at.close() > 0) path = b;
+            LocalDateTime first = DAY.atTime(9, 15);
+            Reading before = FnoStochSellRules.read(engine, b, Timeframe.HOUR, first.plusMinutes(62), first, true, FnoStochSellRulesTest.WEEKDAYS).reading();
+            if (r != null && r.qualifies() && before != null && !before.qualifies() && at.close() > 0) path = b;
         }
         assertNotNull(path);
         double priceAtCross = path.stream().filter(x -> x.start().equals(cross)).findFirst().orElseThrow().close();
@@ -352,6 +352,14 @@ class FnoStochSellIT {
             assertEquals(List.of("RELIANCE"), rows.stream().map(x -> x.get("symbol")).toList());
             assertEquals("2000-01-05 11:16:00", rows.get(0).get("signal_at"));
             verify(broker, times(2)).candles(any(), any());
+            // A day kept under the earlier rule is worked out again; the signal recorded then stays as it was.
+            jdbc.update("UPDATE fno_stoch_sell_runs SET rule=1, rebuilt=FALSE");
+            jdbc.update("UPDATE fno_stoch_sell_signals SET premium=12.5, candle_source='fake'");
+            assertEquals(true, ((Map<String, Object>) service.view(DAY, Timeframe.HOUR, later).get("check")).get("old_rule"));
+            service.rebuildMissing(later);
+            v = service.view(DAY, Timeframe.HOUR, later);
+            assertEquals(false, ((Map<String, Object>) v.get("check")).get("old_rule"));
+            assertEquals(12.5, ((List<Map<String, Object>>) v.get("rows")).get(0).get("premium"));
             // The stored signal gets an outcome and counts in the stats.
             Map<String, Object> stats = layer.stats("60");
             assertEquals(1, ((List<Map<String, Object>>) stats.get("groups")).get(0).get("signals"));

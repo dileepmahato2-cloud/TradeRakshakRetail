@@ -22,7 +22,7 @@ import { PEOPLE_STYLES } from './shared';
 
   @if (secret(); as s) {
     <div class="card mb-4" role="status">
-      <p class="text-sm mb-2"><strong>{{ s.name }}</strong> can sign in under Training Institute. This password is shown only once; it must be changed at the first sign-in.</p>
+      <p class="text-sm mb-2"><strong>{{ s.name }}</strong> can sign in under Training Institute. This password is shown only once.</p>
       <div class="bar" style="align-items:center">
         <span class="text-sm">Username <code class="secret">{{ s.username }}</code></span>
         <span class="text-sm">Password <code class="secret">{{ s.password }}</code></span>

@@ -62,12 +62,14 @@ public class SubscriptionAdminController {
             };
             sql.append(filter);
         }
+        List<Object> args = new ArrayList<>();
         if (search != null && !search.isBlank()) {
-            sql.append(" AND (LOWER(u.name) LIKE LOWER('%").append(esc(search)).append("%') OR LOWER(u.email) LIKE LOWER('%").append(esc(search)).append("%'))");
+            sql.append(" AND (LOWER(u.name) LIKE LOWER(?) OR LOWER(u.email) LIKE LOWER(?))");
+            args.add("%" + search + "%"); args.add("%" + search + "%");
         }
-        long total = count(sql.toString().replaceFirst("SELECT u\\.id.*? FROM", "SELECT COUNT(*) FROM"));
+        long total = count(sql.toString().replaceFirst("SELECT u\\.id.*? FROM", "SELECT COUNT(*) FROM"), args.toArray());
         sql.append(" ORDER BY u.id DESC LIMIT ").append(size).append(" OFFSET ").append(page * size);
-        List<Map<String, Object>> rows = list(sql.toString(),
+        List<Map<String, Object>> rows = listBound(sql.toString(), args.toArray(),
             "id", "trUserId", "name", "email", "mobile", "role", "userType", "plan", "status", "planExpiry", "createdAt");
         return ResponseEntity.ok(ApiResponse.ok(Map.of("users", rows, "total", total, "page", page, "size", size)));
     }
@@ -169,11 +171,15 @@ public class SubscriptionAdminController {
         StringBuilder sql = new StringBuilder(
             "SELECT s.id,s.user_id,u.name,u.email,sp.plan_name,s.billing_cycle,s.price,s.start_date,s.end_date,s.renewal_date,s.subscription_status,s.payment_status,s.auto_renew,s.trial_active,s.created_at " +
             "FROM subscriptions s LEFT JOIN users u ON u.id=s.user_id LEFT JOIN subscription_plans sp ON sp.id=s.plan_id WHERE 1=1");
-        if (status != null && !status.isBlank()) sql.append(" AND s.subscription_status='").append(esc(status)).append("'");
-        if (search != null && !search.isBlank()) sql.append(" AND (LOWER(u.name) LIKE LOWER('%").append(esc(search)).append("%') OR LOWER(u.email) LIKE LOWER('%").append(esc(search)).append("%'))");
-        long total = count(sql.toString().replaceFirst("SELECT s\\.id.*? FROM", "SELECT COUNT(*) FROM"));
+        List<Object> args = new ArrayList<>();
+        if (status != null && !status.isBlank()) { sql.append(" AND s.subscription_status=?"); args.add(status); }
+        if (search != null && !search.isBlank()) {
+            sql.append(" AND (LOWER(u.name) LIKE LOWER(?) OR LOWER(u.email) LIKE LOWER(?))");
+            args.add("%" + search + "%"); args.add("%" + search + "%");
+        }
+        long total = count(sql.toString().replaceFirst("SELECT s\\.id.*? FROM", "SELECT COUNT(*) FROM"), args.toArray());
         sql.append(" ORDER BY s.id DESC LIMIT ").append(size).append(" OFFSET ").append(page * size);
-        List<Map<String, Object>> rows = list(sql.toString(),
+        List<Map<String, Object>> rows = listBound(sql.toString(), args.toArray(),
             "id", "userId", "userName", "userEmail", "planName", "billingCycle", "price", "startDate", "endDate", "renewalDate", "subscriptionStatus", "paymentStatus", "autoRenew", "trialActive", "createdAt");
         return ResponseEntity.ok(ApiResponse.ok(Map.of("subscriptions", rows, "total", total)));
     }
@@ -232,13 +238,17 @@ public class SubscriptionAdminController {
         StringBuilder sql = new StringBuilder(
             "SELECT p.id,p.user_id,u.name,u.email,p.billing_cycle,p.amount,p.gst,p.discount,p.net_amount,p.gateway_name,p.gateway_mode,p.transaction_id,p.payment_status,p.payment_date,p.invoice_number,p.created_at " +
             "FROM payments p LEFT JOIN users u ON u.id=p.user_id WHERE 1=1");
-        if (status != null && !status.isBlank()) sql.append(" AND p.payment_status='").append(esc(status)).append("'");
-        if (gateway != null && !gateway.isBlank()) sql.append(" AND p.gateway_name='").append(esc(gateway)).append("'");
-        if (mode != null && !mode.isBlank()) sql.append(" AND p.gateway_mode='").append(esc(mode)).append("'");
-        if (search != null && !search.isBlank()) sql.append(" AND (LOWER(u.name) LIKE LOWER('%").append(esc(search)).append("%') OR p.transaction_id LIKE '%").append(esc(search)).append("%' OR p.invoice_number LIKE '%").append(esc(search)).append("%')");
-        long total = count(sql.toString().replaceFirst("SELECT p\\.id.*? FROM", "SELECT COUNT(*) FROM"));
+        List<Object> args = new ArrayList<>();
+        if (status != null && !status.isBlank()) { sql.append(" AND p.payment_status=?"); args.add(status); }
+        if (gateway != null && !gateway.isBlank()) { sql.append(" AND p.gateway_name=?"); args.add(gateway); }
+        if (mode != null && !mode.isBlank()) { sql.append(" AND p.gateway_mode=?"); args.add(mode); }
+        if (search != null && !search.isBlank()) {
+            sql.append(" AND (LOWER(u.name) LIKE LOWER(?) OR p.transaction_id LIKE ? OR p.invoice_number LIKE ?)");
+            for (int i = 0; i < 3; i++) args.add("%" + search + "%");
+        }
+        long total = count(sql.toString().replaceFirst("SELECT p\\.id.*? FROM", "SELECT COUNT(*) FROM"), args.toArray());
         sql.append(" ORDER BY p.id DESC LIMIT ").append(size).append(" OFFSET ").append(page * size);
-        List<Map<String, Object>> rows = list(sql.toString(),
+        List<Map<String, Object>> rows = listBound(sql.toString(), args.toArray(),
             "id", "userId", "userName", "userEmail", "billingCycle", "amount", "gst", "discount", "netAmount", "gatewayName", "gatewayMode", "transactionId", "paymentStatus", "paymentDate", "invoiceNumber", "createdAt");
         return ResponseEntity.ok(ApiResponse.ok(Map.of("payments", rows, "total", total)));
     }
@@ -333,9 +343,11 @@ public class SubscriptionAdminController {
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getPermissions(
             @RequestParam(required = false) String planCategory) {
         String sql = "SELECT id,plan_category,billing_cycle,menu_key,action_key,allowed FROM user_plan_permissions";
-        if (planCategory != null && !planCategory.isBlank()) sql += " WHERE plan_category='" + esc(planCategory) + "'";
+        boolean one = planCategory != null && !planCategory.isBlank();
+        if (one) sql += " WHERE plan_category=?";
         sql += " ORDER BY plan_category,menu_key,action_key";
-        return ResponseEntity.ok(ApiResponse.ok(list(sql, "id", "planCategory", "billingCycle", "menuKey", "actionKey", "allowed")));
+        return ResponseEntity.ok(ApiResponse.ok(listBound(sql, one ? new Object[]{planCategory} : new Object[0],
+            "id", "planCategory", "billingCycle", "menuKey", "actionKey", "allowed")));
     }
 
     @PostMapping("/permissions")
@@ -416,9 +428,16 @@ public class SubscriptionAdminController {
     }
 
     @SuppressWarnings("unchecked")
-    private List<Map<String, Object>> list(String sql, String... keys) {
+    private List<Map<String, Object>> list(String sql, String... keys) { return listBound(sql, new Object[0], keys); }
+
+    /** Each value in params is bound to the next ? in order; values never become part of the SQL text. */
+    private List<Map<String, Object>> listBound(String sql, Object[] params, String... keys) {
         List<Object[]> rows;
-        try { rows = em.createNativeQuery(sql).getResultList(); } catch (Exception e) { return List.of(); }
+        try {
+            jakarta.persistence.Query q = em.createNativeQuery(sql);
+            for (int i = 0; i < params.length; i++) q.setParameter(i + 1, params[i]);
+            rows = q.getResultList();
+        } catch (Exception e) { return List.of(); }
         List<Map<String, Object>> result = new ArrayList<>();
         for (Object[] r : rows) {
             Map<String, Object> m = new LinkedHashMap<>();
@@ -428,7 +447,13 @@ public class SubscriptionAdminController {
         return result;
     }
 
-    private long count(String sql) { try { Object r = em.createNativeQuery(sql).getSingleResult(); return r == null ? 0 : ((Number) r).longValue(); } catch (Exception e) { return 0; } }
+    private long count(String sql, Object... params) {
+        try {
+            jakarta.persistence.Query q = em.createNativeQuery(sql);
+            for (int i = 0; i < params.length; i++) q.setParameter(i + 1, params[i]);
+            Object r = q.getSingleResult(); return r == null ? 0 : ((Number) r).longValue();
+        } catch (Exception e) { return 0; }
+    }
     private double dblQuery(String sql) { try { Object r = em.createNativeQuery(sql).getSingleResult(); return r == null ? 0 : ((Number) r).doubleValue(); } catch (Exception e) { return 0; } }
     private String text(Object v) { return v == null ? "" : String.valueOf(v).trim(); }
     private String textOr(Object v, String fb) { String s = text(v); return s.isBlank() ? fb : s; }

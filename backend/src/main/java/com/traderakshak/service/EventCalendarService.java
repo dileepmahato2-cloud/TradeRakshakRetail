@@ -182,16 +182,20 @@ public class EventCalendarService {
                                             String from, String to, String impact, String search, int limit) {
         String symbolExpr = "COALESCE(NULLIF(symbol,''), stock_symbol)";
         StringBuilder sql = new StringBuilder("SELECT id,event_title,event_type,country,market,stock_symbol," + symbolExpr + " AS symbol,sector,event_date,event_time,impact_level,source,source_url,description,status,trading_logic_enabled,scanner_enabled,ranking_enabled,updated_at FROM event_calendar WHERE status<>'deleted'");
-        if (!text(country).isBlank()) sql.append(" AND country='").append(esc(country)).append("'");
-        if (!text(eventType).isBlank()) sql.append(" AND event_type='").append(esc(eventType)).append("'");
-        if (!text(stock).isBlank()) sql.append(" AND UPPER(").append(symbolExpr).append(") LIKE '%").append(esc(upper(stock, ""))).append("%'");
-        if (!text(sector).isBlank()) sql.append(" AND sector='").append(esc(sector)).append("'");
-        if (!text(from).isBlank()) sql.append(" AND event_date>='").append(esc(from)).append("'");
-        if (!text(to).isBlank()) sql.append(" AND event_date<='").append(esc(to)).append("'");
-        if (!text(impact).isBlank()) sql.append(" AND impact_level='").append(esc(impact)).append("'");
-        if (!text(search).isBlank()) sql.append(" AND (UPPER(event_title) LIKE '%").append(esc(upper(search, ""))).append("%' OR UPPER(description) LIKE '%").append(esc(upper(search, ""))).append("%')");
+        List<Object> args = new ArrayList<>();
+        if (!text(country).isBlank()) { sql.append(" AND country=?"); args.add(text(country)); }
+        if (!text(eventType).isBlank()) { sql.append(" AND event_type=?"); args.add(text(eventType)); }
+        if (!text(stock).isBlank()) { sql.append(" AND UPPER(").append(symbolExpr).append(") LIKE ?"); args.add("%" + upper(stock, "") + "%"); }
+        if (!text(sector).isBlank()) { sql.append(" AND sector=?"); args.add(text(sector)); }
+        if (!text(from).isBlank()) { sql.append(" AND event_date>=?"); args.add(text(from)); }
+        if (!text(to).isBlank()) { sql.append(" AND event_date<=?"); args.add(text(to)); }
+        if (!text(impact).isBlank()) { sql.append(" AND impact_level=?"); args.add(text(impact)); }
+        if (!text(search).isBlank()) {
+            sql.append(" AND (UPPER(event_title) LIKE ? OR UPPER(description) LIKE ?)");
+            args.add("%" + upper(search, "") + "%"); args.add("%" + upper(search, "") + "%");
+        }
         sql.append(" ORDER BY event_date ASC,event_time ASC,id DESC LIMIT ").append(limit);
-        List<Object[]> rows = em.createNativeQuery(sql.toString()).getResultList();
+        List<Object[]> rows = bound(sql.toString(), args.toArray()).getResultList();
         List<Map<String, Object>> list = new ArrayList<>();
         String[] keys = {"id", "eventTitle", "eventType", "country", "market", "stockSymbol", "symbol", "sector", "eventDate", "eventTime", "impactLevel", "source", "sourceUrl", "description", "status", "tradingLogicEnabled", "scannerEnabled", "rankingEnabled", "updatedAt"};
         for (Object[] r : rows) list.add(row(keys, r));
@@ -313,7 +317,7 @@ public class EventCalendarService {
     private int upsertEvent(String title, String type, String country, String market, String stock, String sector,
                             String date, String time, String impact, String source, String sourceUrl, String desc,
                             int trading, int scanner, int ranking) {
-        long exists = count("SELECT COUNT(*) FROM event_calendar WHERE event_title='" + esc(title) + "' AND event_date='" + esc(date) + "' AND COALESCE(NULLIF(symbol,''),stock_symbol,'')='" + esc(stock) + "' AND status<>'deleted'");
+        long exists = count("SELECT COUNT(*) FROM event_calendar WHERE event_title=? AND event_date=? AND COALESCE(NULLIF(symbol,''),stock_symbol,'')=? AND status<>'deleted'", text(title), text(date), text(stock));
         if (exists > 0) return 0;
         Map<String, Object> event = new LinkedHashMap<>();
         event.put("eventTitle", title);
@@ -405,8 +409,14 @@ public class EventCalendarService {
         return m;
     }
 
-    private long count(String sql) {
-        try { Object r = em.createNativeQuery(sql).getSingleResult(); return r == null ? 0 : ((Number) r).longValue(); } catch (Exception e) { return 0; }
+    /** Binds each value to the next ? in order; values never become part of the SQL text. */
+    private jakarta.persistence.Query bound(String sql, Object... params) {
+        jakarta.persistence.Query q = em.createNativeQuery(sql);
+        for (int i = 0; i < params.length; i++) q.setParameter(i + 1, params[i]);
+        return q;
+    }
+    private long count(String sql, Object... params) {
+        try { Object r = bound(sql, params).getSingleResult(); return r == null ? 0 : ((Number) r).longValue(); } catch (Exception e) { return 0; }
     }
 
     private Object single(String sql) {

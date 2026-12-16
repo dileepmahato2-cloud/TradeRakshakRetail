@@ -33,13 +33,13 @@ import java.util.function.ToIntFunction;
 /**
  * F&amp;O Volume Sell Signals: the scan of the F&amp;O stocks, and the figures shown beside a signal.
  *
- * <p>For every NSE F&amp;O stock, on the daily candle, the first three of the five conditions:
+ * <p>For every NSE F&amp;O stock, on the daily candle, the first three of the four conditions:
  * <ol>
  *   <li>today's cumulative volume &gt; the average volume of the previous 20 full sessions,</li>
  *   <li>today's cumulative volume &gt; the previous session's full volume,</li>
  *   <li>the price &lt; the previous session's close.</li>
  * </ol>
- * {@link FnoStochSellService} adds the Stochastic RSI cross and owns the section: it decides and
+ * {@link FnoStochSellService} adds the Stochastic RSI condition and owns the section: it decides and
  * stores every signal. This class finds the candidates, and for a signal picks the first listed
  * PUT strike below its price, in the current month's expiry - or the next month's when fewer than
  * {@value #MIN_TRADING_DAYS_TO_EXPIRY} trading days are left - with premium and OI from an option

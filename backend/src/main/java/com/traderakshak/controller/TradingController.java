@@ -925,7 +925,50 @@ public class TradingController {
     @PostMapping("/order/preview")
     public ResponseEntity<ApiResponse<Map<String, Object>>> previewOrder(@RequestBody Map<String, Object> req,
                                                                          @AuthenticationPrincipal User user) {
-        return ResponseEntity.ok(ApiResponse.ok(orderCalculation(req)));
+        String refused = applyDelayedFill(req, upper(req.get("symbol"), ""));
+        if (refused != null) return ResponseEntity.badRequest().body(ApiResponse.error("TRADING-DELAYED-PRICE", refused));
+        Map<String, Object> calc = orderCalculation(req);
+        if (req.containsKey("priceAsOf")) {
+            calc.put("price", req.get("price"));
+            calc.put("priceAsOf", req.get("priceAsOf"));
+            calc.put("priceSource", req.get("priceSource"));
+        }
+        return ResponseEntity.ok(ApiResponse.ok(calc));
+    }
+
+    /**
+     * Institute requests (SEBI 30-day rule): the paper order fills at the close on or before the
+     * cut-off, whatever price the browser sent, so no newer price can enter the account. Returns a
+     * reason when there is no such close; null when filled or when the request is not on the view.
+     */
+    /**
+     * The session a paper order belongs to: today, or on the institute data view the session of the
+     * delayed close it was filled at (the cut-off session), so the dates match the price.
+     */
+    private String sessionDay(Map<String, Object> req) {
+        var view = com.traderakshak.service.DataView.current();
+        if (view.isEmpty()) return DateUtil.today();
+        String priced = req == null ? "" : text(req.get("priceAsOf"));
+        return priced.length() >= 10 ? priced.substring(0, 10) : view.get().asOf().toString();
+    }
+
+    /** A timestamp in that session: now, or the 15:30 close of the cut-off session on the data view. */
+    private String sessionTime(Map<String, Object> req) {
+        return com.traderakshak.service.DataView.current().isEmpty() ? DateUtil.now() : sessionDay(req) + " 15:30:00";
+    }
+
+    private String applyDelayedFill(Map<String, Object> req, String symbol) {
+        var view = com.traderakshak.service.DataView.current();
+        if (view.isEmpty()) return null;
+        String key = stockTracker.normalizeSymbol(symbol);
+        if (key.isBlank()) return "Symbol is required.";
+        var close = view.get().closes(List.of(key)).get(key);
+        if (close == null || close.price() <= 0)
+            return "No closing price on or before " + view.get().cutoff().cutOff() + " for " + symbol + ", so the paper order cannot be priced.";
+        req.put("price", close.price());
+        req.put("priceAsOf", close.tradeDate());
+        req.put("priceSource", "DELAYED_CLOSE");
+        return null;
     }
 
     @PostMapping("/order/submit")
@@ -945,6 +988,10 @@ public class TradingController {
         Map<String, Object> checklist = checklistValidation(req, user);
         if (Boolean.TRUE.equals(checklist.get("blocked"))) {
             return ResponseEntity.badRequest().body(ApiResponse.error("TRADING-CHECKLIST", "Please complete mandatory checklist items before placing this order."));
+        }
+        if ("REAL".equals(mode) && com.traderakshak.service.DataView.current().isPresent()) {
+            return ResponseEntity.status(org.springframework.http.HttpStatus.FORBIDDEN)
+                .body(ApiResponse.error("TRADING-INSTITUTE-PAPER", "Institute logins place paper orders only, on 30-day delayed prices."));
         }
         if ("REAL".equals(mode)) {
             permissions.require(user, "real_trading.create", "POST", "/api/trading/order/submit (real order)");
@@ -1142,10 +1189,12 @@ public class TradingController {
 
     @SuppressWarnings("unchecked")
     private ResponseEntity<ApiResponse<Map<String, Object>>> submitPaperOrder(Map<String, Object> req, User user, String side, String symbol) {
+        String refused = applyDelayedFill(req, symbol);
+        if (refused != null) return ResponseEntity.badRequest().body(ApiResponse.error("TRADING-DELAYED-PRICE", refused));
         Map<String, Object> calc = orderCalculation(req);
         if ("SELL".equals(side)) {
             List<Object[]> open = em.createNativeQuery(
-                "SELECT id,entry_price,qty FROM paper_trades WHERE user_id=? AND UPPER(symbol)=? AND status='open' ORDER BY id DESC LIMIT 1")
+                "SELECT id,entry_price,qty,entry_date FROM paper_trades WHERE user_id=? AND UPPER(symbol)=? AND status='open' ORDER BY id DESC LIMIT 1")
                 .setParameter(1, user.getId())
                 .setParameter(2, symbol)
                 .getResultList();
@@ -1158,9 +1207,12 @@ public class TradingController {
             double entry = dbl(row[1], price);
             double pnl = round((price - entry) * qty);
             double pnlPct = entry <= 0 ? 0 : round(((price - entry) / entry) * 100);
+            // Never before the entry: a position bought on a later session cannot be sold on an earlier one.
+            String exitDay = sessionDay(req), entryDay = text(row[3]);
+            if (entryDay.length() >= 10 && exitDay.compareTo(entryDay.substring(0, 10)) < 0) exitDay = entryDay.substring(0, 10);
             em.createNativeQuery("UPDATE paper_trades SET exit_price=?,exit_date=?,exit_type=?,pnl=?,pnl_pct=?,status='closed' WHERE id=?")
                 .setParameter(1, price)
-                .setParameter(2, DateUtil.today())
+                .setParameter(2, exitDay)
                 .setParameter(3, "Trading Module")
                 .setParameter(4, pnl)
                 .setParameter(5, pnlPct)
@@ -1172,7 +1224,7 @@ public class TradingController {
             return ResponseEntity.ok(ApiResponse.ok("Paper sell completed.", Map.of("calculation", calc, "pnl", pnl, "summary", portfolioSummary(user))));
         }
 
-        String tradeId = "TRD-" + user.getId() + "-" + DateUtil.today().replace("-", "") + "-" + (q("SELECT COUNT(*) FROM paper_trades") + 1);
+        String tradeId = "TRD-" + user.getId() + "-" + sessionDay(req).replace("-", "") + "-" + (q("SELECT COUNT(*) FROM paper_trades") + 1);
         double price = dbl(req.get("price"), 0);
         int qty = integer(req.get("quantity"), integer(calc.get("quantity"), 1));
         em.createNativeQuery(
@@ -1188,7 +1240,7 @@ public class TradingController {
             .setParameter(9, text(req.getOrDefault("segment", "EQ-SWG")))
             .setParameter(10, qty)
             .setParameter(11, price)
-            .setParameter(12, DateUtil.today())
+            .setParameter(12, sessionDay(req))
             .setParameter(13, calc.get("stopLossPrice"))
             .setParameter(14, dbl(req.get("stopLossPct"), 0))
             .setParameter(15, calc.get("targetPrice"))
@@ -1359,7 +1411,7 @@ public class TradingController {
         Map<String, Object> s = new LinkedHashMap<>();
         double openInvested = qd("SELECT COALESCE(SUM(entry_price * qty),0) FROM paper_trades WHERE user_id=" + user.getId() + " AND status='open'");
         double realized = qd("SELECT COALESCE(SUM(pnl),0) FROM paper_trades WHERE user_id=" + user.getId() + " AND status='closed'");
-        s.put("todayPnl", qd("SELECT COALESCE(SUM(pnl),0) FROM paper_trades WHERE user_id=" + user.getId() + " AND exit_date='" + DateUtil.today() + "'"));
+        s.put("todayPnl", qd("SELECT COALESCE(SUM(pnl),0) FROM paper_trades WHERE user_id=" + user.getId() + " AND exit_date='" + sessionDay(null) + "'"));
         s.put("openPositions", q("SELECT COUNT(*) FROM paper_trades WHERE user_id=" + user.getId() + " AND status='open'"));
         s.put("closedPositions", q("SELECT COUNT(*) FROM paper_trades WHERE user_id=" + user.getId() + " AND status='closed'"));
         s.put("holdings", q("SELECT COUNT(DISTINCT symbol) FROM paper_trades WHERE user_id=" + user.getId() + " AND status='open'"));
@@ -1610,11 +1662,17 @@ public class TradingController {
     @SuppressWarnings("unchecked")
     private List<Map<String, Object>> journalRows(User user, String search, String strategy, String outcome, int limit) {
         StringBuilder sql = new StringBuilder("SELECT trade_ref,order_id,created_at,user_name,strategy_name,trading_mode,trade_type,symbol,sector,quantity,buy_price,sell_price,stop_loss,trailing_stop_loss,target_price,capital_utilized,margin_utilized,brokerage_charges,net_profit_loss,outcome,exit_reason,system_remarks,user_remarks FROM trading_journal WHERE user_id=?");
-        if (!text(search).isBlank()) sql.append(" AND (UPPER(symbol) LIKE '%").append(escSql(text(search).toUpperCase(Locale.ROOT))).append("%' OR UPPER(stock_name) LIKE '%").append(escSql(text(search).toUpperCase(Locale.ROOT))).append("%')");
-        if (!text(strategy).isBlank()) sql.append(" AND strategy_key='").append(escSql(strategy)).append("'");
-        if (!text(outcome).isBlank()) sql.append(" AND outcome='").append(escSql(outcome)).append("'");
+        List<Object> args = new ArrayList<>(List.of(user.getId()));
+        if (!text(search).isBlank()) {
+            String like = "%" + text(search).toUpperCase(Locale.ROOT) + "%";
+            sql.append(" AND (UPPER(symbol) LIKE ? OR UPPER(stock_name) LIKE ?)"); args.add(like); args.add(like);
+        }
+        if (!text(strategy).isBlank()) { sql.append(" AND strategy_key=?"); args.add(strategy); }
+        if (!text(outcome).isBlank()) { sql.append(" AND outcome=?"); args.add(outcome); }
         sql.append(" ORDER BY id DESC LIMIT ").append(limit);
-        List<Object[]> rows = em.createNativeQuery(sql.toString()).setParameter(1, user.getId()).getResultList();
+        jakarta.persistence.Query query = em.createNativeQuery(sql.toString());
+        for (int i = 0; i < args.size(); i++) query.setParameter(i + 1, args.get(i));
+        List<Object[]> rows = query.getResultList();
         List<Map<String, Object>> list = new ArrayList<>();
         String[] keys = {"tradeRef", "orderId", "createdAt", "userName", "strategyName", "tradingMode", "tradeType", "symbol", "sector", "quantity", "buyPrice", "sellPrice", "stopLoss", "trailingStopLoss", "targetPrice", "capitalUtilized", "marginUtilized", "brokerageCharges", "netProfitLoss", "outcome", "exitReason", "systemRemarks", "userRemarks"};
         for (Object[] r : rows) {
@@ -1664,7 +1722,7 @@ public class TradingController {
 
     private void journal(User user, Map<String, Object> req, String mode, String tradeType, String symbol, int qty, double buyPrice, double sellPrice, double pnl, String outcome, String exitReason, String systemRemarks) {
         try {
-            String ref = "TJ-" + user.getId() + "-" + DateUtil.today().replace("-", "") + "-" + (q("SELECT COUNT(*) FROM trading_journal") + 1);
+            String ref = "TJ-" + user.getId() + "-" + sessionDay(req).replace("-", "") + "-" + (q("SELECT COUNT(*) FROM trading_journal") + 1);
             Map<String, Object> calc = orderCalculation(req);
             BrokerageCalculator.Product product = productOf(req.get("productType"));
             String exchange = upper(req.get("exchange"), "NSE");
@@ -1717,7 +1775,9 @@ public class TradingController {
                 .setParameter(36, text(req.get("brokerOrderId")))
                 .setParameter(37, idemKey)
                 .setParameter(38, product.name())
-                .setParameter(39, textOr(req.get("signalAt"), DateUtil.now()))
+                // On the data view the trade belongs to the cut-off session, whatever the browser sent;
+                // created_at and order_placed_at keep the real time the row was written.
+                .setParameter(39, com.traderakshak.service.DataView.current().isPresent() ? sessionTime(req) : textOr(req.get("signalAt"), DateUtil.now()))
                 .setParameter(40, DateUtil.now())
                 .setParameter(41, bool(req.get("isManual")) ? 1 : 0)
                 .executeUpdate();

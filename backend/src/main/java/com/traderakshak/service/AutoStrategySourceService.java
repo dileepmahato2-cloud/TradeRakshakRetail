@@ -247,6 +247,13 @@ public class AutoStrategySourceService {
     @SuppressWarnings("unchecked")
     private Map<String, Object> rowsFrom(Map<String, Object> out, Map<String, Object> r,
                                          String listKey) {
+        // Today could not be judged: the rows are an older session's, and orders are placed from this list.
+        Object notJudged = r == null ? null : r.get("today_not_judged");
+        if (notJudged != null) {
+            r = new LinkedHashMap<>(r);
+            r.put(listKey, List.of());
+            r.put("message", notJudged);
+        }
         List<Map<String, Object>> rows = r == null ? List.of()
             : (List<Map<String, Object>>) r.getOrDefault(listKey, List.of());
         List<String> symbols = new ArrayList<>(rows.size());

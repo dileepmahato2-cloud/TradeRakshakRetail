@@ -33,6 +33,20 @@ public interface MarketDataProvider extends BrokerAdapter {
             displayName() + " does not provide an option chain.");
     }
 
+    /** Every option of these underlyings listed for one expiry, with its latest quote: thousands of contracts in a few requests. */
+    default java.util.List<BrokerModels.ListedOption> listedOptions(BrokerModels.BrokerAccount account, Collection<String> underlyings,
+                                                                    java.time.LocalDate expiry) throws BrokerModels.BrokerException {
+        throw new BrokerModels.BrokerException("LISTED-OPTIONS-UNSUPPORTED",
+            displayName() + " does not provide quotes of all listed options.");
+    }
+
+    /** The option expiries the exchange lists for an underlying now, nearest first. */
+    default java.util.List<java.time.LocalDate> optionExpiries(BrokerModels.BrokerAccount account, String underlyingSymbol)
+            throws BrokerModels.BrokerException {
+        throw new BrokerModels.BrokerException("OPTION-EXPIRIES-UNSUPPORTED",
+            displayName() + " does not provide the list of option expiries.");
+    }
+
     /**
      * Last traded price of futures and options contracts. Contracts with no price are absent from
      * the result, never zero. A broker that cannot price contracts says so rather than returning

@@ -8,7 +8,6 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
 
   return next(req).pipe(
     catchError(err => {
-      if (err.status === 403 && err.error?.error === 'PWD-001') auth.markPasswordDue();
       if (err.status !== 401 || !shouldAutoLogout(req.url)) {
         return throwError(() => err);
       }

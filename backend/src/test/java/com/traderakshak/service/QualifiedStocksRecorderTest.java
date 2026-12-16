@@ -37,6 +37,9 @@ class QualifiedStocksRecorderTest {
         assertNotNull(QualifiedStocksRecorder.unusable(live(1300, 1280), DAY, DAY.atTime(10, 2), now), "the feed stopped at 10:02");
         assertNotNull(QualifiedStocksRecorder.unusable(live(1300, 1280), DAY, null, now));
         assertNotNull(QualifiedStocksRecorder.unusable(live(0, 0), DAY, fresh, now));
+        Map<String, Object> gap = new java.util.HashMap<>(live(1300, 1280));
+        gap.put("missing_day", "2026-12-11");
+        assertTrue(QualifiedStocksRecorder.unusable(gap, DAY, fresh, now).contains("2026-12-11"), "the day before is not stored");
         Map<String, Object> yesterday = live(1300, 1280);
         yesterday.put("qualification_date", DAY.minusDays(3).toString());
         assertNotNull(QualifiedStocksRecorder.unusable(yesterday, DAY, fresh, now));

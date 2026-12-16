@@ -63,7 +63,7 @@ public class User implements UserDetails {
 
     /** Somebody else chose or has seen this password: nothing but changing it works until then. */
     @Column(name = "must_change_password") @Builder.Default
-    private boolean mustChangePassword = false;
+    private boolean mustChangePassword = false;   // information only: a password given by someone else. Nobody is forced (owner, 2026-12-14).
 
     /** Raised by the database when the password changes or the login is switched off; a token made
      *  under an older number no longer opens anything. */

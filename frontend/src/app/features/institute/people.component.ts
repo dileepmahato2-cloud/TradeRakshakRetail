@@ -37,7 +37,7 @@ type Kind = 'facilitators' | 'students' | 'mine';
 
   @if (secret(); as s) {
     <div class="card mb-4" role="status">
-      <p class="text-sm mb-2"><strong>{{ s.name }}</strong> can sign in under Training Institute. This password is shown only once; it must be changed at the first sign-in.</p>
+      <p class="text-sm mb-2"><strong>{{ s.name }}</strong> can sign in under Training Institute. This password is shown only once.</p>
       <div class="bar" style="align-items:center">
         <span class="text-sm">Username <code class="secret">{{ s.username }}</code></span>
         <span class="text-sm">Password <code class="secret">{{ s.password }}</code></span>
@@ -112,7 +112,7 @@ type Kind = 'facilitators' | 'students' | 'mine';
           <tr>
             <td>{{ r.name }}</td><td>{{ r.username }}</td><td>{{ r.email }}</td><td>{{ r.mobile || '-' }}</td>
             <td><span class="badge" [ngClass]="r.active ? 'badge-green' : 'badge-red'">{{ r.active ? 'Active' : 'Not active' }}</span>
-              @if (r.active && r.password_due) { <span class="off text-xs" title="Has not chosen an own password yet"> first sign-in due</span> }</td>
+              @if (r.active && r.password_due) { <span class="off text-xs" title="Still uses the password that was given out"> given password</span> }</td>
             @if (kind === 'facilitators') { <td>{{ r.students }}</td> } @if (kind === 'students') { <td>{{ r.facilitator || '-' }}</td> } @if (kind !== 'facilitators') { <td>{{ r.assigned_at || '-' }}</td> }
             <td>{{ r.last_active || 'Never' }}</td><td>{{ r.created_on || '-' }}</td>
             @if (canEdit()) {

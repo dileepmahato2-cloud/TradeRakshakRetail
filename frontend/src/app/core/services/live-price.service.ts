@@ -2,6 +2,7 @@ import { Injectable, NgZone, signal } from '@angular/core';
 import { ReplaySubject, Subject } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthService } from './auth.service';
+import { DataLagService } from './data-lag.service';
 
 @Injectable({ providedIn: 'root' })
 export class LivePriceService {
@@ -28,10 +29,19 @@ export class LivePriceService {
   readonly refresh$ = new Subject<any>();
   readonly connectionState = signal<'connected' | 'connecting' | 'disconnected'>('disconnected');
 
-  constructor(private auth: AuthService, private zone: NgZone) {}
+  constructor(private auth: AuthService, private zone: NgZone, private dataLag: DataLagService) {}
 
   connect(): void {
     this.refCount++;
+    // Institute logins get no live prices (SEBI 30-day rule). The server refuses the stream with 403;
+    // not opening it here only saves the retry loop. If the answer cannot be fetched, try as before.
+    this.dataLag.load().then(d => {
+      if (d?.scope === 'INSTITUTE') { this.connectionState.set('disconnected'); return; }
+      if (this.refCount > 0) this.open();
+    });
+  }
+
+  private open(): void {
     const token = this.auth.getToken();
     if (!token || this.source) return;
     this.connectionState.set('connecting');

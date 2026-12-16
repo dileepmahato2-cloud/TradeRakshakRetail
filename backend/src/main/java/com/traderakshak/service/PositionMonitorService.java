@@ -10,6 +10,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Set;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -46,10 +48,12 @@ public class PositionMonitorService {
     private final StockTrackerService tracker;
     private final BrokerageCalculator charges;
     private final TransactionTemplate tx;
+    private final DataLagService dataLag;
 
     public PositionMonitorService(AppConfigService appConfig, StockTrackerService tracker,
                                   BrokerageCalculator charges, TransactionTemplate tx,
-                                  MarketCalendarService marketCalendar) {
+                                  MarketCalendarService marketCalendar, DataLagService dataLag) {
+        this.dataLag = dataLag;
         this.appConfig = appConfig;
         this.tracker = tracker;
         this.charges = charges;
@@ -95,6 +99,27 @@ public class PositionMonitorService {
 
             List<String> symbols = open.stream().map(r -> str(r[1])).distinct().toList();
             Map<String, Double> prices = tracker.executablePrices(symbols);
+            // The scheduled sweep runs with no request, so it reads live. Positions of institute
+            // logins are judged on the close at their 30-day cut-off instead, so a stop or target
+            // never fills them at a price they may not see. (A sweep an institute login asks for
+            // is already on the delayed view.)
+            Set<Long> instituteOwners = Set.of();
+            Map<String, Double> delayed = Map.of();
+            var requestView = DataView.current();
+            // The session an exit is dated on: today, or the cut-off session for institute positions.
+            String instituteDay = requestView.map(v -> v.asOf().toString()).orElse(null);
+            if (requestView.isEmpty()) {
+                instituteOwners = dataLag.instituteUserIds(open.stream().map(r -> (long) num(r[11])).toList());
+                if (!instituteOwners.isEmpty()) {
+                    var cutoff = dataLag.cutoff(DataLagService.Scope.INSTITUTE);
+                    var cut = cutoff.cutOff();
+                    instituteDay = cutoff.asOf().toString();
+                    Map<String, Double> d = new HashMap<>();
+                    for (var e : dataLag.closesOnOrBefore(symbols.stream().map(tracker::normalizeSymbol).toList(), cut).entrySet())
+                        d.put(e.getKey(), e.getValue().price());
+                    delayed = d;
+                }
+            }
 
             for (Object[] r : open) {
                 examined++;
@@ -111,7 +136,10 @@ public class PositionMonitorService {
                 String exchange = str(r[10]).isBlank() ? "NSE" : str(r[10]);
                 long owner = (long) num(r[11]);
 
-                double price = prices.getOrDefault(tracker.normalizeSymbol(symbol), 0.0);
+                boolean onDelay = requestView.isPresent() || instituteOwners.contains(owner);
+                String day = onDelay ? instituteDay : DateUtil.today();
+                double price = (instituteOwners.contains(owner) ? delayed : prices)
+                    .getOrDefault(tracker.normalizeSymbol(symbol), 0.0);
                 if (price <= 0 || entry <= 0) continue;
 
                 double newHigh = PositionExitRules.advanceHighWater(highWater, entry, price);
@@ -123,13 +151,13 @@ public class PositionMonitorService {
                         .setParameter(1, fh).setParameter(2, fid).executeUpdate());
                 }
 
-                boolean timeExitDue = isTimeExitDue(strategy, entryDate);
+                boolean timeExitDue = isTimeExitDue(strategy, entryDate, day);
                 var d = PositionExitRules.evaluate(entry, price, newHigh,
                                                    stopPct, trailPct, targetPct, timeExitDue);
                 if (!d.exit()) continue;
 
                 Map<String, Object> result = closePosition(id, owner, symbol, qty, entry,
-                                                           d.triggerPrice(), d.reason(), exchange);
+                                                           d.triggerPrice(), d.reason(), exchange, day);
                 closed.add(result);
             }
             out.put("success", true);
@@ -156,15 +184,17 @@ public class PositionMonitorService {
      * <p>Other strategies hold until their own configured sell time and are left alone; returning
      * false for them means this monitor only ever applies price rules to them, never a clock.
      */
-    private boolean isTimeExitDue(String strategyKey, String entryDate) {
+    /** @param day the session the position is judged in: today, or the cut-off session for institute positions */
+    private boolean isTimeExitDue(String strategyKey, String entryDate, String day) {
         if (!"volbreakout".equalsIgnoreCase(strategyKey == null ? "" : strategyKey)) return false;
         if (entryDate == null || entryDate.isBlank()) return false;
-        if (entryDate.compareTo(DateUtil.today()) >= 0) return false;
+        if (entryDate.compareTo(day) >= 0) return false;
         try {
+            // A later session exists up to the judged day, never past it (an institute position must not see newer candles).
             Object later = em.createNativeQuery(
                 "SELECT COUNT(*) FROM broker_market_candles WHERE UPPER(COALESCE(candle_mode,''))='DAILY' "
-              + "AND trade_date > ? AND close > 0 LIMIT 1")
-                .setParameter(1, entryDate).getSingleResult();
+              + "AND trade_date > ? AND trade_date <= ? AND close > 0 LIMIT 1")
+                .setParameter(1, entryDate).setParameter(2, day).getSingleResult();
             return later instanceof Number n && n.longValue() > 0;
         } catch (Exception e) {
             // Unknown means not due. Closing a position because a query failed would be the worst
@@ -182,7 +212,7 @@ public class PositionMonitorService {
      */
     private Map<String, Object> closePosition(long id, long userId, String symbol, int qty,
                                               double entry, double exitPrice,
-                                              PositionExitRules.Reason reason, String exchange) {
+                                              PositionExitRules.Reason reason, String exchange, String exitDay) {
         double gross = Math.round((exitPrice - entry) * qty * 100.0) / 100.0;
         var c = charges.roundTrip(BrokerageCalculator.Product.DELIVERY, exchange,
                                   entry, exitPrice, qty);
@@ -195,7 +225,7 @@ public class PositionMonitorService {
             "UPDATE paper_trades SET exit_price=?, exit_date=?, exit_type=?, exit_reason=?, "
           + "gross_pnl=?, total_charges=?, pnl=?, pnl_pct=?, status='closed' WHERE id=?")
             .setParameter(1, exitPrice)
-            .setParameter(2, DateUtil.today())
+            .setParameter(2, exitDay)
             .setParameter(3, reason.name())
             .setParameter(4, reason.name())
             .setParameter(5, gross)

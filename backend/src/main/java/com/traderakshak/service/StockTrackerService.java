@@ -3648,6 +3648,7 @@ public class StockTrackerService {
         // whoever reads them next.
         entryFunnel.set(new int[FUNNEL_SLOTS]);
         pendingSymbols.set(Map.of());
+        noLiveQuotes.set(false);
         // Same reason as the funnel: a pooled thread would otherwise serve the previous run's
         // rejections to whoever asked next.
         screenedRows.set(new ArrayList<>());
@@ -3689,6 +3690,7 @@ public class StockTrackerService {
             ? liveSessionBars(rows.stream().map(r -> String.valueOf(r[0])).toList(), asOf)
             : Map.of();
         boolean liveScreen = !liveNow.isEmpty();
+        noLiveQuotes.set(liveOverlayWillApply && !liveScreen);
 
         // ------------------------------------------------------------------ IDENTIFICATION
         // Price-only tests first, so the (heavier) history load runs for survivors only. The order
@@ -4841,6 +4843,28 @@ public class StockTrackerService {
         rows.add(r);
     }
 
+    /** The last screen should have judged today but found no quote of today, so its rows are the stored session's. */
+    private final ThreadLocal<Boolean> noLiveQuotes = ThreadLocal.withInitial(() -> false);
+
+    /**
+     * Why a screen asked for today could not judge it; null when it did.
+     *
+     * <p>On 14 Dec 2026 the stored prices of the 11th were incomplete. The screen went back to the
+     * 4th, today's quotes were not laid over a day that old, and the answer still said "today".
+     *
+     * @param judged       the stored session the screen stood on
+     * @param newestStored the newest session with any daily candle, complete or not
+     */
+    static String whyTodayWasNotJudged(String judged, String newestStored, String today, boolean noQuotes) {
+        if (!judged.equals(newestStored)) {
+            if (newestStored != null && newestStored.compareTo(today) >= 0)
+                return "Only part of today's daily prices is stored so far, so today cannot be judged yet.";
+            return "The daily prices of " + newestStored + " are incomplete, so today cannot be judged. "
+                + "Fetch the missing days on the Data page; the list then appears by itself.";
+        }
+        return noQuotes ? "No live prices have been received today, so today cannot be judged." : null;
+    }
+
     private final ThreadLocal<int[]> entryFunnel =
         ThreadLocal.withInitial(() -> new int[FUNNEL_SLOTS]);
 
@@ -5353,14 +5377,8 @@ public class StockTrackerService {
             // in the loop reads the same result.
             Map<String, List<DayBar>> gaps = gapSessionBars();
             for (Map.Entry<String, List<DayBar>> e : gaps.entrySet()) {
-                List<DayBar> add = new ArrayList<>();
-                for (DayBar g : e.getValue()) {
-                    if (g.date().compareTo(from) >= 0 && g.date().compareTo(asOf) <= 0) add.add(g);
-                }
-                if (add.isEmpty()) continue;
-                List<DayBar> series = out.computeIfAbsent(e.getKey(), k -> new ArrayList<>());
-                series.addAll(add);
-                series.sort((x, y) -> y.date().compareTo(x.date()));   // newest first
+                List<DayBar> merged = withFoldedDays(out.get(e.getKey()), e.getValue(), from, asOf);
+                if (!merged.isEmpty()) out.put(e.getKey(), merged);
             }
         } catch (Exception e) {
             log.debug("Daily bars up to {} failed: {}", asOf, e.getMessage());
@@ -5370,6 +5388,26 @@ public class StockTrackerService {
         // must not become the answer every other caller gets for the next half minute.
         // The cache keeps its own map; the caller gets one it may change freely.
         dailyBarsCache.set(new Object[]{cacheKey, System.currentTimeMillis(), new HashMap<>(out)});
+        return out;
+    }
+
+    /**
+     * A stock's daily bars plus the folded ones for the days it has none, newest first.
+     *
+     * <p>A day is folded when the MARKET lacks it (fewer than 2,000 daily bars), which is not to say
+     * this stock does: after a fetch of the 1,300 uploaded stocks only, each had its official bar and
+     * got the folded one beside it. One session counted twice moves the RSI, every average, and
+     * "the session before": on 8 December 2026 five stocks were judged against that same day.
+     */
+    static List<DayBar> withFoldedDays(List<DayBar> daily, List<DayBar> folded, String from, String asOf) {
+        List<DayBar> out = daily == null ? new ArrayList<>() : new ArrayList<>(daily);
+        Set<String> have = new HashSet<>();
+        for (DayBar d : out) have.add(d.date());
+        boolean added = false;
+        for (DayBar g : folded) {
+            if (g.date().compareTo(from) >= 0 && g.date().compareTo(asOf) <= 0 && have.add(g.date())) added |= out.add(g);
+        }
+        if (added) out.sort((x, y) -> y.date().compareTo(x.date()));
         return out;
     }
 
@@ -5859,6 +5897,7 @@ public class StockTrackerService {
             int[] asOfFunnel = entryFunnel.get().clone();
             // Which moment this answer describes. Snapshotted with the funnel, for the same reason.
             int[] asOfBasis = priceBasisCounts.get().clone();
+            boolean asOfNoQuotes = noLiveQuotes.get();
             out.put("session_basis", isCutoffBasisEnabled() ? "CUTOFF" : "CLOSE");
             out.put("cutoff_time", getTop10LockTime());
             out.put("judged_at_cutoff", asOfBasis[0]);
@@ -6125,8 +6164,19 @@ public class StockTrackerService {
             // Worth stating plainly: with it on, the volume in every row is a RUNNING total and
             // a stock can qualify at 14:00 that did not at 10:00, which is correct but only
             // makes sense to a reader who knows the session is still open.
-            boolean liveSession = forcedIdx < 0 && todaySessionStarted()
+            // Only when the rows really are today's: every reader of evaluating_session, the 15:15
+            // freeze first of all, takes it as the date these rows belong to.
+            boolean todayRunning = sessionOverride.get() == null && todaySessionStarted()
                 && newestStored != null && newestStored.compareTo(DateUtil.today()) < 0;
+            String storedUpTo = todayRunning ? newestStoredSession() : null;
+            String notJudged = !todayRunning ? null
+                : whyTodayWasNotJudged(asOf, storedUpTo, DateUtil.today(), asOfNoQuotes);
+            boolean liveSession = todayRunning && notJudged == null;
+            if (notJudged != null && useNewestSession) {
+                out.put("today_not_judged", notJudged);
+                if (!asOf.equals(storedUpTo) && storedUpTo != null && storedUpTo.compareTo(DateUtil.today()) < 0)
+                    out.put("missing_day", storedUpTo);
+            }
             out.put("live_session", liveSession);
             out.put("evaluating_session", liveSession ? DateUtil.today() : asOf);
             out.put("sessions_behind", days.size() - 1 - days.indexOf(asOf));
@@ -7011,6 +7061,16 @@ public class StockTrackerService {
             screenOnly.remove();
         }
 
+        // This list is today's and nothing else: the panel shows it as today's, and the 15:15
+        // freeze stores it as today's. The stored session's rows are not an answer to it.
+        if (out.get("today_not_judged") != null) {
+            for (String k : List.of("entry_funnel", "pipeline", "screened_stocks", "pending_count", "pending_breakdown",
+                    "evaluated_count", "rejected_count", "avg_return_pct")) out.remove(k);
+            out.put("top10", List.of());
+            out.put("qualifying_count", 0);
+            out.put("message", out.get("today_not_judged"));
+        }
+
         if (rankByRs) {
             Object pre = out.get("top10");
             if (pre instanceof List<?> all && !all.isEmpty()) {
@@ -7592,7 +7652,9 @@ public class StockTrackerService {
         out.put("strategies", each);
         out.put("count", stored);
         out.put("message", "Finalized " + stored + " row(s) across "
-            + each.size() + " strategies. Each section's list is stored separately.");
+            + each.size() + " strategies. Each section's list is stored separately."
+            + each.stream().filter(r -> !Boolean.TRUE.equals(r.get("success")) && r.get("message") != null)
+                .map(r -> " " + r.get("message")).distinct().collect(Collectors.joining()));
         return out;
     }
 
@@ -7619,6 +7681,17 @@ public class StockTrackerService {
                 uid, inst, 0, false, STRATEGY_VOLUME.equals(strategy) ? Boolean.FALSE : null);
             List<Map<String, Object>> all =
                 (List<Map<String, Object>>) panel.getOrDefault("top10", List.of());
+            // Nothing is stored for a day that could not be judged: rows of an older session
+            // under today's date would be tomorrow's positions.
+            if (panel.get("today_not_judged") != null) {
+                out.put("success", false);
+                out.put("trade_date", DateUtil.today());
+                out.put("count", 0);
+                out.put("prices_are_current", false);
+                out.put("message", panel.get("today_not_judged"));
+                log.warn("[VolBreakout] {} not finalized for {}: {}", strategy, DateUtil.today(), panel.get("today_not_judged"));
+                return out;
+            }
             // evaluating_session, not as_of.
             //
             // as_of is the newest session with STORED daily bars. During a live session that is
@@ -9403,6 +9476,13 @@ public class StockTrackerService {
     public Map<String, PricePoint> executablePricePoints(List<String> symbols) {
         Map<String, PricePoint> out = new HashMap<>();
         if (symbols == null || symbols.isEmpty()) return out;
+        var lagged = DataView.current();
+        if (lagged.isPresent()) {
+            // Institute request: the close on or before the 30-day cut-off, never a newer price.
+            for (var e : delayedCloses(lagged.get(), symbols).entrySet())
+                out.put(e.getKey(), new PricePoint(e.getValue().price(), e.getValue().tradeDate(), "DELAYED_CLOSE"));
+            return out;
+        }
         String today = DateUtil.today();
         boolean feedLiveToday = isQuoteFeedFreshToday();
 
@@ -9455,6 +9535,13 @@ public class StockTrackerService {
      * show the date with it - a price without its session is how a four-day-old close came to be
      * labelled CURRENT.
      */
+    /** Delayed closes keyed by {@link #normalizeSymbol}, the key every price map here uses. */
+    private Map<String, DataView.Close> delayedCloses(DataView.Lagged view, List<String> symbols) {
+        if (symbols == null || symbols.isEmpty()) return Map.of();
+        List<String> keys = symbols.stream().map(this::normalizeSymbol).filter(x -> !x.isBlank()).distinct().toList();
+        return keys.isEmpty() ? Map.of() : view.closes(keys);
+    }
+
     public Map<String, Double> executablePrices(List<String> symbols) {
         Map<String, Double> out = new HashMap<>();
         for (Map.Entry<String, PricePoint> e : executablePricePoints(symbols).entrySet()) {
@@ -9467,6 +9554,7 @@ public class StockTrackerService {
     private Map<String, Double> liveCurrentPrices(List<String> symbols) {
         Map<String, Double> out = new HashMap<>();
         if (symbols == null || symbols.isEmpty()) return out;
+        if (DataView.current().isPresent()) return out;   // no live quote on an institute request
         List<String> aliases = symbols.stream()
             .map(this::normalizeSymbol).filter(s -> !s.isBlank()).distinct().toList();
         try {
@@ -15038,7 +15126,8 @@ public class StockTrackerService {
                  + "Total Sell Qty,Generated Date & Time\n");
 
         if (rows.isEmpty()) {
-            csv.append("No stock met the entry test on the last completed session. That is a "
+            csv.append(panel.get("today_not_judged") != null ? csvQuote(panel.get("today_not_judged")) + "\n"
+                : "No stock met the entry test on the last completed session. That is a "
                      + "normal outcome, not a fault.\n");
         }
         int rank = 0;
@@ -15832,6 +15921,12 @@ public class StockTrackerService {
      */
     public Map<String, Double> resolveCurrentPricesBatch(List<String> symbols, Long institutionId) {
         Map<String, Double> prices = new LinkedHashMap<>();
+        var lagged = DataView.current();
+        if (lagged.isPresent()) {
+            // Institute request: before the cache, so a delayed answer is never cached for a live caller.
+            for (var e : delayedCloses(lagged.get(), symbols).entrySet()) prices.put(e.getKey(), e.getValue().price());
+            return prices;
+        }
         List<String> normalized = symbols.stream()
             .map(this::normalizeSymbol).filter(s -> !s.isBlank()).distinct().toList();
         if (normalized.isEmpty()) return prices;
