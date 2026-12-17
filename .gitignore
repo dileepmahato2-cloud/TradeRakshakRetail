@@ -66,3 +66,6 @@ failsafe-reports/
 # Local dependency/cache folders
 /mvn_home/
 .mvn/timing.properties
+
+# Built by tools/make-release.sh (jar, scripts and zip); rebuilt from source, never committed
+release/
