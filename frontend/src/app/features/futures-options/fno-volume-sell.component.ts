@@ -22,7 +22,7 @@ const STRICT_FILTERS: { key: string; label: string }[] = [
 ];
 
 /**
- * Future & Option > F&O Volume Sell Signals: one list of F&O stocks that meet all four conditions,
+ * Future & Option > F&O Volume: one list of F&O stocks that meet all four conditions,
  * volume above the 20-day average and above yesterday, price below yesterday's close, and Stoch RSI
  * (14, 28, 3, 3) %K and %D both above 80 on the latest completed candle.
  *
@@ -109,14 +109,8 @@ const STRICT_FILTERS: { key: string; label: string }[] = [
   <div class="card" style="padding:14px;">
     <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:8px;">
       <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
-        <span class="section-title">F&amp;O Volume Sell Signals</span>
-        <div class="chips">
-          <span class="lbl">Stoch RSI candle</span>
-          <button type="button" class="chip" [class.on]="timeframe === '60'" (click)="setTimeframe('60')"
-                  title="09:15-10:15, 10:15-11:15 ... 15:15-15:30. A new signal can appear during the day.">1 hour</button>
-          <button type="button" class="chip" [class.on]="timeframe === 'DAILY'" (click)="setTimeframe('DAILY')"
-                  title="During the market the latest completed daily candle is the previous session's; today's counts after the close.">Daily</button>
-        </div>
+        <span class="section-title">F&amp;O Volume</span>
+        <span style="font-size:10.5px; color:var(--text-muted);" title="During the market the latest completed daily candle is the previous session's; today's counts after the close.">Stoch RSI on the Daily candle</span>
       </div>
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
         <select class="fno-select" [ngModel]="date" (ngModelChange)="pickDate($event)" aria-label="Trading day"
@@ -130,6 +124,7 @@ const STRICT_FILTERS: { key: string; label: string }[] = [
       </div>
     </div>
 
+    <div class="note" style="font-size:10.5px; margin-bottom:8px;">For education only: the list describes volume, price and momentum. It is not a buy or sell recommendation.</div>
     <div class="rule strip" style="margin-bottom:10px;">
       <span>Volume &gt; 20-day average</span><i>and</i><span>Volume &gt; yesterday</span><i>and</i>
       <span>Price &lt; yesterday's close</span><i>and</i><span>Stoch RSI (14, 28, 3, 3) %K and %D both above 80</span>
@@ -195,7 +190,7 @@ const STRICT_FILTERS: { key: string; label: string }[] = [
       @if (marketNote) { <div style="font-size:10px; color:var(--tx-fbbf24, #fbbf24); margin-bottom:2px;">{{ marketNote }}</div> }
 
       <div class="rwd-scroll" style="margin-top:6px;" #tableScroll>
-        <table style="width:100%; border-collapse:collapse; min-width:2240px;">
+        <table style="width:100%; border-collapse:collapse; min-width:1500px;">
           <thead><tr>
             <th class="tbl-hdr" style="width:22px;"></th>
             @for (c of fnoCols; track c.key) {
@@ -209,7 +204,7 @@ const STRICT_FILTERS: { key: string; label: string }[] = [
             @for (r of fnoRows; track r.symbol) {
               <tr>
                 <td class="tbl-cell exp" (click)="toggleRow(r.symbol)" [attr.aria-expanded]="open.has(r.symbol)"
-                    [title]="open.has(r.symbol) ? 'Hide details' : 'Checklist, trade plan and PE suggestion'">{{ open.has(r.symbol) ? '▾' : '▸' }}</td>
+                    [title]="open.has(r.symbol) ? 'Hide details' : 'Checklist'">{{ open.has(r.symbol) ? '▾' : '▸' }}</td>
                 <td class="tbl-cell" style="color:var(--text); font-weight:700;">{{ r.symbol }}</td>
                 <td class="tbl-cell co" style="color:var(--text-2);" [title]="r.company_name || ''">{{ r.company_name || '-' }}</td>
                 <td class="tbl-cell" style="color:var(--text-2);">{{ r.sector || '-' }}</td>
@@ -228,7 +223,7 @@ const STRICT_FILTERS: { key: string; label: string }[] = [
                   @if (r.buildup) {
                     <span class="tag" [ngClass]="r.buildup" [title]="r.buildup_note || ''">
                       @if (r.buildup === 'SHORT_COVERING') { <span aria-hidden="true">⚠</span> }
-                      {{ r.buildup_label }}@if (r.buildup === 'SHORT_COVERING') { <span style="font-weight:600;">&middot; against sell</span> }
+                      {{ r.buildup_label }}@if (r.buildup === 'SHORT_COVERING') { <span style="font-weight:600;">&middot; price rising</span> }
                     </span><span class="bd">{{ buildupDetail(r) }}</span>
                   } @else { <span style="color:var(--text-faint);">-</span> }
                 </td>
@@ -241,21 +236,6 @@ const STRICT_FILTERS: { key: string; label: string }[] = [
                     <span class="score">{{ r.score }} <span class="b" [ngClass]="r.score_label">{{ r.score_label }}</span></span>
                   } @else { <span style="color:var(--text-faint);" title="No score was recorded for this signal">-</span> }
                 </td>
-                <td class="tbl-cell" style="text-align:right; color:var(--text);">{{ r.strike ?? '-' }}</td>
-                <td class="tbl-cell" style="color:var(--text-2);">{{ r.option_type || 'PE' }}</td>
-                <td class="tbl-cell" style="color:var(--text-2);" [title]="r.trading_days_left != null ? r.trading_days_left + ' trading days left' : ''">{{ r.expiry || '-' }}</td>
-                <td class="tbl-cell" style="text-align:right;" [title]="r.option_status || ''">
-                  @if (r.premium != null) { {{ r.premium | number:'1.2-2' }} } @else { <span style="color:var(--text-faint);">-</span> }
-                </td>
-                <td class="tbl-cell" style="text-align:right; color:var(--text-2);">{{ r.lot_size ?? '-' }}</td>
-                <td class="tbl-cell" style="text-align:right;" [title]="r.option_status || ''">
-                  @if (r.oi != null) { {{ fmtVol(r.oi) }} } @else { <span style="color:var(--text-faint);">-</span> }
-                </td>
-                @if (!fno.live) {
-                  <td class="tbl-cell" [title]="r.outcome_date ? 'On ' + r.outcome_date + ' at ' + r.outcome_price : ''">
-                    {{ outcomeLabel(r.outcome) }}@if (r.outcome_r != null) { <span [class.up]="r.outcome_r > 0" [class.down]="r.outcome_r < 0"> {{ r.outcome_r > 0 ? '+' : '' }}{{ r.outcome_r }}R</span> }
-                  </td>
-                }
               </tr>
               @if (open.has(r.symbol)) {
                 <tr><td [attr.colspan]="fnoCols.length + 1" class="detail">
@@ -279,47 +259,6 @@ const STRICT_FILTERS: { key: string; label: string }[] = [
                         <div style="font-size:11px; color:var(--text-faint);">No checklist was recorded for this signal.</div>
                       }
                     </div>
-                    <div>
-                      <div class="h">Trade plan (underlying, short)</div>
-                      @if (r.plan?.stop_loss != null) {
-                        <div style="font-size:11.5px; color:var(--text); margin-bottom:10px;">
-                          Entry <b>{{ r.plan.entry | number:'1.2-2' }}</b> &middot;
-                          SL <b class="down">{{ r.plan.stop_loss | number:'1.2-2' }}</b> <span style="color:var(--text-faint);">({{ r.plan.stop_basis }})</span> &middot;
-                          Target <b class="up">{{ r.plan.target | number:'1.2-2' }}</b>
-                          @if (r.vwap != null) { <span style="color:var(--text-faint);"> &middot; VWAP {{ r.vwap | number:'1.2-2' }}</span> }
-                        </div>
-                      } @else {
-                        <div style="font-size:11px; color:var(--text-faint); margin-bottom:10px;">{{ r.plan?.stop_basis || 'No plan recorded.' }}</div>
-                      }
-                      <div class="h">PE buy suggestion</div>
-                      @if (r.pe_suggestions?.length) {
-                        <div class="rwd-scroll">
-                          <table class="mini" style="border-collapse:collapse; width:100%; min-width:560px;">
-                            <thead><tr><th>Strike</th><th>Expiry</th><th>LTP</th><th>Delta</th><th>IV %ile</th><th>OI chg</th><th>Entry</th><th>SL</th><th>Target</th><th>Score</th></tr></thead>
-                            <tbody>
-                              @for (p of r.pe_suggestions; track p.strike) {
-                                <tr>
-                                  <td style="font-weight:800; color:var(--text);">{{ p.strike }} PE</td>
-                                  <td>{{ p.expiry }}</td>
-                                  <td>{{ p.ltp | number:'1.2-2' }}</td>
-                                  <td>{{ p.delta != null ? (p.delta | number:'1.2-2') : '-' }}</td>
-                                  <td [title]="p.iv != null ? 'IV ' + p.iv : ''">{{ p.iv_percentile ?? 'n/a' }}</td>
-                                  <td>{{ p.oi_change != null ? fmtSigned(p.oi_change) : '-' }}</td>
-                                  <td>{{ p.entry | number:'1.2-2' }}</td>
-                                  <td class="down">{{ p.stop_loss != null ? (p.stop_loss | number:'1.2-2') : '-' }}</td>
-                                  <td class="up">{{ p.target != null ? (p.target | number:'1.2-2') : '-' }}</td>
-                                  <td>{{ p.score }}</td>
-                                </tr>
-                                <tr><td colspan="10" style="text-align:left; white-space:normal; color:var(--text-faint); font-size:10px;">{{ (p.reasons || []).join(' · ') }}</td></tr>
-                              }
-                            </tbody>
-                          </table>
-                        </div>
-                        <div style="font-size:10px; color:var(--text-faint); margin-top:4px;">Premium SL and target follow the underlying levels through delta (approximate).</div>
-                      }
-                      @if (r.pe_note) { <div style="font-size:10.5px; color:var(--text-muted); margin-top:4px;">{{ r.pe_note }}</div> }
-                      <div class="disc">For analysis only, not investment advice.</div>
-                    </div>
                   </div>
                   </div>
                 </td></tr>
@@ -337,68 +276,20 @@ const STRICT_FILTERS: { key: string; label: string }[] = [
       <div style="font-size:10px; color:var(--text-faint); margin-top:6px; line-height:1.6;">
         Volume Ratio = cumulative volume / 20-day average. Signal Time is the first check at which all four held.
         @if (v.live) { "Earlier today": all four held at that time but no longer do. }
-        @if (fnoHasOptionGaps) { A dash in Premium, OI or Score: hover Premium for the reason. }
+        @if (fnoHasOptionGaps) { A dash in Score: no score was recorded. }
         For analysis only, not investment advice.
       </div>
     }
   </div>
 
-  <!-- Win-rate tracking -->
-  <div class="card" style="padding:14px; margin-top:14px;">
-    <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:8px;">
-      <span class="section-title">Win rate: does each addition help?</span>
-      <div class="chips">
-        <button type="button" class="chip" [class.on]="statsMode === 'live'" (click)="loadStats()">Stored signals</button>
-        <span class="lbl" style="margin-left:6px;">Backtest last</span>
-        <select class="fno-select" [(ngModel)]="btDays">
-          @for (d of [20, 40, 60, 120, 250]; track d) { <option [ngValue]="d">{{ d }} sessions</option> }
-        </select>
-        <button type="button" class="chip" [class.on]="statsMode === 'backtest'" (click)="runBacktest()" [disabled]="statsLoading">
-          {{ statsLoading && statsMode === 'backtest' ? 'Running...' : 'Run backtest' }}</button>
-      </div>
-    </div>
-    @if (statsError) { <div class="note note-warn" style="font-size:11px;">{{ statsError }}</div> }
-    @if (stats) {
-      <div style="font-size:10.5px; color:var(--text-muted); margin-bottom:6px;">
-        @if (statsMode === 'backtest') {
-          Backtest {{ stats.from }} &ndash; {{ stats.to }} &middot; {{ stats.sessions }} sessions &middot; {{ stats.signals }} signals
-        } @else {
-          {{ stats.source }}@if (stats.from) { &middot; {{ stats.from }} &ndash; {{ stats.to }} }
-        }
-      </div>
-      <div class="rwd-scroll">
-        <table class="mini" style="border-collapse:collapse; width:100%; min-width:760px;">
-          <thead><tr><th>Group</th><th>Signals</th><th>Decided</th><th>Open</th><th>Target</th><th>SL</th><th>Time exit</th><th>Win rate</th><th>vs all</th><th>Expectancy</th></tr></thead>
-          <tbody>
-            @for (g of statsGroups; track g.key) {
-              <tr [style.font-weight]="g.key === 'ALL' ? 800 : 400">
-                <td style="color:var(--text);">{{ g.group }}</td>
-                <td>{{ g.signals }}</td><td>{{ g.decided }}</td><td>{{ g.open }}</td>
-                <td>{{ g.target_hit }}</td><td>{{ g.sl_hit }}</td><td>{{ g.time_exit }}</td>
-                <td>{{ g.win_rate != null ? g.win_rate + '%' : '-' }}</td>
-                <td [class.up]="vsBase(g) > 0" [class.down]="vsBase(g) < 0">{{ g.key === 'ALL' || vsBase(g) == null ? '' : ((vsBase(g)! > 0 ? '+' : '') + vsBase(g) + ' pts') }}</td>
-                <td [class.up]="g.expectancy_r > 0" [class.down]="g.expectancy_r < 0">{{ g.expectancy_r != null ? g.expectancy_r + 'R' : '-' }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-      <div style="font-size:10px; color:var(--text-faint); margin-top:6px; line-height:1.55;">{{ stats.note }}</div>
-      @if (statsMode === 'backtest' && stats.not_in_backtest?.length) {
-        <div style="font-size:10px; color:var(--tx-fbbf24, #fbbf24); margin-top:4px;">Not judged in the backtest (no history stored): {{ stats.not_in_backtest.join(', ') }}.</div>
-      }
-      <div class="disc">Past results do not guarantee future results. For analysis only, not investment advice.</div>
-    } @else if (!statsLoading) {
-      <div style="font-size:11px; color:var(--text-muted);">Pick "Stored signals" for the outcomes of the stored days, or run a backtest on daily candles.</div>
-    }
-  </div>
+  <!-- The win-rate card (target / SL outcomes) was taken off the screen on 2026-12-16: education only, no trade plans. The server side is kept. -->
 </div>
 
 @if (details) {
   <div class="modal" (click)="details = false">
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="fnoRules" (click)="$event.stopPropagation()">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:12px;">
-        <h3 id="fnoRules">F&amp;O Volume Sell Signals: Strategy Details</h3>
+        <h3 id="fnoRules">F&amp;O Volume: Strategy Details</h3>
         <button type="button" class="btn-outline" style="font-size:11px; padding:5px 16px;" (click)="details = false">Close</button>
       </div>
       <div class="rule">
@@ -415,7 +306,7 @@ const STRICT_FILTERS: { key: string; label: string }[] = [
       <h4>When it is checked</h4>
       <ul>
         <li>Every minute from 09:15. The first signal of a stock each day is stored with its time, price and volume.</li>
-        <li>Volume and price are live. Stoch RSI is read on the latest completed candle only, 1 hour or Daily as chosen above the list.</li>
+        <li>Volume and price are live. Stoch RSI is read on the latest completed daily candle only.</li>
         <li>14 is the RSI length, 28 the stochastic length, and the two 3s smooth %K and %D. Exactly 80 is not above 80.</li>
       </ul>
       <h4>OI Buildup column</h4>
@@ -424,21 +315,20 @@ const STRICT_FILTERS: { key: string; label: string }[] = [
         <li>Short buildup: price down, OI up</li>
         <li>Long unwinding: price down, OI down</li>
         <li>Long buildup: price up, OI up</li>
-        <li>Short covering: price up, OI down (against a sell)</li>
+        <li>Short covering: price up, OI down</li>
         <li>Neutral: OI moved too little to say</li>
       </ul>
-      <h4>Option shown beside a signal</h4>
-      <div>The first PUT strike below the price, current-month expiry; next month when fewer than 5 trading days are left.</div>
       <h4>Score and Strict mode</h4>
-      <div>The score, checklist and PE suggestion describe a signal. Signals are hidden only when you turn on Strict mode.</div>
-      <div class="disc">For analysis only, not investment advice.</div>
+      <div>The score and checklist describe a stock on the list. Stocks are hidden only when you turn on Strict mode.</div>
+      <div class="disc">For education only. Not a buy or sell recommendation, and TradeRakshak is not a SEBI-registered adviser.</div>
     </div>
   </div>
 }
   `
 })
 export class FnoVolumeSellComponent implements OnInit, OnDestroy {
-  timeframe: '60' | 'DAILY' = '60';
+  /** Daily only since 2026-12-16 (owner removed the 1 hour choice). */
+  timeframe: '60' | 'DAILY' = 'DAILY';
   /** The trading day on screen; {@link picked} says whether the user chose it. */
   date = '';
   picked = false;
@@ -477,24 +367,19 @@ export class FnoVolumeSellComponent implements OnInit, OnDestroy {
   get fnoCols(): { key: string; label: string; right?: boolean; title?: string }[] {
     const now = !this.fno || this.fno.date === this.fno.today;
     return [
-      { key: 'symbol', label: 'Stock Symbol' }, { key: 'company_name', label: 'Company Name' }, { key: 'sector', label: 'Sector' },
-      { key: 'price', label: now ? 'Current Price' : 'Price at Signal', right: true },
-      { key: 'prev_close', label: 'Previous Day Close', right: true }, { key: 'change_pct', label: '% Change', right: true },
-      { key: 'volume', label: now ? "Today's Cumulative Volume" : 'Cumulative Volume at Signal', right: true },
-      { key: 'avg_volume_20', label: '20-Day Avg Volume', right: true, title: 'Average of the previous 20 full sessions; the signal day is not included' },
-      { key: 'prev_volume', label: "Yesterday's Volume", right: true, title: 'The full volume of the session before the signal day' },
-      { key: 'volume_ratio', label: 'Volume Ratio', right: true },
-      { key: 'stoch_k', label: 'Stoch RSI %K', right: true, title: 'On the latest completed candle at the signal' },
-      { key: 'stoch_d', label: 'Stoch RSI %D', right: true, title: 'On the latest completed candle at the signal' },
-      { key: 'status', label: '%K and %D above 80' }, { key: 'signal_at', label: 'Signal Time' },
-      { key: 'buildup', label: 'OI Buildup Details', title: 'From the near-month future: price change and OI change vs the previous session' },
-      { key: 'fut_oi_change_pct', label: 'Fut OI Chg %', right: true, title: 'Sort by futures OI change %' },
-      { key: 'score', label: 'Score', title: 'Confidence 0-100: a signal is 50, confirmations add, penalties subtract' },
-      { key: 'strike', label: 'OTM Strike', right: true },
-      { key: 'option_type', label: 'Option Type' }, { key: 'expiry', label: 'Expiry' },
-      { key: 'premium', label: 'Premium (LTP)', right: true, title: now ? '' : 'As stored within minutes of the signal' },
-      { key: 'lot_size', label: 'Lot Size', right: true }, { key: 'oi', label: 'OI', right: true },
-      ...(this.fno?.live ? [] : [{ key: 'outcome_r', label: 'Outcome', title: 'Target hit, SL hit or time exit, in R' }]),
+      { key: 'symbol', label: 'Stock' }, { key: 'company_name', label: 'Company' }, { key: 'sector', label: 'Sector' },
+      { key: 'price', label: 'Price', right: true, title: now ? 'Current price' : 'Price at the signal' },
+      { key: 'prev_close', label: 'Prev Close', right: true, title: "Previous day's close" }, { key: 'change_pct', label: 'Chg %', right: true, title: '% change' },
+      { key: 'volume', label: 'Vol', right: true, title: now ? "Today's cumulative volume" : 'Cumulative volume at the signal' },
+      { key: 'avg_volume_20', label: '20D Avg Vol', right: true, title: 'Average of the previous 20 full sessions; the signal day is not included' },
+      { key: 'prev_volume', label: 'Prev Vol', right: true, title: 'The full volume of the session before the signal day' },
+      { key: 'volume_ratio', label: 'Vol Ratio', right: true, title: 'Cumulative volume / 20-day average' },
+      { key: 'stoch_k', label: '%K', right: true, title: 'Stoch RSI %K on the latest completed candle at the signal' },
+      { key: 'stoch_d', label: '%D', right: true, title: 'Stoch RSI %D on the latest completed candle at the signal' },
+      { key: 'status', label: 'K&D>80', title: '%K and %D above 80' }, { key: 'signal_at', label: 'Time', title: 'Signal time' },
+      { key: 'buildup', label: 'OI Build-up', title: 'From the near-month future: price change and OI change vs the previous session' },
+      { key: 'fut_oi_change_pct', label: 'Fut OI Chg %', right: true, title: 'Futures OI change %' },
+      { key: 'score', label: 'Score', title: 'Confidence 0-100: a listing is 50, confirmations add, penalties subtract' },
     ];
   }
 
@@ -579,7 +464,7 @@ export class FnoVolumeSellComponent implements OnInit, OnDestroy {
   }
 
   private restore(): void {
-    try { if (localStorage.getItem(TF_KEY) === 'DAILY') this.timeframe = 'DAILY'; } catch { /* storage blocked: 1 hour */ }
+
     try {
       const s = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
       if (!s) return;
@@ -633,7 +518,7 @@ export class FnoVolumeSellComponent implements OnInit, OnDestroy {
       error: e => {
         if (id !== this.fnoRequest) return;
         this.fnoLoading = false;
-        this.fnoError = e?.error?.message || 'F&O Volume Sell Signals could not be loaded.';
+        this.fnoError = e?.error?.message || 'F&O Volume could not be loaded.';
       }
     });
   }

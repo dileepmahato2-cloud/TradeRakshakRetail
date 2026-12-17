@@ -581,3 +581,81 @@ main h1:first-of-type {
   .app-topbar .session-chip { display: none !important; }
   .app-topbar > .ml-auto { min-width: 0; gap: .375rem; }
 }
+
+/* ============================================================================
+   Compact layout (2026-12-16, owner: "compact, professional, like a trading terminal").
+   Spacing and sizing only - no screen's markup or logic changes. Every page in the app area
+   gets the same card padding, the same page-title size, shorter table rows, and buttons and
+   inputs of one height so toolbars and forms line up. Scoped to <main>, so the sign-in page
+   and the sidebar keep their own proportions. Inline styles in a component still win.
+   ========================================================================== */
+:root { --gap-page: 12px; --pad-card: 12px; --title-size: 1.2rem; --ctl-h: 32px; }
+
+/* Page area: one padding, and the large Tailwind paddings and gaps used as page wrappers and
+   card bodies (p-6 x63, sm:p-6 x29, mb-6 x32 ...) come down to the terminal spacing. */
+main .p-8, main .p-6, main .sm\:p-6, main .sm\:p-8, main .md\:p-6 { padding: var(--pad-card); }
+main .p-5, main .sm\:p-5 { padding: var(--pad-card); }
+main > div > .p-4:first-child, main > * > .p-4.sm\:p-6 { padding: var(--gap-page); }
+main .px-8, main .sm\:px-5 { padding-left: var(--pad-card); padding-right: var(--pad-card); }
+main .py-8, main .py-6, main .py-5 { padding-top: 14px; padding-bottom: 14px; }
+main .mb-8, main .mb-6 { margin-bottom: var(--gap-page); }
+main .mt-8, main .mt-6 { margin-top: var(--gap-page); }
+main .gap-8, main .gap-6, main .gap-5 { gap: var(--gap-page); }
+main .gap-4 { gap: 10px; }
+main .space-y-6 > :not([hidden]) ~ :not([hidden]),
+main .space-y-5 > :not([hidden]) ~ :not([hidden]),
+main .space-y-4 > :not([hidden]) ~ :not([hidden]) { margin-top: var(--gap-page); }
+main .rounded-2xl { border-radius: var(--radius-lg); }
+
+/* Cards: one padding on every page. */
+main .card, main .tcard { padding: var(--pad-card); }
+main .card-header { font-size: .95rem; margin-bottom: .5rem; }
+
+/* Page titles: the first heading of a page, whichever element and class a screen used. */
+main h1:first-of-type, main .section-title { font-size: var(--title-size); line-height: 1.3; margin-bottom: .15rem; }
+main .section-sub { font-size: .8125rem; margin-bottom: .75rem; }
+main h2.text-2xl, main h2.text-xl, main .text-2xl:is(h1, h2, h3) { font-size: 1.05rem; line-height: 1.35; }
+main h3.text-xl, main h3.text-lg, main h2.text-lg { font-size: .95rem; line-height: 1.35; }
+
+/* Buttons and inputs share one height, so a button sits level with the field beside it. */
+main .btn-primary, main .btn-secondary, main .btn-danger, main .btn-gold, main .btn-blue, main .btn-green {
+  min-height: var(--ctl-h); padding: 5px 12px; font-size: .8125rem; line-height: 1.2;
+}
+main .btn-outline { min-height: 30px; padding: 4px 10px; }
+main .input { min-height: var(--ctl-h); padding: 5px 9px; font-size: .8125rem; }
+main select:not([multiple]):not([size]), main input[type="text"], main input[type="search"], main input[type="email"],
+main input[type="number"], main input[type="date"], main input[type="password"], main input[type="tel"] { min-height: 30px; }
+main .label { margin-bottom: .2rem; }
+
+/* Tables: shorter rows, same header style everywhere; columns still scroll sideways when wide. */
+main .table-base thead th, main .tbl-hdr, main .tbl-hdr-sort { padding: 7px 10px; }
+main .table-base tbody td, main .tbl-cell, main .tbl-cell-num { padding: 6px 10px; }
+main .table-base, main .table-base tbody td { font-size: .8125rem; }
+main .pager { padding: 8px 12px; }
+
+/* Sidebar rows a little tighter so more of the menu fits on a laptop screen. */
+.nav-link { min-height: 34px; padding-top: .3rem; padding-bottom: .3rem; }
+.nav-child { min-height: 30px; }
+.nav-group { padding-top: .7rem; padding-bottom: .3rem; }
+
+/* Phones: a little less again, and fields keep the 16px text that stops iOS zooming. */
+@media (max-width: 639.98px) {
+  :root { --gap-page: 10px; --pad-card: 10px; --title-size: 1.1rem; }
+  main input, main select, main textarea { font-size: 16px; }
+}
+/* Touch screens keep a usable hit area. */
+@media (hover: none) and (pointer: coarse) {
+  main .btn-primary, main .btn-secondary, main .btn-danger, main .btn-gold, main .btn-blue, main .btn-green, main .btn-outline { min-height: 36px; }
+  .nav-link { min-height: 40px; }
+}
+
+/* Page titles set in a component style or inline (Events 28px, P&L 23px inline) take the shared
+   size too: font-size only, so their colour and weight stay as each screen chose. */
+main h1:first-of-type { font-size: var(--title-size) !important; line-height: 1.3 !important; }
+/* Home stat tiles: two to a row on a phone instead of four tall tiles stacked. */
+@media (max-width: 639.98px) {
+  main .g4.g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+}
+/* Eight screens title the page with a div.title (22-28px in their own styles): Events, Trading, Users,
+   Data Warehouse, Profile, Issues, Feedback, Strategy Hub. Each uses it once, as the page title. */
+main .title.title { font-size: var(--title-size); line-height: 1.3; margin-bottom: .25rem; }

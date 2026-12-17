@@ -17,12 +17,35 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
-/** Option Strike Price: one stock's option activity by strike and day, read from the connected broker. Nothing is stored. */
+/**
+ * Option Strike Price. The screen reads the daily store (/daily): the qualified far-month contracts of every F&O stock,
+ * saved after each session. The older live-search addresses below are kept for the export and its tests.
+ */
 @RestController @RequestMapping("/option-strikes") @RequiredArgsConstructor
 public class OptionStrikeController {
 
     private final OptionStrikeService service;
     private final OptionFirstTradeService firstTrades;
+    private final com.traderakshak.service.OptionDailyTradeService daily;
+
+    // ── Daily store (V109) ──────────────────────────────────────────────────
+
+    @GetMapping("/daily/dates")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> dailyDates() {
+        return ResponseEntity.ok(ApiResponse.ok(daily.dates()));
+    }
+
+    @GetMapping("/daily")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> daily(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        return ResponseEntity.ok(ApiResponse.ok(daily.day(date)));
+    }
+
+    /** Super Admin: save today's session now instead of waiting for the next 10-minute check. */
+    @PostMapping("/daily/run")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> dailyRun(@org.springframework.security.core.annotation.AuthenticationPrincipal com.traderakshak.entity.User u) {
+        if (!"SUPER_ADMIN".equals(com.traderakshak.security.PermissionService.roleOf(u))) throw com.traderakshak.security.AccessGuard.denied();
+        return ResponseEntity.ok(ApiResponse.ok("Saving today's contracts. Reload in a minute.", daily.runNow(u.getId())));
+    }
 
     /** One stock, one expiry, the activity dates and which contracts. */
     public record Query(String symbol, @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate expiry,

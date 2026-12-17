@@ -76,6 +76,7 @@ class PermissionsIT {
     @Autowired com.traderakshak.service.support.NotificationDeliveryService delivery;
     @Autowired com.traderakshak.service.MarketBackupService backups;
     @Autowired com.traderakshak.service.AppConfigService config;
+    @Autowired com.traderakshak.service.OptionDailyTradeService optionDaily;
 
     User superAdmin, admin, retail, institute, facilitator, student, staff;
 
@@ -187,7 +188,7 @@ class PermissionsIT {
         assertEquals(List.of("Home", "Reports", "Facilitators", "Students", "Mapping", "Login Activity", "Notifications", "My Requests", "Profile", "Two-factor", "Issues", "Feedback", "Brand", "Courses & Batches", "My Learning", "Fee Records"), menu(institute));
         assertEquals(List.of("Home", "My Students", "Login Activity", "Notifications", "My Requests", "Profile", "Two-factor", "Issues", "Feedback", "Courses & Batches", "My Learning"), menu(facilitator));
         assertEquals(List.of("FII / DII", "Notifications", "My Requests", "Profile", "Two-factor"), menu(staff));
-        List<String> all = List.of("Home", "Market Intelligence", "Qualified Stocks", "Stock Upload", "Trading", "Paper Portfolio", "Trade Journal", "Profit & Loss", "Data Warehouse", "Events Calendar", "Broker", "Reports", "F&O Volume Sell", "Option Strike Price", "Auto Buy & Sell", "Strategy Builder", "Strategy Tester", "User Hierarchy", "Accounts", "Employee Templates", "Institute Ceiling", "Market Data Hub", "Unusual Alerts", "System Issue Desk", "Feedback Desk", "Data Lag", "Kill Switch", "White Label", "Distribution", "Users", "Institutes", "Permissions", "Login Activity", "Audit Log", "Indicator Engine", "Profile", "Issues", "Feedback");
+        List<String> all = List.of("Home", "Market Intelligence", "Qualified Stocks", "Stock Upload", "Trading", "Paper Portfolio", "Trade Journal", "Profit & Loss", "Data Warehouse", "Events Calendar", "Broker", "Reports", "F&O Volume", "Option Strike Price", "Auto Buy & Sell", "Strategy Builder", "Strategy Tester", "User Hierarchy", "Accounts", "Employee Templates", "Institute Ceiling", "Market Data Hub", "Unusual Alerts", "System Issue Desk", "Feedback Desk", "Data Lag", "Kill Switch", "White Label", "Distribution", "Users", "Institutes", "Permissions", "Login Activity", "Audit Log", "Indicator Engine", "Profile", "Issues", "Feedback");
         assertEquals(all, menu(superAdmin));
         assertEquals(all, menu(admin));
         assertEquals("/home", data(admin, "/api/access/me").path("home").asText());
@@ -568,5 +569,42 @@ class PermissionsIT {
         assertEquals(jdbc.queryForObject("SELECT count(*) FROM support_tickets WHERE COALESCE(is_sample, FALSE) = FALSE", Long.class), total);
         assertTrue(rep.path("reopen").path("merged").asLong() >= 1);
         assertTrue(rep.path("issue_modules").size() >= 1);
+    }
+
+    @Test
+    void optionDailyTradesAreSavedOncePerDayFirstTradesMarkedAndFailuresToldToTheSuperAdmin() throws Exception {
+        var day1 = java.time.LocalDate.of(2026, 12, 10); var day2 = java.time.LocalDate.of(2026, 12, 11);
+        var feb = java.time.LocalDate.of(2027, 2, 23);
+        var ce = new com.traderakshak.broker.BrokerModels.ListedOption("PIDILITIND", "CE", 1840, "1", 500, 52.5, 1000.0, 500.0);
+        var pe = new com.traderakshak.broker.BrokerModels.ListedOption("PIDILITIND", "PE", 1700, "2", 500, 31.0, 500.0, 500.0);
+        jdbc.update("DELETE FROM option_daily_trade");
+        optionDaily.save(day1, feb, List.of(ce), "Test");
+        // The same day again updates the row: no duplicate.
+        optionDaily.save(day1, feb, List.of(new com.traderakshak.broker.BrokerModels.ListedOption("PIDILITIND", "CE", 1840, "1", 500, 55.0, 1500.0, 1000.0)), "Test");
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM option_daily_trade WHERE trade_date = ?", Integer.class, java.sql.Date.valueOf(day1)));
+        assertEquals(1000L, jdbc.queryForObject("SELECT volume FROM option_daily_trade WHERE trade_date = ?", Long.class, java.sql.Date.valueOf(day1)));
+        assertTrue(jdbc.queryForObject("SELECT first_trade FROM option_daily_trade WHERE trade_date = ?", Boolean.class, java.sql.Date.valueOf(day1)));
+        // The next day the CE is no longer a first trade; the PE is.
+        optionDaily.save(day2, feb, List.of(ce, pe), "Test");
+        assertFalse(jdbc.queryForObject("SELECT first_trade FROM option_daily_trade WHERE trade_date = ? AND option_type = 'CE'", Boolean.class, java.sql.Date.valueOf(day2)));
+        assertTrue(jdbc.queryForObject("SELECT first_trade FROM option_daily_trade WHERE trade_date = ? AND option_type = 'PE'", Boolean.class, java.sql.Date.valueOf(day2)));
+
+        // The screen: any saved date can be opened; admins only (the screen is admin-only), and only a Super Admin saves now.
+        JsonNode d = data(admin, "/api/option-strikes/daily?date=2026-12-10");
+        assertEquals(1, d.path("rows").size());
+        assertEquals(55.0, d.path("rows").get(0).path("premium").asDouble(), 0.001);
+        assertEquals(2, data(admin, "/api/option-strikes/daily/dates").path("dates").size());
+        assertEquals(403, call(retail, "GET", "/api/option-strikes/daily?date=2026-12-10", null).getStatus());
+        assertEquals(403, call(admin, "POST", "/api/option-strikes/daily/run", null).getStatus());
+
+        // A failed capture (here: no F&O stock list) is recorded and the Super Admin is told once that day.
+        var bad = java.time.LocalDate.of(2026, 12, 14);
+        jdbc.update("DELETE FROM option_daily_run WHERE trade_date = ?", java.sql.Date.valueOf(bad));
+        optionDaily.capture(bad, null);
+        optionDaily.capture(bad, null);
+        assertEquals("FAILED", jdbc.queryForObject("SELECT status FROM option_daily_run WHERE trade_date = ?", String.class, java.sql.Date.valueOf(bad)));
+        assertEquals(2, jdbc.queryForObject("SELECT attempts FROM option_daily_run WHERE trade_date = ?", Integer.class, java.sql.Date.valueOf(bad)));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM notification_delivery_log WHERE user_id = ? AND channel = 'IN_APP' AND notification_type = 'DATA_OPTION_DAILY_FAILED'",
+            Integer.class, superAdmin.getId().intValue()));
     }
 }

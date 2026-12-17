@@ -45,3 +45,4 @@ app-support-desk
 app-white-label
 app-distribution-admin
 app-kill-switch
+app-telegram-alerts

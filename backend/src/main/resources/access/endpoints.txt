@@ -384,6 +384,14 @@ GET     /api/facilitator/students                         my_students.view
 GET     /api/settings/data-lag                            data_lag.view
 PUT     /api/settings/data-lag                            data_lag.edit
 GET     /api/settings/data-lag/use-log                    data_lag.export
+# Telegram alerts: Super Admin only (the controller also checks the role)
+GET     /api/admin/telegram-alerts                        telegram_alerts.edit
+PUT     /api/admin/telegram-alerts                        telegram_alerts.edit
+POST    /api/admin/telegram-alerts/disconnect             telegram_alerts.edit
+POST    /api/admin/telegram-alerts/preview                telegram_alerts.edit
+POST    /api/admin/telegram-alerts/test                   telegram_alerts.edit
+POST    /api/admin/telegram-alerts/run-daily              telegram_alerts.edit
+POST    /api/admin/telegram-alerts/run-weekly             telegram_alerts.edit
 GET     /api/institutes                                   users.view
 POST    /api/institutes                                   users.edit
 PUT     /api/institutes/{id}                              users.edit
@@ -400,6 +408,7 @@ GET     /api/tracker/opportunity-scanner                  tracker.view
 GET     /api/tracker/fno-volume-sell/**                   fno_signals.view
 GET     /api/option-strikes/export/**                     option_strikes.export
 GET     /api/option-strikes/**                            option_strikes.view
+POST    /api/option-strikes/daily/run                     option_strikes.view
 GET     /api/tracker/stock-history                        stock_upload.view|strategy_tester.view
 GET     /api/tracker/**                                   stock_upload.view
 *       /api/tracker/**                                   stock_upload.edit

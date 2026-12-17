@@ -28,12 +28,15 @@ public class TradeRakshakApplication {
 
     public static void main(String[] args) {
         forceTcpSelectorPipeOnWindows();
-        SpringApplication.run(TradeRakshakApplication.class, args);
+        var env = SpringApplication.run(TradeRakshakApplication.class, args).getEnvironment();
+        // The port and profile actually in use: a server runs its own port with the API docs off.
+        String port = env.getProperty("local.server.port", env.getProperty("server.port", "8080"));
+        boolean docs = env.getProperty("springdoc.swagger-ui.enabled", Boolean.class, false);
         log.info("=================================================================");
-        log.info("  TradeRakshak™ v11.5 — Backend API Started (No Docker)");
-        log.info("  Swagger UI : http://localhost:8080/api/swagger-ui.html");
-        log.info("  API Docs   : http://localhost:8080/api/v3/api-docs");
-        log.info("  Health     : http://localhost:8080/api/actuator/health");
+        log.info("  TradeRakshak™ v11.5 — started on port {} (profile: {})", port, String.join(",", env.getActiveProfiles()));
+        log.info("  Health     : http://localhost:{}/api/actuator/health", port);
+        if (docs) log.info("  Swagger UI : http://localhost:{}/api/swagger-ui.html", port);
+        else log.info("  API docs   : off (set API_DOCS=true to turn them on)");
         log.info("=================================================================");
     }
 

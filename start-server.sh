@@ -120,6 +120,11 @@ export SERVER_THREADS_MAX="${SERVER_THREADS_MAX:-$THREADS}"
 export SERVER_THREADS_MIN="${SERVER_THREADS_MIN:-5}"
 
 mkdir -p logs
+# Market-data backups (Market Data Hub) are written under BACKUP_DIR; say so now rather than at the first backup.
+BK="${BACKUP_DIR:-./backups}"
+if ! mkdir -p "$BK" 2>/dev/null || [ ! -w "$BK" ]; then
+  echo "  [!] BACKUP_DIR ($BK) is not writable by $(id -un). The app starts, but market-data backups will fail." >&2
+fi
 # The new Strategy Builder runs its backtests in Node.js 20+ (sb.engine.node_path, default "node").
 command -v node >/dev/null 2>&1 || echo "  [!] Node.js was not found. The app starts, but Strategy Builder backtests will not run until Node.js 20+ is installed." >&2
 

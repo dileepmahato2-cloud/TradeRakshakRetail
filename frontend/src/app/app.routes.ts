@@ -82,6 +82,7 @@ export const routes: Routes = [
       { path: 'two-factor',         data: { perm: 'profile.view' }, loadComponent: () => import('./features/security/two-factor.component').then(m => m.TwoFactorComponent) },
       { path: 'admin/data-lag',      data: { perm: 'data_lag.view' }, loadComponent: () => import('./features/data-lag/data-lag-settings.component').then(m => m.DataLagSettingsComponent) },
       { path: 'admin/kill-switch',   data: { perm: 'kill_switch.view' }, loadComponent: () => import('./features/kill-switch/kill-switch.component').then(m => m.KillSwitchComponent) },
+      { path: 'admin/telegram-alerts', data: { perm: 'telegram_alerts.edit' }, loadComponent: () => import('./features/telegram-alerts/telegram-alerts.component').then(m => m.TelegramAlertsComponent) },
       { path: 'admin/feature-config', data: { perm: 'system.view' }, loadComponent: () => import('./features/admin-feature-config/admin-feature-config.component').then(m => m.AdminFeatureConfigComponent) },
       // ── User Notification Settings ──────────────────────────────────────────
       { path: 'notifications',        loadComponent: () => import('./features/notification-settings/notification-settings.component').then(m => m.NotificationSettingsComponent) },
@@ -98,7 +99,7 @@ export const routes: Routes = [
       // ── Stock Tracker Dashboard (separate from upload)
       { path: 'tracker-dashboard', data: { perm: 'stock_upload.view' }, loadComponent: () => import('./features/tracker-dashboard/tracker-dashboard.component').then(m => m.TrackerDashboardComponent) },
 
-      // ── Future & Option: F&O Volume Sell Signals (moved from the Stock Tracker Dashboard)
+      // ── Future & Option: F&O Volume (moved from the Stock Tracker Dashboard)
       { path: 'option-strikes', data: { perm: 'option_strikes.view' }, loadComponent: () => import('./features/futures-options/option-strikes.component').then(m => m.OptionStrikesComponent) },
       { path: 'futures-options', data: { perm: 'fno_signals.view' }, loadComponent: () => import('./features/futures-options/fno-volume-sell.component').then(m => m.FnoVolumeSellComponent) },
 

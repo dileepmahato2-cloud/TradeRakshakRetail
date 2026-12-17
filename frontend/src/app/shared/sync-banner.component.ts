@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Subscription } from 'rxjs';
 import { LivePriceService } from '../core/services/live-price.service';
+import { AuthService } from '../core/services/auth.service';
 import { environment } from '../../environments/environment';
 
 /**
@@ -49,7 +50,7 @@ export class SyncBannerComponent implements OnInit, OnDestroy {
   private sub?: Subscription;
   private hideTimer: any;
 
-  constructor(private http: HttpClient, private live: LivePriceService) {}
+  constructor(private http: HttpClient, private live: LivePriceService, private auth: AuthService) {}
 
   ngOnInit(): void {
     this.fetchOnce();
@@ -62,6 +63,8 @@ export class SyncBannerComponent implements OnInit, OnDestroy {
   }
 
   private fetchOnce(): void {
+    // The banner sits on every page, public ones included; the status is only for signed-in people.
+    if (!this.auth.getToken()) return;
     this.http.get<any>(`${environment.apiUrl}/sync/status`).subscribe({
       next: r => this.apply(r?.data ?? r),
       error: () => {}

@@ -675,3 +675,83 @@ Built every open feature that needed no outside decision. New migrations V104–
 - Custom domains (DNS and TLS).
 - Hourly backtests (data).
 - Malware scanning of attachments (scanner).
+
+## Production release check (2026-12-16)
+- New `tools/make-release.sh` builds `release/TradeRakshak-11.5-<date>/` and its zip from backend/target. It refuses a jar without the Angular app or without the newest migration, and writes scripts with LF endings.
+- `deploy/DEPLOY.md`: the upgrade target is now V108, the check expects 108, and the after-start settings cover email, the kill switch, the white-label switch and market-data backups (keep KEY_DIR with them).
+- `deploy/traderakshak.env.example`: SMTP lines and a note on BACKUP_DIR. `start-server.sh` warns when BACKUP_DIR is not writable.
+- Fixed: public pages (the certificate check /verify and sign-up from a ?ref= link) sent visitors to the login page. A background sync-status call answered 401 and the interceptor logged out a visitor who had no session. The banner now checks only when someone is signed in, and a 401 without a token no longer redirects.
+- Fixed: the startup log always printed port 8080 and Swagger links; it now prints the real port and profile.
+- Checked: the release folder was started like the systemd unit (PREDEPLOY-BACKUP.sh --if-pending, then start-server.sh, SPRING_PROFILE=prod, HTTPS left to nginx) on an empty database. 109 migrations applied, none failed; health UP; API docs off; sign-in works; the kill switch, a market-data backup to BACKUP_DIR, incidents, reports and the public pages work. A restart with nothing to migrate also works. Backend 980/980.
+- Not checked: a real Linux server, nginx/TLS, and SMTP sending (no mail server configured).
+
+## Option Strike Price: daily store of traded options; F&O Volume trimmed (2026-12-17)
+- Owner's decision (supersedes "option strikes are never stored"): store only the options that traded, not the whole chain. Each trading day after the close, the far-month expiry (third listed monthly, e.g. Feb 2027 during December) of every F&O stock is read through the Market Data broker role, and only the CE/PE contracts with volume above zero are kept: trade date, stock, expiry, strike, CE/PE, premium (LTP), OI, volume, lot size, and a First flag (no earlier saved day had a trade in that contract).
+- V109: tables `option_daily_trade` (unique on date + stock + expiry + strike + type, so a re-run updates the row and never adds a second) and `option_daily_run` (one row per day: status, counts, attempts, error). V109 also renames the menu and permission label "F&O Volume Sell" to "F&O Volume".
+- `OptionDailyTradeService`: checks every 10 minutes from 15:40 IST on a trading day (polling, so a machine that slept still catches up the same evening), at most 6 attempts a day, a run left RUNNING by a stopped process is retried after 30 minutes. A failure is stored with its reason and the Super Admins get one notice a day (`DATA_OPTION_DAILY_FAILED`, link /option-strikes).
+- Endpoints: `GET /api/option-strikes/daily/dates`, `GET /api/option-strikes/daily?date=`, `POST /api/option-strikes/daily/run` (Super Admin only; endpoints.txt line added). Not open to institutes.
+- Option Strike Price screen rewritten around the store: date picker and saved-days list (old days stay), filters for stock, expiry and CE/PE, search, "First trades only", sortable columns, run status line (saved / not saved with the reason / saving), Super Admin "Save today now". The table scrolls sideways with the Stock column pinned on a phone; no column is hidden. Education wording only.
+- F&O Volume (was F&O Volume Sell): the Stoch RSI 1-hour choice is gone (Daily only); the OTM Strike, Option Type, Expiry, Premium, Lot Size and OI Outcome columns are removed, and so are the trade plan, the PE buy suggestion and the win-rate card; headers shortened (Open Interest -> OI, Volume -> Vol, ...). No buy, sell, target or stop-loss wording remains on the screen. The backend that computed the removed parts is unchanged.
+- DEPLOY.md now expects V109.
+- Safety added after the first local run: each run has its own thread and is stopped after 20 minutes (recorded FAILED, Super Admins told), so a call that never returns can no longer keep the day marked busy until a restart. Each step is logged (`[OptionDaily]`). A far month less than two calendar months ahead is refused: when the broker cannot answer, the expiries come from the last stock-list download, and the local one ends at the Jan 2027 expiry, which would have been stored as if it were the far month.
+- Checks: backend 984/984, PermissionsIT 19/19 (new test: two saves give one row, First is set right on the next day, retail is refused, two failed captures give one notice), `ng build --configuration production` passes. Screenshots at 1280 and 390 px in `screenshots/option-strike-daily/`, taken on a throwaway database with sample rows marked "TEST sample" (dropped afterwards).
+- Not checked: a real capture from the broker. The first local start after the build began a capture at 23:53 on 16 Dec while the Dhan login had expired; it was interrupted by a stop and is recorded as FAILED with that reason. The first real capture is due 17 Dec from 15:40 with a valid broker login.
+
+## Compact layout on every screen (2026-12-17)
+
+Owner: "Cards and boxes are too big... compact, professional look like a trading terminal... same card
+padding and the same heading size on every page... work on mobile." Spacing and sizing only, in
+`frontend/src/assets/styles/global.css` (new block at the end); no screen's markup or logic changed.
+
+- One card padding (12px laptop, 10px phone) for `.card`, `.tcard` and the Tailwind `p-5/p-6/p-8`
+  bodies screens used (p-6 appeared 63 times); page gaps and `mb-6/mt-6/space-y-*` down to 12px.
+- One page-title size (1.2rem, 1.1rem on a phone) for the first `h1` of every page, including the ones set
+  inline (P&L 23px) or in component styles (Events/Trading/Profile/Issues/Feedback 28px `div.title`).
+- Buttons and inputs share one height (32px), so a button sits level with the field beside it; table
+  rows shorter (6px cell padding); sidebar rows a little tighter so more of the menu fits.
+- Phone: Home stat tiles two to a row instead of four stacked; fields keep 16px text (stops iOS zoom);
+  touch screens keep 36px buttons and 40px menu rows. Tables still scroll sideways, never collapse.
+- Checked at 1366x768 and 375x812 on Home, Market Intelligence, Qualified Stocks, Stock Upload, Trading,
+  Paper Portfolio, P&L, Data Warehouse, Events, Broker, Reports, Users, Institutes; no page scrolls sideways.
+
+## Telegram alerts (2026-12-17)
+
+New Super Admin screen **Administration > Telegram alerts** (`/admin/telegram-alerts`, V110).
+
+- **Settings**: bot token (stored encrypted with SecretCipher; the screen and API only ever get its last 4
+  characters), channel/group link, chat ID, opening note (default "This is not a buy or sell call. It is
+  only for education purpose."), switches Daily alert / Weekly report / Post when no stock qualifies.
+  Status chip: Not connected / Connected / Last post failed (with icon and word, not colour alone).
+  Every save, disconnect, test and run is written to the audit log (`TELEGRAM_*` actions).
+- **Daily alert**: the RSI 45 Volume list frozen at 15:15 - what Stock Upload shows under "Heading into
+  tomorrow - Provisional" once finalized. Polled every 5 minutes from 15:40 IST on trading days (survives
+  a sleeping or restarting server the same day). Each stock: name, symbol, time (the 15:15 data time)
+  and price (the 15:15 entry price); at most 20 stocks per message. Never the same day twice: a dedupe key
+  per message part with a unique index on live rows. "Run daily alert now" posts the list the section
+  currently shows (today's after 15:15, otherwise the last session's).
+- **Weekly report**: Friday from 20:00 IST (until Sunday if the server was down). Every stock whose daily
+  alert went out the week before (read back from the outbox and the stored 15:15 freeze, so nothing is
+  copied), alert date and price, this Friday's close (the last trading day's if Friday is a holiday; the
+  date is printed when it differs), Return %, and a total line (count, positive, negative, not available).
+- **30-day price-data lag**: when the platform lag is on, the daily alert posts the list of the lagged day
+  (DataLagService decides it) and the weekly report uses the Friday on or before the cut-off.
+- **Rules**: the stock details never contain Buy, Sell, Target or Stop-loss (a company name carrying one is
+  shown by its symbol; unit-tested). A missing price or close says "not available", never a guess.
+- **Outbox and retries**: every message is a row of the existing `notification_delivery_log`, channel
+  TELEGRAM (types TELEGRAM_TEST/DAILY/WEEKLY). A failed post is retried 3 times (1, 2, 5 minutes) with
+  status RETRYING, which the email/SMS queue never picks up; then FAILED and the Super Admins get an
+  in-app notice (DATA_TELEGRAM_FAILED). Post history on the screen; a row opens in the preview.
+- **Demo mode**: `DemoTelegramSender` only stores the message; no call to Telegram. The live preview uses
+  sample rows labelled "Demo data - sample stocks, not market data" and is built by the same formatter as
+  real posts. A demo-only box makes the next test fail, to see the retries. To go live, add a `@Primary`
+  `TelegramSender` that POSTs `chat_id` and `text` to `https://api.telegram.org/bot<token>/sendMessage`;
+  the screens do not change.
+- Files: `V110__telegram_alerts.sql`, `TelegramAlertService`, `TelegramAlertController`,
+  `service/telegram/{TelegramSender,DemoTelegramSender,TelegramMessages}`, `TelegramMessagesTest`,
+  `features/telegram-alerts/telegram-alerts.component.ts`, route, endpoints.txt (7 lines),
+  admin-screens.txt (`app-telegram-alerts`). Permission `telegram_alerts.edit`, granted to no role (the
+  Super Admin holds all); the controller also refuses any role but SUPER_ADMIN.
+- Checked: 991 backend tests pass; production build passes; in the browser Save (with validation), token
+  hidden after save, Send test, forced failure -> 3 retries -> FAILED -> Super Admin notice, Run daily
+  (posted the 04 Dec list, the newest stored locally) and a second run refused, Run weekly (nothing to
+  report, switch off). Laptop and phone screenshots in `screenshots/telegram-alerts/`.

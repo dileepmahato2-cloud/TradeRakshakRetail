@@ -11,6 +11,11 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
       if (err.status !== 401 || !shouldAutoLogout(req.url)) {
         return throwError(() => err);
       }
+      // Nobody is signed in (public pages: certificate check, sign-up from a referral link):
+      // there is no session to end, so a 401 must not send the visitor to the login page.
+      if (!auth.getToken()) {
+        return throwError(() => err);
+      }
       // A 401 now means "access token expired", not "session over": spend the refresh
       // token on a new access token and replay the request once. Only a failed refresh
       // (or no refresh token at all) ends the session.

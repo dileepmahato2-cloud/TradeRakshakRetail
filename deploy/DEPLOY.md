@@ -57,15 +57,20 @@ is missing.
    stored broker logins cannot be read and everyone signs in again.
 5. `sudo systemctl restart traderakshak` (or `./stop.sh` then `./start-server.sh`).
 6. Watch the start: `journalctl -u traderakshak -f`. Expect
-   `Successfully applied N migrations ... now at version v102`.
+   `Successfully applied N migrations ... now at version v110`.
 
-Migrations this release may apply (V81 to V99, whichever the server lacks):
+Migrations this release may apply (V81 to V110, whichever the server lacks):
 access control and roles (V81-V88), the 30-day data lag (V89-V90), sector snapshot (V91),
 accounts, ceiling and MFA (V92), generic broker (V93), Strategy Builder v2 (V94, undo script in
 `db/rollback/postgresql/V94__strategy_builder_v2_down.sql`), support desk and notifications (V95),
 white label and learning (V96), distributor network and income (V97-V98), paper trading (V99),
 Market Intelligence menu (V100), Admins grant access (V101), and two tables no earlier migration
-created: `student_fee_payments` (V95.1, runs before V96) and `dhan_symbol_overrides` (V102).
+created: `student_fee_payments` (V95.1, runs before V96) and `dhan_symbol_overrides` (V102),
+the Home menu (V103), trading kill switch (V104), notification preferences and email queue (V105),
+market-data backups (V106), white-label switch and staff institute lists (V107) and support
+known problems (V108), and the daily store of traded far-month stock options (V109) and Telegram alerts (V110). V104-V110 only add
+tables, columns and permissions; no existing row is changed except that V107 switches white label on for the platform
+and for institutes that already have a brand, and V109 renames the "F&O Volume Sell" menu to "F&O Volume".
 
 ### If a start stopped at V96 with `relation "student_fee_payments" does not exist`
 
@@ -108,7 +113,8 @@ Edit `server_name` and the certificate paths first. The live-price stream needs 
 | Check | Expect |
 |---|---|
 | `curl -s http://127.0.0.1:8080/api/actuator/health` | `{"status":"UP"}` |
-| `psql ... -c "select max(version::int) from flyway_schema_history where success"` | `99` |
+| `psql ... -c "select max(version::int) from flyway_schema_history where success"` | `110` |
+| Open `https://your-domain.in/verify/000000000000000000000000` without signing in | the certificate check page ("No certificate has this code") |
 | `./PREDEPLOY-BACKUP.sh --verify` | all migrations applied, none failed |
 | Open `https://your-domain.in`, sign in as super admin | dashboard loads |
 | Log (`logs/`) | no `ERROR` at start; no "published password" warning (demo logins off) |
@@ -122,6 +128,15 @@ Edit `server_name` and the certificate paths first. The live-price stream needs 
 - **Strategy Builder v2** (`feature.strategy_builder_v2`) stays off unless Node 20 is installed.
 - **Trading:** real orders stay off (`real_trading.create` is admin-only; live trading flag off).
 - **Distributor income:** no TDS rate is seeded; enter the section, rates and threshold your tax adviser confirms.
+  Payments now book income automatically when the payer signed up with a referral code.
+- **Email:** set SMTP (Settings screen, or `SMTP_*` in `/etc/traderakshak.env`). Until then
+  notices are in-app only; Notifications › Delivery log shows them as NOT_CONFIGURED.
+- **Kill switch:** Super Admin › Kill Switch stops real orders platform-wide, per broker or per user.
+- **White label:** each institute's own brand shows only after a Super Admin switches white label on
+  for it (White Label screen).
+- **Market-data backups** go to `BACKUP_DIR/market-data`, encrypted with the key in `KEY_DIR`.
+  Back up `KEY_DIR` with them: without it no backup can be restored, here or on a new server.
+  Restore and archive-and-clear need a second person's approval in the Market Data Hub.
 
 ## 9. Rolling back
 
