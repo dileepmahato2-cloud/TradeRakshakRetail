@@ -755,3 +755,16 @@ New Super Admin screen **Administration > Telegram alerts** (`/admin/telegram-al
   hidden after save, Send test, forced failure -> 3 retries -> FAILED -> Super Admin notice, Run daily
   (posted the 04 Dec list, the newest stored locally) and a second run refused, Run weekly (nothing to
   report, switch off). Laptop and phone screenshots in `screenshots/telegram-alerts/`.
+
+## START.bat works while the app is already running (2026-12-17)
+
+- Problem: double-clicking START.bat while the app was running flashed a window and
+  closed, and no browser opened. The START.bat that runs the app keeps
+  `logs\startup.err.log` open, so the second START failed on its first line with
+  "The process cannot access the file because it is being used by another process",
+  before it reached the "ALREADY RUNNING - opening your browser" step.
+- Fix: START.bat now writes to `logs\startup.err.2.log` (or a numbered spare) when the
+  main error log is held, so it reaches the already-running check and opens
+  http://localhost:8080. A fresh start, with the app stopped, is unchanged.
+- Checked: START.bat run with the app up now prints "ALREADY RUNNING on port 8080"
+  and opens the browser. The file stays CRLF.

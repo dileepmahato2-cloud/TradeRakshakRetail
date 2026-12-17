@@ -25,9 +25,17 @@ setlocal EnableDelayedExpansion
 if not defined TR_STDERR_QUIET (
     set "TR_STDERR_QUIET=1"
     if not exist "%~dp0logs" mkdir "%~dp0logs" 2>nul
-    echo ===== %DATE% %TIME% : START.bat =====>>"%~dp0logs\startup.err.log"
-    call "%~f0" %* 2>>"%~dp0logs\startup.err.log"
-    exit /b %errorlevel%
+    rem A START.bat that is already running the app keeps startup.err.log open for its
+    rem whole life, so a second START (a double-click to open the app) failed on this
+    rem redirect with "being used by another process" and closed before it could say
+    rem "already running" and open the browser. When the file is held, use a spare one.
+    set "TR_ERRLOG=%~dp0logs\startup.err.log"
+    ((echo ===== %DATE% %TIME% : START.bat =====)>>"!TR_ERRLOG!") 2>nul || (
+        set "TR_ERRLOG=%~dp0logs\startup.err.2.log"
+        ((echo ===== %DATE% %TIME% : START.bat =====)>>"!TR_ERRLOG!") 2>nul || set "TR_ERRLOG=%~dp0logs\startup.err.!RANDOM!.log"
+    )
+    call "%~f0" %* 2>>"!TR_ERRLOG!"
+    exit /b !errorlevel!
 )
 
 title TradeRakshak TM v11.5
