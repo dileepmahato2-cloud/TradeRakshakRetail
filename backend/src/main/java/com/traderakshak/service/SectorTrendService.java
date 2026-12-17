@@ -1,5 +1,7 @@
 package com.traderakshak.service;
 
+import com.traderakshak.service.scanner.ScanIndicators;
+
 import com.traderakshak.util.DateUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -20,28 +22,15 @@ public class SectorTrendService {
 
     public Double rsi(List<Double> prices, int period) {
         if (prices == null || prices.size() < period + 1) return null;
-        double gain = 0, loss = 0;
-        for (int i = 1; i <= period; i++) {
-            double diff = prices.get(i) - prices.get(i - 1);
-            if (diff >= 0) gain += diff; else loss -= diff;
-        }
-        double avgGain = gain / period;
-        double avgLoss = loss / period;
-        for (int i = period + 1; i < prices.size(); i++) {
-            double diff = prices.get(i) - prices.get(i - 1);
-            avgGain = (avgGain * (period - 1) + Math.max(diff, 0)) / period;
-            avgLoss = (avgLoss * (period - 1) + Math.max(-diff, 0)) / period;
-        }
-        if (avgLoss == 0) return 100.0;
-        return Math.round((100.0 - 100.0 / (1 + avgGain / avgLoss)) * 10.0) / 10.0;
+        // The shared formula (ScanIndicators), not a copy of it.
+        double r = ScanIndicators.last(ScanIndicators.rsi(ScanIndicators.array(prices), period));
+        return Double.isNaN(r) ? null : Math.round(r * 10.0) / 10.0;
     }
 
     public Double ema(List<Double> prices, int period) {
         if (prices == null || prices.size() < period) return null;
-        double k = 2.0 / (period + 1);
-        double e = prices.subList(0, period).stream().mapToDouble(Double::doubleValue).average().orElse(0);
-        for (int i = period; i < prices.size(); i++) e = prices.get(i) * k + e * (1 - k);
-        return Math.round(e * 100.0) / 100.0;
+        double e = ScanIndicators.last(ScanIndicators.ema(ScanIndicators.array(prices), period));
+        return Double.isNaN(e) ? null : Math.round(e * 100.0) / 100.0;
     }
 
     public boolean macdBull(List<Double> prices) {

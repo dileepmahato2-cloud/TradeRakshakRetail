@@ -1,14 +1,11 @@
-import { inject } from '@angular/core';
-import { CanMatchFn, UrlMatcher } from '@angular/router';
-import { map } from 'rxjs';
-import { AccessService } from '../../core/services/access.service';
+import { UrlMatcher } from '@angular/router';
 
 const SCREENS = new Set(['strategies', 'create', 'backtest', 'runs', 'results', 'compare', 'optimize', 'paper']);
 
 /**
  * /strategy-builder, /strategy-builder/<screen> and /strategy-builder/<screen>/<id> as ONE route, so moving between screens keeps the
- * module mounted instead of starting it again. Any other address under it (scanner, canvas, classic)
- * is left to the routes that own it.
+ * module mounted instead of starting it again. Any other address under it (the removed scanner,
+ * canvas and classic pages) is left to the redirects in app.routes.ts.
  */
 export const strategyModuleMatcher: UrlMatcher = segments => {
   if (segments[0]?.path !== 'strategy-builder' || segments.length > 3) return null;
@@ -17,6 +14,3 @@ export const strategyModuleMatcher: UrlMatcher = segments => {
   return { consumed: segments, posParams: { screen: segments[1], ...(segments[2] ? { id: segments[2] } : {}) } };
 };
 
-/** On only while the server says so. Off, or with no answer, the addresses mean what they always did. */
-export const strategyModuleOn: CanMatchFn = () =>
-  inject(AccessService).ready().pipe(map(a => a?.features?.['strategy_builder_v2'] === true));

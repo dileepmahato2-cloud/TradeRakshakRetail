@@ -1,0 +1,6 @@
+"This is not a buy or sell call. It is only for education purpose."
+"Strategy: Low RSI high volume | Run: 2026-12-17 19:28 IST | Total 55, after base filter 11, qualified 3"
+"Symbol","Stock Name","Price","Sector","RSI","Volume","EMA 20","Rules matched"
+"STK10","Sample Company 10","220.5","Banking","30","1570000","220","RSI is less than 45; Volume is greater than 1,000,000"
+"STK20","Sample Company 20","390.5","Banking","40","2940000","395","RSI is less than 45; Volume is greater than 1,000,000"
+"STK35","Sample Company 35","645.5","Banking","25","1995000","650","RSI is less than 45; Volume is greater than 1,000,000"

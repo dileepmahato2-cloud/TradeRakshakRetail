@@ -185,6 +185,18 @@ public class MarketBackupService {
         return Map.of("id", id, "rows", count(s));
     }
 
+    /**
+     * A backup started by the Data Warehouse schedule (DAILY, WEEKLY or MONTHLY) rather than by a person.
+     * Same file, checksum and verification as a manual one; {@code ownerId} receives the result notice.
+     */
+    public long startScheduled(long ownerId, String table, LocalDate from, LocalDate to, String reason) {
+        Scope s = scope(table, from.toString(), to.toString(), null, null, null);
+        long id = newSet(ownerId, s, reason, null);
+        audit.record(null, "DATA_BACKUP_SCHEDULED", "BACKUP_SET", id, s.target().label(), null, Map.of("schedule", reason, "scope", s.json()));
+        worker.submit(() -> runBackup(id, s, ownerId));
+        return id;
+    }
+
     private long newSet(long userId, Scope s, String reason, Long requestId) {
         Long id = jdbc.queryForObject("INSERT INTO backup_set (target, scope, reason, request_id, created_by) VALUES (?, CAST(? AS JSONB), ?, ?, ?) RETURNING id",
             Long.class, s.target().table(), json(s.json()), reason, requestId, userId);

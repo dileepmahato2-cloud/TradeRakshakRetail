@@ -65,6 +65,7 @@ public class StockTrackerController {
     private final com.traderakshak.service.MarketRegimeService marketRegime;
     private final com.traderakshak.service.MarketCapFetchService marketCapFetch;
     private final com.traderakshak.service.EligibleStockQualificationService eligibleQualification;
+    private final com.traderakshak.service.StockSearchService stockSearch;
     private final com.traderakshak.service.SectorOpportunityService sectorOpportunity;
     private final com.traderakshak.service.FnoSellEnrichmentService fnoSellLayer;
     private final com.traderakshak.service.FnoStochSellService fnoStochSell;
@@ -290,6 +291,13 @@ public class StockTrackerController {
             }
         }
         return ResponseEntity.ok(ApiResponse.ok(r));
+    }
+
+    /** Search Stock: one symbol's name, sector, health, sector phase, type, Stoch RSI, Eligible status and the market health score. */
+    @GetMapping("/stock-search")
+    @Operation(summary = "Search one stock: figures from Market Intelligence, Eligible Stocks 0-5% and Market Health")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> stockSearch(@RequestParam String symbol, @AuthenticationPrincipal User user) {
+        return ResponseEntity.ok(ApiResponse.ok(stockSearch.search(user, symbol)));
     }
 
     /** Why one stock is, or is not, in a session's list: each rule with its figure. */

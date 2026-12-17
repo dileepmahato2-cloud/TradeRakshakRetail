@@ -17,9 +17,10 @@ import { fmtDate, fmtPctPlain } from '../format';
 import { Alert, Empty, Field, MessageList, NumberInput, Segmented, Switch } from '../components/common';
 import { Icon } from '../components/Icon';
 
+// 5Y is not offered: the server allows at most 3 years on daily and weekly bars (design v5 section 7.4).
 const RANGES: Array<{ value: RangePreset; label: string }> = [
   { value: '1M', label: '1M' }, { value: '3M', label: '3M' }, { value: '6M', label: '6M' }, { value: '1Y', label: '1Y' },
-  { value: '2Y', label: '2Y' }, { value: '3Y', label: '3Y' }, { value: '5Y', label: '5Y' }, { value: 'CUSTOM', label: 'Custom' },
+  { value: '2Y', label: '2Y' }, { value: '3Y', label: '3Y' }, { value: 'CUSTOM', label: 'Custom' },
 ];
 
 const SIZING: Record<SizingMethod, { label: string; unit: string; hint: string }> = {

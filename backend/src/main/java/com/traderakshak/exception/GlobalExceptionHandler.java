@@ -26,6 +26,10 @@ public class GlobalExceptionHandler {
 
     private final AppProperties props;
 
+    /** The same figure spring.servlet.multipart.max-file-size is built from (it printed the storage settings, folder paths included, before). */
+    @org.springframework.beans.factory.annotation.Value("${MAX_FILE_SIZE_MB:1}")
+    private String maxUploadMb;
+
     @ExceptionHandler(TradeRakshakException.class)
     public ResponseEntity<Map<String, Object>> handleAppException(TradeRakshakException ex) {
         return error(HttpStatus.BAD_REQUEST, ex.getCode(), ex.getMessage());
@@ -60,7 +64,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<Map<String, Object>> handleMaxUpload(MaxUploadSizeExceededException ex) {
         return error(HttpStatus.PAYLOAD_TOO_LARGE, "UPL-001",
-            "File too large. Maximum size is " + props.getStorage().toString());
+            "File too large. Maximum size is " + maxUploadMb + " MB.");
     }
 
     /**

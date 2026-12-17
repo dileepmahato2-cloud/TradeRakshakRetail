@@ -102,6 +102,7 @@ public class TelegramAlertService {
         out.put("default_note", TelegramMessages.DEFAULT_NOTE);
         out.put("updated_at", r.get("updated_at"));
         out.put("demo", sender.demo());
+        out.put("live_on", bool(r.get("live_on")));
         Map<String, Object> last = jdbc.queryForList("SELECT notification_type, status, error_message, created_at FROM notification_delivery_log "
             + "WHERE channel = ? ORDER BY id DESC LIMIT 1", CHANNEL).stream().findFirst().orElse(null);
         String status = !conn ? "NOT_CONNECTED"
@@ -276,6 +277,79 @@ public class TelegramAlertService {
         return out;
     }
 
+    /**
+     * Posts a Qualified Stocks strategy's messages for its owner to one channel. Parts already posted
+     * (same strategy, same day) are skipped, never posted twice.
+     */
+    public Map<String, Object> postParts(Target target, long ownerId, String type, String subject, String keyPrefix, List<String> parts) {
+        int posted = 0, skipped = 0;
+        for (int i = 0; i < parts.size(); i++) {
+            Long id = postTo(target, ownerId, type, subject + (parts.size() > 1 ? " (" + (i + 1) + "/" + parts.size() + ")" : ""), parts.get(i), keyPrefix + (i + 1), false);
+            if (id == null) skipped++; else posted++;
+        }
+        Map<String, Object> out = result(posted, skipped, posted == 0 && skipped > 0
+            ? "Already posted today for this strategy; it is never posted twice."
+            : sentWord() + " to the " + target.label() + ": " + posted + " message(s)" + (skipped > 0 ? ", " + skipped + " already posted today" : "") + ".");
+        out.put("demo", sender.demo());
+        return out;
+    }
+
+    public boolean alreadyPostedPrefix(String prefix) { return alreadyPosted(prefix); }
+
+    public boolean demoMode() { return sender.demo(); }
+
+    // ── Live sending and institute channels ─────────────────────────────────────
+
+    public Map<String, Object> setLive(User actor, boolean on) {
+        if (on && !platformTarget().connected() && jdbc.queryForObject("SELECT COUNT(*) FROM telegram_institute_channel", Long.class) == 0)
+            throw new IllegalArgumentException("Save a bot token and chat ID first, then switch live sending on.");
+        jdbc.update("UPDATE telegram_alert_settings SET live_on = ?, updated_by = ?, updated_at = now() WHERE id = 1", on, actor.getId());
+        if (sender instanceof com.traderakshak.service.telegram.RoutingTelegramSender r) r.forget();
+        audit.record(actor, on ? "TELEGRAM_LIVE_ON" : "TELEGRAM_LIVE_OFF", "telegram_alerts", 1L, "Telegram live sending", null,
+            Map.of("live_on", on));
+        return settings();
+    }
+
+    /** Every institute and whether it has a channel. Never a token: only its last four characters. */
+    public List<Map<String, Object>> instituteChannels(Long onlyInstitute) {
+        return jdbc.queryForList("SELECT i.id AS institution_id, i.name, c.chat_id, c.channel_link, "
+            + "CASE WHEN c.token_last4 IS NOT NULL THEN '••••' || c.token_last4 END AS token_hint, c.updated_at "
+            + "FROM institutions i LEFT JOIN telegram_institute_channel c ON c.institution_id = i.id "
+            + "WHERE i.id <> 1 AND (CAST(? AS BIGINT) IS NULL OR i.id = ?) ORDER BY i.name", onlyInstitute, onlyInstitute);
+    }
+
+    public List<Map<String, Object>> saveInstituteChannel(User actor, long instituteId, Map<String, Object> req) {
+        if (instituteId == 1) throw new IllegalArgumentException("The platform channel is set at the top of this page.");
+        if (jdbc.queryForObject("SELECT COUNT(*) FROM institutions WHERE id = ?", Long.class, instituteId) == 0)
+            throw new IllegalArgumentException("No such institute.");
+        String token = str(req.get("bot_token")).trim(), chat = str(req.get("chat_id")).trim(), link = str(req.get("channel_link")).trim();
+        boolean exists = jdbc.queryForObject("SELECT COUNT(*) FROM telegram_institute_channel WHERE institution_id = ?", Long.class, instituteId) > 0;
+        if (!token.isEmpty() && !TOKEN.matcher(token).matches())
+            throw new IllegalArgumentException("That does not look like a bot token. BotFather gives one like 123456789:AAH...");
+        if (token.isEmpty() && !exists) throw new IllegalArgumentException("Paste the institute's bot token from BotFather.");
+        if (!CHAT.matcher(chat).matches())
+            throw new IllegalArgumentException("The chat ID is a number (a channel or group starts with -100) or @channelname.");
+        if (!link.isEmpty() && !LINK.matcher(link).matches()) throw new IllegalArgumentException("The channel or group link starts with https://t.me/");
+        if (token.isEmpty()) {
+            jdbc.update("UPDATE telegram_institute_channel SET chat_id = ?, channel_link = ?, updated_by = ?, updated_at = now() WHERE institution_id = ?",
+                chat, link.isEmpty() ? null : link, actor.getId(), instituteId);
+        } else {
+            jdbc.update("INSERT INTO telegram_institute_channel (institution_id, bot_token_enc, token_last4, chat_id, channel_link, updated_by) VALUES (?,?,?,?,?,?) "
+                + "ON CONFLICT (institution_id) DO UPDATE SET bot_token_enc = EXCLUDED.bot_token_enc, token_last4 = EXCLUDED.token_last4, "
+                + "chat_id = EXCLUDED.chat_id, channel_link = EXCLUDED.channel_link, updated_by = EXCLUDED.updated_by, updated_at = now()",
+                instituteId, cipher.encrypt(token), token.substring(token.length() - 4), chat, link.isEmpty() ? null : link, actor.getId());
+        }
+        audit.record(actor, "TELEGRAM_INSTITUTE_CHANNEL_SAVED", "telegram_alerts", instituteId, "Institute Telegram channel", instituteId,
+            token.isEmpty() ? Map.of("chat_id", chat) : Map.of("chat_id", chat, "bot_replaced", true));
+        return instituteChannels(null);
+    }
+
+    public List<Map<String, Object>> removeInstituteChannel(User actor, long instituteId) {
+        jdbc.update("DELETE FROM telegram_institute_channel WHERE institution_id = ?", instituteId);
+        audit.record(actor, "TELEGRAM_INSTITUTE_CHANNEL_REMOVED", "telegram_alerts", instituteId, "Institute Telegram channel", instituteId, Map.of());
+        return instituteChannels(null);
+    }
+
     private Map<String, Object> postParts(User actor, String type, String subject, String keyPrefix, List<String> parts, String message) {
         int posted = 0, skipped = 0;
         for (int i = 0; i < parts.size(); i++) {
@@ -287,12 +361,37 @@ public class TelegramAlertService {
 
     /** Stores the message in the outbox and tries it once. null when that part was already posted. */
     Long post(User actor, String type, String subject, String text, String dedupeKey, boolean simulateFailure) {
+        return postTo(platformTarget(), actor != null ? actor.getId() : firstSuperAdmin(), type, subject, text, dedupeKey, simulateFailure);
+    }
+
+    /**
+     * Where a post goes: the platform channel (telegram_alert_settings) or one institute's channel
+     * (telegram_institute_channel). The outbox row keeps which, so a retry goes to the same place.
+     */
+    public record Target(String kind, Long instituteId, String tokenEnc, String chatId, String label) {
+        public boolean connected() { return notBlank(tokenEnc) && notBlank(chatId); }
+    }
+
+    public Target platformTarget() {
+        Map<String, Object> s = row();
+        return new Target("PLATFORM", null, (String) s.get("bot_token_enc"), (String) s.get("chat_id"), "Platform channel");
+    }
+
+    /** null when that institute has no channel saved. */
+    public Target instituteTarget(long instituteId) {
+        return jdbc.queryForList("SELECT c.bot_token_enc, c.chat_id, i.name FROM telegram_institute_channel c JOIN institutions i ON i.id = c.institution_id "
+                + "WHERE c.institution_id = ?", instituteId).stream().findFirst()
+            .map(r -> new Target("INSTITUTE", instituteId, (String) r.get("bot_token_enc"), (String) r.get("chat_id"), r.get("name") + " channel"))
+            .orElse(null);
+    }
+
+    Long postTo(Target target, long ownerId, String type, String subject, String text, String dedupeKey, boolean simulateFailure) {
         if (dedupeKey != null && alreadyPosted(dedupeKey)) return null;
         Long id;
         try {
             id = jdbc.queryForObject("INSERT INTO notification_delivery_log (user_id, channel, notification_type, subject, message, recipient, status, "
-                    + "category, dedupe_key, attempts, created_at) VALUES (?,?,?,?,?,?,'SENDING','DATA',?,0,?) RETURNING id", Long.class,
-                actor != null ? actor.getId() : firstSuperAdmin(), CHANNEL, type, subject, text, str(row().get("chat_id")), dedupeKey, DateUtil.now());
+                    + "category, dedupe_key, attempts, created_at, institute_id, telegram_target) VALUES (?,?,?,?,?,?,'SENDING','DATA',?,0,?,?,?) RETURNING id", Long.class,
+                ownerId, CHANNEL, type, subject, text, target.chatId(), dedupeKey, DateUtil.now(), target.instituteId(), target.kind());
         } catch (DuplicateKeyException twice) {
             return null;
         }
@@ -301,18 +400,30 @@ public class TelegramAlertService {
         return id;
     }
 
+    /** The channel an outbox row was meant for, read again at each try (a replaced token is picked up). */
+    private Target targetOf(long id) {
+        Map<String, Object> r = jdbc.queryForList("SELECT telegram_target, institute_id FROM notification_delivery_log WHERE id = ?", id).stream().findFirst().orElse(Map.of());
+        if ("INSTITUTE".equals(r.get("telegram_target")) && r.get("institute_id") instanceof Number n) {
+            Target t = instituteTarget(n.longValue());
+            return t != null ? t : new Target("INSTITUTE", n.longValue(), null, null, "Institute channel");
+        }
+        return platformTarget();
+    }
+
     private void attempt(long id, String text, int attemptsBefore) {
-        Map<String, Object> s = row();
+        Target t = targetOf(id);
         TelegramSender.Result r;
         if (simulatedFailures.contains(id)) r = TelegramSender.Result.fail("Demo: this post was asked to fail.");
+        else if (!t.connected()) r = TelegramSender.Result.fail(t.label() + " is not connected.");
         else {
-            try { r = sender.send(cipher.decrypt(str(s.get("bot_token_enc"))), str(s.get("chat_id")), text); }
+            try { r = sender.send(cipher.decrypt(t.tokenEnc()), t.chatId(), text); }
             catch (Exception e) { r = TelegramSender.Result.fail(e.getClass().getSimpleName()); }
         }
         int tries = attemptsBefore + 1;
         if (r.ok()) {
-            jdbc.update("UPDATE notification_delivery_log SET status = 'SENT', attempts = ?, error_message = NULL, next_attempt_at = NULL, sent_at = ? WHERE id = ?",
-                tries, DateUtil.now(), id);
+            // demo: stored in the outbox only, so the history never calls an outbox-only post "sent to Telegram"
+            jdbc.update("UPDATE notification_delivery_log SET status = 'SENT', attempts = ?, error_message = NULL, next_attempt_at = NULL, sent_at = ?, demo = ? WHERE id = ?",
+                tries, DateUtil.now(), sender.demo(), id);
         } else if (tries <= RETRIES) {
             jdbc.update("UPDATE notification_delivery_log SET status = 'RETRYING', attempts = ?, error_message = ?, next_attempt_at = ? WHERE id = ?",
                 tries, cut(r.error()), java.sql.Timestamp.from(Instant.now().plus(Duration.ofMinutes(RETRY_MIN[tries - 1]))), id);
@@ -386,7 +497,7 @@ public class TelegramAlertService {
     // ── History ─────────────────────────────────────────────────────────────────
 
     public List<Map<String, Object>> history(int limit) {
-        return jdbc.queryForList("SELECT id, notification_type, subject, message, status, attempts, error_message, created_at, sent_at, next_attempt_at "
+        return jdbc.queryForList("SELECT id, notification_type, subject, message, status, attempts, error_message, created_at, sent_at, next_attempt_at, telegram_target, demo "
             + "FROM notification_delivery_log WHERE channel = ? ORDER BY id DESC LIMIT ?", CHANNEL, Math.max(1, Math.min(limit, 200)));
     }
 

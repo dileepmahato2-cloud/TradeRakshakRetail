@@ -685,6 +685,9 @@ public class EligibleStockQualificationService {
         Map<String, Object> e = evaluate(sym, base, price, prev == null ? 0 : prev, ret, bars,
             LocalDate.parse(at.date()).withDayOfMonth(1), indicator, at.date());
 
+        out.put("stoch_k", e.get("stoch_k"));
+        out.put("stoch_d", e.get("stoch_d"));
+
         List<Map<String, Object>> rules = new ArrayList<>();
         rules.add(rule("Previous close below base price", prev == null ? "No close stored for " + at.previous()
             : money(prev) + " on " + at.previous() + ", base " + money(base), prev == null ? null : prev < base));
@@ -702,6 +705,32 @@ public class EligibleStockQualificationService {
         out.put("message", all ? key + " meets all seven conditions on " + at.date() + "." : key + " is not in the list of " + at.date() + ": "
             + rules.stream().filter(r -> !"PASS".equals(r.get("result"))).count() + " of 7 conditions not met.");
         return out;
+    }
+
+    /**
+     * Search Stock: Stochastic RSI (RSI 14) 28,3,3 of any symbol, uploaded or not, over its stored daily
+     * closes up to the newest one. Empty when nothing is stored; no %K / %D when there are too few closes.
+     * The same indicator and settings as the list, so the figures agree with it on a completed session.
+     */
+    public Map<String, Object> stochOnStoredCloses(String symbol) {
+        String key = tracker.normalizeSymbol(symbol);
+        List<StockTrackerService.DayBar> bars = tracker.dailyBarsUpTo(List.of(key), DateUtil.today(), HISTORY_CALENDAR_DAYS)
+            .getOrDefault(key, List.of());
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (bars.isEmpty()) return out;
+        List<Double> closes = new ArrayList<>(bars.size());
+        for (int i = bars.size() - 1; i >= 0; i--) closes.add(bars.get(i).close());
+        out.put("as_of", bars.get(0).date());
+        out.put("close", bars.get(0).close());
+        double[] sr = indicator.stochasticRsi(closes, STOCH_RSI_PERIOD, STOCH_LEN, STOCH_K, STOCH_D);
+        if (sr != null) { out.put("stoch_k", round2(sr[0])); out.put("stoch_d", round2(sr[1])); }
+        return out;
+    }
+
+    /** Search Stock: true when the symbol has NSE futures and options (the list's "F&amp;O Stock"). */
+    public boolean isFno(String symbol) {
+        String key = tracker.normalizeSymbol(symbol);
+        return fnoSymbols(em, List.of(key)).contains(key);
     }
 
     /** The list is judged from the stocks of the login that looks at it; another login sees none of them. */

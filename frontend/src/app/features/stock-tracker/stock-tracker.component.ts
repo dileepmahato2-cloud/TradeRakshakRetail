@@ -1012,6 +1012,79 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
   </div>
   }
 
+  <!-- Search Stock: one symbol's figures from Market Intelligence, Eligible Stocks 0-5% and Market Health
+       (GET /tracker/stock-search). Nothing is computed on this screen. -->
+  <div class="card tracker-section" style="overflow:hidden;">
+    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px;">
+      <span class="section-title">Search Stock</span>
+      <form (ngSubmit)="searchStock()" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <label for="stock-search" class="sr-only">Stock symbol</label>
+        <input id="stock-search" name="searchSymbol" class="select-sm" [(ngModel)]="searchSymbol" placeholder="Stock symbol, e.g. TCS"
+               autocomplete="off" maxlength="30" style="width:200px; font-size:11px; padding:4px 8px; text-transform:uppercase;">
+        <button type="submit" class="btn-blue" style="font-size:10px; padding:4px 14px;"
+                [disabled]="searching || !searchSymbol.trim()">{{ searching ? 'Searching...' : 'Search' }}</button>
+        @if (searchResult || searchError) {
+          <button type="button" class="btn-outline" style="font-size:10px; padding:4px 10px;" (click)="searchResult = null; searchError = ''">Clear</button>
+        }
+      </form>
+    </div>
+    @if (searchError) {
+      <div class="note note-warn" style="font-size:11px;" role="alert">&#10005; {{ searchError }}</div>
+    }
+    @if (searchResult; as s) {
+      @if (!s.found) {
+        <div class="note note-warn" style="font-size:11px; margin-bottom:6px;">&#9888; Nothing is stored for {{ s.symbol }}. Check the symbol.</div>
+      }
+      <div class="rwd-scroll">
+        <table style="width:100%; border-collapse:collapse; min-width:1100px;">
+          <thead><tr>
+            <th class="tbl-hdr">Symbol</th>
+            <th class="tbl-hdr">Company Name</th>
+            <th class="tbl-hdr">Sector</th>
+            <th class="tbl-hdr" style="text-align:right;" title="Stock health 0-100 from the Nifty 500 scan Market Intelligence reads: the share of the evidence that points up.">Health</th>
+            <th class="tbl-hdr" title="Market Intelligence keeps phase per sector: this is the phase of the stock's sector.">Phase</th>
+            <th class="tbl-hdr" title="F&amp;O Stock: the stock has NSE futures and options. Equity Stock: cash market only.">Type</th>
+            <th class="tbl-hdr" style="text-align:right;" title="Stochastic RSI (RSI 14) 28,3,3">Stoch RSI %K / %D</th>
+            <th class="tbl-hdr" title="Status in Eligible Stocks (0 to 5%) &mdash; Qualified">Status</th>
+            <th class="tbl-hdr" style="text-align:right;" title="Market Health Score 0-100 (Nifty 500 breadth), the same for every stock">Health score</th>
+          </tr></thead>
+          <tbody><tr>
+            <td class="tbl-cell" style="color:var(--tx-ffffff, #fff); font-weight:700;">{{ s.symbol }}</td>
+            <td class="tbl-cell" style="color:var(--text-2);">{{ s.company_name || '-' }}</td>
+            <td class="tbl-cell" style="color:var(--text-2);">{{ s.sector || '-' }}</td>
+            <td class="tbl-cell" style="text-align:right; color:var(--text);" [title]="s.health_note || ('From the ' + s.health_as_of + ' session')">
+              {{ s.health == null ? '-' : (s.health | number:'1.0-1') }}</td>
+            <td class="tbl-cell" style="color:var(--text-2);" [title]="s.phase_note || ''">{{ s.phase || '-' }}</td>
+            <td class="tbl-cell">
+              @if (!s.type) { <span style="color:var(--text-faint);">-</span> } @else {
+              <span style="font-size:9.5px; font-weight:800; border-radius:999px; padding:2px 8px; white-space:nowrap;"
+                    [style.background]="s.type === 'F&O Stock' ? 'var(--bg-1e3a5f, #1e3a5f)' : 'var(--surface)'"
+                    [style.color]="s.type === 'F&O Stock' ? 'var(--tx-93c5fd, #93c5fd)' : 'var(--text-muted)'">{{ s.type }}</span> }
+            </td>
+            <td class="tbl-cell" style="text-align:right; color:var(--text-2); white-space:nowrap;" [title]="s.stoch_note || (s.stoch_as_of ? 'As of ' + s.stoch_as_of : '')">
+              {{ s.stoch_k == null ? '-' : (s.stoch_k | number:'1.1-1') + ' / ' + (s.stoch_d | number:'1.1-1') }}</td>
+            <td class="tbl-cell" style="white-space:nowrap;">
+              <strong [style.color]="s.status === 'QUALIFIED' ? 'var(--tx-22c55e, #22c55e)' : s.status === 'NOT_QUALIFIED' ? 'var(--tx-ef4444, #ef4444)' : 'var(--text-muted)'">
+                {{ s.status === 'QUALIFIED' ? '✓ Qualified' : s.status === 'NOT_QUALIFIED' ? '✕ Not qualified' : '– Not tested' }}</strong></td>
+            <td class="tbl-cell" style="text-align:right; color:var(--text);" [title]="s.market_health_note || ('From the ' + s.market_health_as_of + ' session')">
+              {{ s.market_health_score == null ? '-' : (s.market_health_score | number:'1.0-1') }}</td>
+          </tr></tbody>
+        </table>
+      </div>
+      <div style="font-size:10px; color:var(--text-faint); margin-top:6px; line-height:1.6;">
+        @if (s.status_note) { <div>Status{{ s.status_date ? ' (' + s.status_date + ')' : '' }}: {{ s.status_note }}</div> }
+        @if (failedRules(s).length) { <div>Not met: {{ failedRules(s).join('; ') }}</div> }
+        <div>
+          @if (s.health_note) { Health: {{ s.health_note }} } @else if (s.health_as_of) { Health from the {{ s.health_as_of }} session. }
+          {{ s.phase_note }}
+          @if (s.stoch_note) { Stoch RSI: {{ s.stoch_note }} } @else if (s.stoch_as_of) { Stoch RSI as of {{ s.stoch_as_of }}. }
+          @if (s.market_health_as_of) { Health score from the {{ s.market_health_as_of }} session. }
+        </div>
+        <div>{{ s.disclaimer }}</div>
+      </div>
+    }
+  </div>
+
   <div class="card uploaded-details-card tracker-section" style="overflow:hidden;">
     <!-- Uploaded Stock Details Toolbar -->
     <div class="uploaded-toolbar">
@@ -5167,6 +5240,28 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
   /** Empty: the current session. */
   eligibleDate = '';
   eligibleSymbol = '';
+  searchSymbol = '';
+  searching = false;
+  searchResult: any = null;
+  searchError = '';
+
+  /** Search Stock: one symbol's figures, all decided on the server. */
+  searchStock(): void {
+    const symbol = this.searchSymbol.trim();
+    if (!symbol || this.searching) return;
+    this.searching = true;
+    this.searchError = '';
+    this.api.get<any>('/tracker/stock-search', { symbol }).pipe(takeUntil(this.pageGone$)).subscribe({
+      next: r => { this.searching = false; this.searchResult = r?.data || null; },
+      error: e => { this.searching = false; this.searchResult = null; this.searchError = e?.error?.message || 'Could not search this stock.'; }
+    });
+  }
+
+  /** The Eligible conditions the searched stock did not meet. */
+  failedRules(s: any): string[] {
+    return (s?.rules || []).filter((x: any) => x.result !== 'PASS')
+      .map((x: any) => x.rule + (x.result === 'NOT_MEASURABLE' ? ' (cannot tell)' : ''));
+  }
   eligibleChecking = false;
   eligibleCheck: any = null;
 

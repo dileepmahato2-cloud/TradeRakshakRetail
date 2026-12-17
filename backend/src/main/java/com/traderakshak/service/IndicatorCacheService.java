@@ -314,6 +314,9 @@ public class IndicatorCacheService {
                 "FROM broker_market_candles " +
                 "WHERE symbol=:sym AND (:ex IS NULL OR exchange=:ex) " +
                 "AND UPPER(COALESCE(candle_mode,''))='DAILY' " +
+                // A row with a missing price was read as 0, which every indicator took as a
+                // crash to zero (RSI near 0, ATR the whole price). Skip it instead.
+                "AND close > 0 AND high > 0 AND low > 0 AND open > 0 " +
                 "ORDER BY trade_date DESC LIMIT :n")
                 .setParameter("sym", symbol).setParameter("ex", exchange)
                 .setParameter("n", bars).getResultList();

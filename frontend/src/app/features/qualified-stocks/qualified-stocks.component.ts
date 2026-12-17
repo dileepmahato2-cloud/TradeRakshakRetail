@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { AccessService } from '../../core/services/access.service';
 import { ApiService } from '../../core/services/api.service';
+import { QsWorkbenchComponent } from './qs-workbench.component';
 
 interface Column { key: string; label: string; type: string; }
 interface Day { date: string; label: string; weekday: string; count: number; state: string; missing: string[]; waiting?: string[]; }
@@ -20,7 +21,7 @@ const EMPTY: Record<string, string> = {
 @Component({
   selector: 'app-qualified-stocks',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, QsWorkbenchComponent],
   styles: [`
     .tabs{display:flex;gap:6px;flex-wrap:wrap}
     .tab{border:1px solid var(--border-strong);border-radius:8px;padding:7px 13px;font-size:13px;font-weight:600;color:var(--text-2);background:var(--surface-raised);white-space:nowrap}
@@ -44,6 +45,8 @@ const EMPTY: Record<string, string> = {
   `],
   template: `
 <div class="p-4 sm:p-6">
+  <app-qs-workbench />
+  <h2 class="text-lg font-bold mb-1" style="color:var(--text)">Daily lists at 3:15 PM</h2>
   <div class="flex flex-wrap items-start gap-3 mb-4">
     <p class="text-sm text-slate-400 flex-1 min-w-[240px]">The stocks each list held at 3:15 PM, kept day by day. A stored day never changes. For education only, not a recommendation to buy or sell.</p>
     @if (access.can('qualified_stocks.export')) {

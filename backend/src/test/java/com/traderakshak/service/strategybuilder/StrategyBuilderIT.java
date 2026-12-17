@@ -158,11 +158,7 @@ class StrategyBuilderIT {
     // ── The switch ───────────────────────────────────────────────────────────
 
     @Test @Order(1)
-    void switchedOffThereIsNothingHere() throws Exception {
-        refused(404, asha, "GET", "/strategies", null);
-        refused(404, asha, "POST", "/backtests", json.createObjectNode());
-        settings.setValue("feature.strategy_builder_v2", "true", "FEATURE_TOGGLE", "BOOLEAN", 1L);
-        settings.refreshCache();
+    void alwaysOnWithNothingSavedYet() throws Exception {
         assertEquals(0, ok(asha, "GET", "/strategies", null).size());
     }
 

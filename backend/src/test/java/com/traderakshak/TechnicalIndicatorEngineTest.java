@@ -186,8 +186,16 @@ class TechnicalIndicatorEngineTest {
     }
 
     @Test void stochasticRsi_range() {
-        double[] sr = engine.stochasticRsi(closes, 14, 14);
-        assertTrue(sr[0] >= 0 && sr[0] <= 100);
+        // 30 closes are fewer than the 33 that RSI 14 + Stoch 14 + 3 + 3 needs: unknown, not 50.
+        double[] few = engine.stochasticRsi(closes, 14, 14);
+        assertTrue(Double.isNaN(few[0]) && Double.isNaN(few[1]));
+
+        List<Double> more = new java.util.ArrayList<>(closes);
+        double[] tail = {124.0, 127.0, 126.0, 128.0, 125.0, 129.0, 131.0, 130.0, 128.0, 132.0};
+        for (double t : tail) more.add(t);
+        double[] sr = engine.stochasticRsi(more, 14, 14);
+        assertTrue(sr[0] >= 0 && sr[0] <= 100, "%K in range");
+        assertTrue(sr[1] >= 0 && sr[1] <= 100, "%D in range");
     }
 
     // ── ROC / Momentum ───────────────────────────────────────────────────────

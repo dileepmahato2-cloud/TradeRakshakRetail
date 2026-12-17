@@ -12,7 +12,7 @@ Database changes run by themselves at start (Flyway), after an automatic backup.
 | PostgreSQL client tools (`psql`, `pg_dump`, `pg_restore`) | same major as the server | backup before migrations |
 | `unzip` (or the JDK's `jar`) | any | lets the backup script read the migration list from the jar |
 | nginx | any recent | HTTPS and the live-price stream (`nginx-traderakshak.conf`) |
-| Node.js | 20 | **only** if you switch on the new Strategy Builder (`feature.strategy_builder_v2`); its backtests run in Node. Set `sb.engine.node_path` if `node` is not on the PATH. |
+| Node.js | 20 | for the Strategy Builder: its backtests, optimisation and paper trading run in Node. Without it those screens say "Node.js was not found". On Amazon Linux 2023: `sudo dnf install -y nodejs20`, then set `sb.engine.node_path` to `/usr/bin/node-20`. |
 
 Memory: 2 GB is the practical minimum (PostgreSQL on the same box). `start-server.sh` sizes the
 heap, connection pool and threads to the RAM it finds; never start with a bare `java -jar`.
@@ -57,9 +57,9 @@ is missing.
    stored broker logins cannot be read and everyone signs in again.
 5. `sudo systemctl restart traderakshak` (or `./stop.sh` then `./start-server.sh`).
 6. Watch the start: `journalctl -u traderakshak -f`. Expect
-   `Successfully applied N migrations ... now at version v110`.
+   `Successfully applied N migrations ... now at version v114`.
 
-Migrations this release may apply (V81 to V110, whichever the server lacks):
+Migrations this release may apply (V81 to V114, whichever the server lacks):
 access control and roles (V81-V88), the 30-day data lag (V89-V90), sector snapshot (V91),
 accounts, ceiling and MFA (V92), generic broker (V93), Strategy Builder v2 (V94, undo script in
 `db/rollback/postgresql/V94__strategy_builder_v2_down.sql`), support desk and notifications (V95),
@@ -68,7 +68,7 @@ Market Intelligence menu (V100), Admins grant access (V101), and two tables no e
 created: `student_fee_payments` (V95.1, runs before V96) and `dhan_symbol_overrides` (V102),
 the Home menu (V103), trading kill switch (V104), notification preferences and email queue (V105),
 market-data backups (V106), white-label switch and staff institute lists (V107) and support
-known problems (V108), and the daily store of traded far-month stock options (V109) and Telegram alerts (V110). V104-V110 only add
+known problems (V108), and the daily store of traded far-month stock options (V109), Telegram alerts (V110) and the Data Warehouse backup schedule (V111, all three schedules off) and the removal of the old Strategy Builder (V112: deletes its switch and the Strategy Tester menu entry, no data), the Qualified Stocks upload, strategies and per-institute Telegram channels (V113, live Telegram sending off; undo script in `db/rollback/postgresql/V113__qualified_stocks_workbench_down.sql`) and a demo flag on Telegram posts (V114: marks every earlier Telegram post as demo, because none of them was really sent). V104-V114 only add
 tables, columns and permissions; no existing row is changed except that V107 switches white label on for the platform
 and for institutes that already have a brand, and V109 renames the "F&O Volume Sell" menu to "F&O Volume".
 
@@ -113,11 +113,25 @@ Edit `server_name` and the certificate paths first. The live-price stream needs 
 | Check | Expect |
 |---|---|
 | `curl -s http://127.0.0.1:8080/api/actuator/health` | `{"status":"UP"}` |
-| `psql ... -c "select max(version::int) from flyway_schema_history where success"` | `110` |
+| `psql ... -At -c "select version from flyway_schema_history where success order by installed_rank desc limit 1"` | `114` (`max(version::int)` fails: one version is `53.1`) |
 | Open `https://your-domain.in/verify/000000000000000000000000` without signing in | the certificate check page ("No certificate has this code") |
 | `./PREDEPLOY-BACKUP.sh --verify` | all migrations applied, none failed |
 | Open `https://your-domain.in`, sign in as super admin | dashboard loads |
 | Log (`logs/`) | no `ERROR` at start; no "published password" warning (demo logins off) |
+
+### Reading the log after an upgrade (seen on the server on 2026-12-17)
+
+- `[Security] N active login(s) still use a password printed in the source code`: the demo logins
+  (including superadmin@traderakshak.local) still have their published passwords. Change the Super Admin
+  password in the app first, then start once with `DEACTIVATE_DEMO_ACCOUNTS=true` in
+  `/etc/traderakshak.env` (and set it back to false). Doing it the other way round can lock you out.
+- `JWT_SECRET is missing`: the app uses its own key from `DATA_DIR/keys`, which works. Setting
+  `JWT_SECRET` (`openssl rand -base64 48`) only matters if you run more than one server.
+- `Dhan authentication is not verified` / `Daily candles stop at ...`: the Dhan token expired
+  (about every 24 hours). Re-authenticate on Broker Connect; the missing days are then fetched.
+- `404 GET /chunk-XXXX.js`: a browser tab left open across the upgrade asked for a file of the old
+  build. Reloading the page fixes it; index.html is served no-cache.
+- `Invalid character found in method name`: something tried HTTPS on the plain HTTP port. Harmless.
 
 ## 8. Settings to make in the app after the first start
 
@@ -125,7 +139,10 @@ Edit `server_name` and the certificate paths first. The live-price stream needs 
 - **Access control:** Permissions screen. It starts in *watching* mode (refusals are recorded,
   not enforced). Switch to refusing once the refusal list looks right.
 - **White label:** set `white_label.platform_domain` before issuing institute sub-domains.
-- **Strategy Builder v2** (`feature.strategy_builder_v2`) stays off unless Node 20 is installed.
+- **Strategy Builder** is always the new one since V112 (the old scanner, canvas and Strategy Tester are removed). Install Node 20 before upgrading, or its backtests cannot run.
+- **Telegram:** posts stay in the outbox (demo) until the Super Admin presses *Switch live sending on* in Telegram alerts. Before that, check the server can reach Telegram: `curl -sI https://api.telegram.org | head -1` must print an HTTP line. Each institute that wants strategy alerts needs its own bot token and chat ID in *Institute channels* on the same screen; Retail alerts use the platform channel.
+- **Plan end dates:** a strategy alert is posted only while the owner's plan runs (Retail and Distributor: `users.plan_expiry`; institute logins: the institute's `subscription_expiry`, else `plan_expiry`). A login with no end date on record gets no alerts, and the screen says so. A date with no time ends at 23:59 IST.
+- **Upload size:** Qualified Stocks files are capped at 1 MB and 10,000 rows. The cap is in the module itself (`QswFile.MAX_BYTES`), so raising `MAX_FILE_SIZE_MB` alone does not allow bigger files there.
 - **Trading:** real orders stay off (`real_trading.create` is admin-only; live trading flag off).
 - **Distributor income:** no TDS rate is seeded; enter the section, rates and threshold your tax adviser confirms.
   Payments now book income automatically when the payer signed up with a referral code.

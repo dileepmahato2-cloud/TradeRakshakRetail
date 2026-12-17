@@ -1,0 +1,387 @@
+[
+  {
+    "name": "Wrong file type refused",
+    "ok": true,
+    "detail": "Only Excel (.xlsx) and CSV (.csv) files are accepted."
+  },
+  {
+    "name": "A CSV renamed to .xlsx is refused (content, not name)",
+    "ok": true,
+    "detail": "The file is named .xlsx but is not an Excel workbook."
+  },
+  {
+    "name": "A zip renamed to .csv is refused",
+    "ok": true,
+    "detail": "The file is named .csv but is an Excel workbook or a zip. Save it as CSV, or upload it as .xlsx."
+  },
+  {
+    "name": "Missing required columns listed",
+    "ok": true,
+    "detail": "Required columns missing: Symbol, Stock Name. Every file needs Symbol, Stock Name and Price; download the sample template to see the layout."
+  },
+  {
+    "name": "Bad rows listed with row numbers and file NOT saved",
+    "ok": true,
+    "detail": "Row 3, Price: \"abc\" is not a number. | Row 4: AAA appears again (first on row 2). | Row 5: Stock Name is empty."
+  },
+  {
+    "name": "Over-size file refused",
+    "ok": true,
+    "detail": "HTTP 413 File too large. Maximum size is 1 MB."
+  },
+  {
+    "name": "Preview of a good file: 56 read, 55 to save, 1 skipped, 10 preview rows",
+    "ok": true,
+    "detail": "{\"read\":56,\"saved\":55,\"skipped\":[32]}"
+  },
+  {
+    "name": "Good file saved",
+    "ok": true,
+    "detail": "Saved 55 stock(s)."
+  },
+  {
+    "name": "Sample template downloads as .xlsx",
+    "ok": true,
+    "detail": "4555 bytes"
+  },
+  {
+    "name": "The template itself passes validation",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Table: 55 stocks, 6 pages of 10",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Last page holds 5",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Page past the end lands on the last page",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Sort by Price (number) descending",
+    "ok": true,
+    "detail": "934.5, 917.5, 900.5"
+  },
+  {
+    "name": "Search finds the 11 Banking stocks",
+    "ok": true,
+    "detail": "total 11"
+  },
+  {
+    "name": "A hostile sort name is just an unknown column (no SQL from user text)",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Upload history lists the upload with date, file, uploader, rows",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Strategy saved, read out in plain English",
+    "ok": true,
+    "detail": "RSI is less than 45 AND Volume is greater than 1,000,000"
+  },
+  {
+    "name": "Base filter then AND rules: counts total/after base/qualified are right",
+    "ok": true,
+    "detail": "55 / 11 / 3 (expected 11 / 3)"
+  },
+  {
+    "name": "Each qualified stock lists the rules it matched",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "OR with brackets reads out with brackets",
+    "ok": true,
+    "detail": "RSI is greater than or equal to 70 OR (Price is greater than EMA 20 AND Sector is not IT)"
+  },
+  {
+    "name": "OR + bracket + column comparison + between base filter give the expected stocks",
+    "ok": true,
+    "detail": "16 vs 16"
+  },
+  {
+    "name": "Zero results: qualified 0 and an empty list",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Unknown operator refused",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Strategy name with a banned word refused",
+    "ok": true,
+    "detail": "Strategy names cannot use the word \"Buy\"."
+  },
+  {
+    "name": "Duplicate strategy name refused",
+    "ok": true,
+    "detail": "A strategy named \"low rsi HIGH volume\" already exists. Choose another name."
+  },
+  {
+    "name": "Edit saves",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Clone creates \"(copy)\"",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Delete works",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Crosses above compares with the previous upload",
+    "ok": true,
+    "detail": "STK05 before 135.5 vs EMA 140; qualified: STK05"
+  },
+  {
+    "name": "CSV export: disclaimer, header, one line per qualified stock, rules matched",
+    "ok": true,
+    "detail": "3 stock lines"
+  },
+  {
+    "name": "Alert access with no plan end date: off, with the reason",
+    "ok": true,
+    "detail": "Telegram alerts are off: no end date is on record for your institute's plan. Ask the Super Admin to set it."
+  },
+  {
+    "name": "Expiry date and time shown: 31 Mar 2027, 23:59 IST",
+    "ok": true,
+    "detail": "Telegram alerts are active until 31 Mar 2027, 23:59 IST (end of your institute's plan)."
+  },
+  {
+    "name": "Institute without a channel: not posted, says so",
+    "ok": true,
+    "detail": "Not posted: Your institute has no Telegram channel yet. The Super Admin sets it in Telegram alerts."
+  },
+  {
+    "name": "Super Admin saves an institute channel; token never returned",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Run with Telegram on: posted (demo) to the institute channel",
+    "ok": true,
+    "detail": "Demo mode: stored in the outbox (not sent to Telegram) to the Sahi Traders Academy channel: 1 message(s)."
+  },
+  {
+    "name": "Message format: disclaimer, Date, Strategy, numbered stocks with Symbol/Time/Price",
+    "ok": true,
+    "detail": "This is not a buy or sell call. It is only for education purpose. /  / Date: 17 Dec 2026 / Strategy: Low RSI high volume /  / 1) Stock name: Sample Company 10 /    Symbol: STK10 /    Time: 19:28 IST"
+  },
+  {
+    "name": "Message never uses Buy/Sell/Target/Stop-loss outside the disclaimer",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Post stored for the owner with the institute target",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Second run the same day: not posted twice",
+    "ok": true,
+    "detail": "Already posted today for this strategy; it is never posted twice."
+  },
+  {
+    "name": "Telegram-style preview built from the run",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "55 stocks split into 3 messages of up to 20",
+    "ok": true,
+    "detail": "3 messages"
+  },
+  {
+    "name": "Nothing qualified, switch off: nothing posted",
+    "ok": true,
+    "detail": "No stock qualified, so nothing was posted (\"No stock today\" is off)."
+  },
+  {
+    "name": "Nothing qualified, switch on: \"No stock today\" posted",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Expired plan: alert refused with the expiry date and time",
+    "ok": true,
+    "detail": "Not posted: Telegram alerts expired on 1 Dec 2026, 10:00 IST with your institute's plan. Renew it to post again."
+  },
+  {
+    "name": "Retail with no platform channel: not posted, says so",
+    "ok": true,
+    "detail": "Not posted: The platform Telegram channel is not connected yet."
+  },
+  {
+    "name": "Retail posts to the platform channel, never an institute one",
+    "ok": true,
+    "detail": "Demo mode: stored in the outbox (not sent to Telegram) to the Platform channel: 1 message(s)."
+  },
+  {
+    "name": "Retail sees its own plan expiry: 30 Jun 2027, 18:00 IST",
+    "ok": true,
+    "detail": "Telegram alerts are active until 30 Jun 2027, 18:00 IST (end of your plan)."
+  },
+  {
+    "name": "s2: student1's upload, run, strategy and export by id are \"not found\"",
+    "ok": true,
+    "detail": "404,404,404,404"
+  },
+  {
+    "name": "s2: lists, owner filter and post history hold only their own",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "s2: no Owner column or filter (broad = false)",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "retail: student1's upload, run, strategy and export by id are \"not found\"",
+    "ok": true,
+    "detail": "404,404,404,404"
+  },
+  {
+    "name": "retail: lists, owner filter and post history hold only their own",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "retail: no Owner column or filter (broad = false)",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "dist: student1's upload, run, strategy and export by id are \"not found\"",
+    "ok": true,
+    "detail": "404,404,404,404"
+  },
+  {
+    "name": "dist: lists, owner filter and post history hold only their own",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "dist: no Owner column or filter (broad = false)",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "student2 cannot change student1's strategy by id",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "student2 cannot delete it",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "student2 cannot run it",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Facilitator sees a mapped student's data, read-only, with the owner's name",
+    "ok": true,
+    "detail": "Priya Patel"
+  },
+  {
+    "name": "Facilitator cannot see an unmapped student (student3)",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Facilitator cannot run a student's strategy (read-only)",
+    "ok": true,
+    "detail": "You can view this read-only. Only the owner, the Super Admin and the Institute Admin of that institute can change it."
+  },
+  {
+    "name": "Facilitator cannot edit it",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Facilitator gets the Owner filter with the mapped student",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "A facilitator of another institute sees nothing of it",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Facilitator opening a student's data is in the audit log",
+    "ok": true,
+    "detail": "2 rows"
+  },
+  {
+    "name": "Student removed from the batch: facilitator loses access at once",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Institute Admin sees any student of the institute, can edit",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Institute Admin cannot see a retail user's data",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Institute Admin of another institute cannot see it",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Institute Admin's post history: only the institute's posts",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Super Admin sees retail and institute data, can edit both",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Employee without permission: refused",
+    "ok": true,
+    "detail": "HTTP 403"
+  },
+  {
+    "name": "Suspended user cannot upload",
+    "ok": true,
+    "detail": "HTTP 401 Login session expired. Please log in again, then connect Dhan."
+  },
+  {
+    "name": "Audit log has uploads, strategy changes, runs, posts, exports and views",
+    "ok": true,
+    "detail": "QS_EXPORT,QS_STRATEGY_CLONED,QS_STRATEGY_CREATED,QS_STRATEGY_DELETED,QS_STRATEGY_RUN,QS_STRATEGY_UPDATED,QS_TELEGRAM_POSTED,QS_UPLOAD,QS_VIEW_OTHERS_DATA"
+  },
+  {
+    "name": "No bot token in any log row",
+    "ok": true,
+    "detail": ""
+  }
+]

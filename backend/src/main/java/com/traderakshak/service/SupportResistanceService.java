@@ -1,5 +1,7 @@
 package com.traderakshak.service;
 
+import com.traderakshak.service.scanner.ScanIndicators;
+
 // =============================================================================
 // SupportResistanceService — TradeRakshak™ v11.4
 // Implements Sahi App S&R logic:
@@ -712,10 +714,7 @@ public class SupportResistanceService {
 
     private double ema(List<Double> prices, int period) {
         if (prices == null || prices.size() < period) return prices != null && !prices.isEmpty() ? prices.get(prices.size()-1) : 0;
-        double k = 2.0 / (period + 1);
-        double e = prices.subList(0, period).stream().mapToDouble(d -> d).average().orElse(0);
-        for (int i = period; i < prices.size(); i++) e = prices.get(i) * k + e * (1 - k);
-        return e;
+        return ScanIndicators.last(ScanIndicators.ema(ScanIndicators.array(prices), period));
     }
 
     private String gradeColor(String grade) {

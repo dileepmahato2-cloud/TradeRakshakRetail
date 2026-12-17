@@ -237,6 +237,24 @@ GET     /api/trading/**                                   auto_trade.view
 *       /api/trading/**                                   auto_trade.edit
 
 # ── Qualified Stocks ──────────────────────────────────────────────────────────
+GET     /api/qualified-stocks/workbench/context            qualified_stocks.view
+GET     /api/qualified-stocks/workbench/template           qualified_stocks.view
+POST    /api/qualified-stocks/workbench/uploads/check      qs_upload.create
+POST    /api/qualified-stocks/workbench/uploads            qs_upload.create
+GET     /api/qualified-stocks/workbench/uploads            qualified_stocks.view
+GET     /api/qualified-stocks/workbench/uploads/{id}/rows  qualified_stocks.view
+GET     /api/qualified-stocks/workbench/strategies         qualified_stocks.view
+GET     /api/qualified-stocks/workbench/strategies/{id}    qualified_stocks.view
+POST    /api/qualified-stocks/workbench/strategies         qs_strategy.edit
+PUT     /api/qualified-stocks/workbench/strategies/{id}    qs_strategy.edit
+POST    /api/qualified-stocks/workbench/strategies/{id}/clone qs_strategy.edit
+DELETE  /api/qualified-stocks/workbench/strategies/{id}    qs_strategy.edit
+POST    /api/qualified-stocks/workbench/strategies/{id}/run qs_run.create
+GET     /api/qualified-stocks/workbench/strategies/{id}/runs qualified_stocks.view
+GET     /api/qualified-stocks/workbench/runs/{id}          qualified_stocks.view
+GET     /api/qualified-stocks/workbench/runs/{id}/export   qualified_stocks.export
+GET     /api/qualified-stocks/workbench/runs/{id}/telegram-preview qualified_stocks.view
+GET     /api/qualified-stocks/workbench/posts              qualified_stocks.view
 GET     /api/qualified-stocks                             qualified_stocks.view
 GET     /api/qualified-stocks/summary                     qualified_stocks.view
 GET     /api/qualified-stocks/export                      qualified_stocks.export
@@ -392,6 +410,9 @@ POST    /api/admin/telegram-alerts/preview                telegram_alerts.edit
 POST    /api/admin/telegram-alerts/test                   telegram_alerts.edit
 POST    /api/admin/telegram-alerts/run-daily              telegram_alerts.edit
 POST    /api/admin/telegram-alerts/run-weekly             telegram_alerts.edit
+PUT     /api/admin/telegram-alerts/live                   telegram_alerts.edit
+PUT     /api/admin/telegram-alerts/institute-channels/{instituteId} telegram_alerts.edit
+DELETE  /api/admin/telegram-alerts/institute-channels/{instituteId} telegram_alerts.edit
 GET     /api/institutes                                   users.view
 POST    /api/institutes                                   users.edit
 PUT     /api/institutes/{id}                              users.edit
@@ -409,9 +430,17 @@ GET     /api/tracker/fno-volume-sell/**                   fno_signals.view
 GET     /api/option-strikes/export/**                     option_strikes.export
 GET     /api/option-strikes/**                            option_strikes.view
 POST    /api/option-strikes/daily/run                     option_strikes.view
+GET     /api/tracker/stock-search                     stock_upload.view tracker.view
 GET     /api/tracker/stock-history                        stock_upload.view|strategy_tester.view
 GET     /api/tracker/**                                   stock_upload.view
 *       /api/tracker/**                                   stock_upload.edit
+GET     /api/data/centre/overview                         data_warehouse.view
+GET     /api/data/centre/brokers                          data_warehouse.view
+GET     /api/data/centre/history                          data_warehouse.view
+GET     /api/data/centre/maintenance                      data_warehouse.view
+POST    /api/data/centre/maintenance/optimise             data_warehouse.edit
+GET     /api/data/centre/backup-schedule                  data_warehouse.view
+PUT     /api/data/centre/backup-schedule                  data_warehouse.edit
 GET     /api/data/**                                      data_warehouse.view
 *       /api/data/**                                      data_warehouse.edit
 GET     /api/users/**                                     users.view

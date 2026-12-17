@@ -258,6 +258,7 @@ public class OptionDailyTradeService {
         List<Map<String, Object>> rows = jdbc.queryForList("SELECT stock, to_char(expiry, 'YYYY-MM-DD') AS expiry, strike, option_type, premium, oi, volume, lot_size, first_trade "
             + "FROM option_daily_trade WHERE trade_date = ? ORDER BY stock, expiry, strike, option_type", Date.valueOf(date));
         for (Map<String, Object> r : rows) r.put("company", names.getOrDefault(String.valueOf(r.get("stock")), null));
+        OptionStrategyPattern.label(rows);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("date", date.toString());
         out.put("rows", rows);

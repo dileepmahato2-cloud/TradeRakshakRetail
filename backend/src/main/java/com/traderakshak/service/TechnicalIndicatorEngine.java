@@ -1,9 +1,25 @@
 package com.traderakshak.service;
 
+import com.traderakshak.service.scanner.ScanIndicators;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
 
+/**
+ * The indicator functions the screens, strategy conditions and Market Intelligence call, on
+ * lists of prices oldest first.
+ *
+ * <p>The core formulas (RSI, SMA, EMA, MACD, ATR, DMI/ADX, Supertrend, stochastics) live in one
+ * place, {@link ScanIndicators}, which the scanner, the Qualified Stocks filter and Telegram
+ * alerts also use, and which IndicatorReferenceTest checks bar for bar against TA-Lib on three
+ * real stocks. This class adapts them to lists and rounds the result for display.
+ *
+ * <p>Warm-up: the methods returning a plain double still return their historic stand-in when
+ * there are too few bars (for example 50 for RSI, the last price for an average, 0 for ATR),
+ * because about thirty older callers depend on it and check the length themselves.
+ * {@link #computeAll} and the strategy conditions report "not enough data" instead; new code
+ * should use {@link #rsiExact} or ScanIndicators, which return null or NaN.
+ */
 @Service
 public class TechnicalIndicatorEngine {
 
@@ -16,74 +32,43 @@ public class TechnicalIndicatorEngine {
     /** As {@link #rsi}, unrounded, and null when there are too few closes: for a rule with a limit, where 65.01 is not 65. */
     public Double rsiExact(List<Double> closes, int period) {
         if (closes == null || closes.size() < period + 1) return null;
-        double gain = 0, loss = 0;
-        for (int i = 1; i <= period; i++) {
-            double d = closes.get(i) - closes.get(i - 1);
-            if (d > 0) gain += d; else loss -= d;
-        }
-        double ag = gain / period, al = loss / period;
-        for (int i = period + 1; i < closes.size(); i++) {
-            double d = closes.get(i) - closes.get(i - 1);
-            ag = (ag * (period - 1) + Math.max(d, 0)) / period;
-            al = (al * (period - 1) + Math.max(-d, 0)) / period;
-        }
-        if (al == 0) return 100.0;
-        return 100.0 - 100.0 / (1 + ag / al);
+        double v = ScanIndicators.last(ScanIndicators.rsi(ScanIndicators.array(closes), period));
+        return Double.isNaN(v) ? null : v;
     }
 
     public List<Double> rsiSeries(List<Double> closes, int period) {
         List<Double> result = new ArrayList<>();
         if (closes == null || closes.size() < period + 1) return result;
-        double gain = 0, loss = 0;
-        for (int i = 1; i <= period; i++) {
-            double d = closes.get(i) - closes.get(i - 1);
-            if (d > 0) gain += d; else loss -= d;
-        }
-        double ag = gain / period, al = loss / period;
-        result.add(al == 0 ? 100.0 : round1(100.0 - 100.0 / (1 + ag / al)));
-        for (int i = period + 1; i < closes.size(); i++) {
-            double d = closes.get(i) - closes.get(i - 1);
-            ag = (ag * (period - 1) + Math.max(d, 0)) / period;
-            al = (al * (period - 1) + Math.max(-d, 0)) / period;
-            result.add(al == 0 ? 100.0 : round1(100.0 - 100.0 / (1 + ag / al)));
-        }
+        double[] r = ScanIndicators.rsi(ScanIndicators.array(closes), period);
+        for (int i = period; i < r.length; i++) result.add(round1(r[i]));
         return result;
     }
 
     // ── EMA ───────────────────────────────────────────────────────────────────
     public double ema(List<Double> prices, int period) {
         if (prices == null || prices.size() < period) return prices != null && !prices.isEmpty() ? prices.get(prices.size()-1) : 0;
-        double k = 2.0 / (period + 1);
-        double e = avg(prices.subList(0, period));
-        for (int i = period; i < prices.size(); i++) e = prices.get(i) * k + e * (1 - k);
-        return round2(e);
+        return round2(ScanIndicators.last(ScanIndicators.ema(ScanIndicators.array(prices), period)));
     }
 
     public List<Double> emaSeries(List<Double> prices, int period) {
         List<Double> result = new ArrayList<>();
         if (prices == null || prices.size() < period) return result;
-        double k = 2.0 / (period + 1);
-        double e = avg(prices.subList(0, period));
-        result.add(round2(e));
-        for (int i = period; i < prices.size(); i++) {
-            e = prices.get(i) * k + e * (1 - k);
-            result.add(round2(e));
-        }
+        double[] e = ScanIndicators.ema(ScanIndicators.array(prices), period);
+        for (int i = period - 1; i < e.length; i++) result.add(round2(e[i]));
         return result;
     }
 
     // ── SMA ───────────────────────────────────────────────────────────────────
     public double sma(List<Double> prices, int period) {
         if (prices == null || prices.size() < period) return prices != null && !prices.isEmpty() ? last(prices) : 0;
-        return round2(avg(prices.subList(prices.size() - period, prices.size())));
+        return round2(ScanIndicators.last(ScanIndicators.sma(ScanIndicators.array(prices), period)));
     }
 
     public List<Double> smaSeries(List<Double> prices, int period) {
         List<Double> result = new ArrayList<>();
         if (prices == null || prices.size() < period) return result;
-        for (int i = period - 1; i < prices.size(); i++) {
-            result.add(round2(avg(prices.subList(i - period + 1, i + 1))));
-        }
+        double[] m = ScanIndicators.sma(ScanIndicators.array(prices), period);
+        for (int i = period - 1; i < m.length; i++) result.add(round2(m[i]));
         return result;
     }
 
@@ -109,37 +94,22 @@ public class TechnicalIndicatorEngine {
     }
 
     // ── MACD (proper signal line via EMA of MACD history) ─────────────────────
+    // Built from unrounded EMAs: until 2026-12-17 each EMA was rounded to 2 decimals first, which
+    // put the histogram up to 0.014 off TA-Lib.
     public double[] macd(List<Double> closes, int fast, int slow, int signal) {
         if (closes == null || closes.size() < slow + signal) return new double[]{0, 0, 0};
-        List<Double> fastEma = emaSeries(closes, fast);
-        List<Double> slowEma = emaSeries(closes, slow);
-        int offset = slow - fast;
-        List<Double> macdLine = new ArrayList<>();
-        for (int i = 0; i < slowEma.size(); i++) {
-            macdLine.add(fastEma.get(i + offset) - slowEma.get(i));
-        }
-        if (macdLine.size() < signal) return new double[]{last(macdLine), last(macdLine), 0};
-        double sig = ema(macdLine, signal);
-        double lastMacd = last(macdLine);
-        return new double[]{round2(lastMacd), round2(sig), round2(lastMacd - sig)};
+        double[][] m = ScanIndicators.macd(ScanIndicators.array(closes), fast, slow, signal);
+        double line = ScanIndicators.last(m[0]), sig = ScanIndicators.last(m[1]);
+        return new double[]{round2(line), round2(sig), round2(line - sig)};
     }
 
     public List<double[]> macdSeries(List<Double> closes, int fast, int slow, int signal) {
         List<double[]> result = new ArrayList<>();
         if (closes == null || closes.size() < slow + signal) return result;
-        List<Double> fastEma = emaSeries(closes, fast);
-        List<Double> slowEma = emaSeries(closes, slow);
-        int offset = slow - fast;
-        List<Double> macdLine = new ArrayList<>();
-        for (int i = 0; i < slowEma.size(); i++) {
-            macdLine.add(fastEma.get(i + offset) - slowEma.get(i));
-        }
-        List<Double> sigLine = emaSeries(macdLine, signal);
-        int sigOffset = signal - 1;
-        for (int i = 0; i < sigLine.size(); i++) {
-            double m = macdLine.get(i + sigOffset);
-            double s = sigLine.get(i);
-            result.add(new double[]{round2(m), round2(s), round2(m - s)});
+        double[][] m = ScanIndicators.macd(ScanIndicators.array(closes), fast, slow, signal);
+        for (int i = 0; i < m[0].length; i++) {
+            if (Double.isNaN(m[1][i])) continue;
+            result.add(new double[]{round2(m[0][i]), round2(m[1][i]), round2(m[0][i] - m[1][i])});
         }
         return result;
     }
@@ -166,34 +136,21 @@ public class TechnicalIndicatorEngine {
     }
 
     // ── ATR ───────────────────────────────────────────────────────────────────
+    // Wilder's smoothing, as TA-Lib and TradingView. Until 2026-12-17 this was the plain average
+    // of the last n true ranges, up to 20 points off TA-Lib on TCS.
     public double atr(List<Double> highs, List<Double> lows, List<Double> closes, int period) {
         if (closes == null || closes.size() < period + 1) return 0;
-        List<Double> trs = trueRanges(highs, lows, closes);
-        return round2(avg(trs.subList(Math.max(0, trs.size()-period), trs.size())));
+        return round2(ScanIndicators.last(ScanIndicators.atr(
+            ScanIndicators.array(highs), ScanIndicators.array(lows), ScanIndicators.array(closes), period)));
     }
 
     public List<Double> atrSeries(List<Double> highs, List<Double> lows, List<Double> closes, int period) {
-        List<Double> trs = trueRanges(highs, lows, closes);
         List<Double> result = new ArrayList<>();
-        if (trs.size() < period) return result;
-        double atrVal = avg(trs.subList(0, period));
-        result.add(round2(atrVal));
-        for (int i = period; i < trs.size(); i++) {
-            atrVal = (atrVal * (period - 1) + trs.get(i)) / period;
-            result.add(round2(atrVal));
-        }
+        if (closes == null || closes.size() < period + 1) return result;
+        double[] a = ScanIndicators.atr(ScanIndicators.array(highs), ScanIndicators.array(lows),
+                                        ScanIndicators.array(closes), period);
+        for (int i = period; i < a.length; i++) result.add(round2(a[i]));
         return result;
-    }
-
-    private List<Double> trueRanges(List<Double> highs, List<Double> lows, List<Double> closes) {
-        List<Double> trs = new ArrayList<>();
-        for (int i = 1; i < closes.size(); i++) {
-            double tr = Math.max(highs.get(i) - lows.get(i),
-                        Math.max(Math.abs(highs.get(i) - closes.get(i-1)),
-                                 Math.abs(lows.get(i)  - closes.get(i-1))));
-            trs.add(tr);
-        }
-        return trs;
     }
 
     // ── ADX ───────────────────────────────────────────────────────────────────
@@ -204,59 +161,33 @@ public class TechnicalIndicatorEngine {
 
     // ── DMI (+DI, -DI, ADX) ──────────────────────────────────────────────────
     public double[] dmi(List<Double> highs, List<Double> lows, List<Double> closes, int period) {
+        // Wilder's smoothing of +DM, -DM and TR, and ADX as the Wilder average of DX. Until
+        // 2026-12-17 this used plain averages of the last n bars and returned that bar's DX as
+        // the "ADX": up to 64 points off TA-Lib.
         if (closes == null || closes.size() < period * 2) return new double[]{25.0, 25.0, 25.0};
-        List<Double> pDMs = new ArrayList<>(), mDMs = new ArrayList<>(), trs = new ArrayList<>();
-        for (int i = 1; i < closes.size(); i++) {
-            double upMove   = highs.get(i)  - highs.get(i-1);
-            double downMove = lows.get(i-1) - lows.get(i);
-            pDMs.add(upMove > downMove && upMove > 0 ? upMove : 0);
-            mDMs.add(downMove > upMove && downMove > 0 ? downMove : 0);
-            trs.add(Math.max(highs.get(i)-lows.get(i), Math.max(Math.abs(highs.get(i)-closes.get(i-1)), Math.abs(lows.get(i)-closes.get(i-1)))));
-        }
-        double atrV = avg(trs.subList(trs.size()-period, trs.size()));
-        if (atrV == 0) return new double[]{25.0, 25.0, 25.0};
-        double pDI = avg(pDMs.subList(pDMs.size()-period, pDMs.size())) / atrV * 100;
-        double mDI = avg(mDMs.subList(mDMs.size()-period, mDMs.size())) / atrV * 100;
-        double dx  = Math.abs(pDI - mDI) / (pDI + mDI + 0.001) * 100;
-        return new double[]{round1(pDI), round1(mDI), round1(dx)};
+        double[][] d = ScanIndicators.dmi(ScanIndicators.array(highs), ScanIndicators.array(lows),
+                                          ScanIndicators.array(closes), period);
+        return new double[]{round1(ScanIndicators.last(d[0])), round1(ScanIndicators.last(d[1])),
+                            round1(ScanIndicators.last(d[2]))};
     }
 
     // ── Supertrend ────────────────────────────────────────────────────────────
+    /**
+     * Whether the Supertrend is in an up trend. Until 2026-12-17 this only asked whether the close
+     * was above hl2 - multiplier x ATR on the last bar, which is true on almost every bar and is
+     * not the Supertrend. False when there are too few bars to tell.
+     */
     public boolean supertrendBullish(List<Double> highs, List<Double> lows, List<Double> closes, int period, double multiplier) {
-        if (closes.size() < period + 1) return true;
-        double atrV = atr(highs, lows, closes, period);
-        double hl2  = (last(highs) + last(lows)) / 2;
-        return last(closes) > hl2 - multiplier * atrV;
+        if (closes == null || closes.size() < period + 2) return false;
+        return supertrend(highs, lows, closes, period, multiplier)[1] > 0;
     }
 
+    /** {line, direction}: direction 1 = up trend, -1 = down trend. Built on the unrounded Wilder ATR. */
     public double[] supertrend(List<Double> highs, List<Double> lows, List<Double> closes, int period, double multiplier) {
         if (closes.size() < period + 2) return new double[]{last(closes), 1};
-        List<Double> atrS = atrSeries(highs, lows, closes, period);
-        if (atrS.isEmpty()) return new double[]{last(closes), 1};
-        int start = closes.size() - atrS.size();
-        double upperBand = 0, lowerBand = 0, superT = 0;
-        int direction = 1;
-        for (int i = 0; i < atrS.size(); i++) {
-            int idx = start + i;
-            double hl2 = (highs.get(idx) + lows.get(idx)) / 2;
-            double newUpper = hl2 + multiplier * atrS.get(i);
-            double newLower = hl2 - multiplier * atrS.get(i);
-            if (i > 0) {
-                upperBand = newUpper < upperBand || closes.get(idx - 1) > upperBand ? newUpper : upperBand;
-                lowerBand = newLower > lowerBand || closes.get(idx - 1) < lowerBand ? newLower : lowerBand;
-            } else {
-                upperBand = newUpper;
-                lowerBand = newLower;
-            }
-            if (i == 0) {
-                direction = closes.get(idx) > upperBand ? 1 : -1;
-            } else {
-                if (direction == -1 && closes.get(idx) > upperBand) direction = 1;
-                else if (direction == 1 && closes.get(idx) < lowerBand) direction = -1;
-            }
-            superT = direction == 1 ? lowerBand : upperBand;
-        }
-        return new double[]{round2(superT), direction};
+        double[][] st = ScanIndicators.supertrend(ScanIndicators.array(highs), ScanIndicators.array(lows),
+                                                  ScanIndicators.array(closes), period, multiplier);
+        return new double[]{round2(ScanIndicators.last(st[0])), ScanIndicators.last(st[1])};
     }
 
     // ── Stochastic Oscillator (%K, %D) ────────────────────────────────────────
@@ -324,16 +255,15 @@ public class TechnicalIndicatorEngine {
     }
 
     // ── Stochastic RSI ────────────────────────────────────────────────────────
+    /**
+     * The standard Stochastic RSI with 3, 3 smoothing (TradingView's default form): {%K, %D}, or
+     * NaN for both when it cannot be measured. Until 2026-12-17 this returned the raw, unsmoothed
+     * value as both %K and %D, from an RSI rounded to one decimal - up to 88 points off.
+     */
     public double[] stochasticRsi(List<Double> closes, int rsiPeriod, int stochPeriod) {
-        if (closes.size() < rsiPeriod + stochPeriod + 10) return new double[]{50, 50};
-        List<Double> rsiS = rsiSeries(closes, rsiPeriod);
-        if (rsiS.size() < stochPeriod) return new double[]{50, 50};
-        List<Double> recent = rsiS.subList(rsiS.size() - stochPeriod, rsiS.size());
-        double minRsi = recent.stream().mapToDouble(Double::doubleValue).min().orElse(0);
-        double maxRsi = recent.stream().mapToDouble(Double::doubleValue).max().orElse(100);
-        double lastRsi = last(rsiS);
-        double k = maxRsi == minRsi ? 50 : (lastRsi - minRsi) / (maxRsi - minRsi) * 100;
-        return new double[]{round1(k), round1(k)};
+        double[] r = stochasticRsi(closes, rsiPeriod, stochPeriod, 3, 3);
+        if (r == null) return new double[]{Double.NaN, Double.NaN};
+        return new double[]{round1(r[0]), round1(r[1])};
     }
 
     /**
@@ -895,11 +825,11 @@ public class TechnicalIndicatorEngine {
 
         r.put("sma_20", sma(closes, 20));
         r.put("sma_50", sma(closes, 50));
-        r.put("sma_200", sma(closes, Math.min(200, closes.size())));
+        r.put("sma_200", sma(closes, 200));
         r.put("ema_9", ema(closes, 9));
         r.put("ema_20", ema(closes, 20));
         r.put("ema_50", ema(closes, 50));
-        r.put("ema_200", ema(closes, Math.min(200, closes.size())));
+        r.put("ema_200", ema(closes, 200));
         r.put("wma_20", wma(closes, 20));
         if (highs != null && lows != null && volumes != null)
             r.put("vwap", vwap(highs, lows, closes, volumes));
@@ -1012,7 +942,44 @@ public class TechnicalIndicatorEngine {
         r.put("bullish_count", summary.get("bullish_count"));
         r.put("bearish_count", summary.get("bearish_count"));
 
+        markInsufficient(r, closes.size());
         return r;
+    }
+
+    /**
+     * Sessions each figure of {@link #computeAll} needs before it means anything. A figure with
+     * fewer is reported as null and listed in insufficient_data, instead of the stand-in the
+     * single-value methods return (50 for RSI, the last price for an average, 25 for ADX).
+     */
+    private static final Map<String, Integer> MIN_BARS = Map.ofEntries(
+        Map.entry("sma_20", 20), Map.entry("sma_50", 50), Map.entry("sma_200", 200),
+        Map.entry("ema_9", 9), Map.entry("ema_20", 20), Map.entry("ema_50", 50), Map.entry("ema_200", 200),
+        Map.entry("wma_20", 20), Map.entry("rsi_14", 15), Map.entry("rsi_zone", 15),
+        Map.entry("macd", 35), Map.entry("macd_signal", 35), Map.entry("macd_histogram", 35),
+        Map.entry("stoch_k", 16), Map.entry("stoch_d", 16),
+        Map.entry("stoch_rsi_k", stochasticRsiBars(14, 14, 3, 3)), Map.entry("stoch_rsi_d", stochasticRsiBars(14, 14, 3, 3)),
+        Map.entry("roc_14", 15), Map.entry("momentum_14", 15), Map.entry("williams_r", 14), Map.entry("cci_20", 20),
+        Map.entry("plus_di", 28), Map.entry("minus_di", 28), Map.entry("adx_14", 28),
+        Map.entry("supertrend", 9), Map.entry("supertrend_direction", 9),
+        Map.entry("atr_14", 15), Map.entry("keltner_upper", 20), Map.entry("keltner_mid", 20), Map.entry("keltner_lower", 20),
+        Map.entry("donchian_high", 20), Map.entry("donchian_mid", 20), Map.entry("donchian_low", 20),
+        Map.entry("bb_upper", 20), Map.entry("bb_mid", 20), Map.entry("bb_lower", 20),
+        Map.entry("bb_width", 20), Map.entry("bb_percent_b", 20),
+        Map.entry("avg_volume_20", 20), Map.entry("volume_spike_ratio", 21), Map.entry("volume_spike", 21),
+        Map.entry("mfi_14", 15), Map.entry("week_52_high", 252), Map.entry("week_52_low", 252));
+
+    private static void markInsufficient(Map<String, Object> r, int bars) {
+        List<String> missing = new ArrayList<>();
+        for (Map.Entry<String, Object> e : r.entrySet()) {
+            Integer need = MIN_BARS.get(e.getKey());
+            boolean nan = e.getValue() instanceof Double d && (d.isNaN() || d.isInfinite());
+            if (nan || (need != null && bars < need)) {
+                e.setValue(null);
+                missing.add(e.getKey());
+            }
+        }
+        r.put("bars", bars);
+        r.put("insufficient_data", missing);
     }
 
     // ── Utility ───────────────────────────────────────────────────────────────

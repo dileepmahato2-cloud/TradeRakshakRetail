@@ -48,8 +48,12 @@ public class SectorOpportunityService {
 
     private static final Logger log = LoggerFactory.getLogger(SectorOpportunityService.class);
 
-    /** Sessions read per symbol. Enough for DMA50 and a 14-period RSI with room to spare. */
-    private static final int LOOKBACK = 60;
+    /**
+     * Sessions read per symbol. DMA50 needs 50; the 250 is for RSI, whose Wilder smoothing keeps
+     * a trace of its starting point for about 100 sessions. Until 2026-12-17 this was 60 and RSI
+     * was given only the newest 30 closes, which put it up to 11 points off TA-Lib.
+     */
+    private static final int LOOKBACK = 250;
     /** Below this a symbol cannot be judged: no DMA50, no RSI, no verdict. */
     private static final int MIN_BARS = 50;
     /** The window used for the lower-high / lower-low test, in sessions. */
@@ -203,7 +207,7 @@ public class SectorOpportunityService {
 
             // RSI wants oldest-first, and the previous session's RSI comes from the same series
             // one bar back - so "deteriorating momentum" is a change, not a level.
-            List<Double> asc = new ArrayList<>(c.subList(0, Math.min(c.size(), 30)));
+            List<Double> asc = new ArrayList<>(c);
             Collections.reverse(asc);
             double rsi = asc.size() >= 15 ? round2(indicators.rsi(asc, 14)) : 0;
             double rsiPrev = asc.size() >= 16

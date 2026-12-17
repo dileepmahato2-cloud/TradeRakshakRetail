@@ -287,3 +287,25 @@ POST    /api/distribution/admin/other-income/{id}/approve    none
 POST    /api/distribution/admin/other-income/{id}/reject     none
 POST    /api/distribution/admin/statements                   none
 GET     /api/distribution/admin/statements/{id}              none
+
+# Qualified Stocks: the login's own uploaded stock list, strategies and Telegram posts. Only what the user
+# uploaded is shown, never platform prices, so no market data and no data-use row. The 3:15 PM lists
+# (GET /api/qualified-stocks...) stay unlisted: they are live data and remain closed to institute scope.
+GET     /api/qualified-stocks/workbench/context             none
+GET     /api/qualified-stocks/workbench/template            none
+POST    /api/qualified-stocks/workbench/uploads/check       none
+POST    /api/qualified-stocks/workbench/uploads             none
+GET     /api/qualified-stocks/workbench/uploads             none
+GET     /api/qualified-stocks/workbench/uploads/{id}/rows   none
+GET     /api/qualified-stocks/workbench/strategies          none
+GET     /api/qualified-stocks/workbench/strategies/{id}     none
+POST    /api/qualified-stocks/workbench/strategies          none
+PUT     /api/qualified-stocks/workbench/strategies/{id}     none
+POST    /api/qualified-stocks/workbench/strategies/{id}/clone none
+DELETE  /api/qualified-stocks/workbench/strategies/{id}     none
+POST    /api/qualified-stocks/workbench/strategies/{id}/run none
+GET     /api/qualified-stocks/workbench/strategies/{id}/runs none
+GET     /api/qualified-stocks/workbench/runs/{id}           none
+GET     /api/qualified-stocks/workbench/runs/{id}/export    none
+GET     /api/qualified-stocks/workbench/runs/{id}/telegram-preview none
+GET     /api/qualified-stocks/workbench/posts               none

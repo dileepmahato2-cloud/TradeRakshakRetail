@@ -1,7 +1,7 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/guards/auth.guard';
 import { homeGuard, permissionGuard } from './core/guards/access.guard';
-import { strategyModuleMatcher, strategyModuleOn } from './features/strategy-builder/strategy-module.route';
+import { strategyModuleMatcher } from './features/strategy-builder/strategy-module.route';
 
 export const routes: Routes = [
   // The server says which page each login starts on.
@@ -111,34 +111,26 @@ export const routes: Routes = [
       { path: 'stock-ranking',         loadComponent: () => import('./features/stock-ranking/stock-ranking.component').then(m => m.StockRankingComponent) },
 
       // ── Strategy Builder ────────────────────────────────────────────────────
-      // The grouped canvas is the Strategy Builder. The text-conversion workspace it replaced
-      // is kept at /classic rather than deleted: pasting Chartink or plain English and having it
-      // converted is a real feature the canvas does not have.
-      // New Strategy Builder (tools/strategy-builder), while Application Settings > New Strategy Builder
-      // is on. Off, this matches nothing and every address below works as before. The scanner keeps an
-      // address of its own either way.
-      { matcher: strategyModuleMatcher, canMatch: [strategyModuleOn], data: { perm: 'my_logic.view' }, loadComponent: () => import('./features/strategy-builder/strategy-module.component').then(m => m.StrategyModuleComponent) },
-      { path: 'strategy-builder/scanner',      data: { perm: 'my_logic.view' }, loadComponent: () => import('./features/strategy-builder/scanner-builder.component').then(m => m.ScannerBuilderComponent) },
-      // Chartink-style scanner builder. The earlier canvas (with Backtest, Monte Carlo and alerts)
-      // lives on at /strategy-builder/canvas, linked from the builder's header.
-      { path: 'strategy-builder',              data: { perm: 'my_logic.view' }, loadComponent: () => import('./features/strategy-builder/scanner-builder.component').then(m => m.ScannerBuilderComponent) },
-      { path: 'strategy-builder/canvas',       data: { perm: 'strategy_tester.view' }, loadComponent: () => import('./features/strategy-builder/strategy-canvas.component').then(m => m.StrategyCanvasComponent) },
-      { path: 'strategy-builder/classic',      data: { perm: 'strategy_tester.view' }, loadComponent: () => import('./features/strategy-builder/strategy-hub.component').then(m => m.StrategyHubComponent) },
-      { path: 'strategy-tester',               data: { perm: 'strategy_tester.view' }, loadComponent: () => import('./features/strategy-builder/strategy-tester.component').then(m => m.StrategyTesterComponent) },
-      { path: 'strategy-builder/simple',       redirectTo: 'strategy-builder', pathMatch: 'full' },
-      { path: 'strategy-builder/advanced',     redirectTo: 'strategy-builder', pathMatch: 'full' },
-      { path: 'strategy-builder/ai',           redirectTo: 'strategy-builder/canvas', pathMatch: 'full' },
-      { path: 'strategy-builder/backtest/:id', redirectTo: 'strategy-builder/canvas' },
-      { path: 'strategy-builder/backtesting',  redirectTo: 'strategy-builder/canvas', pathMatch: 'full' },
-      { path: 'strategy-builder/my-strategies',redirectTo: 'strategy-builder', pathMatch: 'full' },
-      { path: 'strategy-builder/marketplace',  redirectTo: 'strategy-builder/canvas', pathMatch: 'full' },
-      { path: 'strategy-builder/live-alerts',  redirectTo: 'strategy-builder', pathMatch: 'full' },
-      { path: 'strategy-builder/performance',  redirectTo: 'strategy-builder', pathMatch: 'full' },
-      { path: 'strategy-builder/versions',     redirectTo: 'strategy-builder', pathMatch: 'full' },
+      // Always the new Strategy Builder (tools/strategy-builder). The old scanner, canvas, classic hub
+      // and Strategy Tester were removed on 2026-12-17 (V112); their addresses lead here so old
+      // bookmarks still open something.
+      { matcher: strategyModuleMatcher, data: { perm: 'my_logic.view' }, loadComponent: () => import('./features/strategy-builder/strategy-module.component').then(m => m.StrategyModuleComponent) },
+      { path: 'strategy-tester', redirectTo: 'strategy-builder/backtest', pathMatch: 'full' },
+      { path: 'strategy-builder/scanner', redirectTo: 'strategy-builder', pathMatch: 'full' },
+      { path: 'strategy-builder/canvas', redirectTo: 'strategy-builder', pathMatch: 'full' },
+      { path: 'strategy-builder/classic', redirectTo: 'strategy-builder', pathMatch: 'full' },
+      { path: 'strategy-builder/simple', redirectTo: 'strategy-builder', pathMatch: 'full' },
+      { path: 'strategy-builder/advanced', redirectTo: 'strategy-builder', pathMatch: 'full' },
+      { path: 'strategy-builder/ai', redirectTo: 'strategy-builder', pathMatch: 'full' },
+      { path: 'strategy-builder/backtesting', redirectTo: 'strategy-builder', pathMatch: 'full' },
+      { path: 'strategy-builder/my-strategies', redirectTo: 'strategy-builder', pathMatch: 'full' },
+      { path: 'strategy-builder/marketplace', redirectTo: 'strategy-builder', pathMatch: 'full' },
+      { path: 'strategy-builder/live-alerts', redirectTo: 'strategy-builder', pathMatch: 'full' },
+      { path: 'strategy-builder/performance', redirectTo: 'strategy-builder', pathMatch: 'full' },
+      { path: 'strategy-builder/versions', redirectTo: 'strategy-builder', pathMatch: 'full' },
       { path: 'strategy-builder/optimization', redirectTo: 'strategy-builder', pathMatch: 'full' },
-      { path: 'strategy-builder/visual',       redirectTo: 'strategy-builder', pathMatch: 'full' },
-      { path: 'strategy-builder/paper',        redirectTo: 'strategy-builder', pathMatch: 'full' },
-      { path: 'strategy-builder/edit/:id',     redirectTo: 'strategy-builder' },
+      { path: 'strategy-builder/visual', redirectTo: 'strategy-builder', pathMatch: 'full' },
+      { path: 'strategy-builder/edit/:id', redirectTo: 'strategy-builder' },
 
       // ── System Settings (Admin) ─────────────────────────────────────────────
       { path: 'system-settings',     data: { perm: 'system.view' }, loadComponent: () => import('./features/system-settings/system-settings.component').then(m => m.SystemSettingsComponent) },

@@ -33,6 +33,7 @@ public class TelegramAlertController {
         return guarded(u, () -> {
             Map<String, Object> out = new LinkedHashMap<>(telegram.settings());
             out.put("history", telegram.history(100));
+            out.put("institute_channels", telegram.instituteChannels(null));
             return ApiResponse.ok(out);
         });
     }
@@ -67,6 +68,22 @@ public class TelegramAlertController {
     @PostMapping("/run-weekly")
     public ResponseEntity<ApiResponse<Map<String, Object>>> runWeekly(@AuthenticationPrincipal User u) {
         return guarded(u, () -> { Map<String, Object> m = telegram.runWeekly(u); return ApiResponse.ok(Objects.toString(m.get("message")), m); });
+    }
+
+    @PutMapping("/live")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> live(@AuthenticationPrincipal User u, @RequestBody Map<String, Object> req) {
+        boolean on = Boolean.TRUE.equals(req.get("on"));
+        return guarded(u, () -> ApiResponse.ok(on ? "Live sending is on: posts now go to Telegram." : "Live sending is off: posts are demo posts in the outbox.", telegram.setLive(u, on)));
+    }
+
+    @PutMapping("/institute-channels/{instituteId}")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> saveChannel(@AuthenticationPrincipal User u, @PathVariable long instituteId, @RequestBody Map<String, Object> req) {
+        return guarded(u, () -> ApiResponse.ok("Institute channel saved.", Map.of("institute_channels", telegram.saveInstituteChannel(u, instituteId, req))));
+    }
+
+    @DeleteMapping("/institute-channels/{instituteId}")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> removeChannel(@AuthenticationPrincipal User u, @PathVariable long instituteId) {
+        return guarded(u, () -> ApiResponse.ok("Institute channel removed.", Map.of("institute_channels", telegram.removeInstituteChannel(u, instituteId))));
     }
 
     private ResponseEntity<ApiResponse<Map<String, Object>>> guarded(User u, Supplier<ApiResponse<Map<String, Object>>> body) {

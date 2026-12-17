@@ -768,3 +768,185 @@ New Super Admin screen **Administration > Telegram alerts** (`/admin/telegram-al
   http://localhost:8080. A fresh start, with the app stopped, is unchanged.
 - Checked: START.bat run with the app up now prints "ALREADY RUNNING on port 8080"
   and opens the browser. The file stays CRLF.
+
+## Data Warehouse as a Data Management Center, and Strategy Builder check (2026-12-17)
+
+Source: `D:\System Devlopment logic for data wherehouse.txt` (the user named it as the instruction)
+and `D:\TradeRakshak_Strategy_Builder_Requirements.txt`. Screens stay Angular (standing rule "do
+not rewrite the front end"), although the file's output list says "React Screen Design".
+
+- **Navigation:** the 14 developer tabs are replaced by the file's 10 business centres. A centre with more than one view shows them as a second row of tabs. No view was removed; each moved under a centre.
+  1. Data Overview: the 13 figures the file lists, all measured. Anything that cannot be measured shows "Not measured". The database health score is points earned out of points possible over five measured checks (recent backup, failed jobs in 24 h, open quality issues, deleted-row share, reads from memory), and the checks are shown in a table beneath. The last backup now counts the pg_dump archives too.
+  2. Technical Data Center: technical data, broker fetch, manual upload and repair, instruments, exchanges and indices.
+  3. Fundamental Data Center: fundamental data, fetch and import.
+  4. Data Ingestion Center: the job monitor.
+  5. Backfill Center: split out of the monitor. Current backfill card with source broker, progress %, completed, pending and failed stocks, missing symbols, missing candle chunks and estimated completion (worked out from the rate so far). Buttons: Start / Restart, Resume, Pause. Pause is the old Stop: it keeps progress, and Resume continues.
+  6. Data Quality Center.
+  7. Database Maintenance (Super Admin only; hidden from others and refused by the server):
+     - VACUUM status of the 15 largest data areas, sizes, unused indexes, wasted space, connections, longest query and partitions;
+     - an "Optimise database" button that runs VACUUM (ANALYZE) on a background thread and is audited;
+     - the Cleaning tab.
+     - Index rebuild and partitioning are shown as status only, not buttons: on this server they lock the candle store.
+  8. Backup & Restore Center: new automatic daily / weekly / monthly backup schedule (V111 `dw_backup_schedule`).
+     - Each run backs up the candles, index closes and FII / DII activity for the last finished day, week or month.
+     - Each backup goes through the existing checksummed market-data backup (`MarketBackupService.startScheduled`), and the switch changes are audited.
+     - The scheduler polls for an unbacked period every 15 minutes, so a machine that slept still catches up.
+     - All three schedules are off by default.
+  9. Broker Data Management: market data, backfill and trading broker; connected brokers with status and login-token expiry; broker-wise records (counted once, then cached for 5 minutes); API limits; failure and switch log. The old "API & Sources" placeholder is gone.
+  10. Audit & History Center: built (it was a "Not built yet" placeholder). Shows who changed what (filters: all, imported, deleted, restored), backfill history, data jobs with who started them, broker API history and the error log.
+- **Business language:** page title "Data Management Center". The "Backend Table" column is removed. "Saved To" shows the data set's name instead of the table name. Data-set names drop the trailing "Table".
+- **Fixes found on the way:**
+  - The History and API views were nested inside the Backup block, so they could never display.
+  - Choosing a section rewrote the address to `/#section`, so a refresh landed on Home.
+  - The engine statistics row showed on every centre; it now shows on Overview and Jobs only.
+- **New:**
+  - back end: `DataCentreService`, `DataCentreController` (`/api/data/centre/*`, 7 endpoints, each with its own line in endpoints.txt) and V111;
+  - tests: `DataCentreServiceTest` (6).
+- **Not done:** the file's User Management, Institute Mode and Retail Mode sections. They already exist as the access-control phases (V81-V101), the institute portal and the role-based menus; they were not rebuilt here.
+- **Strategy Builder:**
+  - Checked against the requirements file. All section 4 indicators and all 11 operators of section 5 are in the module.
+  - The 5Y button is removed from the Backtest and Optimise screens: the server allows at most 3 years on daily and weekly bars, so it could only be refused. The module was rebuilt (39 module tests pass) and copied to `frontend/src/assets/strategy-builder`.
+  - What makes it look unbuilt on a server:
+    - its switch (Application Settings > New Strategy Builder) is off by default, as approved on 14 Dec, and it needs Node 20;
+    - the server runs the pre-revamp code from GitHub `main`.
+- **Checks:**
+  - `ng build --configuration production` passes; backend tests 997 run, 0 fail.
+  - All 8 centre endpoints answer OK on the local database.
+  - The schedule switch was turned on and off, both changes are audited, and no backup ran.
+  - Laptop (1366) and phone (375, no sideways scroll) screenshots are in `screenshots/data-centre/`.
+  - "Optimise database" was not pressed.
+
+## Old Strategy Builder removed (2026-12-17)
+
+The owner approved removing all of it ("delete all"), which overrides requirements section 18's "keep existing screens".
+
+- **Removed screens:**
+  - the Chartink-style scanner;
+  - the canvas (Backtest, Monte Carlo, alerts);
+  - the classic hub;
+  - the Strategy Tester;
+  - three unused folders (advanced-builder, ai-builder, strategy-builder/backtesting).
+- **/strategy-builder is always the new Strategy Builder.**
+  - The `feature.strategy_builder_v2` switch is gone (seed removed; V112 deletes the setting row).
+  - The sub-menu no longer lists "Stock Scanner".
+  - The server no longer refuses `/api/sb/*` or pauses the paper-trading worker while a switch is off.
+- **Old addresses redirect:**
+  - `/strategy-tester` goes to Backtest.
+  - `/strategy-builder/scanner`, `/canvas`, `/classic` and the earlier aliases go to the builder.
+- **V112** deletes the Strategy Tester menu entry.
+- **No data deleted:**
+  - Saved scanner strategies and backtest results stay in their tables.
+  - The old `/api/strategy-builder/**` endpoints stay, and so do their `strategy_tester.*` permissions.
+- `admin-screens.txt` loses app-strategy-tester, app-strategy-canvas and app-strategy-hub.
+- **Server:** Node 20 is now required for backtests, optimisation and paper trading; without it those screens say "Node.js was not found". DEPLOY.md is updated (Amazon Linux: `sudo dnf install -y nodejs20`, `sb.engine.node_path` = `/usr/bin/node-20`).
+- **Checks:**
+  - `ng build --configuration production` passes; back-end tests: 996 run, 0 fail.
+  - V112 applied locally.
+  - Browser: /strategy-builder shows the new builder; /strategy-tester and /strategy-builder/scanner redirect; there is no Strategy Tester menu item.
+
+## Qualified Stocks: own stock list, strategies, Telegram alerts; Option strategy names (2026-12-17)
+
+**Why Telegram alerts never arrived.** Only a demo sender existed: every "sent" post was stored in the
+outbox and never reached Telegram. There is now a real sender (Telegram Bot API `sendMessage`) behind a
+**Live sending** switch on Telegram alerts, off by default. Posts made while it is off are marked demo
+(V114) and the history says "stored (demo, not sent)". All earlier posts are marked demo.
+
+**Qualified Stocks** (the 3:15 PM lists stay below, unchanged, under "Daily lists at 3:15 PM"):
+- *Upload*: .xlsx or .csv, at most 1 MB / 10,000 rows / 60 columns. Checked on the server by content,
+  not by name: wrong type, renamed files, missing Symbol / Stock Name / Price, empty cells, text in a
+  number column, duplicate symbols. Errors are listed with row numbers and nothing is saved. A preview
+  (first 10 rows) and rows read / saved / skipped come before saving. "Download sample template" (.xlsx).
+  The upload history (date, file, uploaded by, rows) lets you pick an earlier upload to view.
+- *Stock table*: the columns of the file, 10 per page (Previous, Next, page numbers, Go to page),
+  search, column sort and show/hide, paged and sorted on the server.
+- *Strategy builder*: rules (Column + operator + number or another column); operators >, <, >=, <=, =, !=,
+  between, crosses above / below (against the owner's previous upload); AND / OR with brackets up to 4
+  deep; add, edit, delete, move up/down, copy. Read out in plain English. Saved by name; Load, Clone,
+  Delete. The base filter is applied first. Rules are checked by a fixed evaluator; user text is never run.
+- *Results*: Run strategy; total uploaded / after base filter / qualified; 10 per page with the rules each
+  stock matched; "No stock qualified"; CSV export (disclaimer on line 1).
+- *Telegram per strategy*: "Send qualified stocks to Telegram" and "No stock today" switches. Message in
+  the given format, 20 stocks per message, never twice a day per strategy, banned words refused, 3 retries
+  then the Super Admin is told (existing outbox). Institute logins post only to their own institute's
+  channel (new *Institute channels* table on Telegram alerts, token encrypted); Retail to the platform
+  channel. Alerts end with the owner's plan; the end date and time is shown on the screen.
+- *Who sees what* (decided on the server for every list, id, search, page, export and post history):
+  Student / Retail / Distributor own only; Facilitator own plus students mapped to them (dropped at once
+  when unmapped), read-only; Institute Admin the whole institute, may edit; Super Admin all; Admin and
+  Employees nothing until granted. Another person's record by id answers "not found". Owner and
+  Institute columns and an Owner filter only for logins that see more than their own. Suspended users
+  cannot upload, run or post. Audit: QS_UPLOAD, QS_STRATEGY_CREATED/UPDATED/CLONED/DELETED,
+  QS_STRATEGY_RUN, QS_TELEGRAM_POSTED, QS_EXPORT, QS_VIEW_OTHERS_DATA, TELEGRAM_LIVE_ON/OFF,
+  TELEGRAM_INSTITUTE_CHANNEL_*.
+- *Permissions* (V113): qs_upload.create, qs_run.create, qs_strategy.edit, qs_alert.create,
+  qs_others.view (export uses qualified_stocks.export). Given to Retail, Distributor, Student,
+  Facilitator, Institute; qs_others.view only to Facilitator and Institute. Not added to any institute
+  ceiling. Institute logins reach the module through `access/institute-data.txt` (no market data).
+- *30-day lag*: the module shows only what the user uploaded, never platform prices.
+
+**Option Strike Price**: new "Option strategy" column. Rows of the same stock and expiry are named by
+their shape (single call/put, straddle, strangle, call/put spread, butterfly, ladder, condor, iron
+butterfly, iron condor, ...). The stored rows do not say bought or written, so it is the shape only.
+
+Also fixed: the "file too large" message printed the storage settings (folder paths) instead of the limit.
+
+Files: V113, V114 (+ rollback scripts); service/qsw/* (QswRules, QswFile, QswMessages, QswScope,
+QswService); QualifiedWorkbenchController; telegram/BotApiTelegramSender, RoutingTelegramSender;
+TelegramAlertService/Controller; OptionStrategyPattern; endpoints.txt, institute-data.txt;
+qs-workbench.component.ts, qualified-stocks, telegram-alerts and option-strikes components.
+Tests: 1028 back-end tests pass, plus tools/qs-e2e.mjs (77 checks against a running local app; sample
+file screenshots/qualified-stocks/sample-55-stocks.csv). Screenshots: screenshots/qualified-stocks/.
+
+## Search Stock on Stock Upload & Performance Tracker (2026-12-17)
+
+New "Search Stock" card just above Uploaded Stock Details. Type a symbol and Search shows, in one row
+(scrolls sideways on a narrow screen): Symbol, Company Name, Sector, Health, Phase, Type,
+Stoch RSI %K / %D, Status and Health score. Every figure comes from a screen that already computes it
+(GET /api/tracker/stock-search, `StockSearchService`; needs stock_upload.view and tracker.view):
+- Company name, sector and Health: the stock's row in the Nifty 500 scan Market Intelligence reads
+  (`stock_health_score`, 0-100). A stock outside that scan has no Health, and the note says so.
+- Phase: Market Intelligence keeps phase per sector only, so this is the phase of the stock's sector.
+- Type (F&O Stock / Equity Stock), Stoch RSI (RSI 14) 28,3,3 and Status: Eligible Stocks (0 to 5%).
+  Status is Qualified / Not qualified (with the unmet conditions) / Not tested (with the reason, e.g.
+  not uploaded with a base price, or the day's closes are missing). When the day could not be judged,
+  %K / %D come from the stored daily closes and the note gives their date.
+- Health score: the market-wide Market Health score. Its Buy / Sell status words are not shown.
+The Market Intelligence scan is reused for 5 minutes between searches. Files: StockSearchService,
+StockTrackerController, EligibleStockQualificationService (stochOnStoredCloses, isFno; check() also
+returns %K / %D), endpoints.txt, stock-tracker.component.ts, StockSearchServiceTest.
+
+## Indicator audit against TA-Lib (2026-12-17)
+
+Every indicator was compared bar for bar with TA-Lib 0.8.4 on RELIANCE, TCS and YESBANK
+(416 stored daily candles each). The full report, with the sample values, is INDICATOR-AUDIT.md.
+- **Already correct:** RSI, SMA, EMA, WMA, Bollinger (population SD), slow stochastic, the
+  Stoch RSI 28,3,3 behind Eligible / F&O / Search Stock, CCI, Williams %R, MFI, OBV, Parabolic SAR,
+  and the whole Strategy Builder Node engine.
+- **Fixed in TechnicalIndicatorEngine:**
+  - ATR is now Wilder's average (it was a plain average, up to 20.5 off).
+  - ADX / +DI / -DI now use Wilder smoothing, and ADX is the average of DX (up to 64 off).
+  - The 2-argument Stoch RSI is now 14,14,3,3 (it had no smoothing and %D = %K, up to 88 off).
+  - MACD and Supertrend no longer round halfway through.
+  - SUPERTREND_BULL now uses the real Supertrend direction.
+- **Fixed in Market Intelligence:** the Stock Health RSI read only 30 closes (up to 11 off). It
+  now reads 250 sessions.
+- **Not enough data:** the indicator API (computeAll) returns null and lists the keys in
+  insufficient_data, instead of RSI 50 / last price / ADX 25. Strategy conditions fail instead of
+  comparing those stand-ins. sma_200 / ema_200 are null below 200 sessions. The indicator API no
+  longer reads a missing price as 0.
+- **One shared module:** the formulas live in scanner/ScanIndicators (new: rma, trueRange, atr,
+  dmi, supertrend). The engine, SectorTrendService, FnoSellRules and SupportResistanceService call
+  it instead of carrying copies.
+- **Tests:**
+  - IndicatorReferenceTest checks every function against TA-Lib, plus edge cases: short history,
+    flat prices, a gap, a null price. Its fixtures and make_ref.py are in
+    test/resources/indicators.
+  - tools/indicator-node-compare.mjs does the same check for the Node engine.
+  - TechnicalIndicatorEngineTest.stochasticRsi_range now expects "not enough data" on 30 closes.
+- **Not verified:** TradingView directly; split-adjusted history (none is stored); hourly candles
+  (history gap).
+
+## Upload size message (2026-12-17)
+
+GlobalExceptionHandler: an upload over the limit now says "File too large. Maximum size is N MB."
+It used to print the storage settings, folder paths included.

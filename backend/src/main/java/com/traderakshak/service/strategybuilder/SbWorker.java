@@ -3,7 +3,6 @@ package com.traderakshak.service.strategybuilder;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.traderakshak.security.StrategyBuilderFlag;
 import com.traderakshak.service.DhanHistoricalBackfillService;
 import com.traderakshak.service.strategybuilder.SbMarketData.Series;
 import com.traderakshak.service.strategybuilder.SbStrategies.Version;
@@ -40,7 +39,6 @@ public class SbWorker {
     private final SbMarketData market;
     private final SbEngine engine;
     private final SbPaper paper;
-    private final StrategyBuilderFlag flag;
 
     private final ExecutorService thread = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "strategy-builder-worker"); t.setDaemon(true); return t; });
     private final AtomicBoolean waiting = new AtomicBoolean(), paperDue = new AtomicBoolean(), recovered = new AtomicBoolean();
@@ -64,7 +62,7 @@ public class SbWorker {
     void stop() { stopping = true; thread.shutdownNow(); }
 
     private void wake() {
-        if (stopping || !flag.on() || !waiting.compareAndSet(false, true)) return;
+        if (stopping || !waiting.compareAndSet(false, true)) return;
         try { thread.execute(() -> { waiting.set(false); work(); }); } catch (RejectedExecutionException e) { waiting.set(false); }
     }
 

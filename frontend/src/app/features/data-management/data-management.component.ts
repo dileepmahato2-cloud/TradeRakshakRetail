@@ -1,8 +1,9 @@
-import { Component, OnDestroy, OnInit, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { ApiService } from '../../core/services/api.service';
+import { AuthService } from '../../core/services/auth.service';
 import { environment } from '../../../environments/environment';
 
 type WarehouseRow = {
@@ -46,13 +47,26 @@ type DependentSection = {
 export type DwSection =
   | 'overview' | 'exchange' | 'instruments' | 'technical' | 'fundamental'
   | 'import' | 'monitor' | 'quality' | 'manual' | 'cleaning'
-  | 'backup' | 'restore' | 'api' | 'history';
+  | 'backup' | 'restore' | 'api' | 'history'
+  | 'backfill' | 'maintenance' | 'brokers';
+
+/** A business centre (D:\System Devlopment logic for data wherehouse.txt): one entry in the top
+ *  navigation, holding one or more of the views above. */
+export interface DwCentre {
+  key: string; num: number; label: string; hint: string; adminOnly?: boolean;
+  subs: { key: DwSection; label: string; tab?: 'technical' | 'fundamental' }[];
+}
 
 @Component({
   selector: 'app-data-management',
   standalone: true,
   imports: [CommonModule, FormsModule],
   styles: [`
+    /* Business centres: card grid and the second row of tabs inside a centre. */
+    .dc-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; }
+    .dc-subnav { display:flex; gap:2px; margin-bottom:10px; overflow-x:auto; white-space:nowrap; -webkit-overflow-scrolling:touch; }
+    .dc-subnav .tab-btn { flex:0 0 auto; }
+    @media (max-width: 639.98px) { .dc-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
     /* Manual-entry form fields: label above input, so a long label never squeezes the
        field it belongs to on a narrow screen. */
     .mf { display:flex; flex-direction:column; gap:4px; font-size:10px; color:var(--text-muted); }
@@ -200,8 +214,8 @@ export type DwSection =
 <div class="page">
   <div style="display:flex; align-items:flex-end; justify-content:space-between; gap:12px; margin-bottom:16px; flex-wrap:wrap;">
     <div>
-      <h1 class="title">Data Warehouse</h1>
-      <p class="subtle">Centralized Data Collection Engine — Manage all Technical, Fundamental, Market and Historical datasets. Supports automatic fetching from NSE, BSE, Dhan, Broker APIs and Manual Upload.</p>
+      <h1 class="title">Data Management Center</h1>
+      <p class="subtle">All market data in one place: what is stored, how it arrives, how good it is, and how it is kept safe.</p>
     </div>
     <div style="display:flex; gap:8px; align-items:center;">
       <!-- Status on request. A finished fetch stays on screen for an hour (the strip below the
@@ -215,10 +229,69 @@ export type DwSection =
     </div>
   </div>
 
+  <!-- The ten business centres. Each centre holds one or more of the views below; a centre with
+       more than one shows them as a second row of tabs. -->
+  <div class="dw-nav">
+    @for (c of visibleCentres(); track c.key) {
+      <button class="dw-nav-btn" [class.active]="dwCentre === c.key" (click)="setCentre(c)" [title]="c.hint">
+        <span class="dw-nav-num">{{ c.num }}</span>{{ c.label }}@if (c.adminOnly) { <span title="Super Admin only" style="margin-left:4px;">🔒</span> }
+      </button>
+    }
+  </div>
+  @if (currentCentre(); as cc) {
+    <div class="subtle" style="font-size:11px; margin:-4px 0 8px;">{{ cc.hint }}</div>
+    @if (cc.subs.length > 1) {
+      <div class="dc-subnav">
+        @for (s of cc.subs; track s.key + (s.tab || '')) {
+          <button class="tab-btn" [class.active]="dwSection === s.key && (!s.tab || warehouseTab === s.tab)" (click)="setSub(s)">{{ s.label }}</button>
+        }
+      </div>
+    }
+  }
+
+
   <!-- The sticky "Dhan Historical OHLCV Backfill" status banner was removed: every control it carried (Refresh Status, View Failed / Skipped, Retry, Stop) already exists in the main backfill panel below, so it duplicated buttons and screen space. Its two most-used buttons now sit in the Skipped & Failed Stocks panel, which is where you go when a fetch has gone wrong. -->
 
   <!-- Dashboard Cards -->
   @if (dwSection === 'overview') {
+  <div class="panel" style="margin-bottom:12px; padding:12px 14px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
+      <div>
+        <div style="font-weight:800; color:var(--tx-ffffff, #fff); font-size:14px;">Data overview</div>
+        <div class="subtle" style="font-size:11px;">Measured {{ centreOverview?.measured_at || '…' }}. A figure that cannot be measured shows "Not measured", never a guess.</div>
+      </div>
+      <button class="btn btn-secondary" (click)="loadCentreOverview(true)" [disabled]="centreOverviewLoading">{{ centreOverviewLoading ? 'Reading…' : 'Refresh' }}</button>
+    </div>
+    @if (centreOverviewError) { <div class="subtle" style="color:var(--tx-fca5a5, #fca5a5); margin-bottom:8px;">⚠ {{ centreOverviewError }}</div> }
+    <div class="dc-grid">
+      <div class="dash-card"><div class="dash-val text-blue">{{ fmtCount(centreOverview?.total_symbols) }}</div><div class="dash-label">Total symbols</div></div>
+      <div class="dash-card"><div class="dash-val text-cyan">{{ fmtCount(centreOverview?.technical_records) }}</div><div class="dash-label">Technical records</div></div>
+      <div class="dash-card"><div class="dash-val text-purple">{{ fmtCount(centreOverview?.fundamental_records) }}</div><div class="dash-label">Fundamental records</div></div>
+      <div class="dash-card"><div class="dash-val text-slate">{{ fmtCount(centreOverview?.historical_records) }}</div><div class="dash-label">Historical records</div></div>
+      <div class="dash-card" [title]="centreOverview?.live_note || ''"><div class="dash-val text-green">{{ fmtCount(centreOverview?.live_records) }}</div><div class="dash-label">Live records (today)</div></div>
+      <div class="dash-card"><div class="dash-val text-blue">{{ fmtCount(centreOverview?.connected_brokers) }}</div><div class="dash-label">Connected brokers</div></div>
+      <div class="dash-card" [title]="centreOverview?.missing_note || ''"><div class="dash-val" [class.text-amber]="(centreOverview?.missing_data_count || 0) > 0" [class.text-green]="centreOverview?.missing_data_count === 0">{{ (centreOverview?.missing_data_count || 0) > 0 ? '⚠ ' : '' }}{{ fmtCount(centreOverview?.missing_data_count) }}</div><div class="dash-label">Missing data count</div></div>
+      <div class="dash-card"><div class="dash-val text-amber" style="font-size:14px;">{{ centreOverview?.backfill ? (backfillWord(centreOverview.backfill.status) + (centreOverview.backfill.pct != null ? ' · ' + centreOverview.backfill.pct + '%' : '')) : 'None on record' }}</div><div class="dash-label">Backfill status</div></div>
+      <div class="dash-card"><div class="dash-val text-slate" style="font-size:13px;">{{ centreOverview?.last_backup?.at || 'None on record' }}</div><div class="dash-label">Last backup{{ centreOverview?.last_backup ? ' · ' + (centreOverview.last_backup.status | lowercase) : '' }}</div></div>
+      <div class="dash-card"><div class="dash-val text-slate" style="font-size:13px;">{{ centreOverview?.last_restore?.at || 'None on record' }}</div><div class="dash-label">Last restore{{ centreOverview?.last_restore ? ' · ' + (centreOverview.last_restore.status | lowercase) : '' }}</div></div>
+      <div class="dash-card" [title]="centreOverview?.health?.rule || ''"><div class="dash-val" [class.text-green]="(centreOverview?.health?.score ?? -1) >= 80" [class.text-amber]="(centreOverview?.health?.score ?? 100) < 80 && (centreOverview?.health?.score ?? 100) >= 50" [class.text-red]="(centreOverview?.health?.score ?? 100) < 50">{{ centreOverview?.health?.score != null ? healthIcon(centreOverview.health.score) + ' ' + centreOverview.health.score + ' / 100' : 'Not measured' }}</div><div class="dash-label">Database health score</div></div>
+      <div class="dash-card" [title]="centreOverview?.storage_note || ''"><div class="dash-val text-purple" style="font-size:14px;">{{ centreOverview?.storage_used || 'Not measured' }}</div><div class="dash-label">Storage used</div></div>
+      <div class="dash-card" [title]="centreOverview?.storage_note || ''"><div class="dash-val text-green" style="font-size:14px;">{{ centreOverview?.storage_available || 'Not measured' }}</div><div class="dash-label">Storage available</div></div>
+    </div>
+    @if (centreOverview?.health?.parts?.length) {
+      <div class="table-wrap" style="margin-top:10px;">
+        <table style="min-width:560px;">
+          <thead><tr><th>Health check</th><th>Result</th><th>Detail</th></tr></thead>
+          <tbody>
+            @for (p of centreOverview.health.parts; track p.name) {
+              <tr><td>{{ p.name }}</td><td><span [class]="healthClass(p.status)">{{ healthWord(p.status) }}</span></td><td class="subtle">{{ p.detail }}</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </div>
+  <div style="font-weight:700; color:var(--text-2); font-size:12px; margin:4px 0 6px;">Fetch activity</div>
   <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(160px, 1fr)); gap:10px; margin-bottom:16px;">
     <div class="dash-card"><div class="dash-val text-blue">{{ dashStats?.todayFetchCount || 0 }}</div><div class="dash-label">Today's Fetches</div></div>
     <div class="dash-card"><div class="dash-val text-green">{{ dashStats?.completedJobs || 0 }}</div><div class="dash-label">Completed Jobs</div></div>
@@ -261,7 +334,7 @@ export type DwSection =
   }
 
   <!-- Engine Performance Stats -->
-  @if (dashStats?.fetchThreadCount) {
+  @if (dashStats?.fetchThreadCount && (dwSection === 'overview' || dwSection === 'monitor')) {
     <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:8px; margin-bottom:16px;">
       <div class="dash-card"><div class="dash-val text-blue" style="font-size:14px;">{{ dashStats.fetchThreadCount }}</div><div class="dash-label">Parallel Threads</div></div>
       <div class="dash-card"><div class="dash-val text-green" style="font-size:14px;">{{ dashStats.avgDownloadMs || 0 }}ms</div><div class="dash-label">Avg Download</div></div>
@@ -323,15 +396,6 @@ export type DwSection =
        warehouseTab still drives which fetch list the Data Type panel shows and which
        branch loadPreview() takes. This is the section chooser, which is a different
        question from which data category you are fetching. -->
-  <div class="dw-nav">
-    @for (s of dwSections; track s.key) {
-      <button class="dw-nav-btn" [class.active]="dwSection === s.key"
-              (click)="setSection(s.key)" [title]="s.hint">
-        <span class="dw-nav-num">{{ s.num }}</span>{{ s.label }}
-      </button>
-    }
-  </div>
-
   <!-- ══ Fetch status strip ═══════════════════════════════════════════════════
        Rendered in EVERY section. Progress used to live where each fetch was started - the
        backfill's only in Fetching Monitor, index fetches only in Exchange & Market - so moving
@@ -447,12 +511,8 @@ export type DwSection =
 
   <!-- Still needed by the fetch panels below, so it is rendered only where it means
        something rather than on every section. -->
-  @if (dwSection === 'import' || dwSection === 'technical' || dwSection === 'fundamental') {
-    <div style="display:flex; gap:2px; margin-bottom:14px;">
-      <button class="tab-btn" [class.active]="warehouseTab === 'technical'" (click)="warehouseTab = 'technical'">Technical Data Fetch</button>
-      <button class="tab-btn" [class.active]="warehouseTab === 'fundamental'" (click)="warehouseTab = 'fundamental'">Fundamental Data Fetch</button>
-    </div>
-  }
+  <!-- The Technical / Fundamental fetch strip is gone: the centre chosen above (Technical Data
+       Center or Fundamental Data Center) now sets warehouseTab. -->
 
 
   @if (dwSection === 'import') {
@@ -993,11 +1053,38 @@ export type DwSection =
         }
       </div>
     }
+  }
+
+  @if (dwSection === 'backfill') {
+  @if (centreOverview?.backfill; as bf) {
+    <div class="panel" style="margin-top:6px; padding:12px 14px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+        <div style="font-weight:800; color:var(--tx-ffffff, #fff); font-size:14px;">Current backfill · {{ backfillWord(bf.status) }}</div>
+        <button class="btn btn-secondary" (click)="loadCentreOverview(true)">Refresh</button>
+      </div>
+      @if (bf.pct != null) {
+        <div class="progress-bar" style="height:8px; margin-top:8px;"><div class="progress-fill" [style.width.%]="bf.pct"></div></div>
+      }
+      <div class="dc-grid" style="margin-top:10px;">
+        <div class="dash-card"><div class="dash-val text-blue" style="font-size:14px;">{{ activeBrokerName() }}</div><div class="dash-label">Source broker</div></div>
+        <div class="dash-card"><div class="dash-val text-cyan">{{ bf.pct != null ? bf.pct + '%' : 'Not measured' }}</div><div class="dash-label">Progress</div></div>
+        <div class="dash-card"><div class="dash-val text-green">{{ fmtCount(bf.completed) }}</div><div class="dash-label">Completed stocks</div></div>
+        <div class="dash-card"><div class="dash-val text-slate">{{ fmtCount(bf.pending) }}</div><div class="dash-label">Pending stocks</div></div>
+        <div class="dash-card"><div class="dash-val" [class.text-red]="bf.failed > 0">{{ bf.failed > 0 ? '✕ ' : '' }}{{ fmtCount(bf.failed) }}</div><div class="dash-label">Failed stocks</div></div>
+        <div class="dash-card"><div class="dash-val text-amber">{{ fmtCount(bf.skipped) }}</div><div class="dash-label">Missing symbols (skipped)</div></div>
+        <div class="dash-card"><div class="dash-val text-amber">{{ fmtCount(bf.chunks_failed) }}</div><div class="dash-label">Missing candle chunks</div></div>
+        <div class="dash-card"><div class="dash-val text-cyan">{{ fmtCount(bf.candles) }}</div><div class="dash-label">Candles imported</div></div>
+        <div class="dash-card" title="From the rate so far: stocks done per minute since the job started."><div class="dash-val text-slate" style="font-size:13px;">{{ backfillEta(bf) }}</div><div class="dash-label">Estimated completion</div></div>
+      </div>
+      <div class="subtle" style="font-size:11px; margin-top:8px;">Range {{ bf.from || '-' }} to {{ bf.to || '-' }} · started {{ bf.started_at || '-' }}{{ bf.current ? ' · now on ' + bf.current : '' }}</div>
+      <div class="subtle" style="font-size:11px; margin-top:4px;">Pause stops after the current stock and keeps everything fetched; Resume continues from there; Start / Restart begins the chosen range again.</div>
+    </div>
+  }
 
   <div class="panel" style="margin-top:14px; padding:14px;">
     <div style="display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:flex-start;">
       <div>
-        <div style="font-weight:800; color:var(--tx-ffffff, #fff); margin-bottom:4px;">Dhan Historical OHLCV Backfill</div>
+        <div style="font-weight:800; color:var(--tx-ffffff, #fff); margin-bottom:4px;">Historical candle backfill</div>
         <p class="subtle" style="line-height:1.6; max-width:940px;">
           This backfill uses the saved public Dhan Stock List to look up Dhan security IDs before fetching candles.
           Select Dhan exchange, segment, and instrument category, then fetch historical candles for all matching symbols.
@@ -1090,16 +1177,18 @@ export type DwSection =
         }
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <button class="btn btn-primary" (click)="startDhanBackfill()" [disabled]="isActivityRunning()">Start Backfill</button>
+        <button class="btn btn-primary" (click)="startDhanBackfill()" [disabled]="isActivityRunning()"
+                title="Begin the chosen range from the start. Candles already stored are skipped, not fetched twice.">▶ Start / Restart</button>
         @if (canResumeBackfill()) {
-          <button class="btn btn-primary" (click)="resumeDhanBackfill()" [disabled]="isActivityRunning()" style="background:var(--bg-d97706, #d97706);">Resume</button>
+          <button class="btn btn-primary" (click)="resumeDhanBackfill()" [disabled]="isActivityRunning()" style="background:var(--bg-d97706, #d97706);">⏵ Resume</button>
         }
+        <button class="btn btn-secondary" (click)="stopDhanBackfill()" [disabled]="!isDhanBackfillRunning()"
+                title="Stop after the current stock. Everything fetched so far is kept, and Resume continues from here.">⏸ Pause</button>
         <button class="btn btn-secondary" (click)="checkBackfillStatus()"
                 title="Read the latest backfill job from the server and show its status and monthly batches.">Check Status</button>
         <button class="btn btn-secondary" (click)="loadSkippedStocks()" [disabled]="isDhanBackfillRunning()">View Skipped</button>
         <button class="btn btn-secondary" (click)="downloadDhanBackfillErrorLog()" [disabled]="isDhanBackfillRunning()">Download Error Log</button>
         <button class="btn btn-secondary" (click)="retryFailedDhanBackfill()" [disabled]="isActivityRunning()">Retry Failed & Skipped</button>
-        <button class="btn btn-danger" (click)="stopDhanBackfill()" [disabled]="!isDhanBackfillRunning()">Stop Backfill</button>
         <button class="btn btn-secondary" (click)="cleanDhanBackfill()"
                 title="Use when Start Backfill is refused with 'Finish or stop the current activity'. Releases the stuck request. Deletes no history - job records, error logs and skipped symbols are all kept.">Remove Existing Request</button>
       </div>
@@ -1350,17 +1439,16 @@ export type DwSection =
   <div class="panel" style="margin-top:14px;">
     <div style="padding:14px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap;">
       <div>
-        <div style="font-weight:800; color:var(--tx-ffffff, #fff); margin-bottom:4px;">Backend Data Tables</div>
-        <p class="subtle">Download and upload full backend data table files. This section has no upload or download limit.</p>
+        <div style="font-weight:800; color:var(--tx-ffffff, #fff); margin-bottom:4px;">Data sets: download, upload and clean</div>
+        <p class="subtle">Download any data set as a file, upload a corrected file back, or clean a data set. No size limit.</p>
       </div>
-      <div class="subtle">Table-wise action</div>
+      <div class="subtle">One action per data set</div>
     </div>
     <div class="table-wrap">
       <table style="min-width:1080px;">
         <thead>
           <tr>
-            <th style="width:240px;">Data Table Name</th>
-            <th style="width:210px;">Backend Table</th>
+            <th style="width:240px;">Data set</th>
             <th>Description</th>
             <th style="width:150px;">Download</th>
             <th style="width:260px;">Upload</th>
@@ -1371,9 +1459,8 @@ export type DwSection =
           @for (table of pagedBackendTables(); track table.key) {
             <tr>
               <td>
-                <div style="font-weight:800; color:var(--tx-ffffff, #fff);">{{ table.label }}</div>
+                <div style="font-weight:800; color:var(--tx-ffffff, #fff);">{{ dataSetName(table.label) }}</div>
               </td>
-              <td><span class="chip">{{ table.tableName }}</span></td>
               <td><div class="note" style="max-width:none;">{{ table.description }}</div></td>
               <td>
                 <button class="btn btn-primary" (click)="downloadBackendTable(table)">Download</button>
@@ -1521,7 +1608,7 @@ export type DwSection =
         </div>
         <div class="progress-meta">
           <div class="progress-meta-item"><span>Processed</span><strong>{{ progressProcessed() | number }} / {{ progressTotal() | number }} {{ progressUnit() }}</strong></div>
-          <div class="progress-meta-item"><span>Saved To</span><strong>{{ activeActivity.targetTable || activeActivity.tableName || 'stock_master' }}</strong></div>
+          <div class="progress-meta-item"><span>Saved To</span><strong>{{ dataSetLabel(activeActivity.targetTable || activeActivity.tableName || 'stock_master') }}</strong></div>
           <div class="progress-meta-item"><span>Started</span><strong>{{ activeActivity.startedAt || '-' }}</strong></div>
           <div class="progress-meta-item"><span>Status</span><strong style="text-transform:capitalize;">{{ activeActivity.status }}</strong></div>
         </div>
@@ -2140,6 +2227,43 @@ export type DwSection =
   <!-- Backup position. Answers the question nobody could answer during either of this
        installation's two data-loss events: is there a recent backup, and has anyone
        proved it restores. -->
+  @if (dwSection === 'backup') {
+    <div class="panel" style="margin-top:14px; padding:12px 14px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+        <div>
+          <div style="font-weight:800; color:var(--tx-ffffff, #fff); font-size:14px;">Automatic backup schedule</div>
+          <div class="subtle" style="font-size:11px;">Backs up stock, F&amp;O and index candles and FII / DII activity. Each backup is checksummed and read back, and appears in the market data backups list under Data Hub, where it can be downloaded or restored.</div>
+        </div>
+        <button class="btn btn-secondary" (click)="loadSchedule()">Refresh</button>
+      </div>
+      @if (scheduleMsg) { <div class="subtle" style="margin-top:6px;">{{ scheduleMsg }}</div> }
+      <div class="table-wrap" style="margin-top:8px;">
+        <table style="min-width:760px;">
+          <thead><tr><th>Backup</th><th>On</th><th>When</th><th>Next covers</th><th>Last run</th><th>Result</th></tr></thead>
+          <tbody>
+            @for (s of schedule; track s.kind) {
+              <tr>
+                <td style="font-weight:700;">{{ s.kind === 'DAILY' ? 'Daily' : s.kind === 'WEEKLY' ? 'Weekly' : 'Monthly' }}</td>
+                <td>
+                  <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+                    <input type="checkbox" [checked]="s.enabled" (change)="toggleSchedule(s, $any($event.target).checked)" [disabled]="scheduleBusy">
+                    <span>{{ s.enabled ? '✓ On' : 'Off' }}</span>
+                  </label>
+                </td>
+                <td class="subtle">{{ s.rule }}</td>
+                <td style="white-space:nowrap;">{{ s.covers }}</td>
+                <td style="white-space:nowrap;">{{ s.last_run_at || 'Never' }}</td>
+                <td class="subtle" style="max-width:360px;">{{ s.last_message || '-' }}</td>
+              </tr>
+            }
+            @if (!schedule.length) { <tr><td colspan="6" class="subtle" style="text-align:center; padding:12px;">Schedule not loaded.</td></tr> }
+          </tbody>
+        </table>
+      </div>
+      <div class="subtle" style="font-size:11px; margin-top:6px;">Manual backup, download, upload of a backup, the restore point list, restore history and rollback are below and in Data Hub; restore always takes a backup first and needs a second person's approval.</div>
+    </div>
+  }
+
   @if (dwSection === 'backup' || dwSection === 'restore') {
     <div class="panel" style="margin-top:14px;">
       <div style="padding:14px; border-bottom:1px solid var(--border); display:flex;
@@ -2327,33 +2451,218 @@ export type DwSection =
         </button>
       </div>
     </div>
-  @if (dwSection === 'history') {
-    <div class="panel" style="margin-top:14px; padding:16px;">
-      <div style="font-weight:800; color:var(--tx-ffffff, #fff); margin-bottom:6px;">Operation History &amp; Logs</div>
-      <div class="subtle" style="font-size:12px; line-height:1.7;">Full audit trail of every operation and its linked recovery attempts. The existing fetch log is already available from the View Fetch Logs button in the page header, and per-job history is in the Data Fetching Monitor.</div>
-      <div class="note note-warn" style="margin-top:12px; font-size:11px;">
-        Not built yet &mdash; scheduled for Phase 4. This section is listed so the navigation is
-        complete and honest about what it does not do yet. It deliberately shows no cards or
-        tables, because an empty table implies a working screen with no data, and that is a
-        different statement from "this is not implemented".
-      </div>
-    </div>
-  }
-
-  @if (dwSection === 'api') {
-    <div class="panel" style="margin-top:14px; padding:16px;">
-      <div style="font-weight:800; color:var(--tx-ffffff, #fff); margin-bottom:6px;">API &amp; Data Source Management</div>
-      <div class="subtle" style="font-size:12px; line-height:1.7;">Provider registry, credential health, rate-limit policy and per-source fetch history. Today the only configured market-data provider is Dhan, and its connection state is shown on the Overview and in the backfill panel.</div>
-      <div class="note note-warn" style="margin-top:12px; font-size:11px;">
-        Not built yet &mdash; scheduled for Phase 3. This section is listed so the navigation is
-        complete and honest about what it does not do yet. It deliberately shows no cards or
-        tables, because an empty table implies a working screen with no data, and that is a
-        different statement from "this is not implemented".
-      </div>
-    </div>
-  }
-
   </div>
+  }
+
+  @if (dwSection === 'maintenance') {
+    <div class="panel" style="margin-top:6px; padding:12px 14px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+        <div>
+          <div style="font-weight:800; color:var(--tx-ffffff, #fff); font-size:14px;">Database health</div>
+          <div class="subtle" style="font-size:11px;">Super Admin only. Read from the database's own statistics when you open this page.</div>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button class="btn btn-secondary" (click)="loadMaintenance()" [disabled]="maintLoading">{{ maintLoading ? 'Reading…' : 'Refresh' }}</button>
+          <button class="btn btn-primary" (click)="optimiseDatabase()" [disabled]="maint?.optimising || maintBusy"
+                  title="Reclaims space from deleted rows and refreshes statistics (VACUUM ANALYZE). Readers and writers carry on while it runs.">
+            {{ maint?.optimising ? '⟳ Optimising…' : '⚙ Optimise database' }}
+          </button>
+        </div>
+      </div>
+      @if (maintMsg) { <div class="subtle" style="margin-top:6px;">{{ maintMsg }}</div> }
+      @if (maint) {
+        <div class="dc-grid" style="margin-top:10px;">
+          <div class="dash-card"><div class="dash-val" [class.text-green]="(maint.health?.score ?? -1) >= 80" [class.text-amber]="(maint.health?.score ?? 100) < 80">{{ maint.health?.score != null ? healthIcon(maint.health.score) + ' ' + maint.health.score + ' / 100' : 'Not measured' }}</div><div class="dash-label">Database health</div></div>
+          <div class="dash-card"><div class="dash-val text-purple" style="font-size:14px;">{{ maint.database_size || '-' }}</div><div class="dash-label">Database size</div></div>
+          <div class="dash-card"><div class="dash-val text-cyan" style="font-size:14px;">{{ maint.data_size || '-' }} / {{ maint.index_size || '-' }}</div><div class="dash-label">Data / indexes</div></div>
+          <div class="dash-card"><div class="dash-val" [class.text-amber]="maint.unused_indexes > 0">{{ maint.unused_indexes }}</div><div class="dash-label">Unused indexes</div></div>
+          <div class="dash-card"><div class="dash-val" [class.text-amber]="maint.bloat_areas > 0">{{ maint.bloat_areas }}</div><div class="dash-label">Areas with wasted space</div></div>
+          <div class="dash-card"><div class="dash-val text-blue">{{ maint.connections }} / {{ maint.max_connections }}</div><div class="dash-label">Connections in use</div></div>
+          <div class="dash-card"><div class="dash-val" [class.text-amber]="maint.longest_query_seconds > 60">{{ maint.longest_query_seconds }} s</div><div class="dash-label">Longest running query</div></div>
+          <div class="dash-card"><div class="dash-val text-slate">{{ maint.partitioned_tables }}</div><div class="dash-label">Partitioned areas</div></div>
+        </div>
+        <div class="subtle" style="font-size:11px; margin-top:8px;">Partition management: {{ maint.partition_note }}</div>
+        @if (maint.last_optimise) {
+          <div class="subtle" style="font-size:11px; margin-top:4px;">Last optimisation: {{ maint.last_optimise.status === 'DONE' ? '✓ done' : '✕ failed' }} at {{ maint.last_optimise.finished_at }} in {{ maint.last_optimise.seconds }} s. {{ maint.last_optimise.message }}</div>
+        }
+        <div style="font-weight:700; color:var(--text-2); font-size:12px; margin:12px 0 6px;">VACUUM status (largest data areas)</div>
+        <div class="table-wrap">
+          <table style="min-width:760px;">
+            <thead><tr><th>Data area</th><th style="text-align:right;">Rows</th><th style="text-align:right;">Deleted copies</th><th style="text-align:right;">Deleted %</th><th>Size</th><th>Last vacuum</th><th>Last statistics</th></tr></thead>
+            <tbody>
+              @for (a of maint.vacuum; track a.area) {
+                <tr>
+                  <td style="font-weight:700;">{{ a.area }}</td>
+                  <td style="text-align:right;">{{ a.rows | number }}</td>
+                  <td style="text-align:right;">{{ a.dead_rows | number }}</td>
+                  <td style="text-align:right;" [class.text-amber]="(a.dead_pct || 0) >= 20">{{ a.dead_pct != null ? ((a.dead_pct >= 20 ? '⚠ ' : '') + a.dead_pct + '%') : '-' }}</td>
+                  <td>{{ a.size }}</td>
+                  <td style="white-space:nowrap;">{{ a.last_vacuum || 'Never' }}</td>
+                  <td style="white-space:nowrap;">{{ a.last_analyse || 'Never' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <div class="subtle" style="font-size:11px; margin-top:8px;">Duplicate data cleanup and orphan records are under the Cleaning tab of this centre. Index rebuild is not a button: on this server it locks the candle store for minutes, so it is done in a maintenance window from the server console (DATABASE-RECOVERY.md).</div>
+      }
+    </div>
+  }
+
+  @if (dwSection === 'brokers') {
+    <div class="panel" style="margin-top:6px; padding:12px 14px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+        <div>
+          <div style="font-weight:800; color:var(--tx-ffffff, #fff); font-size:14px;">Broker data management</div>
+          <div class="subtle" style="font-size:11px;">Which broker does what, how healthy each connection is, and what each one has delivered. Choose brokers per role on the Broker screen.</div>
+        </div>
+        <button class="btn btn-secondary" (click)="loadBrokers()" [disabled]="brokersLoading">{{ brokersLoading ? 'Reading…' : 'Refresh' }}</button>
+      </div>
+      @if (brokersData) {
+        <div class="dc-grid" style="margin-top:10px;">
+          <div class="dash-card"><div class="dash-val text-blue" style="font-size:14px;">{{ brokersData.roles?.market_data || 'Not chosen' }}</div><div class="dash-label">Market data broker</div></div>
+          <div class="dash-card"><div class="dash-val text-cyan" style="font-size:14px;">{{ brokersData.roles?.backfill || 'Not chosen' }}</div><div class="dash-label">Backfill broker</div></div>
+          <div class="dash-card"><div class="dash-val text-purple" style="font-size:14px;">{{ brokersData.roles?.trading || 'Not chosen' }}</div><div class="dash-label">Trading broker</div></div>
+          <div class="dash-card"><div class="dash-val text-green">{{ brokersData.connections?.length || 0 }}</div><div class="dash-label">Connected brokers</div></div>
+        </div>
+        <div style="font-weight:700; color:var(--text-2); font-size:12px; margin:12px 0 6px;">Connected brokers and health</div>
+        <div class="table-wrap">
+          <table style="min-width:760px;">
+            <thead><tr><th>Broker</th><th>Name</th><th>Status</th><th>Login token</th><th>Last checked</th><th>Last check result</th></tr></thead>
+            <tbody>
+              @for (c of brokersData.connections; track c.id) {
+                <tr>
+                  <td style="font-weight:700;">{{ c.broker }}</td>
+                  <td>{{ c.label || '-' }}</td>
+                  <td><span [class]="c.status === 'OK' ? 'text-green' : 'text-amber'">{{ c.status === 'OK' ? '✓ OK' : '⚠ ' + (c.status || 'Unknown') }}</span></td>
+                  <td><span [class]="c.token_state === 'EXPIRED' ? 'text-red' : 'text-slate'">{{ c.token_state === 'EXPIRED' ? '✕ Expired ' + c.token_expires_at : c.token_state === 'VALID' ? '✓ Until ' + c.token_expires_at : 'Not recorded' }}</span></td>
+                  <td style="white-space:nowrap;">{{ c.last_test_at || 'Never' }}</td>
+                  <td class="subtle" style="max-width:320px;">{{ c.last_test_message || '-' }}</td>
+                </tr>
+              }
+              @if (!brokersData.connections?.length) { <tr><td colspan="6" class="subtle" style="text-align:center; padding:12px;">No broker connected.</td></tr> }
+            </tbody>
+          </table>
+        </div>
+        <div style="font-weight:700; color:var(--text-2); font-size:12px; margin:12px 0 6px;">Broker-wise records</div>
+        <div class="table-wrap">
+          <table style="min-width:600px;">
+            <thead><tr><th>Broker</th><th style="text-align:right;">Candles</th><th style="text-align:right;">Symbols</th><th>First day</th><th>Last day</th></tr></thead>
+            <tbody>
+              @for (r of brokersData.records; track r.broker) {
+                <tr><td style="font-weight:700;">{{ r.broker }}</td><td style="text-align:right;">{{ r.records | number }}</td><td style="text-align:right;">{{ r.symbols | number }}</td><td>{{ r.first_day }}</td><td>{{ r.last_day }}</td></tr>
+              }
+              @if (!brokersData.records?.length) { <tr><td colspan="5" class="subtle" style="text-align:center; padding:12px;">No broker data stored.</td></tr> }
+            </tbody>
+          </table>
+        </div>
+        <div style="font-weight:700; color:var(--text-2); font-size:12px; margin:12px 0 6px;">API limits</div>
+        <div class="table-wrap">
+          <table style="min-width:640px;">
+            <thead><tr><th>Broker</th><th>Status</th><th>Login lasts</th><th>Static IP</th><th>History limit</th></tr></thead>
+            <tbody>
+              @for (l of brokersData.limits; track l.broker) {
+                <tr><td style="font-weight:700;">{{ l.broker }}</td><td>{{ l.status }}</td><td>{{ l.token_lifetime || '-' }}</td><td>{{ l.static_ip_rule || '-' }}</td><td class="subtle">{{ l.history_limit || 'Not published' }}</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <div style="font-weight:700; color:var(--text-2); font-size:12px; margin:12px 0 6px;">Broker failure log</div>
+        <div class="table-wrap">
+          <table style="min-width:700px;">
+            <thead><tr><th>When</th><th>Broker</th><th>Operation</th><th>Result</th><th>Message</th></tr></thead>
+            <tbody>
+              @for (f of brokersData.failures; track $index) {
+                <tr><td style="white-space:nowrap;">{{ f.at }}</td><td>{{ f.broker }}</td><td>{{ f.operation }}</td><td class="text-red">✕ {{ f.status }}{{ f.response_code ? ' (' + f.response_code + ')' : '' }}</td><td class="subtle" style="max-width:360px;">{{ f.message }}</td></tr>
+              }
+              @for (s of brokersData.switches; track $index) {
+                <tr><td style="white-space:nowrap;">{{ s.at }}</td><td>{{ s.from_broker }} → {{ s.to_broker }}</td><td>{{ s.role }} · {{ s.operation }}</td><td class="text-amber">⇄ Switched</td><td class="subtle">{{ s.reason }}</td></tr>
+              }
+              @if (!brokersData.failures?.length && !brokersData.switches?.length) { <tr><td colspan="5" class="subtle" style="text-align:center; padding:12px;">✓ No broker failures on record.</td></tr> }
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
+  }
+
+  @if (dwSection === 'history') {
+    <div class="panel" style="margin-top:6px; padding:12px 14px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+        <div>
+          <div style="font-weight:800; color:var(--tx-ffffff, #fff); font-size:14px;">Audit and history</div>
+          <div class="subtle" style="font-size:11px;">Who changed what and when, read from the audit trail; plus backfill, data job, broker API and error history.</div>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          @for (f of historyFilters; track f.key) {
+            <button class="tab-btn" [class.active]="historyKind === f.key" (click)="loadHistory(f.key)">{{ f.label }}</button>
+          }
+        </div>
+      </div>
+      @if (historyLoading) { <div class="subtle" style="margin-top:8px;">Reading…</div> }
+      @if (historyData) {
+        <div style="font-weight:700; color:var(--text-2); font-size:12px; margin:12px 0 6px;">Who changed what</div>
+        <div class="table-wrap">
+          <table style="min-width:820px;">
+            <thead><tr><th>When</th><th>Who</th><th>Role</th><th>What happened</th><th>On</th></tr></thead>
+            <tbody>
+              @for (c of historyData.changes; track $index) {
+                <tr><td style="white-space:nowrap;">{{ c.at }}</td><td style="font-weight:700;">{{ c.who }}</td><td>{{ c.role || '-' }}</td><td>{{ actionWord(c.action) }}</td><td class="subtle">{{ c.what || '-' }}</td></tr>
+              }
+              @if (!historyData.changes?.length) { <tr><td colspan="5" class="subtle" style="text-align:center; padding:12px;">Nothing of this kind on record.</td></tr> }
+            </tbody>
+          </table>
+        </div>
+        <div style="font-weight:700; color:var(--text-2); font-size:12px; margin:12px 0 6px;">Backfill history</div>
+        <div class="table-wrap">
+          <table style="min-width:860px;">
+            <thead><tr><th>Started</th><th>Finished</th><th>By</th><th>Status</th><th>Range</th><th style="text-align:right;">Stocks</th><th style="text-align:right;">Done</th><th style="text-align:right;">Failed</th><th style="text-align:right;">Skipped</th><th style="text-align:right;">Candles</th></tr></thead>
+            <tbody>
+              @for (b of historyData.backfills; track b.id) {
+                <tr><td style="white-space:nowrap;">{{ b.started_at || '-' }}</td><td style="white-space:nowrap;">{{ b.completed_at || '-' }}</td><td>{{ b.started_by || 'System' }}</td><td>{{ backfillWord(b.status) }}</td><td style="white-space:nowrap;">{{ b.from_date }} to {{ b.to_date }}</td><td style="text-align:right;">{{ b.total_instruments | number }}</td><td style="text-align:right;">{{ b.successful_instruments | number }}</td><td style="text-align:right;">{{ b.failed_instruments | number }}</td><td style="text-align:right;">{{ b.skipped_instruments | number }}</td><td style="text-align:right;">{{ b.imported_candles | number }}</td></tr>
+              }
+              @if (!historyData.backfills?.length) { <tr><td colspan="10" class="subtle" style="text-align:center; padding:12px;">No backfill on record.</td></tr> }
+            </tbody>
+          </table>
+        </div>
+        <div style="font-weight:700; color:var(--text-2); font-size:12px; margin:12px 0 6px;">Data jobs (imported by)</div>
+        <div class="table-wrap">
+          <table style="min-width:860px;">
+            <thead><tr><th>Started</th><th>Finished</th><th>By</th><th>Data</th><th>Kind</th><th>Source</th><th>Status</th><th style="text-align:right;">Saved</th><th style="text-align:right;">Failed</th></tr></thead>
+            <tbody>
+              @for (o of historyData.operations; track o.code) {
+                <tr><td style="white-space:nowrap;">{{ o.started_at || '-' }}</td><td style="white-space:nowrap;">{{ o.completed_at || '-' }}</td><td>{{ o.started_by || 'System' }}</td><td>{{ o.category }} · {{ o.data }}</td><td>{{ o.kind }}</td><td>{{ o.provider || '-' }}</td><td><span [class]="opStatusClass(o.status)">{{ o.status }}</span></td><td style="text-align:right;">{{ o.records_saved | number }}</td><td style="text-align:right;">{{ o.records_failed | number }}</td></tr>
+              }
+              @if (!historyData.operations?.length) { <tr><td colspan="9" class="subtle" style="text-align:center; padding:12px;">No data job on record.</td></tr> }
+            </tbody>
+          </table>
+        </div>
+        <div style="font-weight:700; color:var(--text-2); font-size:12px; margin:12px 0 6px;">Broker API history</div>
+        <div class="table-wrap">
+          <table style="min-width:720px;">
+            <thead><tr><th>When</th><th>Broker</th><th>Operation</th><th>Result</th><th>Message</th></tr></thead>
+            <tbody>
+              @for (a of historyData.api; track $index) {
+                <tr><td style="white-space:nowrap;">{{ a.at }}</td><td>{{ a.broker }}</td><td>{{ a.operation }}</td><td>{{ a.status }}{{ a.response_code ? ' (' + a.response_code + ')' : '' }}</td><td class="subtle" style="max-width:360px;">{{ a.message }}</td></tr>
+              }
+              @if (!historyData.api?.length) { <tr><td colspan="5" class="subtle" style="text-align:center; padding:12px;">No broker API call on record.</td></tr> }
+            </tbody>
+          </table>
+        </div>
+        <div style="font-weight:700; color:var(--text-2); font-size:12px; margin:12px 0 6px;">Error log</div>
+        <div class="table-wrap">
+          <table style="min-width:720px;">
+            <thead><tr><th>When</th><th>Data / stock</th><th>Source</th><th>Code</th><th>Message</th></tr></thead>
+            <tbody>
+              @for (e of historyData.errors; track $index) {
+                <tr><td style="white-space:nowrap;">{{ e.at }}</td><td>{{ e.data }}</td><td>{{ e.source }}</td><td style="font-family:monospace;">{{ e.code || '-' }}</td><td class="subtle" style="max-width:400px;">{{ e.message }}</td></tr>
+              }
+              @if (!historyData.errors?.length) { <tr><td colspan="5" class="subtle" style="text-align:center; padding:12px;">✓ No errors on record.</td></tr> }
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
   }
 
   @if (shouldShowProgressModal()) {
@@ -2465,7 +2774,7 @@ export type DwSection =
         <div class="status-line"><span>Data Type</span><strong>{{ activeActivity.dataType || '-' }}</strong></div>
         <div class="status-line"><span>Source</span><strong>{{ activeActivity.source || '-' }}</strong></div>
         @if (activeActivity.targetTable || activeActivity.tableName) {
-          <div class="status-line"><span>Saved To</span><strong>{{ activeActivity.targetTable || activeActivity.tableName }}</strong></div>
+          <div class="status-line"><span>Saved To</span><strong>{{ dataSetLabel(activeActivity.targetTable || activeActivity.tableName) }}</strong></div>
         }
         <!-- The one number the whole dialog was missing. "Completed" beside "Saved To
              broker_market_candles" says where rows WOULD go, never whether any arrived, and the
@@ -2520,7 +2829,7 @@ export type DwSection =
             @for (fd of getFetchedDates(); track fd.date) {
               <div style="display:flex; justify-content:space-between; font-size:11px; padding:3px 0; border-bottom:1px solid var(--border);">
                 <span style="color:var(--text-muted);">{{ fd.date }}</span>
-                <span style="color:var(--tx-34d399, #34d399);">{{ fd.rowsImported }} rows → {{ fd.targetTable }}</span>
+                <span style="color:var(--tx-34d399, #34d399);">{{ fd.rowsImported }} rows → {{ dataSetLabel(fd.targetTable) }}</span>
               </div>
             }
           </div>
@@ -2723,6 +3032,176 @@ export class DataManagementComponent implements OnInit, OnDestroy {
   ];
 
   dwSection: DwSection = 'overview';
+
+  // ── Business centres (D:\System Devlopment logic for data wherehouse.txt) ────────────────
+  private readonly auth = inject(AuthService);
+  readonly superAdmin = this.auth.isSuperAdmin();
+  readonly centres: DwCentre[] = [
+    { key: 'overview', num: 1, label: 'Data Overview', hint: 'Symbols, records, brokers, missing data, backfill, backups, health and storage at a glance.',
+      subs: [{ key: 'overview', label: 'Overview' }] },
+    { key: 'technical', num: 2, label: 'Technical Data Center', hint: 'Price candles (intraday, daily, weekly, monthly), options and futures data and indicators: fetch, upload, download, validate and repair.',
+      subs: [{ key: 'technical', label: 'Technical data', tab: 'technical' }, { key: 'import', label: 'Broker fetch', tab: 'technical' },
+             { key: 'manual', label: 'Manual upload & repair' }, { key: 'instruments', label: 'Instruments' }, { key: 'exchange', label: 'Exchanges & indices' }] },
+    { key: 'fundamental', num: 3, label: 'Fundamental Data Center', hint: 'Financial statements, shareholding, FII / DII, corporate actions and dividends: upload, fetch, duplicate check and validation.',
+      subs: [{ key: 'fundamental', label: 'Fundamental data', tab: 'fundamental' }, { key: 'import', label: 'Fetch & import', tab: 'fundamental' }] },
+    { key: 'ingestion', num: 4, label: 'Data Ingestion Center', hint: 'Every import: running, completed, failed and manual jobs, with progress, records processed and expected completion.',
+      subs: [{ key: 'monitor', label: 'Jobs' }] },
+    { key: 'backfill', num: 5, label: 'Backfill Center', hint: 'The current backfill: source broker, progress, completed, pending and failed stocks, missing data, estimated completion; pause, resume and restart.',
+      subs: [{ key: 'backfill', label: 'Backfill' }] },
+    { key: 'quality', num: 6, label: 'Data Quality Center', hint: 'Missing data, duplicates, invalid prices, zero volume and incomplete symbols, with a quality score and a fix for each.',
+      subs: [{ key: 'quality', label: 'Quality' }] },
+    { key: 'maintenance', num: 7, label: 'Database Maintenance', hint: 'Duplicate cleanup, orphan records, index and VACUUM status, optimisation and database health.', adminOnly: true,
+      subs: [{ key: 'maintenance', label: 'Health & optimisation' }, { key: 'cleaning', label: 'Cleaning' }] },
+    { key: 'backup', num: 8, label: 'Backup & Restore Center', hint: 'Daily, weekly, monthly and manual backups, restore points, download and upload, restore history and rollback.',
+      subs: [{ key: 'backup', label: 'Backup' }, { key: 'restore', label: 'Restore' }] },
+    { key: 'brokers', num: 9, label: 'Broker Data Management', hint: 'Connected brokers and their health, API limits, broker-wise records, failure logs, and the market data, backfill and trading broker.',
+      subs: [{ key: 'brokers', label: 'Brokers' }] },
+    { key: 'audit', num: 10, label: 'Audit & History Center', hint: 'Who changed what and when; imported, deleted and restored by; backfill, API and error history.',
+      subs: [{ key: 'history', label: 'Audit & history' }] },
+  ];
+  dwCentre = 'overview';
+
+  visibleCentres(): DwCentre[] { return this.centres.filter(c => !c.adminOnly || this.superAdmin); }
+  currentCentre(): DwCentre | undefined { return this.centres.find(c => c.key === this.dwCentre); }
+
+  setCentre(c: DwCentre): void {
+    this.dwCentre = c.key;
+    this.setSub(c.subs[0]);
+  }
+
+  setSub(s: { key: DwSection; tab?: 'technical' | 'fundamental' }): void {
+    if (s.tab) this.warehouseTab = s.tab;
+    this.setSection(s.key);
+  }
+
+  centreOverview: any = null;
+  centreOverviewLoading = false;
+  centreOverviewError = '';
+  loadCentreOverview(refresh = false): void {
+    this.centreOverviewLoading = true;
+    this.centreOverviewError = '';
+    this.api.get<any>('/data/centre/overview' + (refresh ? '?refresh=true' : '')).subscribe({
+      next: r => { this.centreOverview = r.data; this.centreOverviewLoading = false; },
+      error: e => { this.centreOverviewLoading = false; this.centreOverviewError = e?.error?.message || 'The overview could not be read.'; },
+    });
+  }
+
+  maint: any = null;
+  maintLoading = false;
+  maintBusy = false;
+  maintMsg = '';
+  private maintPoller: any = null;
+  loadMaintenance(): void {
+    this.maintLoading = true;
+    this.api.get<any>('/data/centre/maintenance').subscribe({
+      next: r => {
+        this.maint = r.data; this.maintLoading = false;
+        if (this.maint?.optimising && !this.maintPoller) this.maintPoller = setInterval(() => this.loadMaintenance(), 10000);
+        if (!this.maint?.optimising && this.maintPoller) { clearInterval(this.maintPoller); this.maintPoller = null; }
+      },
+      error: e => { this.maintLoading = false; this.maintMsg = e?.error?.message || 'Maintenance status could not be read.'; },
+    });
+  }
+  optimiseDatabase(): void {
+    if (!confirm('Optimise the database now? It reclaims space from deleted rows and refreshes statistics. The app keeps working while it runs.')) return;
+    this.maintBusy = true;
+    this.api.post<any>('/data/centre/maintenance/optimise', {}).subscribe({
+      next: r => { this.maintBusy = false; this.maintMsg = r.message || 'Started.'; this.loadMaintenance(); },
+      error: e => { this.maintBusy = false; this.maintMsg = e?.error?.message || 'Could not start.'; },
+    });
+  }
+
+  brokersData: any = null;
+  brokersLoading = false;
+  loadBrokers(): void {
+    this.brokersLoading = true;
+    this.api.get<any>('/data/centre/brokers').subscribe({
+      next: r => { this.brokersData = r.data; this.brokersLoading = false; },
+      error: () => { this.brokersLoading = false; },
+    });
+  }
+
+  schedule: any[] = [];
+  scheduleBusy = false;
+  scheduleMsg = '';
+  loadSchedule(): void {
+    this.api.get<any>('/data/centre/backup-schedule').subscribe({
+      next: r => this.schedule = r.data || [],
+      error: e => this.scheduleMsg = e?.error?.message || 'The schedule could not be read.',
+    });
+  }
+  toggleSchedule(s: any, on: boolean): void {
+    this.scheduleBusy = true;
+    this.api.put<any>('/data/centre/backup-schedule', { [String(s.kind).toLowerCase()]: on }).subscribe({
+      next: r => { this.scheduleBusy = false; this.schedule = r.data || []; this.scheduleMsg = (on ? '✓ ' : '') + (s.kind === 'DAILY' ? 'Daily' : s.kind === 'WEEKLY' ? 'Weekly' : 'Monthly') + ' backup switched ' + (on ? 'on.' : 'off.'); },
+      error: e => { this.scheduleBusy = false; this.scheduleMsg = e?.error?.message || 'Could not save.'; this.loadSchedule(); },
+    });
+  }
+
+  readonly historyFilters = [
+    { key: 'ALL', label: 'All changes' }, { key: 'IMPORTED', label: 'Imported' },
+    { key: 'DELETED', label: 'Deleted' }, { key: 'RESTORED', label: 'Restored' },
+  ];
+  historyKind = 'ALL';
+  historyData: any = null;
+  historyLoading = false;
+  loadHistory(kind = this.historyKind): void {
+    this.historyKind = kind;
+    this.historyLoading = true;
+    this.api.get<any>('/data/centre/history?kind=' + encodeURIComponent(kind)).subscribe({
+      next: r => { this.historyData = r.data; this.historyLoading = false; },
+      error: () => { this.historyLoading = false; },
+    });
+  }
+
+  fmtCount(v: any): string {
+    if (v === null || v === undefined) return 'Not measured';
+    const n = Number(v);
+    return isFinite(n) ? n.toLocaleString('en-IN') : String(v);
+  }
+  healthIcon(score: number): string { return score >= 80 ? '✓' : score >= 50 ? '⚠' : '✕'; }
+  healthWord(status: string): string {
+    return status === 'GOOD' ? '✓ Good' : status === 'WATCH' ? '⚠ Watch' : status === 'ACTION' ? '✕ Needs action' : '– Not measured';
+  }
+  healthClass(status: string): string {
+    return status === 'GOOD' ? 'text-green' : status === 'WATCH' ? 'text-amber' : status === 'ACTION' ? 'text-red' : 'text-slate';
+  }
+  backfillWord(status: any): string {
+    const s = String(status || '').toLowerCase();
+    if (!s) return 'Unknown';
+    if (s === 'running') return '⟳ Running';
+    if (s === 'completed') return '✓ Completed';
+    if (s === 'stopped' || s === 'paused') return '⏸ Paused';
+    if (s.includes('fail')) return '✕ Failed';
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+  backfillEta(bf: any): string {
+    if (String(bf?.status || '').toLowerCase() !== 'running') return bf?.completed_at ? 'Finished ' + String(bf.completed_at).slice(0, 16) : 'Not running';
+    const started = Date.parse(String(bf.started_at || '').replace(' ', 'T'));
+    if (!isFinite(started) || !bf.processed || !bf.pending) return 'Not enough progress yet';
+    const perMs = bf.processed / Math.max(1, Date.now() - started);
+    const eta = new Date(Date.now() + bf.pending / perMs);
+    return 'About ' + eta.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  }
+  activeBrokerName(): string {
+    const id = this.dhanBackfill?.brokerCredentialId;
+    const b = (this.activeBrokers || []).find((x: any) => x.id === id) || this.activeBrokers?.[0];
+    return b ? (b.broker_name || b.name || 'Broker') + (b.label ? ' · ' + b.label : '') : 'Dhan · not connected now';
+  }
+  dataSetLabel(table: any): string {
+    const t = String(table || '');
+    if (!t) return '-';
+    const known = (this.backendTables || []).find((x: any) => x.tableName === t);
+    if (known?.label) return known.label;
+    const s = t.replace(/_/g, ' ').trim();
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+  /** A data set's name without the trailing " Table" the server list carries. */
+  dataSetName(label: any): string { return String(label || '').replace(/\s+Table$/i, ''); }
+  actionWord(action: any): string {
+    const s = String(action || '').replace(/^DATA_HUB_|^DATA_/, '').replace(/_/g, ' ').toLowerCase();
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
 
   // ── Backup and Restore ────────────────────────────────────────────────────
   backupLoading = false;
@@ -3307,7 +3786,25 @@ export class DataManagementComponent implements OnInit, OnDestroy {
 
 
   setSection(key: DwSection): void {
+    // Admin-only views fall back to the overview for everyone else.
+    if (key === 'maintenance' && !this.superAdmin) key = 'overview';
+    // Keep the centre in step: a "Go to section" link from a job lands in the right centre.
+    // A view that two centres share (Fetch & import) stays in the current one.
+    const cur = this.currentCentre();
+    if (!cur || !cur.subs.some(s => s.key === key)) {
+      const owner = this.visibleCentres().find(c => c.subs.some(s => s.key === key));
+      if (owner) {
+        this.dwCentre = owner.key;
+        const sub = owner.subs.find(s => s.key === key);
+        if (sub?.tab) this.warehouseTab = sub.tab;
+      }
+    }
     this.dwSection = key;
+    if ((key === 'overview' || key === 'backfill') && !this.centreOverviewLoading) this.loadCentreOverview();
+    if (key === 'maintenance' && !this.maintLoading) this.loadMaintenance();
+    if (key === 'brokers' && !this.brokersLoading) this.loadBrokers();
+    if (key === 'backup') this.loadSchedule();
+    if (key === 'history' && !this.historyLoading) this.loadHistory();
     // Loaded on demand: the Monitor query is a database read, and fetching it for users who
     // never open the section would cost every page load for nothing.
     if (key === 'monitor' && !this.opsRows.length && !this.opsLoading) {
@@ -3326,7 +3823,7 @@ export class DataManagementComponent implements OnInit, OnDestroy {
     // browser Back button should leave the Data Warehouse instead of walking back through
     // every section the user clicked.
     try {
-      history.replaceState(null, '', '#' + key);
+      history.replaceState(null, '', location.pathname + location.search + '#' + key);
     } catch { /* a blocked history API must not stop the section from changing */ }
   }
 
@@ -3334,9 +3831,8 @@ export class DataManagementComponent implements OnInit, OnDestroy {
    *  to Overview. An unknown fragment falls back to Overview rather than a blank screen. */
   private restoreSectionFromUrl(): void {
     const raw = (location.hash || '').replace(/^#/, '').trim();
-    if (raw && this.dwSections.some(s => s.key === raw)) {
-      this.dwSection = raw as DwSection;
-    }
+    const known = raw && this.visibleCentres().some(c => c.subs.some(s => s.key === raw));
+    this.setSection((known ? raw : 'overview') as DwSection);
   }
   showFetchLogs = false;
   fetchLogs: any[] = [];
@@ -3396,6 +3892,7 @@ export class DataManagementComponent implements OnInit, OnDestroy {
     this.stopDhanBackfillPolling();
     this.stopDhanInstrumentPolling();
     this.stopFetchProgressPolling();
+    if (this.maintPoller) { clearInterval(this.maintPoller); this.maintPoller = null; }
   }
 
   initForms() {
@@ -5291,7 +5788,7 @@ export class DataManagementComponent implements OnInit, OnDestroy {
         finishedAt: a.completedAt || '',
         finishedAtMs: running ? null : (a.finishedAtMs || null),
         canOpenDetails: true,
-        section: isBackfill ? 'monitor' : null
+        section: isBackfill ? 'backfill' : null
       });
     }
     if (this.indexHistoryLoading || this.indexHistoryFinishedAtMs) {
@@ -5350,7 +5847,7 @@ export class DataManagementComponent implements OnInit, OnDestroy {
   }
 
   openJobSection(j: any): void {
-    if (j.section === 'monitor') this.backfillStatusRequested = true;
+    if (j.section === 'backfill') this.backfillStatusRequested = true;
     if (j.section) this.setSection(j.section);
   }
 

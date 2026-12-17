@@ -1,5 +1,7 @@
 package com.traderakshak.service;
 
+import com.traderakshak.service.scanner.ScanIndicators;
+
 import com.traderakshak.broker.BrokerModels.OptionLeg;
 
 import java.time.LocalDate;
@@ -286,11 +288,8 @@ public final class FnoSellRules {
     /** EMA of {@code closesOldestFirst}, seeded with the simple average of the first {@code period}. */
     public static Double ema(List<Double> closesOldestFirst, int period) {
         if (closesOldestFirst == null || period <= 0 || closesOldestFirst.size() < period) return null;
-        double sum = 0;
-        for (int i = 0; i < period; i++) sum += closesOldestFirst.get(i);
-        double e = sum / period, k = 2.0 / (period + 1);
-        for (int i = period; i < closesOldestFirst.size(); i++) e = closesOldestFirst.get(i) * k + e * (1 - k);
-        return e;
+        double e = ScanIndicators.last(ScanIndicators.ema(ScanIndicators.array(closesOldestFirst), period));
+        return Double.isNaN(e) ? null : e;
     }
 
     /**

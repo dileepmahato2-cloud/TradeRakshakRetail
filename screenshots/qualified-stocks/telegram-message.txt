@@ -1,0 +1,19 @@
+This is not a buy or sell call. It is only for education purpose.
+
+Date: 17 Dec 2026
+Strategy: Low RSI high volume
+
+1) Stock name: Sample Company 10
+   Symbol: STK10
+   Time: 19:28 IST
+   Price: Rs. 220.50
+
+2) Stock name: Sample Company 20
+   Symbol: STK20
+   Time: 19:28 IST
+   Price: Rs. 390.50
+
+3) Stock name: Sample Company 35
+   Symbol: STK35
+   Time: 19:28 IST
+   Price: Rs. 645.50

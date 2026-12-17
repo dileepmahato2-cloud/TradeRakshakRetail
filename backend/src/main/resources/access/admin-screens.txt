@@ -32,9 +32,6 @@ app-stock-ranking
 app-stock-tracker
 app-stocks
 app-strategy
-app-strategy-canvas
-app-strategy-hub
-app-strategy-tester
 app-subscription
 app-system-settings
 app-tracker-dashboard

@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 
-type SortKey = 'stock' | 'company' | 'expiry' | 'strike' | 'option_type' | 'premium' | 'oi' | 'volume' | 'lots' | 'lot_size' | 'first_trade';
+type SortKey = 'stock' | 'company' | 'expiry' | 'strike' | 'option_type' | 'premium' | 'oi' | 'volume' | 'lots' | 'lot_size' | 'first_trade' | 'strategy';
 interface Col { key: SortKey; label: string; right?: boolean; title?: string; }
 
 /**
@@ -81,7 +81,7 @@ interface Col { key: SortKey; label: string; right?: boolean; title?: string; }
         </select>
       </label>
       <label>Search
-        <input type="search" class="input search" [(ngModel)]="q" placeholder="Stock, company or strike" aria-label="Search">
+        <input type="search" class="input search" [(ngModel)]="q" placeholder="Stock, company, strike or strategy" aria-label="Search">
       </label>
       <label class="flex-row items-center" style="flex-direction:row;align-items:center;gap:6px;padding-bottom:6px">
         <input type="checkbox" [(ngModel)]="firstOnly"> First trades only
@@ -126,9 +126,10 @@ interface Col { key: SortKey; label: string; right?: boolean; title?: string; }
               <td class="r">{{ r.lots != null ? (r.lots | number:'1.0-1') : '—' }}</td>
               <td class="r">{{ r.lot_size ?? '—' }}</td>
               <td>@if (r.first_trade) { <span class="first">★ First</span> } @else { <span class="meta">Earlier</span> }</td>
+              <td style="white-space:nowrap" [title]="r.legs + (r.legs === 1 ? ' contract' : ' contracts') + ' of this stock and expiry traded'">{{ r.strategy || '—' }}@if (r.legs > 1) { <span class="meta"> · {{ r.legs }} legs</span> }</td>
             </tr>
           } @empty {
-            <tr><td colspan="11" class="note" style="position:static">{{ loaded() ? (rows().length ? 'No contract matches these filters.' : 'No contracts for this day.') : 'Loading…' }}</td></tr>
+            <tr><td colspan="12" class="note" style="position:static">{{ loaded() ? (rows().length ? 'No contract matches these filters.' : 'No contracts for this day.') : 'Loading…' }}</td></tr>
           }
         </tbody>
       </table>
@@ -145,6 +146,7 @@ export class OptionStrikesComponent implements OnInit {
     { key: 'oi', label: 'OI', right: true, title: 'Open interest, shares' }, { key: 'volume', label: 'Vol', right: true, title: "The day's traded quantity, shares" },
     { key: 'lots', label: 'Lots', right: true, title: 'Volume ÷ lot size' }, { key: 'lot_size', label: 'Lot', right: true, title: 'Lot size' },
     { key: 'first_trade', label: 'First', title: 'First saved trade in this contract' },
+    { key: 'strategy', label: 'Option strategy', title: "The shape this stock's traded calls and puts of one expiry form that day. Shows which contracts traded, not whether they were bought or written." },
   ];
   readonly today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
   readonly superAdmin: boolean;
@@ -199,7 +201,7 @@ export class OptionStrikesComponent implements OnInit {
     return this.rows()
       .filter(r => (!this.fStock || r.stock === this.fStock) && (!this.fExpiry || r.expiry === this.fExpiry)
         && (!this.fType || r.option_type === this.fType) && (!this.firstOnly || r.first_trade)
-        && (!q || String(r.stock).includes(q) || String(r.company || '').toUpperCase().includes(q) || String(r.strike).startsWith(q)))
+        && (!q || String(r.stock).includes(q) || String(r.strategy || '').toUpperCase().includes(q) || String(r.company || '').toUpperCase().includes(q) || String(r.strike).startsWith(q)))
       .sort((a, b) => {
         const x = a[key], y = b[key];
         if (x == null && y == null) return 0;
@@ -211,7 +213,7 @@ export class OptionStrikesComponent implements OnInit {
 
   sortBy(key: SortKey) {
     const s = this.sort();
-    const numeric = !['stock', 'company', 'expiry', 'option_type'].includes(key);
+    const numeric = !['stock', 'company', 'expiry', 'option_type', 'strategy'].includes(key);
     this.sort.set(s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: numeric ? -1 : 1 });
   }
 

@@ -13,7 +13,7 @@ describe('strategyModuleMatcher', () => {
     expect(match('/strategy-builder/results/R12')!.posParams!['id'].path).toBe('R12');
   });
 
-  it('leaves the pages that were already there alone', () => {
+  it('leaves other addresses to the redirects', () => {
     for (const u of ['/strategy-builder/scanner', '/strategy-builder/canvas', '/strategy-builder/classic',
                      '/strategy-builder/edit/7', '/strategy-builder/create/1/2', '/strategy-tester', '/stock-tracker']) {
       expect(match(u)).withContext(u).toBeNull();

@@ -28,8 +28,9 @@ const RANK_LABEL: Record<RankMetric, string> = {
   oosDrawdown: 'Out-of-sample drawdown (lowest first)', isReturn: 'In-sample return (not recommended)',
 };
 const FLAG_LABEL = { small_sample: 'Small sample', overfit: 'Possible overfit', losing_oos: 'Loses out of sample' } as const;
+// 5Y is not offered: the server allows at most 3 years on daily and weekly bars (design v5 section 7.4).
 const RANGES: Array<{ value: RangePreset; label: string }> = [
-  { value: '1Y', label: '1Y' }, { value: '2Y', label: '2Y' }, { value: '3Y', label: '3Y' }, { value: '5Y', label: '5Y' },
+  { value: '1Y', label: '1Y' }, { value: '2Y', label: '2Y' }, { value: '3Y', label: '3Y' },
 ];
 
 function Setup({ strategy }: { strategy: Strategy }) {

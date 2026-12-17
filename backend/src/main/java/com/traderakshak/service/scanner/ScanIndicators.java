@@ -3,7 +3,13 @@ package com.traderakshak.service.scanner;
 import java.util.Arrays;
 
 /**
- * Indicator series for the scanner, by the standard formulas TradingView and Chartink use.
+ * The one place the app's indicator formulas live: the scanner, the Qualified Stocks filter and
+ * Telegram alerts call it directly, and TechnicalIndicatorEngine (screens, strategy conditions,
+ * Market Intelligence) and the F&amp;O / sector services call it through thin adapters.
+ * IndicatorReferenceTest checks it bar for bar against TA-Lib on three real stocks. (The Strategy
+ * Builder's backtests run in their own Node.js engine, checked against the same values.)
+ *
+ * <p>Standard formulas, as TradingView and Chartink use them.
  *
  * <p>Every function returns a series the same length as its input, aligned bar for bar, with
  * {@code NaN} where the value cannot be computed yet. Nothing is rounded on the way - rounding an
@@ -140,5 +146,116 @@ public final class ScanIndicators {
         }
         double[] k = sma(raw, smoothK);
         return new double[][]{k, sma(k, smoothD)};
+    }
+
+    /**
+     * Wilder's moving average (RMA, alpha = 1/n), seeded with the plain average of the first n
+     * values after any leading NaN. The smoothing behind RSI, ATR and ADX.
+     */
+    public static double[] rma(double[] x, int n) {
+        double[] out = nanArray(x.length);
+        if (n < 1) return out;
+        int s = 0;
+        while (s < x.length && Double.isNaN(x[s])) s++;
+        if (s + n > x.length) return out;
+        double sum = 0;
+        for (int i = s; i < s + n; i++) {
+            if (Double.isNaN(x[i])) return out;
+            sum += x[i];
+        }
+        double r = sum / n;
+        out[s + n - 1] = r;
+        for (int i = s + n; i < x.length; i++) {
+            if (Double.isNaN(x[i])) return out;
+            r = (r * (n - 1) + x[i]) / n;
+            out[i] = r;
+        }
+        return out;
+    }
+
+    /** True range from the second bar on (the first has no previous close); NaN on bar 0. */
+    public static double[] trueRange(double[] h, double[] l, double[] c) {
+        double[] tr = nanArray(c.length);
+        for (int i = 1; i < c.length; i++) {
+            tr[i] = Math.max(h[i] - l[i], Math.max(Math.abs(h[i] - c[i - 1]), Math.abs(l[i] - c[i - 1])));
+        }
+        return tr;
+    }
+
+    /** ATR: Wilder's average of the true range, as TA-Lib and TradingView's ta.atr. */
+    public static double[] atr(double[] h, double[] l, double[] c, int n) {
+        return rma(trueRange(h, l, c), n);
+    }
+
+    /**
+     * [+DI, -DI, ADX] by Wilder: +DM, -DM and TR each smoothed with RMA(n); DI = 100 x DM / TR;
+     * DX = 100 x |+DI - -DI| / (+DI + -DI); ADX = RMA(DX, n). ADX needs about 2n bars.
+     */
+    public static double[][] dmi(double[] h, double[] l, double[] c, int n) {
+        int len = c.length;
+        double[] pdm = nanArray(len), mdm = nanArray(len);
+        for (int i = 1; i < len; i++) {
+            double up = h[i] - h[i - 1], down = l[i - 1] - l[i];
+            pdm[i] = up > down && up > 0 ? up : 0;
+            mdm[i] = down > up && down > 0 ? down : 0;
+        }
+        double[] tr = rma(trueRange(h, l, c), n), sp = rma(pdm, n), sm = rma(mdm, n);
+        double[] pdi = nanArray(len), mdi = nanArray(len), dx = nanArray(len);
+        for (int i = 0; i < len; i++) {
+            if (Double.isNaN(tr[i])) continue;
+            pdi[i] = tr[i] == 0 ? 0 : 100.0 * sp[i] / tr[i];
+            mdi[i] = tr[i] == 0 ? 0 : 100.0 * sm[i] / tr[i];
+            double sum = pdi[i] + mdi[i];
+            dx[i] = sum == 0 ? 0 : 100.0 * Math.abs(pdi[i] - mdi[i]) / sum;
+        }
+        return new double[][]{pdi, mdi, rma(dx, n)};
+    }
+
+    /**
+     * [line, direction] of the Supertrend, TradingView's ta.supertrend: bands hl2 +/- mult x ATR
+     * (Wilder), each band only allowed to tighten while price stays inside it. Direction is +1
+     * for an up trend (line under price) and -1 for a down trend.
+     */
+    public static double[][] supertrend(double[] h, double[] l, double[] c, int period, double mult) {
+        int len = c.length;
+        double[] a = atr(h, l, c, period), line = nanArray(len), dir = nanArray(len);
+        double upper = Double.NaN, lower = Double.NaN;
+        int d = -1;
+        boolean first = true;
+        for (int i = 0; i < len; i++) {
+            if (Double.isNaN(a[i])) continue;
+            double hl2 = (h[i] + l[i]) / 2, nu = hl2 + mult * a[i], nl = hl2 - mult * a[i];
+            if (first) {
+                upper = nu;
+                lower = nl;
+                d = c[i] > upper ? 1 : -1;
+                first = false;
+            } else {
+                double prevUpper = upper, prevLower = lower;
+                upper = nu < prevUpper || c[i - 1] > prevUpper ? nu : prevUpper;
+                lower = nl > prevLower || c[i - 1] < prevLower ? nl : prevLower;
+                if (d == -1 && c[i] > upper) d = 1;
+                else if (d == 1 && c[i] < lower) d = -1;
+            }
+            line[i] = d == 1 ? lower : upper;
+            dir[i] = d;
+        }
+        return new double[][]{line, dir};
+    }
+
+    /** The newest value, NaN for an empty series. */
+    public static double last(double[] x) {
+        return x.length == 0 ? Double.NaN : x[x.length - 1];
+    }
+
+    /** A list of prices as an array; a null entry becomes NaN, so it is never read as zero. */
+    public static double[] array(java.util.List<Double> x) {
+        if (x == null) return new double[0];
+        double[] a = new double[x.size()];
+        for (int i = 0; i < a.length; i++) {
+            Double v = x.get(i);
+            a[i] = v == null ? Double.NaN : v;
+        }
+        return a;
     }
 }

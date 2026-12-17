@@ -3,7 +3,6 @@ package com.traderakshak.controller;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.traderakshak.dto.response.ApiResponse;
 import com.traderakshak.entity.User;
-import com.traderakshak.security.StrategyBuilderFlag;
 import com.traderakshak.service.strategybuilder.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
@@ -23,7 +22,6 @@ import java.util.Map;
 @RestController @RequestMapping("/sb") @RequiredArgsConstructor
 public class SbController {
 
-    private final StrategyBuilderFlag flag;
     private final SbEngine engine;
     private final SbMarketData market;
     private final SbStrategies strategies;
@@ -31,9 +29,6 @@ public class SbController {
     private final SbPaper paper;
     private volatile JsonNode catalog;
 
-    /** Runs before every method: while the module is switched off there is nothing here. */
-    @ModelAttribute
-    void switchedOn() { if (!flag.on()) throw new SbException(404, "Not found."); }
 
     @ExceptionHandler(SbException.class)
     public ResponseEntity<Map<String, Object>> refused(SbException e) {

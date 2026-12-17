@@ -405,6 +405,12 @@ public class StrategyConditionEvaluator {
 
         int period = getInt(params, "period", 14);
 
+        // Too little history: the value is unknown, and NaN makes every comparison on it false.
+        // Without this the engine's warm-up stand-ins (RSI 50, an average equal to the last
+        // price, ADX 25) were compared as though they had been measured.
+        int need = minBars(ind, params, period);
+        if (need > 0 && (closes == null || closes.size() < need)) return Double.NaN;
+
         return switch (ind.toUpperCase()) {
             case "RSI"            -> indicator.rsi(closes, period);
             case "EMA"            -> indicator.ema(closes, period);
@@ -546,6 +552,24 @@ public class StrategyConditionEvaluator {
                 double dv = delivery != null && !delivery.isEmpty() ? delivery.get(delivery.size()-1) : 0;
                 yield dv / 60.0;
             }
+            default -> 0;
+        };
+    }
+
+    /** Sessions an indicator needs before its value is measured; 0 for a plain price or volume field. */
+    private int minBars(String ind, Map<?,?> params, int period) {
+        return switch (ind.toUpperCase()) {
+            case "RSI", "ATR", "ROC", "MOMENTUM", "MFI" -> period + 1;
+            case "EMA", "SMA", "WMA", "VOLUME_SMA", "VOLUME_EMA", "WILLIAMS_R", "CCI",
+                 "DONCHIAN_HIGH", "DONCHIAN_MID", "DONCHIAN_LOW" -> period;
+            case "ADX", "PLUS_DI", "MINUS_DI" -> 2 * period;
+            case "MACD", "MACD_SIGNAL", "MACD_HIST" -> macdSlow(params) + macdSig(params);
+            case "BB_UPPER", "BB_MID", "BB_MIDDLE", "BB_LOWER", "BB_WIDTH", "BB_PERCENT_B" -> bbPeriod(params);
+            case "STOCH_K", "STOCH_D" -> getInt(params, "kPeriod", period)
+                                         + getInt(params, "smoothK", 3) + getInt(params, "dPeriod", 3) - 2;
+            case "STOCH_RSI_K" -> TechnicalIndicatorEngine.stochasticRsiBars(period, 14, 3, 3);
+            case "KELTNER_UPPER", "KELTNER_MID", "KELTNER_LOWER" -> Math.max(20, period + 1);
+            case "SUPERTREND" -> getInt(params, "period", 10) + 2;
             default -> 0;
         };
     }

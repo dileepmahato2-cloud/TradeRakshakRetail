@@ -8,39 +8,32 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class StrategyBuilderFlagTest {
 
+    private final StrategyBuilderFlag menu = new StrategyBuilderFlag();
+
     private static Map<String, Object> item(String label, String route) {
         return new LinkedHashMap<>(Map.of("label", label, "route", route));
     }
 
-    private static Map<String, Object> me(Map<String, Object> scanner, Map<String, Object> other) {
-        Map<String, Object> section = new LinkedHashMap<>(Map.of("label", "Strategy", "items", new ArrayList<>(List.of(other, scanner))));
+    private static Map<String, Object> me(Map<String, Object> a, Map<String, Object> b) {
+        Map<String, Object> section = new LinkedHashMap<>(Map.of("label", "Strategy", "items", new ArrayList<>(List.of(a, b))));
         return new LinkedHashMap<>(Map.of("menu", new ArrayList<>(List.of(section))));
     }
 
     @Test
-    void offLeavesTheSidebarAsItWas() {
-        Map<String, Object> builder = item("Strategy Builder", "/strategy-builder"), tester = item("Strategy Tester", "/strategy-tester");
-        Map<String, Object> out = StrategyBuilderFlag.addTo(me(builder, tester), false);
-        assertEquals(Map.of("strategy_builder_v2", false), out.get("features"));
-        assertFalse(builder.containsKey("children"));
-        assertFalse(tester.containsKey("children"));
-    }
-
-    @Test
-    void onOpensOnlyTheStrategyBuilderEntryAndKeepsTheScanner() {
-        Map<String, Object> builder = item("Strategy Builder", "/strategy-builder"), tester = item("Strategy Tester", "/strategy-tester");
-        Map<String, Object> out = StrategyBuilderFlag.addTo(me(builder, tester), true);
+    void theStrategyBuilderEntryAlwaysOpensTheNewScreensWithoutTheOldScanner() {
+        Map<String, Object> builder = item("Strategy Builder", "/strategy-builder"), other = item("Auto Buy", "/auto-buy");
+        Map<String, Object> out = menu.addTo(me(builder, other));
         assertEquals(Map.of("strategy_builder_v2", true), out.get("features"));
-        assertFalse(tester.containsKey("children"));
+        assertFalse(other.containsKey("children"));
         List<?> children = (List<?>) builder.get("children");
-        assertEquals(8, children.size());
-        assertTrue(children.contains(Map.of("label", "Stock Scanner", "route", "/strategy-builder/scanner")));
+        assertEquals(7, children.size());
+        assertFalse(children.toString().contains("scanner"));
     }
 
     @Test
     void aLoginWithoutTheStrategyBuilderGetsNothingNew() {
         Map<String, Object> a = item("Profile", "/profile"), b = item("Issues", "/issues");
-        StrategyBuilderFlag.addTo(me(a, b), true);
+        menu.addTo(me(a, b));
         assertFalse(a.containsKey("children") || b.containsKey("children"));
     }
 }
