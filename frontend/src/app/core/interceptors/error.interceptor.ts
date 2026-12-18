@@ -1,13 +1,21 @@
 import { HttpInterceptorFn, HttpRequest } from '@angular/common/http';
 import { inject } from '@angular/core';
+import { Router } from '@angular/router';
 import { catchError, switchMap, throwError } from 'rxjs';
 import { AuthService } from '../services/auth.service';
 
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AuthService);
+  const router = inject(Router);
 
   return next(req).pipe(
     catchError(err => {
+      // A login that must use two-factor but has not set it up (money logins, ENFORCE mode): the server
+      // refuses every screen with MFA-SETUP, so open the set-up page instead of leaving "Access denied" everywhere.
+      if (err.status === 403 && err.error?.error === 'MFA-SETUP' && !router.url.startsWith('/two-factor')) {
+        router.navigateByUrl('/two-factor');
+        return throwError(() => err);
+      }
       if (err.status !== 401 || !shouldAutoLogout(req.url)) {
         return throwError(() => err);
       }

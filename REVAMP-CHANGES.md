@@ -1306,3 +1306,12 @@ except one new audit row when a forbidden word is refused (below).
   same as on the server"). The Angular root route now sends a visitor who is not signed in to `/site` (`websiteGuard`);
   signed-in users still go to their home page. No nginx line needed, so local START and the server match. Tested:
   `/` -> `/site` signed out, website Sign in -> `/login`, `/` -> `/home` signed in; production build passed.
+
+## Two-factor refusal opens the set-up page (2026-12-18)
+
+- **Problem:** a money login (Super Admin, Admin, Employee) without two-factor saw "Access denied. Insufficient
+  permissions." on Chart and every other panel. The gate refused with MFA-SETUP, but the error handler turned every
+  refusal into the generic AUTH-403, so the screen could not tell it should open the set-up page.
+- **Fix:** the handler keeps the code (`MFA-SETUP`); the error interceptor opens `/two-factor` when it sees it.
+  Other refusals are unchanged. Test: `AccessDeniedCodeTest`. Tested in the browser: Super Admin without two-factor
+  opening `/chart` lands on the set-up page.

@@ -26,6 +26,9 @@ public class GlobalExceptionHandler {
 
     private final AppProperties props;
 
+    /** Code of the two-factor gate's refusal; the screen opens /two-factor when it sees it. */
+    public static final String MFA_SETUP = "MFA-SETUP";
+
     /** The same figure spring.servlet.multipart.max-file-size is built from (it printed the storage settings, folder paths included, before). */
     @org.springframework.beans.factory.annotation.Value("${MAX_FILE_SIZE_MB:1}")
     private String maxUploadMb;
@@ -47,6 +50,10 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<Map<String, Object>> handleAccessDenied(AccessDeniedException ex) {
+        // The two-factor gate (PermissionInterceptor) refuses with its own code, so the screen can open the
+        // set-up page instead of showing a bare "Access denied" on every panel.
+        if (ex.getMessage() != null && ex.getMessage().contains(MFA_SETUP))
+            return error(HttpStatus.FORBIDDEN, MFA_SETUP, "Set up two-factor sign-in first. Opening the set-up page.");
         return error(HttpStatus.FORBIDDEN, "AUTH-403", "Access denied. Insufficient permissions.");
     }
 
