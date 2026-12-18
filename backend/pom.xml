@@ -286,6 +286,13 @@
                   <directory>${project.basedir}/../frontend/dist/traderakshak-frontend/browser</directory>
                   <filtering>false</filtering>
                 </resource>
+                <resource>
+                  <!-- The public website, one self-contained file, served at /site (WebConfig, SitePagePolicy). -->
+                  <directory>${project.basedir}/../website</directory>
+                  <includes><include>TradeRakshak_Website.html</include></includes>
+                  <targetPath>site</targetPath>
+                  <filtering>false</filtering>
+                </resource>
               </resources>
             </configuration>
           </execution>

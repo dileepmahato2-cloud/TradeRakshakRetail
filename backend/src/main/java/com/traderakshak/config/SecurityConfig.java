@@ -47,6 +47,7 @@ public class SecurityConfig {
     private final JwtAuthenticationFilter jwtFilter;
     private final UserDetailsService      userDetailsService;
     private final AppProperties           props;
+    private final SitePagePolicy          sitePolicy = SitePagePolicy.fromClasspath();
 
     /** The configured policy; a blank setting falls back to the default rather than sending an empty header. */
     String csp() {
@@ -79,7 +80,9 @@ public class SecurityConfig {
                     ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
                 // Audit B5: limits what an injected script could load or send. app.security.content-security-policy changes it.
                 // Kept before permissionsPolicy, which returns its own config object, not the headers builder.
-                .contentSecurityPolicy(c -> c.policyDirectives(csp()))
+                // The public website (/site) runs one inline script; only that path allows it, by its hash.
+                .addHeaderWriter((req, res) -> res.setHeader("Content-Security-Policy",
+                    SitePagePolicy.isSitePath(req.getRequestURI()) ? sitePolicy.policyFor(csp()) : csp()))
                 .permissionsPolicy(p -> p.policy("geolocation=(), camera=(), microphone=()")))
             .cors(c -> c.configurationSource(corsSource()))
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

@@ -51,6 +51,13 @@ public class WebConfig implements WebMvcConfigurer {
             HandlerTypePredicate.forAnnotation(RestController.class));
     }
 
+    /** The public website: /site and /site/ show the one-file site the build copies into static/site (SitePagePolicy). */
+    @Override
+    public void addViewControllers(org.springframework.web.servlet.config.annotation.ViewControllerRegistry registry) {
+        registry.addViewController("/site").setViewName("forward:/site/TradeRakshak_Website.html");
+        registry.addViewController("/site/").setViewName("forward:/site/TradeRakshak_Website.html");
+    }
+
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
         // Angular's build output at the root - main-*.js, polyfills-*.js, chunk-*.js, styles-*.css -
