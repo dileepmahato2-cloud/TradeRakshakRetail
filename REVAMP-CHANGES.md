@@ -1315,3 +1315,21 @@ except one new audit row when a forbidden word is refused (below).
 - **Fix:** the handler keeps the code (`MFA-SETUP`); the error interceptor opens `/two-factor` when it sees it.
   Other refusals are unchanged. Test: `AccessDeniedCodeTest`. Tested in the browser: Super Admin without two-factor
   opening `/chart` lands on the set-up page.
+
+## Server-like check of the whole app (2026-12-18)
+
+- **How:** the built jar run with the production profile (`SPRING_PROFILE=prod`, HTTP as behind nginx) on port 8091 against the
+  throwaway database `traderakshak_regtest` (migrated to V125). 8080 and the main database were not used.
+- **First landing:** a visitor who is not signed in at the bare address lands on the website (`/site`), on laptop and phone,
+  with no console errors; a signed-in user lands on Home.
+- **Screens:** every sidebar screen opened with no error message and no failed request: 51 as Super Admin, 17 as an
+  institute student. Registration and demo booking end-to-end: 77 of 77.
+- **Fixed:**
+  - Qualified Stocks showed "Access denied. Insufficient permissions." to institute logins: the screen asked for the 3:15 PM
+    lists, which the server refuses to institute scope (same-day prices). It now asks the data-lag answer first and, for
+    institute scope, shows a note instead of the lists; their own uploads work as before.
+  - The sidebar logo linked to `/stock-tracker` (Stock Upload), so logins without upload rights were bounced to Home. It now
+    opens Home for everyone.
+  - Trading priced an empty order on opening; institute logins saw "Symbol is required." before typing. No price check
+    is made until a stock is named.
+- **Tests:** 1120 backend, 20 front-end, production Angular build: all passed.

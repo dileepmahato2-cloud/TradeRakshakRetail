@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { AccessService } from '../../core/services/access.service';
 import { ApiService } from '../../core/services/api.service';
+import { DataLagService } from '../../core/services/data-lag.service';
 import { QsWorkbenchComponent } from './qs-workbench.component';
 
 interface Column { key: string; label: string; type: string; }
@@ -46,6 +47,12 @@ const EMPTY: Record<string, string> = {
   template: `
 <div class="p-4 sm:p-6">
   <app-qs-workbench />
+  @if (instituteScope()) {
+    <div class="card mb-4 text-sm" role="note" style="color:var(--text-2)">
+      <b style="color:var(--text)">ⓘ Daily lists at 3:15 PM are not part of institute logins.</b>
+      They are made from same-day prices, and institute logins work only with delayed prices. Your own uploaded lists are above.
+    </div>
+  } @else {
   <h2 class="text-lg font-bold mb-1" style="color:var(--text)">Daily lists at 3:15 PM</h2>
   <div class="flex flex-wrap items-start gap-3 mb-4">
     <p class="text-sm text-slate-400 flex-1 min-w-[240px]">The stocks each list held at 3:15 PM, kept day by day. A stored day never changes. For education only, not a recommendation to buy or sell.</p>
@@ -155,6 +162,7 @@ const EMPTY: Record<string, string> = {
       <button class="btn-secondary text-sm" (click)="rowsPage(page() + 1)" [disabled]="busy() || last() >= total()">Next</button>
     </div>
   </div>
+  }
 </div>`
 })
 export class QualifiedStocksComponent implements OnInit {
@@ -182,6 +190,8 @@ export class QualifiedStocksComponent implements OnInit {
   allDays = signal(false);
   error = signal('');
   message = signal('');
+  /** Institute scope (decided by the server) gets no 3:15 PM lists; the server refuses them, so the screen does not ask. */
+  instituteScope = signal(false);
   folded = signal<Set<string>>(new Set());
 
   admin = computed(() => this.settings().length > 0);
@@ -206,9 +216,13 @@ export class QualifiedStocksComponent implements OnInit {
   /** Answers to an older question are dropped. */
   private asked = 0;
 
-  constructor(public access: AccessService, private api: ApiService, private http: HttpClient) {}
+  constructor(public access: AccessService, private api: ApiService, private http: HttpClient, private lag: DataLagService) {}
 
-  ngOnInit() { this.load(); }
+  async ngOnInit() {
+    const info = await this.lag.load();
+    if (info?.scope === 'INSTITUTE') { this.instituteScope.set(true); return; }
+    this.load();
+  }
 
   private query(): Record<string, string> {
     const q: Record<string, string> = { range: this.range };

@@ -42,7 +42,7 @@ import { ThemeService, ThemeChoice } from './core/services/theme.service';
            [attr.aria-hidden]="navOpen ? null : 'true'"
            aria-label="Main navigation">
       <div class="h-[var(--topbar-h)] px-4 flex items-center justify-between gap-2 border-b border-[color:var(--border)] flex-shrink-0">
-        <a routerLink="/stock-tracker" class="flex items-center gap-2.5 min-w-0" (click)="closeNav()">
+        <a routerLink="/home" class="flex items-center gap-2.5 min-w-0" (click)="closeNav()">
           @if (instBrand(); as b) {
             @if (brands.logoUrl(b.logoLight)) { <img [src]="brands.logoUrl(b.logoLight)" alt="" class="w-8 h-8 rounded-lg object-contain flex-shrink-0"> }
             @else { <span class="brand-mark" aria-hidden="true">{{ (b.shortName || b.displayName).slice(0, 1) }}</span> }

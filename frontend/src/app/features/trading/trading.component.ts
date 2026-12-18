@@ -329,6 +329,8 @@ export class TradingComponent implements OnInit, OnDestroy {
     return String(value || '').toUpperCase().replace('.NS', '').replace('.BO', '').replace(/-(EQ|BE|BZ|SM|ST)$/,'').replace(/\s+/g, '');
   }
   preview() {
+    // Nothing to price until a stock is named: asking anyway showed "Symbol is required." before any typing.
+    if (!String(this.order.symbol || '').trim()) { this.previewError = ''; this.calc = {}; return; }
     this.api.post<any>('/trading/order/preview', this.order).subscribe({
       next: r => {
         this.previewError = '';
