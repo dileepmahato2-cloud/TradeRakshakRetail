@@ -1,11 +1,11 @@
 import { Routes } from '@angular/router';
-import { authGuard } from './core/guards/auth.guard';
+import { authGuard, websiteGuard } from './core/guards/auth.guard';
 import { homeGuard, permissionGuard } from './core/guards/access.guard';
 import { strategyModuleMatcher } from './features/strategy-builder/strategy-module.route';
 
 export const routes: Routes = [
-  // The server says which page each login starts on.
-  { path: '', pathMatch: 'full', canActivate: [authGuard, homeGuard], children: [] },
+  // Not signed in: the public website (/site). Signed in: the server says which page each login starts on.
+  { path: '', pathMatch: 'full', canActivate: [websiteGuard, homeGuard], children: [] },
   { path: 'login',    loadComponent: () => import('./features/auth/login/login.component').then(m => m.LoginComponent) },
   { path: 'register', loadComponent: () => import('./features/auth/register/register.component').then(m => m.RegisterComponent) },
   // Public: Book a demo, and moving or cancelling one, from the sign-in page.

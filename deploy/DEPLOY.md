@@ -222,3 +222,18 @@ A list already posted in demo mode is still posted for real once live sending is
 - **Two-factor first:** the Super Admin and any Admin or Employee holding real trading or broker editing
   must set up two-factor before the Registrations and Enquiries and demos screens (and every other
   non-sign-in screen) open for them. This is the security-audit rule, not new here.
+
+## Public website (/site)
+
+- The marketing website (`website/TradeRakshak_Website.html`) is built into the same jar. Nothing extra to copy:
+  after deploying this build it opens at `https://your-domain.in/site`, next to the app.
+- Its Sign in, Register and Book a demo buttons open `/login`, `/register` and `/book-demo` on the same site.
+- Security header: only `/site` allows the website's one inline script, by its SHA-256 hash, which the app
+  works out from the shipped file at start-up. Every other page keeps `script-src 'self'`. Editing the website
+  file and rebuilding updates the hash by itself; START.bat rebuilds when the file changes.
+- **The bare domain shows the website (decided 18 Dec), with no nginx change:** the app itself sends a visitor
+  who is not signed in from `/` to `/site`; a signed-in user opening `/` goes to their home page as before. The
+  website's Sign in button opens `/login`. Local START opens `http://localhost:8080`, so it behaves the same.
+- The contact and newsletter forms send nothing until a receiving service is approved and set in the
+  file's `CONFIG`. If that service is on another domain, its address must also be added to `connect-src`
+  (`app.security.content-security-policy`).

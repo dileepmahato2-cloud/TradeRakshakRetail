@@ -1285,3 +1285,24 @@ except one new audit row when a forbidden word is refused (below).
   clickable cards keep the card look; day bars show every day of the chosen dates (zero days drawn flat, up to
   62 days); the header Help button shows its words only on wide screens so the header fits a 1024 px laptop;
   sample replies and resolve times never fall in the future.
+
+## Public marketing website (2026-12-18)
+
+- **New:** `website/TradeRakshak_Website.html`, one self-contained file (all CSS and JavaScript inside) that also opens
+  straight from disk. Pages: Home, About, Features, Strategy Builder, Academy, Pricing & Subscription, Distributor
+  Programme, Contact, Legal (7 documents) and a Sitemap & specs page (site map, what each page does, reusable parts,
+  integrations needing approval). No invented prices, figures or reviews; SEBI disclaimer on every page; the
+  forbidden trading words do not appear.
+- **Hosted with the app:** the build copies it into the jar (pom.xml `copy-angular-build`); it opens at `/site`
+  (`WebConfig` view mapping). `SitePagePolicy` gives only `/site` a security header that allows the website's own inline
+  script by its SHA-256 hash; every other page keeps `script-src 'self'`. START.bat rebuilds when the website file
+  changes. Test: `SitePagePolicyTest`.
+- **Tested (18 Dec):** all pages, menus, filter, cards, forms, cookie banner at 1366 px and 375 px, no sideways
+  overflow; on a test copy of the built jar (port 8091) `/site` ran with no console errors under the server's header
+  and its Register button opened the app's `/register`. 1116 backend tests and the production Angular build passed.
+- **Not done / needs approval:** contact and newsletter services, domain, prices, legal wording, company and
+  grievance details. Whether the bare domain should show the website is your choice (one nginx line in DEPLOY.md).
+- **Bare address opens the website (18 Dec, later):** decided by the owner ("Start should land on the website; work the
+  same as on the server"). The Angular root route now sends a visitor who is not signed in to `/site` (`websiteGuard`);
+  signed-in users still go to their home page. No nginx line needed, so local START and the server match. Tested:
+  `/` -> `/site` signed out, website Sign in -> `/login`, `/` -> `/home` signed in; production build passed.
