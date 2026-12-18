@@ -31,6 +31,7 @@ import java.util.function.Supplier;
 public class QualifiedWorkbenchController {
 
     private final QswService qs;
+    private final com.traderakshak.service.insights.WordsRejectionLog wordsLog;
 
     @GetMapping("/context")
     public ResponseEntity<ApiResponse<Object>> context(@AuthenticationPrincipal User u) { return run(() -> qs.context(u)); }
@@ -56,6 +57,7 @@ public class QualifiedWorkbenchController {
         } catch (AccessDeniedException e) {
             return notFound();
         } catch (IllegalArgumentException | IllegalStateException e) {
+            wordsLog.note(e, "Qualified Stocks");
             return ResponseEntity.badRequest().body(ApiResponse.error("QS-001", e.getMessage()));
         }
         if (!Boolean.TRUE.equals(out.get("saved")))
@@ -150,6 +152,7 @@ public class QualifiedWorkbenchController {
         } catch (AccessDeniedException e) {
             return notFound();
         } catch (IllegalArgumentException | IllegalStateException e) {
+            wordsLog.note(e, "Qualified Stocks");
             return ResponseEntity.badRequest().body(ApiResponse.error("QS-001", e.getMessage()));
         }
     }

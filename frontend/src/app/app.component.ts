@@ -1,6 +1,7 @@
 import { BrandService } from './core/services/brand.service';
 import { NotificationBellComponent } from './features/notification-center/notification-bell.component';
-import { Component, OnDestroy, HostListener, signal, effect } from '@angular/core';
+import { Component, OnDestroy, HostListener, signal, effect, inject } from '@angular/core';
+import { ApiService } from './core/services/api.service';
 import { CommonModule } from '@angular/common';
 import { RouterLink, RouterLinkActive, RouterOutlet, Router, NavigationEnd } from '@angular/router';
 import { Subscription, filter } from 'rxjs';
@@ -107,6 +108,9 @@ import { ThemeService, ThemeChoice } from './core/services/theme.service';
                       <path [attr.d]="item.icon"/>
                     </svg>
                     <span class="truncate">{{ item.label }}</span>
+                    @if (item.route === '/admin/registrations' && regPending()) {
+                      <span class="ml-auto text-[11px] font-semibold rounded-full px-1.5 bg-amber-500/20 text-amber-300" [attr.aria-label]="regPending() + ' waiting for a decision'">◆ {{ regPending() }}</span>
+                    }
                   </a>
                 }
               }
@@ -207,6 +211,21 @@ import { ThemeService, ThemeChoice } from './core/services/theme.service';
           }
           <span class="hidden md:inline-flex items-center whitespace-nowrap text-[12px] font-medium text-slate-400 tabular" [title]="'India Standard Time'">{{ istNow() }}</span>
         </div>
+        @if (auth.currentUser() && helpLinks().length) {
+          <!-- Help and feedback: every role that may raise an issue or give feedback. -->
+          <div class="relative flex-shrink-0" (click)="$event.stopPropagation()">
+            <button type="button" class="theme-btn" (click)="helpOpen = !helpOpen; themeMenuOpen = false" [attr.aria-expanded]="helpOpen" aria-haspopup="menu" title="Help and feedback">
+              <span aria-hidden="true">?</span><span class="hidden xl:inline">Help and feedback</span><span class="sr-only xl:hidden">Help and feedback</span>
+            </button>
+            @if (helpOpen) {
+              <div class="theme-menu" role="menu" aria-label="Help and feedback">
+                @for (l of helpLinks(); track l.route) {
+                  <a role="menuitem" class="theme-opt" [routerLink]="l.route" (click)="helpOpen = false"><span class="flex-1 text-left">{{ l.label }}<span class="theme-sub">{{ l.hint }}</span></span></a>
+                }
+              </div>
+            }
+          </div>
+        }
         @if (auth.currentUser()) { <app-notification-bell class="ml-1 flex-shrink-0" /> }
         @if (auth.currentUser(); as u) {
           <div class="hidden md:flex items-center gap-2.5 pl-3 ml-1 border-l border-[color:var(--border)]">
@@ -261,6 +280,17 @@ export class AppComponent implements OnDestroy {
   /** The sidebar: the server sends the entries this login may open, in display order. */
   navGroups(): NavGroup[] { return this.access.info()?.menu || []; }
 
+  /** Distributor applications waiting for a decision, next to Registrations in the menu. */
+  regPending = signal(0);
+  private api = inject(ApiService);
+
+  @HostListener('window:tr-registrations-changed')
+  loadRegPending(): void {
+    const has = this.navGroups().some(g => g.items.some(i => i.route === '/admin/registrations'));
+    if (!has) { this.regPending.set(0); return; }
+    this.api.get<any>('/registration-desk/pending-count').subscribe({ next: r => this.regPending.set(Number(r.data) || 0), error: () => {} });
+  }
+
   /** Label of the nav entry the current URL falls under, shown in the top bar; '' off the nav. */
   pageTitle = '';
 
@@ -287,12 +317,23 @@ export class AppComponent implements OnDestroy {
   chooseTheme(c: ThemeChoice): void { this.theme.set(c); this.themeMenuOpen = false; }
 
   @HostListener('document:click')
-  closeThemeMenu(): void { this.themeMenuOpen = false; }
+  closeThemeMenu(): void { this.themeMenuOpen = false; this.helpOpen = false; }
+
+  helpOpen = false;
+  /** Help and feedback links this login may open: report an issue, give feedback (with a rating), and follow the replies. */
+  helpLinks(): { route: string; label: string; hint: string }[] {
+    const all = [
+      { route: "/issues", perm: "issues.view", label: "Report an issue", hint: "Something not working? Tell us the screen and what happened." },
+      { route: "/feedback", perm: "feedback.view", label: "Give feedback", hint: "An idea or a rating from 1 to 5." },
+      { route: "/support/requests", perm: "notifications.view", label: "My requests and replies", hint: "See replies to what you reported." }];
+    return all.filter(l => this.access.can(l.perm)).map(({ route, label, hint }) => ({ route, label, hint }));
+  }
 
   constructor(public auth: AuthService, public access: AccessService, private router: Router, public livePrices: LivePriceService,
               public theme: ThemeService, public dataLag: DataLagService, public brands: BrandService) {
     // The brand comes with the access info; signing out returns to the platform's look.
     effect(() => { const info: any = this.access.info(); this.brands.set(this.auth.currentUser() ? info?.brand : null); }, { allowSignalWrites: true });
+    effect(() => { this.access.info(); this.loadRegPending(); }, { allowSignalWrites: true });
     // Ask the server for this login's data scope whenever the login changes.
     effect(() => { if (this.auth.currentUser()) this.dataLag.load(); else this.dataLag.load(true); }, { allowSignalWrites: true });
     // A drawer left open across a route change would cover the page the user just asked for.
@@ -398,7 +439,7 @@ export class AppComponent implements OnDestroy {
   }
 
   @HostListener('document:keydown.escape')
-  onEscape(): void { this.closeNav(); this.themeMenuOpen = false; }
+  onEscape(): void { this.closeNav(); this.themeMenuOpen = false; this.helpOpen = false; }
 
   logout(): void {
     this.livePrices.disconnect();
@@ -407,6 +448,6 @@ export class AppComponent implements OnDestroy {
 
   isAuthPage(): boolean {
     const url = this.router.url;
-    return /^\/(login|register)([/?#]|$)/.test(url);
+    return /^\/(login|register|book-demo)([/?#]|$)/.test(url);
   }
 }

@@ -19,6 +19,20 @@
 *       /api/auth/refresh                                 public
 *       /api/auth/logout                                  public
 *       /api/auth/health                                  public
+GET     /api/auth/signup/options                          public
+GET     /api/auth/challenge                               public
+POST    /api/auth/signup/start                            public
+POST    /api/auth/signup/resend                           public
+POST    /api/auth/signup/verify                           public
+POST    /api/auth/signup/complete                         public
+GET     /api/auth/demo/slots                              public
+POST    /api/auth/demo/start                              public
+POST    /api/auth/demo/resend                             public
+POST    /api/auth/demo/confirm                            public
+POST    /api/auth/demo/manage/start                       public
+POST    /api/auth/demo/manage/verify                      public
+POST    /api/auth/demo/manage/reschedule                  public
+POST    /api/auth/demo/manage/cancel                      public
 POST    /api/auth/mfa/verify                              public
 POST    /api/auth/change-password                         signed_in
 GET     /api/security/two-factor                          signed_in
@@ -489,6 +503,15 @@ GET     /api/admin/subscriptions/**                       users.view
 GET     /api/enterprise/compliance/**                     unusual_alerts.view
 GET     /api/api/indicators/**                            indicator.view
 *       /api/api/indicators/**                            indicator.edit
+# ── Registrations and demos (V124) ─────────────────────────────────────────────
+GET     /api/registration-desk                          registrations.view
+GET     /api/registration-desk/pending-count            signed_in
+POST    /api/registration-desk/{id}/approve             registrations.approve
+POST    /api/registration-desk/{id}/reject              registrations.approve
+GET     /api/demo-desk                                  demo_desk.view
+GET     /api/demo-desk/{id}/history                     demo_desk.view
+PUT     /api/demo-desk/{id}                             demo_desk.view
+
 GET     /api/api/admin/**                                 system.view
 *       /api/api/admin/**                                 system.edit
 GET     /api/admin/**                                     system.view
@@ -515,3 +538,19 @@ GET     /api/watchlists/**                                other_tools.view
 *       /api/watchlists/**                                other_tools.edit
 GET     /api/notifications/**                             other_tools.view
 *       /api/notifications/**                             other_tools.edit
+
+# ── Application Insights (V123). The service also checks the section permission and the viewer's scope. ──
+GET     /api/insights/me                                  insights.view
+GET     /api/insights/summary                             insights.view insights_users.view
+GET     /api/insights/risks                               insights.view insights_risks.view
+GET     /api/insights/rules                               insights.view insights_risks.view
+PUT     /api/insights/rules/{key}                         insights.view insights_risks.view
+GET     /api/insights/support                             insights.view insights_support.view
+GET     /api/insights/usage                               insights.view insights_usage.view
+GET     /api/insights/sales                               insights.view insights_sales.view
+GET     /api/insights/list                                insights.view
+GET     /api/insights/export                              insights.view insights.export
+GET     /api/insights/user/{id}                           insights.view insights_user.view
+GET     /api/insights/demo/{id}                           insights.view insights_sales.view
+GET     /api/insights/thread/{kind}/{id}                  insights.view insights_support.view
+POST    /api/insights/thread/{kind}/{id}/reply            insights.view insights_reply.edit

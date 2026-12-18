@@ -1088,30 +1088,35 @@ public class VolumeBreakoutAutoTradeService {
         }
     }
 
+    /** The login's own real-trading switch, and only for company logins (Super Admin, Admin, Employee). */
     public boolean realTradingAllowed(long userId) {
-        return count("SELECT COUNT(*) FROM user_trading_permissions WHERE user_id=" + userId
-            + " AND real_trading_enabled=1") > 0;
+        try {
+            Object n = em.createNativeQuery("SELECT COUNT(*) FROM user_trading_permissions t JOIN users u ON u.id = t.user_id "
+                    + "WHERE t.user_id = ?1 AND t.real_trading_enabled = 1 AND u.role_code IN ('SUPER_ADMIN', 'ADMIN', 'STAFF')")
+                .setParameter(1, userId).getSingleResult();
+            return n instanceof Number num && num.longValue() > 0;
+        } catch (Exception e) { return false; }
     }
 
     public boolean brokerReady(long userId) {
-        return count("SELECT COUNT(*) FROM broker_credentials WHERE user_id=" + userId
-            + " AND is_active=1 AND is_verified=1 AND COALESCE(read_only,1)=0") > 0;
+        return count("SELECT COUNT(*) FROM broker_credentials WHERE user_id=?"
+            + " AND is_active=1 AND is_verified=1 AND COALESCE(read_only,1)=0", userId) > 0;
     }
 
     private int openPositionCount(long userId) {
-        return (int) count("SELECT COUNT(*) FROM paper_trades WHERE user_id=" + userId
-            + " AND strategy_key='" + STRATEGY + "' AND status='open'");
+        return (int) count("SELECT COUNT(*) FROM paper_trades WHERE user_id=?"
+            + " AND strategy_key=? AND status='open'", userId, STRATEGY);
     }
 
     private int ordersPlacedToday(long userId, String date) {
-        return (int) count("SELECT COUNT(*) FROM paper_trades WHERE user_id=" + userId
-            + " AND strategy_key='" + STRATEGY + "' AND entry_date='" + date + "'");
+        return (int) count("SELECT COUNT(*) FROM paper_trades WHERE user_id=?"
+            + " AND strategy_key=? AND entry_date=?", userId, STRATEGY, String.valueOf(date));
     }
 
     /** Today's realised loss as a positive number, or zero when flat or up. */
     private double todayRealizedLoss(long userId) {
-        double pnl = amount("SELECT COALESCE(SUM(pnl),0) FROM paper_trades WHERE user_id=" + userId
-            + " AND status='closed' AND exit_date='" + DateUtil.today() + "'");
+        double pnl = amount("SELECT COALESCE(SUM(pnl),0) FROM paper_trades WHERE user_id=?"
+            + " AND status='closed' AND exit_date=?", userId, String.valueOf(DateUtil.today()));
         return pnl < 0 ? Math.abs(pnl) : 0;
     }
 
@@ -1124,16 +1129,23 @@ public class VolumeBreakoutAutoTradeService {
         return investmentAmount();
     }
 
-    private long count(String sql) {
+    /** Values go in as parameters (? in order), never into the SQL text. */
+    private jakarta.persistence.Query bound(String sql, Object... params) {
+        jakarta.persistence.Query q = em.createNativeQuery(sql);
+        for (int i = 0; i < params.length; i++) q.setParameter(i + 1, params[i]);
+        return q;
+    }
+
+    private long count(String sql, Object... params) {
         try {
-            Object n = em.createNativeQuery(sql).getSingleResult();
+            Object n = bound(sql, params).getSingleResult();
             return n instanceof Number num ? num.longValue() : 0;
         } catch (Exception e) { return 0; }
     }
 
-    private double amount(String sql) {
+    private double amount(String sql, Object... params) {
         try {
-            Object n = em.createNativeQuery(sql).getSingleResult();
+            Object n = bound(sql, params).getSingleResult();
             return n instanceof Number num ? num.doubleValue() : 0;
         } catch (Exception e) { return 0; }
     }

@@ -1,0 +1,1180 @@
+<!DOCTYPE html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#071326">
+<title>TradeRakshak™ | Stock market research and learning tools</title>
+<meta name="description" content="TradeRakshak is a technology tools platform for stock market research and education: qualified stocks, charts, a strategy builder, paper trading, a trade journal and courses for training institutes.">
+<meta name="robots" content="index,follow">
+<meta property="og:type" content="website">
+<meta property="og:title" content="TradeRakshak™ | Stock market research and learning tools">
+<meta property="og:description" content="Research tools and structured learning for retail learners, training institutes and partners. For education only.">
+<!-- canonical and og:url are added once the approved domain is known (see Sitemap & specs > Integrations). -->
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"TradeRakshak","description":"Technology tools platform for stock market research and education."}</script>
+<style>
+/* ── Design tokens ─────────────────────────────────────────────── */
+:root{
+  color-scheme:dark;
+  --navy-950:#050d1b;--navy-900:#071326;--navy-850:#0a1a31;--navy-800:#0e2140;--navy-700:#14305a;--navy-600:#1d4174;
+  --line:#22395a;--line-2:#2f4d77;
+  --white:#ffffff;--text:#eef3fb;--muted:#a9b9d0;--soft:#7f93b0;
+  --blue:#2f80ed;--blue-2:#5aa2ff;--blue-soft:#13315a;
+  --orange:#ff8a2a;--orange-2:#ffa95c;--orange-soft:#3a2614;
+  --teal:#3fd0b0;--red:#ff6b6b;
+  --radius:18px;--radius-sm:11px;
+  --shadow:0 24px 60px rgba(0,0,0,.45);
+  --font:Inter,"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;
+  --max:1200px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--navy-900);color:var(--text);font:16px/1.6 var(--font);overflow-x:hidden}
+img,svg{max-width:100%;display:block}
+a{color:inherit;text-decoration:none}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--orange);outline-offset:3px;border-radius:6px}
+.skip{position:absolute;left:-999px;top:8px;background:var(--orange);color:#1b1006;padding:10px 14px;border-radius:8px;z-index:300;font-weight:700}
+.skip:focus{left:8px}
+.wrap{max-width:var(--max);margin:0 auto;padding:0 24px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.muted{color:var(--muted)}.small{font-size:13px}.center{text-align:center}
+.hidden{display:none!important}
+
+/* ── Top bar and header ────────────────────────────────────────── */
+.topbar{background:var(--navy-950);border-bottom:1px solid var(--line);font-size:12.5px;color:var(--muted)}
+.topbar .wrap{display:flex;gap:16px;justify-content:space-between;align-items:center;min-height:34px;flex-wrap:wrap}
+.topbar b{color:var(--orange-2);font-weight:700}
+.header{position:sticky;top:0;z-index:100;background:rgba(7,19,38,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line);transition:box-shadow .2s}
+.header.scrolled{box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.head{display:flex;align-items:center;gap:18px;min-height:72px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:21px;letter-spacing:-.4px;white-space:nowrap}
+.brand .mark{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:linear-gradient(135deg,var(--blue),var(--orange));box-shadow:0 8px 22px rgba(47,128,237,.35)}
+.brand .tm{color:var(--orange)}
+.nav{display:flex;align-items:center;gap:2px;margin-left:auto}
+.nav>a,.nav .dd>button{background:none;border:0;color:#cfdbee;padding:10px 12px;border-radius:10px;font-size:14.5px;font-weight:600;display:flex;align-items:center;gap:6px}
+.nav>a:hover,.nav .dd>button:hover,.nav>a.active,.nav .dd.active>button{background:var(--navy-800);color:var(--white)}
+.dd{position:relative}
+.dd .chev{transition:transform .2s;font-size:11px}
+.dd.open .chev{transform:rotate(180deg)}
+.menu{position:absolute;top:calc(100% + 8px);left:0;min-width:300px;background:var(--navy-850);border:1px solid var(--line-2);border-radius:14px;box-shadow:var(--shadow);padding:8px;display:none;animation:pop .16s ease-out}
+.dd.open .menu{display:grid}
+@media(hover:hover) and (min-width:981px){.dd:hover .menu{display:grid}.dd:hover .chev{transform:rotate(180deg)}}
+.menu a{display:flex;gap:12px;align-items:flex-start;padding:10px 12px;border-radius:10px}
+.menu a:hover{background:var(--navy-800)}
+.menu .mi{width:34px;height:34px;flex:0 0 34px;border-radius:9px;display:grid;place-items:center;background:var(--blue-soft);color:var(--blue-2)}
+.menu strong{display:block;font-size:14px}
+.menu span{display:block;font-size:12.5px;color:var(--muted);line-height:1.4}
+@keyframes pop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.head-cta{display:flex;gap:8px;align-items:center;margin-left:8px}
+.burger{display:none;margin-left:auto;background:var(--navy-800);border:1px solid var(--line-2);border-radius:10px;width:44px;height:44px;align-items:center;justify-content:center}
+.burger span,.burger span:before,.burger span:after{display:block;width:18px;height:2px;background:#fff;position:relative;transition:.2s}
+.burger span:before,.burger span:after{content:"";position:absolute;left:0}
+.burger span:before{top:-6px}.burger span:after{top:6px}
+.burger[aria-expanded="true"] span{background:transparent}
+.burger[aria-expanded="true"] span:before{top:0;transform:rotate(45deg)}
+.burger[aria-expanded="true"] span:after{top:0;transform:rotate(-45deg)}
+
+/* ── Buttons, chips, cards ─────────────────────────────────────── */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 18px;border-radius:var(--radius-sm);border:1px solid var(--line-2);background:var(--navy-800);color:var(--white);font-weight:700;font-size:14.5px;transition:transform .18s,background .18s,box-shadow .18s,border-color .18s;white-space:nowrap}
+.btn:hover{transform:translateY(-2px);border-color:var(--blue-2)}
+.btn:active{transform:none}
+.btn-orange{background:linear-gradient(120deg,var(--orange),#ff6f1a);border-color:var(--orange);color:#1c0f04;box-shadow:0 10px 28px rgba(255,138,42,.28)}
+.btn-orange:hover{box-shadow:0 14px 34px rgba(255,138,42,.4);border-color:var(--orange-2)}
+.btn-blue{background:var(--blue);border-color:var(--blue)}
+.btn-blue:hover{background:#3d8cf5}
+.btn-ghost{background:transparent}
+.btn-white{background:#fff;color:var(--navy-900);border-color:#fff}
+.btn-sm{min-height:38px;padding:7px 14px;font-size:13.5px}
+.btn-block{width:100%}
+.chip{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:var(--blue-soft);border:1px solid var(--line-2);color:#bcd6ff;font-size:12.5px;font-weight:700;letter-spacing:.3px}
+.chip.orange{background:var(--orange-soft);border-color:#6b4422;color:#ffc796}
+.chip .dot{width:7px;height:7px;border-radius:50%;background:var(--teal);box-shadow:0 0 10px var(--teal)}
+.eyebrow{display:block;font-size:12.5px;font-weight:800;letter-spacing:1.6px;text-transform:uppercase;color:var(--orange-2);margin-bottom:10px}
+.card{position:relative;background:linear-gradient(160deg,var(--navy-800),var(--navy-850));border:1px solid var(--line);border-radius:var(--radius);padding:26px;transition:transform .22s,border-color .22s,box-shadow .22s}
+.card.hover:hover{transform:translateY(-5px);border-color:var(--blue-2);box-shadow:0 18px 40px rgba(0,0,0,.35)}
+.card h3{margin:14px 0 8px;font-size:19px;line-height:1.3}
+.card p{margin:0;color:var(--muted);font-size:14.5px}
+.ico{width:46px;height:46px;border-radius:13px;display:grid;place-items:center;background:var(--blue-soft);color:var(--blue-2)}
+.ico.o{background:var(--orange-soft);color:var(--orange-2)}
+.ico.t{background:#0f3a35;color:var(--teal)}
+.ico svg{width:24px;height:24px}
+.link{color:var(--blue-2);font-weight:700;font-size:14px;display:inline-flex;gap:6px;align-items:center;margin-top:14px;background:none;border:0;padding:0}
+.link:hover{color:#fff}
+.grid{display:grid;gap:20px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.tick{list-style:none;padding:0;margin:18px 0}
+.tick li{position:relative;padding-left:30px;margin:10px 0;color:#c9d6ea}
+.tick li:before{content:"✓";position:absolute;left:0;top:1px;width:20px;height:20px;border-radius:50%;background:#0f3a35;color:var(--teal);font-size:12px;font-weight:900;display:grid;place-items:center}
+.note{font-size:12.5px;color:var(--soft)}
+
+/* ── Sections ──────────────────────────────────────────────────── */
+.page{display:none}
+.page.active{display:block;animation:fade .35s ease-out}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.section{padding:84px 0}
+.section.alt{background:var(--navy-850);border-block:1px solid var(--line)}
+.head2{max-width:760px;margin-bottom:38px}
+.head2.c{margin-left:auto;margin-right:auto;text-align:center}
+h1,h2,h3{color:var(--white)}
+h2{font-size:clamp(28px,3.3vw,44px);line-height:1.15;letter-spacing:-1px;margin:0 0 14px}
+.head2 p{color:var(--muted);font-size:17px;margin:0}
+.page-hero{padding:76px 0 56px;background:radial-gradient(ellipse at 88% 10%,rgba(47,128,237,.28),transparent 50%),radial-gradient(ellipse at 5% 90%,rgba(255,138,42,.14),transparent 45%);border-bottom:1px solid var(--line)}
+.page-hero h1{font-size:clamp(34px,4.6vw,58px);line-height:1.08;letter-spacing:-1.6px;margin:8px 0 16px;max-width:900px}
+.page-hero p{color:var(--muted);font-size:18px;max-width:760px;margin:0}
+.crumb{font-size:13px;color:var(--soft);margin-bottom:14px}
+.crumb a{color:var(--blue-2)}
+.cta-row{display:flex;gap:12px;flex-wrap:wrap;margin-top:28px}
+
+/* ── Home hero ─────────────────────────────────────────────────── */
+.hero{position:relative;padding:86px 0 70px;overflow:hidden;background:radial-gradient(ellipse at 80% 20%,rgba(47,128,237,.32),transparent 48%),radial-gradient(ellipse at 10% 80%,rgba(255,138,42,.16),transparent 45%)}
+.hero:before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(90,162,255,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(90,162,255,.06) 1px,transparent 1px);background-size:46px 46px;mask-image:radial-gradient(ellipse at 60% 40%,#000 30%,transparent 75%);-webkit-mask-image:radial-gradient(ellipse at 60% 40%,#000 30%,transparent 75%);pointer-events:none}
+.hero .wrap{position:relative;display:grid;grid-template-columns:1.05fr .95fr;gap:48px;align-items:center}
+.hero h1{font-size:clamp(38px,5.4vw,70px);line-height:1.04;letter-spacing:-2.4px;margin:18px 0 20px}
+.grad{background:linear-gradient(95deg,var(--blue-2),var(--orange-2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.lead{font-size:18.5px;color:#bccbe0;max-width:620px;margin:0}
+.trust{display:flex;flex-wrap:wrap;gap:10px 22px;margin-top:28px;font-size:13.5px;color:var(--muted)}
+.trust span{display:flex;gap:8px;align-items:center}
+.trust i{font-style:normal;color:var(--teal);font-weight:900}
+/* illustrative screen */
+.screen{position:relative;background:linear-gradient(170deg,#0d223f,#081831);border:1px solid var(--line-2);border-radius:22px;box-shadow:var(--shadow);overflow:hidden;transform:perspective(1200px) rotateY(-6deg) rotateX(2deg);transition:transform .5s}
+.screen:hover{transform:perspective(1200px) rotateY(0) rotateX(0)}
+.screen-top{display:flex;align-items:center;gap:10px;padding:12px 16px;background:#102949;border-bottom:1px solid var(--line-2);font-size:12px;color:var(--muted)}
+.screen-top .dots{display:flex;gap:6px}.screen-top .dots i{width:10px;height:10px;border-radius:50%;background:#ff7a59}.screen-top .dots i:nth-child(2){background:#ffc542}.screen-top .dots i:nth-child(3){background:var(--teal)}
+.screen-top .tag{margin-left:auto;padding:3px 9px;border-radius:999px;background:var(--orange-soft);color:var(--orange-2);font-weight:700}
+.screen-body{padding:18px}
+.screen-tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.screen-tabs span{font-size:11.5px;padding:5px 10px;border-radius:8px;background:var(--navy-800);color:var(--muted);border:1px solid var(--line)}
+.screen-tabs span.on{background:var(--blue-soft);color:#cfe2ff;border-color:var(--blue)}
+.chartbox{border:1px solid var(--line);border-radius:12px;background:#071630;overflow:hidden}
+.chartbox svg{width:100%;height:auto}
+.draw{stroke-dasharray:900;stroke-dashoffset:900;animation:draw 2.6s ease-out .3s forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.candle{opacity:0;animation:rise .5s ease-out forwards}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.mini-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.mini{background:var(--navy-800);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:11.5px;color:var(--muted)}
+.mini b{display:block;color:#e6efff;font-size:13px;margin-top:2px}
+.float-badge{position:absolute;padding:10px 14px;border-radius:12px;background:#0f2a4c;border:1px solid var(--line-2);box-shadow:var(--shadow);font-size:12.5px;display:flex;gap:9px;align-items:center;animation:bob 5s ease-in-out infinite}
+.float-badge b{color:#fff}
+.fb1{left:-26px;bottom:-24px}.fb2{right:-18px;top:-26px;animation-delay:-2.5s}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+/* marquee of tool names (no prices) */
+.marquee{border-block:1px solid var(--line);background:var(--navy-950);overflow:hidden;white-space:nowrap}
+.marquee-track{display:inline-flex;gap:46px;padding:16px 0;animation:slide 40s linear infinite}
+.marquee:hover .marquee-track{animation-play-state:paused}
+.marquee span{display:inline-flex;align-items:center;gap:10px;color:#b8c8de;font-weight:600;font-size:14.5px}
+.marquee span:before{content:"◆";color:var(--orange);font-size:10px}
+@keyframes slide{to{transform:translateX(-50%)}}
+/* steps */
+.steps{counter-reset:s;display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+.step{counter-increment:s;padding:24px;border-radius:var(--radius);background:var(--navy-800);border:1px solid var(--line);position:relative}
+.step:before{content:counter(s,decimal-leading-zero);font-size:13px;font-weight:800;color:var(--orange-2);letter-spacing:1px}
+.step h3{margin:8px 0 6px;font-size:18px}
+.step p{margin:0;color:var(--muted);font-size:14px}
+/* split */
+.split{display:grid;grid-template-columns:1fr 1fr;gap:56px;align-items:center}
+.panel{background:linear-gradient(160deg,#0f2747,#0a1b33);border:1px solid var(--line-2);border-radius:22px;padding:24px;box-shadow:var(--shadow)}
+.rule{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--navy-800);border:1px solid var(--line);border-radius:11px;padding:11px 13px;margin:8px 0;font-size:13.5px}
+.rule .k{font-size:11px;font-weight:800;letter-spacing:1px;color:var(--soft)}
+.rule .v{color:#d9e7ff;font-weight:600}
+.rule .op{padding:2px 8px;border-radius:6px;background:var(--orange-soft);color:var(--orange-2);font-weight:800;font-size:12px}
+.joiner{text-align:center;font-size:12px;font-weight:800;color:var(--teal);letter-spacing:1.5px}
+/* band */
+.band{display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap;padding:40px;border-radius:24px;background:linear-gradient(115deg,#1a4a8a,#12305a 55%,#5a3212);border:1px solid #3a5f92;box-shadow:var(--shadow)}
+.band h2{font-size:clamp(24px,2.6vw,34px);margin:0 0 6px}
+.band p{margin:0;color:#d5e2f4}
+
+/* ── Features page ─────────────────────────────────────────────── */
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:24px}
+.filters button,.seg button{border:1px solid var(--line-2);background:var(--navy-800);color:#c9d7ec;padding:8px 15px;border-radius:999px;font-weight:600;font-size:14px}
+.filters button[aria-pressed="true"],.seg button[aria-pressed="true"]{background:var(--blue);border-color:var(--blue);color:#fff}
+.fcard .more{display:none;margin-top:14px;padding-top:14px;border-top:1px solid var(--line);font-size:14px;color:#c5d4ea}
+.fcard .more ul{margin:8px 0 0;padding-left:18px}
+.fcard.open .more{display:block}
+.fcard .who{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}
+.fcard .who em{font-style:normal;font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:6px;background:var(--navy-700);color:#c2d5f2}
+
+/* ── Pricing ───────────────────────────────────────────────────── */
+.plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;align-items:stretch}
+.plan{display:flex;flex-direction:column}
+.plan.featured{border-color:var(--orange);box-shadow:0 0 0 1px var(--orange),0 20px 50px rgba(255,138,42,.15)}
+.plan .ribbon{position:absolute;top:-13px;right:20px;background:var(--orange);color:#1c0f04;font-size:12px;font-weight:800;padding:4px 12px;border-radius:999px}
+.plan .pname{font-size:22px;font-weight:800;color:#fff;margin-top:12px}
+.plan .pfor{color:var(--muted);font-size:14px;margin:4px 0 16px}
+.plan .pprice{font-size:15px;font-weight:700;color:var(--orange-2);padding:12px 14px;border-radius:10px;background:var(--orange-soft);border:1px dashed #6b4422;margin-bottom:6px}
+.plan ul{flex:1}
+.tablewrap{overflow-x:auto;border:1px solid var(--line-2);border-radius:16px;-webkit-overflow-scrolling:touch}
+table{width:100%;border-collapse:collapse;min-width:720px}
+caption{text-align:left;padding:14px 16px;color:var(--muted);font-size:13.5px}
+th,td{padding:14px 16px;border-top:1px solid var(--line);font-size:14px;text-align:left;vertical-align:top}
+thead th{background:var(--navy-700);color:#fff;border-top:0;font-size:13.5px}
+tbody tr:nth-child(even){background:rgba(20,48,90,.35)}
+td.y{color:var(--teal);font-weight:700}
+td.n{color:#ffb1a1;font-weight:700}
+td.p{color:var(--orange-2);font-weight:700}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-top:12px}
+
+/* ── FAQ ───────────────────────────────────────────────────────── */
+.faq{max-width:860px;margin:0 auto}
+.qa{border:1px solid var(--line);border-radius:14px;background:var(--navy-800);margin-bottom:12px;overflow:hidden}
+.qa button{width:100%;display:flex;justify-content:space-between;gap:16px;align-items:center;text-align:left;background:none;border:0;padding:18px 20px;font-weight:700;font-size:16px;color:#fff}
+.qa button .pm{flex:0 0 28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--blue-soft);color:var(--blue-2);font-weight:800;transition:transform .25s}
+.qa button[aria-expanded="true"] .pm{transform:rotate(45deg);background:var(--orange-soft);color:var(--orange-2)}
+.qa .ans{display:grid;grid-template-rows:0fr;transition:grid-template-rows .28s ease}
+.qa .ans>div{overflow:hidden}
+.qa .ans p{margin:0;padding:0 20px 18px;color:var(--muted)}
+.qa.open .ans{grid-template-rows:1fr}
+
+/* ── Forms ─────────────────────────────────────────────────────── */
+.form{background:linear-gradient(160deg,var(--navy-800),var(--navy-850));border:1px solid var(--line-2);border-radius:20px;padding:28px}
+.frow{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.field{margin-bottom:16px}
+.field label{display:block;font-weight:600;font-size:14px;color:#dbe6f6;margin-bottom:6px}
+.field label .req{color:var(--orange-2)}
+input,select,textarea{width:100%;min-height:46px;padding:11px 13px;background:#081a33;border:1px solid var(--line-2);border-radius:10px;color:var(--text);transition:border-color .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{border-color:var(--blue-2);box-shadow:0 0 0 3px rgba(90,162,255,.2);outline:none}
+textarea{min-height:130px;resize:vertical}
+.field.bad input,.field.bad select,.field.bad textarea{border-color:var(--red)}
+.ferr{display:none;color:#ffb3b3;font-size:13px;margin-top:6px}
+.field.bad .ferr{display:block}
+.check{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:#c9d6ea}
+.check input{width:20px;min-height:20px;height:20px;margin-top:2px;accent-color:var(--orange);flex:0 0 20px}
+.hp{position:absolute;left:-5000px}
+.status{margin-top:14px;padding:12px 14px;border-radius:10px;font-size:14px;display:none}
+.status.show{display:block}
+.status.ok{background:#0f3a35;border:1px solid #1f6b5e;color:#bff3e6}
+.status.info{background:var(--blue-soft);border:1px solid var(--line-2);color:#d3e4ff}
+.status.err{background:#3a1717;border:1px solid #7a2c2c;color:#ffd0d0}
+.contact-cards .card{padding:20px}
+.privacy-note{font-size:12.5px;color:var(--soft);margin-top:12px}
+
+/* ── Legal ─────────────────────────────────────────────────────── */
+.legal-wrap{display:grid;grid-template-columns:260px 1fr;gap:28px;align-items:start}
+.legal-nav{position:sticky;top:96px;display:grid;gap:6px}
+.legal-nav button{text-align:left;padding:11px 14px;border-radius:10px;border:1px solid var(--line);background:var(--navy-800);color:#cdd9ec;font-weight:600}
+.legal-nav button[aria-current="true"]{background:var(--blue);border-color:var(--blue);color:#fff}
+.legal-doc{background:var(--navy-800);border:1px solid var(--line-2);border-radius:18px;padding:34px}
+.legal-doc h2{font-size:28px}
+.legal-doc h3{font-size:18px;margin:26px 0 8px}
+.legal-doc p,.legal-doc li{color:#c3d0e4}
+.callout{border-left:4px solid var(--orange);background:var(--orange-soft);padding:14px 18px;border-radius:8px;color:#ffd8b8;margin:18px 0;font-size:14.5px}
+.callout.blue{border-color:var(--blue-2);background:var(--blue-soft);color:#d3e4ff}
+
+/* ── Spec page ─────────────────────────────────────────────────── */
+.tree{list-style:none;padding:0;margin:0}
+.tree li{padding:6px 0 6px 18px;border-left:2px solid var(--line-2);position:relative;color:#d4e0f1}
+.tree li:before{content:"";position:absolute;left:0;top:17px;width:12px;border-top:2px solid var(--line-2)}
+.tree ul{list-style:none;padding-left:18px;margin:4px 0}
+.tree a{color:var(--blue-2);font-weight:600}
+.spec details{border:1px solid var(--line);border-radius:14px;background:var(--navy-800);margin-bottom:12px}
+.spec summary{cursor:pointer;padding:16px 20px;font-weight:700;color:#fff;list-style:none;display:flex;justify-content:space-between;gap:10px}
+.spec summary::-webkit-details-marker{display:none}
+.spec summary:after{content:"+";color:var(--orange-2);font-weight:800}
+.spec details[open] summary:after{content:"−"}
+.spec .body{padding:0 20px 18px;color:#c3d0e4;font-size:14.5px}
+.spec .body b{color:#fff}
+.pill{display:inline-block;font-size:11.5px;font-weight:800;padding:3px 8px;border-radius:6px;letter-spacing:.3px}
+.pill.need{background:var(--orange-soft);color:var(--orange-2)}
+.pill.ready{background:#0f3a35;color:var(--teal)}
+
+/* ── Footer, cookie, toast ─────────────────────────────────────── */
+.footer{background:var(--navy-950);border-top:1px solid var(--line);padding:60px 0 26px;margin-top:0}
+.fgrid{display:grid;grid-template-columns:1.5fr repeat(3,1fr) 1.3fr;gap:28px}
+.footer h4{color:#fff;font-size:14px;margin:4px 0 14px;letter-spacing:.3px}
+.footer a,.footer .fl{display:block;color:var(--muted);font-size:14px;margin:9px 0;background:none;border:0;padding:0;text-align:left}
+.footer a:hover,.footer .fl:hover{color:#fff}
+.news{display:flex;gap:8px;margin-top:8px}
+.news input{min-height:42px}
+.disclaimer{margin-top:40px;padding:18px 20px;border:1px solid #5a3a1d;background:#1d140b;border-radius:14px;color:#f3d2b2;font-size:13px;line-height:1.6}
+.fbottom{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:22px;padding-top:18px;border-top:1px solid var(--line);color:var(--soft);font-size:13px}
+.fbottom button{background:none;border:0;color:var(--blue-2);text-decoration:underline;padding:0;font-size:13px}
+.cookie{position:fixed;left:16px;right:16px;bottom:16px;z-index:200;max-width:980px;margin:0 auto;background:#10264a;border:1px solid var(--line-2);border-radius:18px;box-shadow:var(--shadow);padding:20px;display:none;gap:18px;align-items:center}
+.cookie.show{display:flex;animation:pop .25s ease-out}
+.cookie p{margin:0;font-size:14px;color:#cfdcef;flex:1}
+.cookie .row{display:flex;gap:8px;flex-wrap:wrap}
+.cookie-prefs{display:none;margin-top:12px;font-size:13.5px}
+.cookie-prefs.show{display:block}
+.cookie-prefs label{display:flex;gap:10px;align-items:flex-start;margin:8px 0;color:#cfdcef}
+.cookie-prefs input{width:18px;height:18px;min-height:18px;accent-color:var(--orange);margin-top:3px}
+.toast{position:fixed;right:18px;bottom:18px;z-index:250;max-width:380px;background:#14325c;border:1px solid var(--blue-2);color:#fff;border-radius:14px;padding:14px 18px;box-shadow:var(--shadow);font-size:14px;transform:translateY(20px);opacity:0;pointer-events:none;transition:.25s}
+.toast.show{transform:none;opacity:1}
+.totop{position:fixed;right:18px;bottom:18px;z-index:90;width:46px;height:46px;border-radius:50%;background:var(--orange);color:#1c0f04;border:0;font-weight:900;font-size:18px;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:.25s}
+.totop.show{opacity:1;pointer-events:auto}
+
+/* reveal on scroll */
+.reveal{opacity:0;transform:translateY(18px);transition:opacity .6s ease,transform .6s ease}
+.reveal.in{opacity:1;transform:none}
+
+/* ── Responsive ────────────────────────────────────────────────── */
+@media(max-width:1100px){.g4{grid-template-columns:repeat(2,1fr)}.steps{grid-template-columns:repeat(2,1fr)}.fgrid{grid-template-columns:1fr 1fr 1fr}.fgrid>div:first-child{grid-column:1/-1}.nav>a,.nav .dd>button{padding:9px 9px;font-size:14px}}
+@media(max-width:980px){
+  .burger{display:flex}
+  .head-cta .btn-ghost{display:none}
+  .nav{position:absolute;top:100%;left:0;right:0;height:calc(100vh - 72px);height:calc(100dvh - 72px);background:var(--navy-900);flex-direction:column;align-items:stretch;gap:4px;padding:16px 20px 40px;overflow-y:auto;transform:translateY(-10px);opacity:0;visibility:hidden;transition:transform .22s ease,opacity .22s ease,visibility 0s linear .22s;margin:0;border-top:1px solid var(--line)}
+  .nav.open{transform:none;opacity:1;visibility:visible;transition:transform .22s ease,opacity .22s ease}
+  .nav>a,.nav .dd>button{width:100%;justify-content:space-between;padding:14px 12px;font-size:16px}
+  .menu{position:static;box-shadow:none;border:0;background:var(--navy-850);min-width:0;margin:4px 0 8px;animation:none}
+  .head-cta{margin-left:0}
+  .nav .mobile-cta{display:grid!important;gap:10px;margin-top:16px}
+  .hero .wrap,.split,.legal-wrap{grid-template-columns:1fr}
+  .screen{transform:none;max-width:640px}
+  .g3,.plans{grid-template-columns:repeat(2,1fr)}
+  .legal-nav{position:static;grid-template-columns:repeat(2,1fr)}
+}
+@media(max-width:640px){
+  .wrap{padding:0 18px}
+  .head{min-height:64px}.nav{height:calc(100vh - 64px);height:calc(100dvh - 64px)}
+  .brand{font-size:18px}.brand .mark{width:32px;height:32px}
+  .head-cta .btn-orange{padding:7px 12px;min-height:38px;font-size:13px}
+  .hero{padding:52px 0 50px}.hero h1{letter-spacing:-1.4px}
+  .section{padding:58px 0}
+  .g2,.g3,.g4,.plans,.steps,.frow{grid-template-columns:1fr}
+  .fgrid{grid-template-columns:1fr 1fr}
+  .float-badge{display:none}
+  .band{padding:26px}
+  .legal-doc{padding:22px}
+  .legal-nav{grid-template-columns:1fr}
+  .cookie{flex-direction:column;align-items:stretch;left:8px;right:8px;bottom:8px}
+  .topbar .wrap{justify-content:center;text-align:center}
+  .topbar .tb-right{display:none}
+  .page-hero{padding:50px 0 40px}
+}
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*:before,*:after{animation:none!important;transition:none!important}
+  .reveal{opacity:1;transform:none}
+  .draw{stroke-dashoffset:0}.candle{opacity:1}
+}
+@media print{.header,.topbar,.cookie,.toast,.totop,.footer form{display:none!important}.page{display:block!important}body{background:#fff;color:#000}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<!-- SVG icon sprite (reusable icons) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-logo" viewBox="0 0 24 24"><path d="M12 2 4 5v6c0 5 3.4 9.3 8 11 4.6-1.7 8-6 8-11V5l-8-3Z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="m8 13 3 3 5-6" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 5h18l-7 8v6l-4 2v-8L3 5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 19V5M4 19h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="m7 15 4-5 3 3 5-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-candle" viewBox="0 0 24 24"><path d="M7 3v4M7 15v6M17 3v6M17 17v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="4.5" y="7" width="5" height="8" rx="1" fill="none" stroke="currentColor" stroke-width="2"/><rect x="14.5" y="9" width="5" height="8" rx="1" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="i-flow" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="6" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="14" y="15" width="7" height="6" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6.5 9v3a3 3 0 0 0 3 3H14" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3 3v5h5M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M4 19a2 2 0 0 1 2-2h13" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="i-wallet" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 12h3M3 9h18" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="i-journal" viewBox="0 0 24 24"><path d="M6 3h11a2 2 0 0 1 2 2v16H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 8h7M8 12h7M8 16h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="m3 13 9 5 9-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4l2-2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M10 21h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2 4 5v6c0 5 3.4 9.3 8 11 4.6-1.7 8-6 8-11V5l-8-3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-school" viewBox="0 0 24 24"><path d="m12 4 10 5-10 5L2 9l10-5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M6 11v5c3 2.5 9 2.5 12 0v-5" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="i-handshake" viewBox="0 0 24 24"><path d="m2 12 4-4 4 2 3-2 4 1 5 3-6 6-3-1-2 2-4-3-5-4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="m3 7 9 6 9-6" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-scale" viewBox="0 0 24 24"><path d="M12 3v18M5 21h14M5 7h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="m5 7-3 7a3 3 0 0 0 6 0L5 7ZM19 7l-3 7a3 3 0 0 0 6 0l-3-7Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 18h2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  </defs>
+</svg>
+
+<div class="topbar" role="note">
+  <div class="wrap">
+    <span><b>For education only.</b> TradeRakshak™ is a technology tools platform, NOT a SEBI-registered Investment Advisor or Research Analyst.</span>
+    <span class="tb-right"><a href="#contact" class="link" style="margin:0;font-size:12.5px">Book a demo →</a></span>
+  </div>
+</div>
+
+<header class="header" id="header">
+  <div class="wrap head">
+    <a class="brand" href="#home" aria-label="TradeRakshak home">
+      <span class="mark"><svg width="22" height="22"><use href="#i-logo"/></svg></span>
+      <span>TradeRakshak<span class="tm">™</span></span>
+    </a>
+    <button class="burger" id="burger" type="button" aria-expanded="false" aria-controls="nav" aria-label="Open menu"><span></span></button>
+    <nav class="nav" id="nav" aria-label="Main">
+      <a href="#home" data-route="home">Home</a>
+      <a href="#about" data-route="about">About</a>
+      <div class="dd" data-group="features strategy">
+        <button type="button" aria-expanded="false" aria-haspopup="true">Platform <span class="chev" aria-hidden="true">▾</span></button>
+        <div class="menu" role="menu">
+          <a href="#features" role="menuitem"><span class="mi"><svg width="18" height="18"><use href="#i-layers"/></svg></span><span><strong>All features</strong><span>Every research and practice tool, explained</span></span></a>
+          <a href="#strategy" role="menuitem"><span class="mi"><svg width="18" height="18"><use href="#i-flow"/></svg></span><span><strong>Strategy Builder</strong><span>Write scan rules and test them on past data</span></span></a>
+          <a href="#features/practice" role="menuitem"><span class="mi"><svg width="18" height="18"><use href="#i-wallet"/></svg></span><span><strong>Paper trading &amp; journal</strong><span>Practise with virtual money and review it</span></span></a>
+        </div>
+      </div>
+      <div class="dd" data-group="academy distributor">
+        <button type="button" aria-expanded="false" aria-haspopup="true">For you <span class="chev" aria-hidden="true">▾</span></button>
+        <div class="menu" role="menu">
+          <a href="#academy" role="menuitem"><span class="mi"><svg width="18" height="18"><use href="#i-school"/></svg></span><span><strong>TradeRakshak Academy</strong><span>For training institutes, facilitators and students</span></span></a>
+          <a href="#distributor" role="menuitem"><span class="mi"><svg width="18" height="18"><use href="#i-handshake"/></svg></span><span><strong>Distributor Programme</strong><span>Apply to introduce TradeRakshak to others</span></span></a>
+          <a href="#pricing" role="menuitem"><span class="mi"><svg width="18" height="18"><use href="#i-users"/></svg></span><span><strong>Retail learners</strong><span>Register yourself and start with paper trading</span></span></a>
+        </div>
+      </div>
+      <a href="#pricing" data-route="pricing">Pricing</a>
+      <a href="#contact" data-route="contact">Contact</a>
+      <div class="mobile-cta" style="display:none">
+        <a class="btn" href="#" data-app="login">Sign in</a>
+        <a class="btn btn-orange" href="#" data-app="register">Register</a>
+      </div>
+    </nav>
+    <div class="head-cta">
+      <a class="btn btn-ghost btn-sm" href="#" data-app="login">Sign in</a>
+      <a class="btn btn-orange btn-sm" href="#" data-app="register">Register</a>
+    </div>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+
+<!-- ═════════════════════════ HOME ═════════════════════════ -->
+<section class="page" id="page-home" data-title="Stock market research and learning tools" aria-labelledby="h-home">
+  <div class="hero">
+    <div class="wrap">
+      <div>
+        <span class="chip"><span class="dot"></span> Research tools · Structured learning</span>
+        <h1 id="h-home">See the market <span class="grad">clearly</span> before you decide anything.</h1>
+        <p class="lead">TradeRakshak™ brings stock research, charts, a strategy builder, paper trading and a trade journal into one place, with courses for training institutes. It is built to help you learn and research. It never tells you what to trade.</p>
+        <div class="cta-row">
+          <a class="btn btn-orange" href="#" data-app="register">Register free →</a>
+          <a class="btn btn-blue" href="#" data-app="demo">Book a demo</a>
+          <a class="btn btn-ghost" href="#features">Explore features</a>
+        </div>
+        <div class="trust">
+          <span><i>✓</i> Codes sent to email and mobile at sign-up</span>
+          <span><i>✓</i> Two-factor sign-in available</span>
+          <span><i>✓</i> Works in a phone browser</span>
+        </div>
+      </div>
+      <div style="position:relative">
+        <figure class="screen" aria-label="Illustration of the TradeRakshak workspace. Not real market data.">
+          <div class="screen-top"><span class="dots"><i></i><i></i><i></i></span><span>TradeRakshak · workspace</span><span class="tag">Illustration</span></div>
+          <div class="screen-body">
+            <div class="screen-tabs"><span class="on">Chart</span><span>Qualified Stocks</span><span>Strategy Builder</span><span>Journal</span></div>
+            <div class="chartbox">
+              <svg viewBox="0 0 520 230" role="img" aria-label="Decorative price chart drawing, not real prices">
+                <defs><linearGradient id="ga" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5aa2ff" stop-opacity=".35"/><stop offset="1" stop-color="#5aa2ff" stop-opacity="0"/></linearGradient></defs>
+                <g stroke="#173257" stroke-width="1">
+                  <line x1="0" y1="46" x2="520" y2="46"/><line x1="0" y1="92" x2="520" y2="92"/><line x1="0" y1="138" x2="520" y2="138"/><line x1="0" y1="184" x2="520" y2="184"/>
+                </g>
+                <g id="candles"></g>
+                <path d="M0 176 C40 168 60 160 90 150 S150 140 180 124 230 118 260 102 320 96 350 80 420 70 450 58 500 44 520 40 L520 230 L0 230Z" fill="url(#ga)"/>
+                <path class="draw" d="M0 176 C40 168 60 160 90 150 S150 140 180 124 230 118 260 102 320 96 350 80 420 70 450 58 500 44 520 40" fill="none" stroke="#ff8a2a" stroke-width="3" stroke-linecap="round"/>
+              </svg>
+            </div>
+            <div class="mini-row">
+              <div class="mini">Indicators<b>RSI · EMA · ADX</b></div>
+              <div class="mini">Timeframes<b>Hour · Day · Week</b></div>
+              <div class="mini">Practice<b>Paper money</b></div>
+            </div>
+            <p class="note" style="margin:10px 0 0">Drawing only. No real prices, results or recommendations.</p>
+          </div>
+        </figure>
+        <div class="float-badge fb1"><span class="ico t" style="width:32px;height:32px"><svg width="18" height="18"><use href="#i-shield"/></svg></span><span><b>Education first</b><br><span class="muted">No trade tips, ever</span></span></div>
+        <div class="float-badge fb2"><span class="ico o" style="width:32px;height:32px"><svg width="18" height="18"><use href="#i-school"/></svg></span><span><b>Institutes</b><br><span class="muted">Courses &amp; batches</span></span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="marquee" aria-hidden="true"><div class="marquee-track" id="marquee"></div></div>
+
+  <section class="section">
+    <div class="wrap">
+      <div class="head2 reveal"><span class="eyebrow">The platform</span><h2>Everything for research and practice, in one place.</h2><p>Each tool does one job well. Together they take you from finding a stock to understanding it, testing an idea and reviewing what you did.</p></div>
+      <div class="grid g3" id="homeFeatures"></div>
+      <div class="center" style="margin-top:30px"><a class="btn" href="#features">See all features →</a></div>
+    </div>
+  </section>
+
+  <section class="section alt">
+    <div class="wrap">
+      <div class="head2 c reveal"><span class="eyebrow">How it works</span><h2>From sign-up to your first idea in four steps.</h2></div>
+      <div class="steps">
+        <div class="step reveal"><h3>Register</h3><p>Choose Retail or Distributor. Give your name, email and mobile, and confirm both with a 6-digit code.</p></div>
+        <div class="step reveal"><h3>Set your password</h3><p>You get a user ID straight away. Sign in later with that ID, your email or your mobile.</p></div>
+        <div class="step reveal"><h3>Research</h3><p>Open charts, look at qualified stocks and write scan rules in the Strategy Builder.</p></div>
+        <div class="step reveal"><h3>Practise and review</h3><p>Try your idea with paper money, then study it in the trade journal and profit-and-loss reports.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap split">
+      <div class="reveal">
+        <span class="eyebrow">Strategy Builder</span>
+        <h2>Turn an idea into clear, testable rules.</h2>
+        <p class="lead">Pick indicators, compare them, join conditions with AND or OR, choose a timeframe and see which stocks match. Then look back at how the same rules behaved on past data.</p>
+        <ul class="tick"><li>Indicators checked against a standard reference library</li><li>Daily, weekly and hourly timeframes</li><li>Past-data reports that show their own limits</li></ul>
+        <a class="btn btn-blue" href="#strategy">How the Strategy Builder works →</a>
+      </div>
+      <div class="panel reveal" aria-label="Example of scan rules, for illustration">
+        <span class="chip orange">Example rules · illustration</span>
+        <div class="rule"><span class="k">IF</span><span class="v">RSI (14), daily</span><span class="op">is above</span><span class="v">45</span></div>
+        <div class="joiner">AND</div>
+        <div class="rule"><span class="k">IF</span><span class="v">Close</span><span class="op">is above</span><span class="v">EMA (20)</span></div>
+        <div class="joiner">AND</div>
+        <div class="rule"><span class="k">IF</span><span class="v">Volume</span><span class="op">is above</span><span class="v">20-day average</span></div>
+        <div class="rule" style="border-color:var(--blue)"><span class="k">THEN</span><span class="v">List the stocks that match, for study</span></div>
+        <p class="note" style="margin:10px 0 0">The rules are made-up examples to show the layout. They are not suggestions.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section alt">
+    <div class="wrap">
+      <div class="head2 reveal"><span class="eyebrow">Who it is for</span><h2>One platform, three ways to join.</h2></div>
+      <div class="grid g3">
+        <article class="card hover reveal"><span class="ico"><svg><use href="#i-users"/></svg></span><h3>Retail learners</h3><p>Register yourself in a few minutes. Research with live tools and practise with paper money.</p><a class="link" href="#" data-app="register">Register →</a></article>
+        <article class="card hover reveal"><span class="ico o"><svg><use href="#i-school"/></svg></span><h3>Training institutes</h3><p>Run courses and batches for your students, with facilitators, student mapping and fee records.</p><a class="link" href="#academy">Academy →</a></article>
+        <article class="card hover reveal"><span class="ico t"><svg><use href="#i-handshake"/></svg></span><h3>Distributors</h3><p>Apply to introduce TradeRakshak. Applications are reviewed and approved by our team.</p><a class="link" href="#distributor">Distributor Programme →</a></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <div class="head2 c reveal"><span class="eyebrow">Questions</span><h2>Frequently asked questions</h2></div>
+      <div class="faq" data-faq="home"></div>
+    </div>
+  </section>
+
+  <section class="section" style="padding-top:0">
+    <div class="wrap"><div class="band reveal"><div><h2>See TradeRakshak in a live demo.</h2><p>Pick a time online or in person. We confirm it with a code to your email or mobile.</p></div><div class="cta-row" style="margin:0"><a class="btn btn-white" href="#" data-app="demo">Book a demo</a><a class="btn" href="#contact">Contact us</a></div></div></div>
+  </section>
+</section>
+
+<!-- ═════════════════════════ ABOUT ═════════════════════════ -->
+<section class="page" id="page-about" data-title="About TradeRakshak" aria-labelledby="h-about">
+  <div class="page-hero"><div class="wrap"><div class="crumb"><a href="#home">Home</a> › About</div><span class="eyebrow">About TradeRakshak</span><h1 id="h-about">Tools that help you think, not tips that think for you.</h1><p>TradeRakshak™ is a technology tools platform for stock market research and education. We build the instruments; the decisions stay yours.</p></div></div>
+  <section class="section">
+    <div class="wrap grid g2">
+      <article class="card reveal"><span class="ico"><svg><use href="#i-globe"/></svg></span><h3>Our purpose</h3><p>Make serious market research tools easy to use and easy to learn from, for individuals and for the institutes that teach them.</p></article>
+      <article class="card reveal"><span class="ico o"><svg><use href="#i-shield"/></svg></span><h3>What we will not do</h3><p>We do not give buy or sell advice, recommend positions, set price levels for you or promise returns. TradeRakshak is not a SEBI-registered Investment Advisor or Research Analyst.</p></article>
+    </div>
+  </section>
+  <section class="section alt">
+    <div class="wrap">
+      <div class="head2 reveal"><span class="eyebrow">Principles</span><h2>How we build TradeRakshak</h2></div>
+      <div class="grid g3">
+        <article class="card reveal"><span class="ico t"><svg><use href="#i-scale"/></svg></span><h3>Honest numbers</h3><p>When a figure cannot be measured it is shown as not available, never filled in with a guess.</p></article>
+        <article class="card reveal"><span class="ico"><svg><use href="#i-lock"/></svg></span><h3>Security by default</h3><p>Verified sign-up, two-factor sign-in, encrypted broker secrets that are never shown again, and an audit log of important actions.</p></article>
+        <article class="card reveal"><span class="ico o"><svg><use href="#i-phone"/></svg></span><h3>Any screen</h3><p>There is no app to install. Every screen works in a laptop or phone browser.</p></article>
+        <article class="card reveal"><span class="ico"><svg><use href="#i-book"/></svg></span><h3>Learning built in</h3><p>Institutes teach with prices more than 30 days old, so classes focus on method, not live markets.</p></article>
+        <article class="card reveal"><span class="ico t"><svg><use href="#i-search"/></svg></span><h3>Clear cues for every status</h3><p>Colour is never the only cue: every status also has a word, an icon or an arrow.</p></article>
+        <article class="card reveal"><span class="ico o"><svg><use href="#i-users"/></svg></span><h3>Right access for each role</h3><p>Retail learners, institute staff, students and partners each see only what their role needs.</p></article>
+      </div>
+    </div>
+  </section>
+  <section class="section">
+    <div class="wrap split">
+      <div class="reveal"><span class="eyebrow">Company details</span><h2>Who we are</h2><p class="muted">Registered company name, address, CIN and grievance officer details will appear here once they are confirmed for publication.</p><div class="callout blue">Integration requiring approval: verified company identity and grievance contact (see Sitemap &amp; specs).</div></div>
+      <div class="panel reveal"><h3 style="margin-top:0">Our commitments</h3><ul class="tick"><li>Plain language on every screen</li><li>No invented customer numbers or reviews</li><li>Every alert carries the line: "This is not a buy or sell call. It is only for education purpose."</li><li>Your data used only for the reason it was collected</li></ul></div>
+    </div>
+  </section>
+</section>
+
+<!-- ═════════════════════════ FEATURES ═════════════════════════ -->
+<section class="page" id="page-features" data-title="Features" aria-labelledby="h-features">
+  <div class="page-hero"><div class="wrap"><div class="crumb"><a href="#home">Home</a> › Features</div><span class="eyebrow">Features</span><h1 id="h-features">Research, practise and review.</h1><p>Filter by what you want to do, then open any card to see what it includes and who can use it.</p></div></div>
+  <section class="section">
+    <div class="wrap">
+      <div class="filters" role="group" aria-label="Filter features" id="featFilters">
+        <button type="button" data-f="all" aria-pressed="true">All</button>
+        <button type="button" data-f="research" aria-pressed="false">Research</button>
+        <button type="button" data-f="strategy" aria-pressed="false">Strategy</button>
+        <button type="button" data-f="practice" aria-pressed="false">Practice &amp; review</button>
+        <button type="button" data-f="fno" aria-pressed="false">Futures &amp; options</button>
+        <button type="button" data-f="learning" aria-pressed="false">Learning &amp; account</button>
+      </div>
+      <p class="sr" aria-live="polite" id="featCount"></p>
+      <div class="grid g3" id="featGrid"></div>
+    </div>
+  </section>
+  <section class="section alt"><div class="wrap"><div class="band reveal"><div><h2>Want to see a feature working?</h2><p>A demo walks through the tools on real screens.</p></div><a class="btn btn-white" href="#" data-app="demo">Book a demo</a></div></div></section>
+</section>
+
+<!-- ═════════════════════════ STRATEGY ═════════════════════════ -->
+<section class="page" id="page-strategy" data-title="Strategy Builder" aria-labelledby="h-strategy">
+  <div class="page-hero"><div class="wrap"><div class="crumb"><a href="#home">Home</a> › <a href="#features">Platform</a> › Strategy Builder</div><span class="eyebrow">Strategy Builder</span><h1 id="h-strategy">Write your rules. See what matches. Study the past.</h1><p>A scanner and rule editor in one. Describe conditions in plain terms, combine them, and look at how they behaved on historical data.</p><div class="cta-row"><a class="btn btn-orange" href="#" data-app="register">Try it: register free</a><a class="btn" href="#" data-app="demo">See a demo</a></div></div></div>
+  <section class="section">
+    <div class="wrap split">
+      <div class="reveal">
+        <h2>Build rules visually</h2>
+        <p class="muted">Try the mini editor: choose an indicator and a comparison to see how a rule reads. It runs only in this page; no data is used.</p>
+        <div class="form" style="margin-top:18px">
+          <div class="frow">
+            <div class="field"><label for="sbInd">Indicator</label><select id="sbInd"><option>RSI (14)</option><option>Close</option><option>EMA (20)</option><option>ADX (14)</option><option>Volume</option><option>Stochastic %K</option></select></div>
+            <div class="field"><label for="sbOp">Comparison</label><select id="sbOp"><option>is above</option><option>is below</option><option>crosses above</option><option>crosses below</option></select></div>
+          </div>
+          <div class="frow">
+            <div class="field"><label for="sbVal">Value or indicator</label><select id="sbVal"><option>45</option><option>EMA (20)</option><option>EMA (50)</option><option>20-day average</option><option>80</option></select></div>
+            <div class="field"><label for="sbTf">Timeframe</label><select id="sbTf"><option>Daily</option><option>Weekly</option><option>Hourly</option></select></div>
+          </div>
+          <div class="cta-row" style="margin-top:4px"><button class="btn btn-blue btn-sm" type="button" id="sbAdd">+ Add with AND</button><button class="btn btn-sm" type="button" id="sbAddOr">+ Add with OR</button><button class="btn btn-ghost btn-sm" type="button" id="sbClear">Clear</button></div>
+        </div>
+      </div>
+      <div class="panel reveal" aria-live="polite">
+        <span class="chip orange">Your rules · this page only</span>
+        <div id="sbOut" style="margin-top:10px"></div>
+        <p class="note" style="margin:10px 0 0">For learning the layout. In the platform, matching stocks are listed for study, never as suggestions.</p>
+      </div>
+    </div>
+  </section>
+  <section class="section alt">
+    <div class="wrap">
+      <div class="head2 reveal"><span class="eyebrow">What it includes</span><h2>From conditions to reports</h2></div>
+      <div class="grid g3" id="sbCaps"></div>
+    </div>
+  </section>
+  <section class="section">
+    <div class="wrap grid g2">
+      <article class="card reveal"><span class="ico o"><svg><use href="#i-history"/></svg></span><h3>About past-data reports</h3><p>Past results do not predict future results. Reports include costs where they are known and say clearly when data is missing, so you can judge how much to trust them.</p></article>
+      <article class="card reveal"><span class="ico"><svg><use href="#i-shield"/></svg></span><h3>Words we never use</h3><p>The builder describes conditions and matches. It does not label anything as a recommendation, price level or instruction.</p></article>
+    </div>
+  </section>
+</section>
+
+<!-- ═════════════════════════ ACADEMY ═════════════════════════ -->
+<section class="page" id="page-academy" data-title="TradeRakshak Academy" aria-labelledby="h-academy">
+  <div class="page-hero"><div class="wrap"><div class="crumb"><a href="#home">Home</a> › Academy</div><span class="eyebrow">TradeRakshak Academy</span><h1 id="h-academy">Teach market method with real tools.</h1><p>For training institutes, their facilitators and students. Institutes join by enquiry; we set up the institute and its administrators with you.</p><div class="cta-row"><a class="btn btn-orange" href="#contact" data-enquiry="Training institute">Institute enquiry →</a><a class="btn" href="#" data-app="demo">Book a demo</a></div></div></div>
+  <section class="section">
+    <div class="wrap">
+      <div class="seg filters" role="group" aria-label="Choose a role" id="acadSeg">
+        <button type="button" data-r="institute" aria-pressed="true">Institute admin</button>
+        <button type="button" data-r="facilitator" aria-pressed="false">Facilitator</button>
+        <button type="button" data-r="student" aria-pressed="false">Student</button>
+      </div>
+      <div class="grid g3" id="acadGrid" aria-live="polite"></div>
+    </div>
+  </section>
+  <section class="section alt">
+    <div class="wrap split">
+      <div class="reveal"><span class="eyebrow">Built for classrooms</span><h2>Why institutes use delayed prices</h2><p class="muted">Institute accounts work with prices more than 30 days old. That keeps lessons about method and reasoning, and every institute data view is recorded in a data-use log.</p><ul class="tick"><li>Courses and batches with student enrolment</li><li>Facilitators mapped to their students</li><li>Fee records for the institute</li><li>Alerts to the institute's own Telegram channel, on delayed prices</li></ul></div>
+      <div class="panel reveal"><span class="eyebrow">Sample learning path</span>
+        <div class="rule"><span class="k">01</span><span class="v">Reading a price chart</span></div>
+        <div class="rule"><span class="k">02</span><span class="v">Indicators and what they measure</span></div>
+        <div class="rule"><span class="k">03</span><span class="v">Writing rules in the Strategy Builder</span></div>
+        <div class="rule"><span class="k">04</span><span class="v">Risk awareness and paper practice</span></div>
+        <div class="rule"><span class="k">05</span><span class="v">Reviewing with the trade journal</span></div>
+        <p class="note" style="margin:10px 0 0">Example structure. Each institute sets its own courses and syllabus.</p>
+      </div>
+    </div>
+  </section>
+</section>
+
+<!-- ═════════════════════════ PRICING ═════════════════════════ -->
+<section class="page" id="page-pricing" data-title="Pricing & Subscription" aria-labelledby="h-pricing">
+  <div class="page-hero"><div class="wrap"><div class="crumb"><a href="#home">Home</a> › Pricing</div><span class="eyebrow">Pricing &amp; subscription</span><h1 id="h-pricing">Choose how you join.</h1><p>Prices are shared on request until the published price list is approved. Every plan includes the education-only terms and the SEBI disclaimer.</p></div></div>
+  <section class="section">
+    <div class="wrap">
+      <div class="plans">
+        <article class="card plan reveal"><span class="ico"><svg><use href="#i-users"/></svg></span><div class="pname">Retail</div><div class="pfor">For individual learners</div><div class="pprice">Free trial on sign-up · plan prices on request</div><ul class="tick"><li>Register yourself; active at once</li><li>Charts, Qualified Stocks, Strategy Builder</li><li>Paper trading with virtual money</li><li>Trade journal and profit &amp; loss</li></ul><a class="btn btn-orange btn-block" href="#" data-app="register">Register free</a></article>
+        <article class="card plan featured reveal"><span class="ribbon">For teaching</span><span class="ico o"><svg><use href="#i-school"/></svg></span><div class="pname">Training Institute</div><div class="pfor">For institutes, facilitators and students</div><div class="pprice">Priced per institute · by enquiry</div><ul class="tick"><li>Courses, batches and fee records</li><li>Facilitators and student mapping</li><li>Prices more than 30 days old, for teaching</li><li>Alerts to your own Telegram channel</li></ul><a class="btn btn-blue btn-block" href="#contact" data-enquiry="Training institute">Send an institute enquiry</a></article>
+        <article class="card plan reveal"><span class="ico t"><svg><use href="#i-handshake"/></svg></span><div class="pname">Distributor</div><div class="pfor">For partners who introduce TradeRakshak</div><div class="pprice">Terms shared after approval</div><ul class="tick"><li>Apply online with verified email and mobile</li><li>Reviewed and approved by our team</li><li>Your own referral link</li><li>Network and income screen</li></ul><a class="btn btn-block" href="#distributor">About the programme</a></article>
+      </div>
+
+      <div class="head2 reveal" style="margin-top:64px"><span class="eyebrow">Compare</span><h2>What each type of account includes</h2></div>
+      <div class="tablewrap reveal">
+        <table>
+          <caption>Account types compared. Swipe sideways on a phone to see every column.</caption>
+          <thead><tr><th scope="col">Feature</th><th scope="col">Retail</th><th scope="col">Training Institute</th><th scope="col">Distributor</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">How you join</th><td>Register online</td><td>Enquiry, then set-up with us</td><td>Apply online, then approval</td></tr>
+            <tr><th scope="row">Market prices</th><td class="y">✓ Current</td><td class="p">◐ More than 30 days old</td><td>As agreed</td></tr>
+            <tr><th scope="row">Charts and indicators</th><td class="y">✓ Yes</td><td class="y">✓ Yes</td><td>As agreed</td></tr>
+            <tr><th scope="row">Strategy Builder</th><td class="y">✓ Yes</td><td class="y">✓ Yes</td><td>As agreed</td></tr>
+            <tr><th scope="row">Paper trading</th><td class="y">✓ Yes</td><td class="y">✓ Yes</td><td>As agreed</td></tr>
+            <tr><th scope="row">Courses, batches, fee records</th><td class="n">✕ No</td><td class="y">✓ Yes</td><td class="n">✕ No</td></tr>
+            <tr><th scope="row">Telegram alerts</th><td class="n">✕ No</td><td class="y">✓ Own channel</td><td class="n">✕ No</td></tr>
+            <tr><th scope="row">Referral link and network</th><td class="n">✕ No</td><td class="n">✕ No</td><td class="y">✓ Yes</td></tr>
+            <tr><th scope="row">Live orders with a broker</th><td class="n">✕ Not offered</td><td class="n">✕ Not offered</td><td class="n">✕ Not offered</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="legend"><span>✓ included</span><span>◐ included with limits</span><span>✕ not included</span></div>
+      <div class="callout blue" style="margin-top:22px">Integration requiring approval: the published price list, trial length and billing terms. Until then, prices are shared on request.</div>
+    </div>
+  </section>
+  <section class="section alt"><div class="wrap"><div class="head2 c reveal"><span class="eyebrow">Questions</span><h2>Pricing questions</h2></div><div class="faq" data-faq="pricing"></div></div></section>
+</section>
+
+<!-- ═════════════════════════ DISTRIBUTOR ═════════════════════════ -->
+<section class="page" id="page-distributor" data-title="Distributor Programme" aria-labelledby="h-dist">
+  <div class="page-hero"><div class="wrap"><div class="crumb"><a href="#home">Home</a> › Distributor Programme</div><span class="eyebrow">Distributor Programme</span><h1 id="h-dist">Introduce TradeRakshak to the people you know.</h1><p>Apply online in minutes. Our team reviews every application before a distributor account is opened.</p><div class="cta-row"><a class="btn btn-orange" href="#" data-app="register">Apply as a distributor →</a><a class="btn" href="#contact" data-enquiry="Distributor">Ask a question</a></div></div></div>
+  <section class="section">
+    <div class="wrap">
+      <div class="head2 reveal"><span class="eyebrow">How to apply</span><h2>Four steps to approval</h2></div>
+      <div class="steps">
+        <div class="step reveal"><h3>Apply</h3><p>On Register, choose Distributor and give your name, email and mobile.</p></div>
+        <div class="step reveal"><h3>Verify</h3><p>Confirm both with the 6-digit codes we send, then set your password.</p></div>
+        <div class="step reveal"><h3>Review</h3><p>You get a reference number. Our team reviews your application.</p></div>
+        <div class="step reveal"><h3>Decision</h3><p>You are told by email, SMS and in-app message. If it is not approved, we tell you why.</p></div>
+      </div>
+    </div>
+  </section>
+  <section class="section alt">
+    <div class="wrap grid g3">
+      <article class="card hover reveal"><span class="ico"><svg><use href="#i-globe"/></svg></span><h3>Your referral link</h3><p>People who register through your link are linked to your account automatically.</p></article>
+      <article class="card hover reveal"><span class="ico o"><svg><use href="#i-users"/></svg></span><h3>Network &amp; income screen</h3><p>See the people you introduced and your records in one screen.</p></article>
+      <article class="card hover reveal"><span class="ico t"><svg><use href="#i-book"/></svg></span><h3>Clear terms</h3><p>Commission terms are shared in writing after approval. We do not promise income.</p></article>
+    </div>
+  </section>
+  <section class="section"><div class="wrap"><div class="callout">No commission rate, payout schedule or earnings figure is shown here, because none has been approved for publication. Integration requiring approval: written programme terms.</div></div></section>
+</section>
+
+<!-- ═════════════════════════ CONTACT ═════════════════════════ -->
+<section class="page" id="page-contact" data-title="Contact Us" aria-labelledby="h-contact">
+  <div class="page-hero"><div class="wrap"><div class="crumb"><a href="#home">Home</a> › Contact</div><span class="eyebrow">Contact us</span><h1 id="h-contact">Tell us what you need.</h1><p>Questions about features, institutes, distributors or your account. You can also book a demo directly.</p></div></div>
+  <section class="section">
+    <div class="wrap split" style="align-items:start">
+      <div>
+        <div class="grid contact-cards" style="gap:14px">
+          <article class="card reveal"><span class="ico o"><svg><use href="#i-calendar"/></svg></span><h3>Book a demo</h3><p>Choose a time in the next 14 days, Monday to Saturday, online or in person. Confirm it with a code.</p><a class="link" href="#" data-app="demo">Open demo booking →</a></article>
+          <article class="card reveal"><span class="ico"><svg><use href="#i-mail"/></svg></span><h3>Email and phone</h3><p>Official support email, phone number and hours will be listed here once confirmed.</p></article>
+          <article class="card reveal"><span class="ico t"><svg><use href="#i-bell"/></svg></span><h3>Already a user?</h3><p>Sign in and use Help and feedback to report an issue or follow your requests.</p><a class="link" href="#" data-app="login">Sign in →</a></article>
+        </div>
+      </div>
+      <form class="form reveal" id="contactForm" novalidate aria-labelledby="cfTitle">
+        <h2 id="cfTitle" style="font-size:26px;margin-top:0">Send an enquiry</h2>
+        <div class="frow">
+          <div class="field"><label for="cfName">Full name <span class="req">*</span></label><input id="cfName" name="name" autocomplete="name" maxlength="100" aria-describedby="cfNameE"><div class="ferr" id="cfNameE">Enter your full name.</div></div>
+          <div class="field"><label for="cfEmail">Email <span class="req">*</span></label><input id="cfEmail" name="email" type="email" autocomplete="email" maxlength="160" aria-describedby="cfEmailE"><div class="ferr" id="cfEmailE">Enter a valid email address.</div></div>
+        </div>
+        <div class="frow">
+          <div class="field"><label for="cfMobile">Mobile (10 digits, India) <span class="req">*</span></label><input id="cfMobile" name="mobile" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="14" aria-describedby="cfMobileE"><div class="ferr" id="cfMobileE">Enter a valid 10-digit Indian mobile number.</div></div>
+          <div class="field"><label for="cfType">I am asking about <span class="req">*</span></label><select id="cfType" name="type" aria-describedby="cfTypeE"><option value="">Choose one</option><option>General question</option><option>Features</option><option>Pricing</option><option>Training institute</option><option>Distributor</option><option>My account</option></select><div class="ferr" id="cfTypeE">Choose what you are asking about.</div></div>
+        </div>
+        <div class="field"><label for="cfMsg">Message <span class="req">*</span></label><textarea id="cfMsg" name="message" maxlength="2000" aria-describedby="cfMsgE cfMsgC"></textarea><div class="ferr" id="cfMsgE">Write at least 10 characters.</div><div class="note" id="cfMsgC">0 / 2000</div></div>
+        <input class="hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <div class="field"><label class="check"><input type="checkbox" id="cfConsent" aria-describedby="cfConsentE"> <span>I agree that TradeRakshak may use these details only to answer this enquiry. See the <a href="#legal/privacy" style="color:var(--blue-2)">privacy policy</a>. <span class="req">*</span></span></label><div class="ferr" id="cfConsentE">Please tick to agree.</div></div>
+        <button class="btn btn-orange btn-block" type="submit">Send enquiry</button>
+        <div class="status" id="cfStatus" role="status" aria-live="polite"></div>
+        <p class="privacy-note">We ask only for what we need to reply. Nothing else is collected. TradeRakshak is for education only. It does not give buy or sell advice.</p>
+      </form>
+    </div>
+  </section>
+</section>
+
+<!-- ═════════════════════════ LEGAL ═════════════════════════ -->
+<section class="page" id="page-legal" data-title="Legal" aria-labelledby="h-legal">
+  <div class="page-hero"><div class="wrap"><div class="crumb"><a href="#home">Home</a> › Legal</div><span class="eyebrow">Legal</span><h1 id="h-legal">Policies and disclosures</h1><p>These are working drafts that set out the structure and our commitments. Final wording needs legal and compliance sign-off before this site is published.</p></div></div>
+  <section class="section">
+    <div class="wrap legal-wrap">
+      <nav class="legal-nav" aria-label="Legal documents" id="legalNav"></nav>
+      <article class="legal-doc" id="legalDoc" tabindex="-1"></article>
+    </div>
+  </section>
+</section>
+
+<!-- ═════════════════════════ SITEMAP & SPECS ═════════════════════════ -->
+<section class="page" id="page-sitemap" data-title="Sitemap & functional specifications" aria-labelledby="h-site">
+  <div class="page-hero"><div class="wrap"><div class="crumb"><a href="#home">Home</a> › Sitemap &amp; specs</div><span class="eyebrow">For the project team</span><h1 id="h-site">Sitemap and functional specifications</h1><p>The full page map, what every page must do, the reusable components, and the integrations that need approval before launch.</p></div></div>
+  <section class="section">
+    <div class="wrap split" style="align-items:start">
+      <div class="reveal"><h2 style="font-size:28px">Sitemap</h2><ul class="tree" id="siteTree"></ul></div>
+      <div class="reveal">
+        <h2 style="font-size:28px">Integrations requiring approval</h2>
+        <div class="tablewrap"><table style="min-width:520px"><thead><tr><th scope="col">Integration</th><th scope="col">Status</th><th scope="col">What is needed</th></tr></thead><tbody id="integrations"></tbody></table></div>
+      </div>
+    </div>
+  </section>
+  <section class="section alt">
+    <div class="wrap spec">
+      <h2 style="font-size:28px">Page specifications</h2>
+      <div id="specList"></div>
+      <h2 style="font-size:28px;margin-top:40px">Reusable components</h2>
+      <div class="grid g3" id="components"></div>
+    </div>
+  </section>
+</section>
+
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <div class="fgrid">
+      <div>
+        <a class="brand" href="#home"><span class="mark"><svg width="22" height="22"><use href="#i-logo"/></svg></span><span>TradeRakshak<span class="tm">™</span></span></a>
+        <p class="muted small" style="max-width:320px;margin-top:14px">Stock market research tools and structured learning for retail learners, training institutes and partners.</p>
+      </div>
+      <div><h4>Platform</h4><a href="#features">Features</a><a href="#strategy">Strategy Builder</a><a href="#features/practice">Paper trading</a><a href="#pricing">Pricing</a></div>
+      <div><h4>Company</h4><a href="#about">About</a><a href="#academy">Academy</a><a href="#distributor">Distributor Programme</a><a href="#contact">Contact</a><a href="#sitemap">Sitemap &amp; specs</a></div>
+      <div><h4>Legal</h4><a href="#legal/terms">Terms of use</a><a href="#legal/privacy">Privacy policy</a><a href="#legal/risk">Risk disclosure</a><a href="#legal/disclaimer">Disclaimer</a><a href="#legal/refund">Refunds &amp; cancellation</a><a href="#legal/cookies">Cookie policy</a><a href="#legal/grievance">Grievances</a></div>
+      <div>
+        <h4>Newsletter</h4>
+        <p class="muted small" style="margin:0">Product updates and new lessons. No market tips.</p>
+        <form id="newsForm" novalidate>
+          <label class="sr" for="newsEmail">Email for newsletter</label>
+          <div class="news"><input id="newsEmail" type="email" placeholder="you@example.com" autocomplete="email"><button class="btn btn-blue btn-sm" type="submit">Join</button></div>
+          <label class="check small" style="margin-top:8px"><input type="checkbox" id="newsConsent"> <span>Email me updates. I can unsubscribe any time.</span></label>
+          <div class="status" id="newsStatus" role="status" aria-live="polite"></div>
+        </form>
+      </div>
+    </div>
+    <div class="disclaimer"><b>Disclaimer:</b> TradeRakshak™ is a technology tools platform. It is NOT a SEBI-registered Investment Advisor or Research Analyst. All content is for educational purposes only and is not a recommendation to trade in any security. Investments in the securities market are subject to market risks; read all related documents carefully. Past performance does not guarantee future results. Consult a SEBI-registered advisor before making any investment decision.</div>
+    <div class="fbottom"><span>© <span id="year"></span> TradeRakshak™. All rights reserved.</span><span><button type="button" id="cookieOpen">Cookie settings</button></span></div>
+  </div>
+</footer>
+
+<div class="cookie" id="cookie" role="dialog" aria-labelledby="ckTitle" aria-describedby="ckText">
+  <div style="flex:1">
+    <p id="ckText"><b id="ckTitle">Your privacy.</b> This site uses only what it needs to work, such as remembering this choice. We add analytics only if you allow it and only once an approved service is connected.</p>
+    <div class="cookie-prefs" id="ckPrefs">
+      <label><input type="checkbox" checked disabled> <span><b>Necessary</b>: remembers your cookie choice. Always on.</span></label>
+      <label><input type="checkbox" id="ckAnalytics"> <span><b>Analytics</b>: anonymous page counts. Off unless you turn it on; no analytics service is connected yet.</span></label>
+    </div>
+  </div>
+  <div class="row">
+    <button class="btn btn-sm" type="button" id="ckPrefsBtn" aria-expanded="false" aria-controls="ckPrefs">Choose</button>
+    <button class="btn btn-sm" type="button" id="ckReject">Necessary only</button>
+    <button class="btn btn-orange btn-sm" type="button" id="ckSave">Accept all</button>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<button class="totop" id="totop" type="button" aria-label="Back to top">↑</button>
+
+<script>
+(() => {
+'use strict';
+
+/* ── Settings to fill in before launch (no addresses are invented) ──
+   appUrl: the TradeRakshak application's address, e.g. https://app.example.in
+           Left empty, links go to /login, /register and /book-demo on the same site.
+   contactEndpoint / newsletterEndpoint: approved HTTPS endpoints. Empty = forms check input only. */
+const CONFIG = { appUrl: '', contactEndpoint: '', newsletterEndpoint: '' };
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const icon = (id, cls = '') => `<span class="ico ${cls}"><svg><use href="#i-${id}"/></svg></span>`;
+
+/* ── Content data ─────────────────────────────────────────── */
+const FEATURES = [
+  {id:'qualified', cat:'research', ic:'filter', c:'', t:'Qualified Stocks', d:'Stocks checked against a published set of rules through the trading session, ordered by relative strength against the Nifty 500.', more:['Rules checked hourly during market hours','Relative-strength ranking','Each result shows which rules it met','Lists are for study, not recommendations'], who:['Retail','Institute']},
+  {id:'chart', cat:'research', ic:'candle', c:'o', t:'Charts', d:'Candlestick charts with indicators, multiple timeframes and drawing tools, in the browser.', more:['RSI, EMA, ADX, ATR, Stochastic and more','Hourly, daily and weekly views','Indicators share one checked formula library','Alerts to Telegram for institute channels'], who:['Retail','Institute']},
+  {id:'search', cat:'research', ic:'search', c:'', t:'Search Stock', d:'Look up any stock and see its key figures and indicator readings in one view.', more:['Fast symbol search','Indicator summary','Opens straight into the chart'], who:['Retail','Institute']},
+  {id:'fii', cat:'research', ic:'chart', c:'t', t:'FII / DII data', d:'Daily institutional activity figures, laid out to study market participation.', more:['Daily figures','History view','Downloadable reports'], who:['Retail','Institute']},
+  {id:'events', cat:'research', ic:'calendar', c:'o', t:'Events calendar', d:'Upcoming economic and market events in one calendar.', more:['Next seven days on the home screen','Country and impact columns'], who:['Retail','Institute']},
+  {id:'builder', cat:'strategy', ic:'flow', c:'', t:'Strategy Builder', d:'Write scan rules with indicators and AND / OR logic, see which stocks match, and study past behaviour.', more:['Plain-language conditions','Daily, weekly and hourly timeframes','Past-data reports with their limits shown'], who:['Retail','Institute'], link:'#strategy'},
+  {id:'backtest', cat:'strategy', ic:'history', c:'t', t:'Past-data testing', d:'Run your rules over historical data and read the report, with costs where known.', more:['Missing data is flagged, never filled in','Charges included where rates are known','Results are history, not forecasts'], who:['Retail','Institute']},
+  {id:'paper', cat:'practice', ic:'wallet', c:'o', t:'Paper trading', d:'Practise with virtual money in a paper account. No real money and no broker involved.', more:['Virtual opening balance','Open positions and history','Charges shown as they would apply'], who:['Retail','Institute']},
+  {id:'journal', cat:'practice', ic:'journal', c:'', t:'Trade journal', d:'Record and review every practice trade, with notes, so you can learn from your own decisions.', more:['Record trades by hand','All trade details in one table','Equity curve across trade types'], who:['Retail','Institute']},
+  {id:'pnl', cat:'practice', ic:'chart', c:'t', t:'Profit & loss and reports', d:'One shared calculation for profit and loss across the journal, reports and charts.', more:['Daily and monthly views','Downloadable reports','Before and after charges'], who:['Retail','Institute']},
+  {id:'fnovol', cat:'fno', ic:'layers', c:'o', t:'F&O Volume', d:'Study futures and options participation using volume and momentum conditions on daily data.', more:['Daily data','Clear condition checklist','For study only'], who:['Retail','Institute']},
+  {id:'strike', cat:'fno', ic:'candle', c:'', t:'Option Strike Price', d:'A daily record of traded far-month options to study how strikes and premiums move.', more:['Daily store of traded contracts','Strike and expiry views','History for study'], who:['Retail','Institute']},
+  {id:'learning', cat:'learning', ic:'school', c:'t', t:'Courses & batches', d:'Institutes run courses and batches; students follow their learning in My Learning.', more:['Facilitators and student mapping','Fee records','Institute branding'], who:['Institute'], link:'#academy'},
+  {id:'notify', cat:'learning', ic:'bell', c:'o', t:'Notifications', d:'In-app, email and SMS messages for account events, with a clear record of each.', more:['Bell in the header','My Requests to follow issues','Help and feedback on every screen'], who:['Retail','Institute','Distributor']},
+  {id:'security', cat:'learning', ic:'lock', c:'', t:'Account security', d:'Verified sign-up, two-factor sign-in and an audit log of important actions.', more:['Codes to email and mobile at sign-up','Authenticator-app two-factor','Broker secrets encrypted and never shown'], who:['Retail','Institute','Distributor']}
+];
+const SB_CAPS = [
+  ['filter','Indicator conditions','Compare indicators with numbers or with other indicators: above, below, crossing.'],
+  ['flow','AND / OR groups','Join conditions so the logic reads like a sentence.'],
+  ['calendar','Timeframes','Daily, weekly and hourly data in the same editor.'],
+  ['search','Matching stocks','See which stocks meet your rules today, listed for study.'],
+  ['history','Past-data reports','How the rules behaved on history, with missing data flagged.'],
+  ['scale','Costs where known','Charges are included when rates are confirmed, and marked when not.']
+];
+const ACADEMY = {
+  institute:[['school','Set up your institute','Your institute, brand and administrators are created with our team.'],['users','Facilitators','Add facilitators and map each one to their students.'],['book','Courses & batches','Create courses, open batches and enrol students.'],['journal','Fee records','Keep fee records for each student in one place.'],['bell','Telegram channel','Post chart alerts to your own channel, on delayed prices.'],['shield','Data-use log','Every institute data view is recorded for your records.']],
+  facilitator:[['users','My students','See the students mapped to you and follow their work.'],['candle','Teach with charts','Use the same charts and indicators as the platform.'],['flow','Strategy exercises','Set rule-writing exercises in the Strategy Builder.'],['wallet','Paper practice','Students practise with paper money, never real orders.'],['journal','Review sessions','Use the trade journal to discuss decisions.'],['bell','Announcements','Reach your batch through notifications.']],
+  student:[['book','My Learning','Your courses and batches in one place.'],['candle','Charts','Learn to read charts on prices more than 30 days old.'],['flow','Write rules','Practise turning an idea into clear conditions.'],['wallet','Paper trading','Practise with virtual money.'],['journal','Your journal','Record what you did and why.'],['phone','Any device','Study from a laptop or phone browser.']]
+};
+const FAQ = {
+  home:[
+    ['Does TradeRakshak tell me what to trade?','No. TradeRakshak provides research and learning tools. It does not give buy or sell advice, recommendations or price levels, and it is not a SEBI-registered Investment Advisor or Research Analyst.'],
+    ['Can I place real orders?','Retail learners and institutes use paper trading with virtual money. Live orders through a broker are not offered to them.'],
+    ['How do I register?','Choose Retail or Distributor, enter your name, email and mobile, and confirm both with the 6-digit codes we send. Then set your password. Retail accounts are active at once.'],
+    ['How do institutes join?','Institutes join by enquiry. Send an institute enquiry or book a demo, and we set up your institute and administrators with you.'],
+    ['Do I need to install an app?','No. TradeRakshak works in any modern laptop or phone browser.'],
+    ['Is my data safe?','Sign-up is verified by codes, two-factor sign-in is available, codes and passwords are stored only in protected form, and important actions are recorded in an audit log.']
+  ],
+  pricing:[
+    ['Why are prices not shown?','The published price list is still being approved. Until then, prices are shared on request, so nothing here can be out of date.'],
+    ['Is there a free trial?','New Retail accounts start on a free trial. Its length and what follows it will be stated in the published terms.'],
+    ['How are institutes priced?','Per institute, depending on its needs. Send an institute enquiry and we will reply with the details.'],
+    ['Can I cancel?','Yes. The refund and cancellation policy explains how, and will be published with the price list.']
+  ]
+};
+const LEGAL = {
+  terms:{t:'Terms of use', s:[
+    ['About the service','TradeRakshak™ is a technology tools platform for stock market research and education. It provides software tools and educational content only.'],
+    ['No advice','Nothing on the website or in the platform is investment advice, a recommendation or an offer to deal in any security. TradeRakshak is not registered with SEBI as an Investment Advisor or Research Analyst.'],
+    ['Accounts','You must be 18 or older to register. You are responsible for keeping your sign-in details and two-factor device safe.'],
+    ['Acceptable use','Do not copy, resell or misuse the platform or its data, attempt to break its security, or use it for anything unlawful.'],
+    ['To be completed','Legal entity, governing law, liability limits, and how these terms change. Requires legal review.']]},
+  privacy:{t:'Privacy policy', s:[
+    ['What we collect','To register: full name, email and mobile number, and your 18+ declaration. For an enquiry or demo: name, email, mobile and your message. We collect nothing else at these steps.'],
+    ['Why','To verify your identity with codes, run your account, answer enquiries, send account messages and keep the service secure.'],
+    ['How we protect it','Codes and passwords are stored only in protected (hashed) form. Broker secrets are encrypted and never shown again. Access is limited by role and important actions are logged.'],
+    ['Your choices','You can ask to see, correct or delete your data, subject to records we must keep by law.'],
+    ['To be completed','Data controller details, retention periods, processors and the grievance contact. Requires legal review.']]},
+  risk:{t:'Risk disclosure', s:[
+    ['Market risk','Trading and investing in securities, futures and options involves risk, including the loss of capital. Derivatives can lose more quickly because of leverage.'],
+    ['Past data','Past-data reports show how rules behaved on history. They do not predict future results.'],
+    ['Data limits','Data may be delayed, incomplete or corrected later. Institute accounts use prices more than 30 days old by design.'],
+    ['Your decisions','Any decision to trade is yours alone. Consult a SEBI-registered advisor before investing.']]},
+  disclaimer:{t:'Disclaimer', s:[
+    ['Education only','All content is for educational purposes only. It is not a recommendation to trade in any security.'],
+    ['Not registered as an advisor','TradeRakshak™ is NOT a SEBI-registered Investment Advisor or Research Analyst.'],
+    ['Alerts','Every alert or message from the platform includes: "This is not a buy or sell call. It is only for education purpose."'],
+    ['Illustrations','Charts and screens on this website are drawings for illustration, not real prices or results.']]},
+  refund:{t:'Refunds & cancellation', s:[
+    ['Status','This policy will be published together with the approved price list.'],
+    ['Will cover','How to cancel, which payments can be refunded and within what time, how trials end, and how refunds are paid.'],
+    ['Until then','Contact us through the enquiry form with any billing question.']]},
+  cookies:{t:'Cookie policy', s:[
+    ['Necessary','This site stores your cookie choice in your browser so it does not ask again.'],
+    ['Analytics','Off unless you allow it. No analytics service is connected yet; one will be added only after approval and only with your consent.'],
+    ['Change your mind','Use "Cookie settings" at the bottom of any page.']]},
+  grievance:{t:'Grievances', s:[
+    ['How to raise a concern','Use the enquiry form and choose "My account", or sign in and use Help and feedback.'],
+    ['Grievance officer','Name, email and response time will be listed here once confirmed.']]}
+};
+const PAGES = [
+  ['home','Home','Hero, marquee of tools, feature cards, four steps, Strategy Builder preview, audiences, FAQ, demo band.'],
+  ['about','About TradeRakshak','Purpose, what we will not do, six principles, company details placeholder, commitments.'],
+  ['features','Features','Fifteen feature cards with a category filter (also reachable as #features/practice etc.); each card expands to show what it includes and who can use it.'],
+  ['strategy','Strategy Builder','Interactive mini rule editor (runs in the page only), six capability cards, notes on past-data reports and wording.'],
+  ['academy','TradeRakshak Academy','Role switcher (institute admin, facilitator, student) with role cards; why institutes use delayed prices; sample learning path.'],
+  ['pricing','Pricing & Subscription','Three account types with join buttons, comparison table (scrolls sideways on phones), pricing FAQ. No prices invented.'],
+  ['distributor','Distributor Programme','Four-step application, programme cards, note that commission terms are shared only after approval.'],
+  ['contact','Contact Us','Demo, email/phone placeholder and existing-user cards; enquiry form with field checks, character count, consent and a hidden bot field.'],
+  ['legal','Legal pages','Seven documents (terms, privacy, risk, disclaimer, refunds, cookies, grievances) with a side menu and their own addresses (#legal/privacy).'],
+  ['sitemap','Sitemap & specs','This page: sitemap, page specifications, components and integrations.']
+];
+const INTEGRATIONS = [
+  ['Application address (sign in, register, book a demo)','need','The approved address of the TradeRakshak app. Set CONFIG.appUrl. Empty = same site.'],
+  ['Enquiry form delivery','need','An approved HTTPS endpoint with server-side checks and spam protection. Set CONFIG.contactEndpoint.'],
+  ['Newsletter service','need','An approved mailing service with double opt-in and unsubscribe. Set CONFIG.newsletterEndpoint.'],
+  ['Published prices, trial and billing terms','need','Approved price list and refund policy.'],
+  ['Company identity and grievance officer','need','Registered name, address, CIN, support contacts and grievance officer.'],
+  ['Final legal texts','need','Legal and compliance sign-off for all seven documents.'],
+  ['Domain, HTTPS and canonical addresses','need','Domain and certificate; add canonical and og:url tags; split pages into separate files for search engines.'],
+  ['Analytics','need','Only if approved; load it only after cookie consent.'],
+  ['Social media links','need','Official profiles, once approved.'],
+  ['Demo booking and registration','ready','Already built in the app at /book-demo and /register (codes to email and mobile).']
+];
+const COMPONENTS = [
+  ['Header and dropdowns','Sticky header, two dropdown menus (hover on desktop, tap on touch), mobile slide-in menu.'],
+  ['Buttons','Orange (main action), blue (second action), plain, ghost, white; small and full-width sizes.'],
+  ['Cards','Icon, title, text and link; hover lift; expandable feature card.'],
+  ['Chips and pills','Status labels that always pair colour with a word.'],
+  ['Steps','Numbered four-step blocks.'],
+  ['Rule panel','IF / AND / THEN rows used for Strategy Builder illustrations.'],
+  ['FAQ accordion','Keyboard-operable buttons with aria-expanded.'],
+  ['Pricing cards and table','Plan cards plus a comparison table that scrolls sideways.'],
+  ['Forms','Labelled fields, messages next to each field, consent box, hidden bot field, status message.'],
+  ['Cookie banner','Necessary only / choose / accept, re-openable from the footer.'],
+  ['Toast and back-to-top','Brief notices and a return-to-top button.'],
+  ['Legal layout','Side menu and document area with its own addresses.']
+];
+
+/* ── Rendering ────────────────────────────────────────────── */
+function renderFeatures(){
+  const card = (f, full) => `<article class="card hover fcard reveal" data-cat="${f.cat}" id="f-${f.id}">${icon(f.ic, f.c)}<h3>${esc(f.t)}</h3><p>${esc(f.d)}</p>${full ? `<div class="who" aria-label="Available to">${f.who.map(w => `<em>${esc(w)}</em>`).join('')}</div><button type="button" class="link fmore" aria-expanded="false" aria-controls="m-${f.id}">What it includes +</button><div class="more" id="m-${f.id}"><ul>${f.more.map(m => `<li>${esc(m)}</li>`).join('')}</ul>${f.link ? `<a class="link" href="${f.link}">Learn more →</a>` : ''}</div>` : `<a class="link" href="${f.link || '#features'}">Learn more →</a>`}</article>`;
+  $('#featGrid').innerHTML = FEATURES.map(f => card(f, true)).join('');
+  $('#homeFeatures').innerHTML = ['qualified','chart','builder','paper','journal','learning'].map(id => card(FEATURES.find(f => f.id === id), false)).join('');
+  $('#marquee').innerHTML = [...FEATURES, ...FEATURES].map(f => `<span>${esc(f.t)}</span>`).join('');
+}
+function setFilter(cat){
+  if (!$$('#featFilters button').some(b => b.dataset.f === cat)) cat = 'all';
+  $$('#featFilters button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.f === cat)));
+  let n = 0;
+  $$('#featGrid .fcard').forEach(c => { const on = cat === 'all' || c.dataset.cat === cat; c.classList.toggle('hidden', !on); if (on) { n++; c.classList.add('in'); } });
+  $('#featCount').textContent = `${n} features shown`;
+}
+function renderAcademy(role){
+  $$('#acadSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.r === role)));
+  $('#acadGrid').innerHTML = ACADEMY[role].map(([ic,t,d], i) => `<article class="card hover">${icon(ic, ['','o','t'][i % 3])}<h3>${esc(t)}</h3><p>${esc(d)}</p></article>`).join('');
+}
+function renderFaq(){
+  $$('[data-faq]').forEach(box => {
+    box.innerHTML = FAQ[box.dataset.faq].map(([q, a], i) => { const id = `${box.dataset.faq}-${i}`; return `<div class="qa"><h3 style="margin:0"><button type="button" aria-expanded="false" aria-controls="a-${id}" id="q-${id}">${esc(q)}<span class="pm" aria-hidden="true">+</span></button></h3><div class="ans" id="a-${id}" role="region" aria-labelledby="q-${id}"><div><p>${esc(a)}</p></div></div></div>`; }).join('');
+  });
+}
+function renderLegal(key){
+  if (!LEGAL[key]) key = 'terms';
+  $('#legalNav').innerHTML = Object.entries(LEGAL).map(([k, v]) => `<button type="button" data-k="${k}" aria-current="${k === key}">${esc(v.t)}</button>`).join('');
+  const doc = LEGAL[key];
+  $('#legalDoc').innerHTML = `<span class="chip orange">Draft · needs legal sign-off</span><h2 style="margin-top:14px">${esc(doc.t)}</h2>${doc.s.map(([h, p]) => `<h3>${esc(h)}</h3><p>${esc(p)}</p>`).join('')}<div class="callout">TradeRakshak is for education only. It does not give buy or sell advice.</div>`;
+}
+function renderSpecs(){
+  $('#siteTree').innerHTML = PAGES.map(([k, n]) => k === 'legal'
+    ? `<li><a href="#legal">${esc(n)}</a><ul>${Object.entries(LEGAL).map(([lk, lv]) => `<li><a href="#legal/${lk}">${esc(lv.t)}</a></li>`).join('')}</ul></li>`
+    : k === 'features' ? `<li><a href="#features">${esc(n)}</a><ul><li><a href="#strategy">Strategy Builder</a></li><li><a href="#features/practice">Paper trading &amp; journal</a></li><li><a href="#features/fno">Futures &amp; options</a></li></ul></li>`
+    : `<li><a href="#${k}">${esc(n)}</a></li>`).join('') + `<li>External (the app): <span class="muted">Sign in · Register · Book a demo</span></li>`;
+  $('#specList').innerHTML = PAGES.map(([k, n, d]) => `<details><summary>${esc(n)} <span class="muted small">#${k}</span></summary><div class="body"><p><b>Purpose and contents:</b> ${esc(d)}</p><p><b>Rules for every page:</b> unique title; one h1; works by keyboard; no invented figures; no trading recommendations; education line and SEBI disclaimer in the footer; no sideways scrolling except tables.</p></div></details>`).join('');
+  $('#integrations').innerHTML = INTEGRATIONS.map(([n, s, d]) => `<tr><td>${esc(n)}</td><td><span class="pill ${s}">${s === 'ready' ? '✓ Built' : '! Needs approval'}</span></td><td>${esc(d)}</td></tr>`).join('');
+  $('#components').innerHTML = COMPONENTS.map(([t, d]) => `<article class="card"><h3 style="margin-top:0">${esc(t)}</h3><p>${esc(d)}</p></article>`).join('');
+}
+function drawCandles(){
+  // Decorative candles: fixed shapes, not prices.
+  const g = $('#candles'); if (!g) return;
+  const base = [178,170,174,160,156,150,144,148,132,126,130,118,112,104,108,96,90,84,88,74,66,60];
+  let out = '';
+  base.forEach((y, i) => {
+    const x = 14 + i * 23, up = i % 3 !== 1, h = 14 + (i * 7) % 16;
+    const top = up ? y - h : y, col = up ? '#3fd0b0' : '#ff6b6b';
+    out += `<g class="candle" style="animation-delay:${0.05 * i}s"><line x1="${x + 5}" x2="${x + 5}" y1="${top - 8}" y2="${top + h + 8}" stroke="${col}" stroke-width="1.5"/><rect x="${x}" y="${top}" width="10" height="${h}" rx="2" fill="${col}" fill-opacity=".85"/></g>`;
+  });
+  g.innerHTML = out;
+}
+
+/* ── Routing (hash based; one page visible at a time) ───────── */
+const ROUTES = ['home','about','features','strategy','academy','pricing','distributor','contact','legal','sitemap'];
+function route(){
+  let [r, sub] = decodeURIComponent(location.hash.slice(1)).split('/');
+  if (!ROUTES.includes(r)) r = 'home';
+  $$('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + r));
+  const page = $('#page-' + r);
+  document.title = `TradeRakshak™ | ${page.dataset.title}`;
+  $$('.nav [data-route]').forEach(a => a.classList.toggle('active', a.dataset.route === r));
+  $$('.nav .dd').forEach(d => d.classList.toggle('active', d.dataset.group.split(' ').includes(r)));
+  if (r === 'legal') renderLegal(sub);
+  if (r === 'features') setFilter(sub || 'all');
+  closeNav(); closeDropdowns();
+  window.scrollTo({top: 0, behavior: 'instant' in window ? 'instant' : 'auto'});
+  $('#main').focus({preventScroll: true});
+  observeReveals();
+}
+
+/* ── Navigation behaviour ─────────────────────────────────── */
+function closeNav(){ $('#nav').classList.remove('open'); $('#burger').setAttribute('aria-expanded', 'false'); $('#burger').setAttribute('aria-label', 'Open menu'); document.body.style.overflow = ''; }
+function closeDropdowns(except){ $$('.dd').forEach(d => { if (d !== except) { d.classList.remove('open'); $('button', d).setAttribute('aria-expanded', 'false'); } }); }
+$('#burger').addEventListener('click', () => {
+  const open = !$('#nav').classList.contains('open');
+  $('#nav').classList.toggle('open', open);
+  $('#burger').setAttribute('aria-expanded', String(open));
+  $('#burger').setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+  document.body.style.overflow = open ? 'hidden' : '';
+});
+$$('.dd > button').forEach(b => b.addEventListener('click', e => {
+  const dd = b.parentElement, open = !dd.classList.contains('open');
+  closeDropdowns(dd); dd.classList.toggle('open', open); b.setAttribute('aria-expanded', String(open));
+  e.stopPropagation();
+}));
+document.addEventListener('click', e => { if (!e.target.closest('.dd')) closeDropdowns(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeDropdowns(); closeNav(); } });
+window.addEventListener('scroll', () => {
+  $('#header').classList.toggle('scrolled', scrollY > 8);
+  $('#totop').classList.toggle('show', scrollY > 700);
+}, {passive: true});
+$('#totop').addEventListener('click', () => window.scrollTo({top: 0, behavior: 'smooth'}));
+
+/* ── Links into the TradeRakshak app ──────────────────────── */
+const APP_PATHS = {login: '/login', register: '/register', demo: '/book-demo'};
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-app]'); if (!a) return;
+  e.preventDefault();
+  const path = APP_PATHS[a.dataset.app];
+  if (CONFIG.appUrl) {
+    try { const u = new URL(path, CONFIG.appUrl); if (u.protocol !== 'https:') throw 0; location.href = u.href; }
+    catch { toast('The application address in CONFIG is not a valid https address.'); }
+  } else if (location.protocol === 'file:') {
+    toast(`This opens ${path} in the TradeRakshak app once the site is hosted with it, or once CONFIG.appUrl is set.`);
+  } else location.href = path;
+});
+/* Enquiry shortcuts pre-select the topic on the contact form */
+document.addEventListener('click', e => { const a = e.target.closest('[data-enquiry]'); if (a) $('#cfType').value = a.dataset.enquiry === 'Training institute' ? 'Training institute' : a.dataset.enquiry === 'Distributor' ? 'Distributor' : ''; });
+
+/* ── Interactions ─────────────────────────────────────────── */
+$('#featFilters').addEventListener('click', e => { const b = e.target.closest('button'); if (b) history.replaceState(null, '', b.dataset.f === 'all' ? '#features' : '#features/' + b.dataset.f) || setFilter(b.dataset.f); });
+document.addEventListener('click', e => {
+  const b = e.target.closest('.fmore'); if (!b) return;
+  const c = b.closest('.fcard'), open = c.classList.toggle('open');
+  b.setAttribute('aria-expanded', String(open)); b.textContent = open ? 'Hide details −' : 'What it includes +';
+});
+$('#acadSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) renderAcademy(b.dataset.r); });
+document.addEventListener('click', e => {
+  const b = e.target.closest('.qa button'); if (!b) return;
+  const qa = b.closest('.qa'), open = !qa.classList.contains('open');
+  qa.classList.toggle('open', open); b.setAttribute('aria-expanded', String(open));
+});
+$('#legalNav').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { location.hash = '#legal/' + b.dataset.k; setTimeout(() => $('#legalDoc').focus(), 50); } });
+
+/* Strategy Builder mini editor (text only, never evaluates anything) */
+let rules = [{j: '', i: 'RSI (14)', o: 'is above', v: '45', t: 'Daily'}];
+function drawRules(){
+  $('#sbOut').innerHTML = rules.length ? rules.map((r, k) => `${k ? `<div class="joiner">${r.j}</div>` : ''}<div class="rule"><span class="k">IF</span><span class="v">${esc(r.i)}, ${esc(r.t.toLowerCase())}</span><span class="op">${esc(r.o)}</span><span class="v">${esc(r.v)}</span><button type="button" class="btn btn-ghost btn-sm" style="margin-left:auto;min-height:30px;padding:2px 9px" data-del="${k}" aria-label="Remove rule ${k + 1}">✕</button></div>`).join('') + `<div class="rule" style="border-color:var(--blue)"><span class="k">THEN</span><span class="v">List the stocks that match, for study</span></div>` : '<p class="muted">No rules yet. Add one on the left.</p>';
+}
+function addRule(j){ if (rules.length >= 6) { toast('Up to 6 rules in this preview.'); return; } rules.push({j: rules.length ? j : '', i: $('#sbInd').value, o: $('#sbOp').value, v: $('#sbVal').value, t: $('#sbTf').value}); drawRules(); }
+$('#sbAdd').addEventListener('click', () => addRule('AND'));
+$('#sbAddOr').addEventListener('click', () => addRule('OR'));
+$('#sbClear').addEventListener('click', () => { rules = []; drawRules(); });
+$('#sbOut').addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (!b) return; rules.splice(+b.dataset.del, 1); if (rules[0]) rules[0].j = ''; drawRules(); });
+$('#sbCaps').innerHTML = SB_CAPS.map(([ic, t, d], i) => `<article class="card hover reveal">${icon(ic, ['','o','t'][i % 3])}<h3>${esc(t)}</h3><p>${esc(d)}</p></article>`).join('');
+
+/* ── Forms ────────────────────────────────────────────────── */
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const cleanMobile = v => { let d = v.replace(/\D/g, ''); if (d.length === 12 && d.startsWith('91')) d = d.slice(2); if (d.length === 11 && d.startsWith('0')) d = d.slice(1); return d; };
+const CHECKS = {
+  cfName: v => v.trim().length >= 2,
+  cfEmail: v => EMAIL.test(v.trim()),
+  cfMobile: v => /^[6-9]\d{9}$/.test(cleanMobile(v)),
+  cfType: v => !!v,
+  cfMsg: v => v.trim().length >= 10,
+  cfConsent: (v, el) => el.checked
+};
+function checkField(id){ const el = $('#' + id), ok = CHECKS[id](el.value, el); el.closest('.field').classList.toggle('bad', !ok); el.setAttribute('aria-invalid', String(!ok)); return ok; }
+Object.keys(CHECKS).forEach(id => { const el = $('#' + id); el.addEventListener('blur', () => checkField(id)); el.addEventListener('change', () => { if (el.closest('.field').classList.contains('bad')) checkField(id); }); });
+$('#cfMsg').addEventListener('input', e => $('#cfMsgC').textContent = `${e.target.value.length} / 2000`);
+function status(el, kind, text){ el.className = `status show ${kind}`; el.textContent = text; }
+$('#contactForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const form = e.currentTarget, st = $('#cfStatus');
+  const bad = Object.keys(CHECKS).filter(id => !checkField(id));
+  if (bad.length) { status(st, 'err', 'Please correct the marked fields.'); $('#' + bad[0]).focus(); return; }
+  if (form.website.value) return; // bot field filled: drop silently
+  if (!CONFIG.contactEndpoint) { status(st, 'info', 'Your details look right. This preview does not send them yet: the enquiry service still needs approval. Nothing was stored.'); return; }
+  try {
+    const res = await fetch(CONFIG.contactEndpoint, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name: form.name.value.trim(), email: form.email.value.trim(), mobile: cleanMobile(form.mobile.value), type: form.type.value, message: form.message.value.trim()})});
+    if (!res.ok) throw 0;
+    form.reset(); $('#cfMsgC').textContent = '0 / 2000';
+    status(st, 'ok', '✓ Thank you. We have your enquiry and will reply by email.');
+  } catch { status(st, 'err', 'Sorry, your enquiry could not be sent. Please try again later.'); }
+});
+$('#newsForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const st = $('#newsStatus'), email = $('#newsEmail').value.trim();
+  if (!EMAIL.test(email)) { status(st, 'err', 'Enter a valid email address.'); $('#newsEmail').focus(); return; }
+  if (!$('#newsConsent').checked) { status(st, 'err', 'Please tick to agree to receive emails.'); return; }
+  if (!CONFIG.newsletterEndpoint) { status(st, 'info', 'Looks right. The newsletter service still needs approval, so nothing was sent or stored.'); return; }
+  try { const r = await fetch(CONFIG.newsletterEndpoint, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({email})}); if (!r.ok) throw 0; status(st, 'ok', '✓ Please check your inbox to confirm.'); e.target.reset(); }
+  catch { status(st, 'err', 'Could not subscribe right now. Please try again later.'); }
+});
+
+/* ── Cookie consent (stored only in this browser) ─────────── */
+const CK = 'tr-site-consent';
+function readCk(){ try { return JSON.parse(localStorage.getItem(CK)); } catch { return null; } }
+function saveCk(analytics){ try { localStorage.setItem(CK, JSON.stringify({necessary: true, analytics, at: new Date().toISOString()})); } catch {} $('#cookie').classList.remove('show'); toast(analytics ? 'Saved. Analytics allowed (none is connected yet).' : 'Saved. Only necessary storage is used.'); }
+function openCk(){ const c = readCk(); $('#ckAnalytics').checked = !!(c && c.analytics); $('#cookie').classList.add('show'); }
+$('#ckReject').addEventListener('click', () => saveCk(false));
+$('#ckSave').addEventListener('click', () => saveCk($('#ckPrefs').classList.contains('show') ? $('#ckAnalytics').checked : true));
+$('#ckPrefsBtn').addEventListener('click', () => { const open = $('#ckPrefs').classList.toggle('show'); $('#ckPrefsBtn').setAttribute('aria-expanded', String(open)); $('#ckSave').textContent = open ? 'Save choice' : 'Accept all'; });
+$('#cookieOpen').addEventListener('click', openCk);
+if (!readCk()) setTimeout(openCk, 600);
+
+/* ── Toast and reveal ─────────────────────────────────────── */
+let tt; function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 4800); }
+let io;
+function observeReveals(){
+  const els = $$('.page.active .reveal:not(.in)');
+  if (!('IntersectionObserver' in window)) { els.forEach(el => el.classList.add('in')); return; }
+  io = io || new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting) { x.target.classList.add('in'); io.unobserve(x.target); } }), {threshold: .12, rootMargin: '0px 0px -40px 0px'});
+  els.forEach(el => io.observe(el));
+}
+
+/* ── Start ────────────────────────────────────────────────── */
+$('#year').textContent = new Date().getFullYear();
+renderFeatures(); renderFaq(); renderAcademy('institute'); renderSpecs(); drawCandles(); drawRules();
+window.addEventListener('hashchange', route);
+route();
+})();
+</script>
+</body>
+</html>

@@ -383,7 +383,7 @@ public class EnterpriseController {
         _dash.put("totalStrategies", safeCount("SELECT COUNT(*) FROM strategies WHERE status='active'"));
         _dash.put("totalBacktests", safeCount("SELECT COUNT(*) FROM backtests"));
         _dash.put("totalInstitutions", safeCount("SELECT COUNT(*) FROM institutions WHERE status='active'"));
-        _dash.put("unusualAlerts", safeCount("SELECT COUNT(*) FROM unusual_activity WHERE trade_date='" + DateUtil.today() + "'"));
+        _dash.put("unusualAlerts", safeCount("SELECT COUNT(*) FROM unusual_activity WHERE trade_date=?", String.valueOf(DateUtil.today())));
         _dash.put("generatedAt", DateUtil.now());
         return ResponseEntity.ok(ApiResponse.ok(_dash));
     }
@@ -391,19 +391,22 @@ public class EnterpriseController {
     /** An institute admin gets the figures of their institute; anyone else their own. */
     private Map<String, Object> ownReport(User actor, Map<String, Object> out) {
         long institute = actor.getInstitutionId() == null ? -1 : actor.getInstitutionId();
-        String who = "user_id=" + actor.getId();
+        // One ? in "who", filled by whoArg: values are parameters, never part of the SQL text.
+        String who = "user_id=?";
+        Object whoArg = actor.getId();
         if (actor.isInstitutionAdmin()) {
-            who = "user_id IN (SELECT id FROM users WHERE institution_id=" + institute + ")";
+            who = "user_id IN (SELECT id FROM users WHERE institution_id=?)";
+            whoArg = institute;
             out.put("scope", "institute");
-            out.put("totalUsers", safeCount("SELECT COUNT(*) FROM users WHERE institution_id=" + institute));
-            out.put("activeUsers", safeCount("SELECT COUNT(*) FROM users WHERE status='active' AND institution_id=" + institute));
+            out.put("totalUsers", safeCount("SELECT COUNT(*) FROM users WHERE institution_id=?", institute));
+            out.put("activeUsers", safeCount("SELECT COUNT(*) FROM users WHERE status='active' AND institution_id=?", institute));
         } else {
             out.put("scope", "own");
         }
-        out.put("paperTrades", safeCount("SELECT COUNT(*) FROM paper_trades WHERE " + who));
-        out.put("openTrades", safeCount("SELECT COUNT(*) FROM paper_trades WHERE status='open' AND " + who));
-        out.put("journalEntries", safeCount("SELECT COUNT(*) FROM trading_journal WHERE " + who));
-        out.put("ownStrategies", safeCount("SELECT COUNT(*) FROM scanner_strategies WHERE deleted_at IS NULL AND " + who));
+        out.put("paperTrades", safeCount("SELECT COUNT(*) FROM paper_trades WHERE " + who, whoArg));
+        out.put("openTrades", safeCount("SELECT COUNT(*) FROM paper_trades WHERE status='open' AND " + who, whoArg));
+        out.put("journalEntries", safeCount("SELECT COUNT(*) FROM trading_journal WHERE " + who, whoArg));
+        out.put("ownStrategies", safeCount("SELECT COUNT(*) FROM scanner_strategies WHERE deleted_at IS NULL AND " + who, whoArg));
         out.put("generatedAt", DateUtil.now());
         return out;
     }
@@ -606,7 +609,13 @@ public class EnterpriseController {
     }
 
     // ── Helper methods ─────────────────────────────────────────────────────────
-    private long   safeCount(String sql) { try { return ((Number)em.createNativeQuery(sql).getSingleResult()).longValue(); } catch(Exception e){return 0;} }
+    private long   safeCount(String sql, Object... params) {
+        try {
+            jakarta.persistence.Query q = em.createNativeQuery(sql);
+            for (int i = 0; i < params.length; i++) q.setParameter(i + 1, params[i]);
+            return ((Number) q.getSingleResult()).longValue();
+        } catch (Exception e) { return 0; }
+    }
     private double safeSum(String sql)   { try { Object r=em.createNativeQuery(sql).getSingleResult(); return r!=null?((Number)r).doubleValue():0; } catch(Exception e){return 0;} }
 
     // ── Inner request classes ──────────────────────────────────────────────────

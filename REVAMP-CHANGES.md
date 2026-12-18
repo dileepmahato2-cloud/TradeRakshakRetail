@@ -1194,3 +1194,94 @@ not refused locally; on a server in normal mode it is refused.
   no plan end date. The preview showed the exact message. The once-per-candle guard is a database
   constraint, but no post reached it locally.
 - Local access control runs in watching mode (`acl_mode = LOG`), as in phase 2.
+
+## Real trading for company logins only (2026-12-18)
+Asked: remove the real trade option from Retail and Training Institute logins, keep paper trading for them, and keep real trading only for company Employees, Admins and the Super Admin.
+- **Rule, on the server** (`PermissionService`): Real orders (`real_trading.create`), Broker connection (`broker.*`) and Auto Buy & Sell (`auto_trade.*`) can be held only by `SUPER_ADMIN`, `ADMIN` and `STAFF` (Employee). For Retail, Training Institute, Facilitator, Student and Distributor they are refused when a role, login or institute is saved, and ignored if already stored.
+- **Every real-order path** goes through `TradingController.submitRealOrder`, which now refuses a non-company login with `TRADING-REAL-COMPANY` (403) even in watching-only access mode. The Auto Buy & Sell real switch (`realTradingAllowed`) is true only for company logins, and the user admin form refuses a real-trading switch for others (`TRADE-COMPANY-ONLY`).
+- **V121** removes the stored grants from those roles, logins and institute limits and turns off their `real_trading_enabled`. Saved broker details are kept but are no longer reachable or usable for orders. The rollback note explains a manual undo.
+- **Screens**: the Trading page offers only Paper Trading to these logins, and its confirm box says no real money is used. The Broker Connections and Auto Buy & Sell menus disappear with their permissions. On the Permissions screen these rows show "Company logins only" and cannot be ticked for those roles.
+- **Employees (owner's choice, same day)**: V122 gives the Employee role (STAFF) the Trading page, Real orders and Broker connection, so Employees get real trading by default. Auto Buy & Sell stays with Admins. A login-level deny on the Permissions screen still wins. Every real order still passes the pre-trade gate, needs a verified, trading-enabled broker, and stops at the kill switch. Admin keeps its existing grants.
+- **Checked**: 1,083 back-end tests (new `RealTradingCompanyOnlyTest`), the production build, and local start applying V121. By API: Super Admin `realOrders=true`; Student, Retail and Employee `false`; real orders from Student and Retail refused (403); granting Real orders, Broker or Auto Buy & Sell to Retail or Student refused; granting Real orders to an Employee accepted (then restored). No real order was sent from a company login.
+- **Checked after V122**: Employee logins (compliance, sales manager) get `realOrders=true`, broker access and no Auto Buy & Sell. Retail and Student logins are unchanged (`false`, no broker).
+- **START.bat start lock**: the lock was released only after java exited, and closing the window (the normal way to stop) skipped that, so a START within 15 minutes said "Another start is already in progress". It is now released as soon as the app listens on its port. Checked: the lock is gone once the app is up; the file is still CRLF.
+- **Release**: `release/TradeRakshak-11.5-2026-12-18` rebuilt with migrations up to V122.
+
+## SEBI and security audit fixes (2026-12-18)
+Code items from SEBI-SECURITY-AUDIT.md. No Flyway migration; nothing deployed.
+- A1 EDIT service/qsw/QswService.java `alertAccess`: Retail and Distributor logins can no longer post Telegram alerts (live prices in the company's channel need SEBI research-analyst registration). Chart alerts use the same check. Institute logins still post to their own channel on delayed prices.
+- A7 EDIT service/DataLagService.java: institute cut-off = today minus (lag + 1) days, so no shown price is exactly 30 days old. Tests DataLagServiceTest (new aPriceExactlyThirtyDaysOldIsNotServed) and DataViewPriceTest updated.
+- B5 Content-Security-Policy: EDIT config/SecurityConfig.java sends it on every response (scripts from this site only, styles also from Google Fonts, no framing, no plugins); EDIT config/AppProperties.java `DEFAULT_CSP`; EDIT application.yml `app.security.content-security-policy: ${CONTENT_SECURITY_POLICY:}` (empty = the default). NEW frontend/src/assets/js/theme-init.js holds the former inline theme script of index.html; EDIT angular.json `inlineCritical: false`, so the build adds no inline `onload` handler. Checked in a browser with the policy applied: login, home, chart (with live feed) and trading pages load with no CSP refusals.
+- B6 Two-factor: EDIT service/TwoFactorService.java. A Super Admin, Admin or Employee login that can place real orders (`real_trading.create`) or connect a broker (`broker.edit`) must set up two-factor before any other screen opens, whatever *Two-factor for admins and employees* says, and cannot switch it off. Other staff follow the setting as before; Retail, Institute and Student logins are never forced. EDIT security/two-factor.component.ts explains why. NEW test TwoFactorMoneyLoginTest (4). Recovery: backup codes, Accounts › Clear two-factor, or the SQL in DEPLOY.md §8. Seen in the browser: the local Super Admin is sent to the two-factor page after sign-in.
+- B7/B10 EDIT deploy/nginx-traderakshak.conf: request limits per client address (sign-in 30/min burst 30, API 30/s burst 100, answer 429) and no access log for the live-price stream (its token is in the address). `nginx -t` not run (no nginx on this machine).
+- B8 string-built SQL replaced with bound parameters in TradingController, EnterpriseController, DataController, AdminManagementController, SubscriptionAdminController and VolumeBreakoutAutoTradeService. Each new statement was prepared against the local database with the parameter types the app sends.
+- B4 EDIT backend/pom.xml: Spring Boot 3.3.0 → 3.3.13 (last 3.3 patch). Spring Security 6.3 there: `contentSecurityPolicy` is called before `permissionsPolicy`, whose deprecated form returns its own object. Angular is already 18.2.14 (last 18.x); `npm audit --omit=dev` still reports 4 high and 5 moderate that need Angular 19+. Recommended separately: Spring Boot 3.5.x and Angular 20+.
+- DOCS: SEBI-SECURITY-AUDIT.md marks each item fixed or open; deploy/DEPLOY.md §6 (nginx limits, CSP setting, close 8080) and §8 (two-factor and recovery, the 30-day boundary, no Retail alerts).
+- Checked: `mvnw test` 1,089 run, 0 failures (Spring Boot 3.3.13); `ng build --configuration production` passes. The browser check served the new build with the same policy from a small test server in front of the running 8080 app; the 8080 app itself was not redeployed, so the header as sent by Spring was not seen live.
+- Still open (server or legal): B1 HTTPS, B2 close 8080 and restrict SSH, B3 switch access control to refusing, B9 server secrets, B11 operations, A2–A6.
+
+## Registration with OTP for Retail and Distributor, and demo booking (2026-12-18)
+Asked: replace the sign-in page registration with a short form verified by codes, Retail and Distributor only, and keep (rebuild) demo booking.
+- **Register (sign-in page > Register, `/register`).** Step 1 "I am a": Retail or Distributor (no Training Institute: institutes join by enquiry or onboarding). Step 2: full name, email, Indian mobile, the ticked declaration "I declare that I am 18 years of age or older." and the terms and privacy notice. Nothing else. Each field is checked on leaving it and on submit, with the message next to it; an unticked declaration says "You must be 18 or older to register." The old under-18 / parental-consent path and the PAN form are gone (`POST /api/auth/register` refuses with `REG-OLD`). A distributor's `?ref=` link is still carried through silently.
+- **Codes** (`OtpService`): one 6-digit code to the email and one to the mobile; 10 minutes, single use, kept only as a keyed hash, 5 wrong tries then start again, a new code after 30 seconds and at most 3 more an hour. Limits per email, mobile, device and address (5/5/5/20 attempts a day) and a simple sum check with a hidden field (`BotCheck`). Messages for a wrong, expired or used-up code and too many tries. An email or mobile that already has an account gets the same neutral answer and no code; the owner is emailed that someone tried.
+- **After both codes:** the user ID is chosen (RT-xxxxxx or DS-xxxxxx), the user sets a password (8+, upper, lower, number, strength bar, show/hide) and only then is the account created. Sign-in now accepts the user ID, the email or the mobile. Retail is Active at once and gets the ID by email and SMS. Distributor is Pending with reference REG-xxxxxx; Super Admins get a bell; it appears in **Administration > Registrations** with a count in the menu; approve or reject (reason required). The applicant is told by bell, email and SMS; a rejected one sees the reason when signing in.
+- **Book a demo (`/book-demo`):** name, email, mobile, Online or In person, and a free slot (next 14 days, Monday to Saturday, 10:00, 12:00, 15:00, 17:00 India time; taken slots hidden). Confirmed after a code to the email or the mobile; a unique index makes a double booking impossible. Confirmation shows the reference (DEMO-xxxxxx), sends an email and SMS, and offers a calendar file (.ics). Manage booking moves or cancels it with the reference and a new code. Reminders one day and one hour before (scheduled job every 5 minutes).
+- **Administration > Enquiries and demos:** Super Admin and Admins see every demo, assign it to an employee (bell to them), set Requested / Confirmed / Completed / No-show / Cancelled and add an outcome note; an employee sees only demos assigned to them. Every change and the full history are in the audit log.
+- **Demo mode** (`OTP_DEMO`, on by default): nothing is sent; codes and messages go to the existing Outbox marked DEMO and a labelled "Demo OTP" note shows on screen. Turn it off for production (DEPLOY.md). Outside demo mode codes are never stored, logged or shown.
+- **Privacy and rules:** a short note under each form says why email and mobile are asked and that nothing else is collected; "TradeRakshak is for education only. It does not give buy or sell advice." under both forms; no other message uses those words. Registrations, verifications, approvals, rejections and demo changes are in the audit log; the declaration is in the consent log.
+- **Files:** V124 (+ rollback); `service/registration/` (OtpService, BotCheck, PreAccountMessages, RegistrationService, DemoBookingService); SignupController, RegistrationDeskController; `AuthService` (sign-in by mobile, pending/rejected messages, old register closed); `NotificationDeliveryService.sendDirect`; Angular `auth/register`, `auth/demo/book-demo`, `registration-desk/*`, login page buttons, menu count; access files; `RegistrationRulesTest`; `tools/registration-e2e.mjs` and its cleanup SQL.
+- **Fixed during testing:** a wrong code is now counted even though the request is refused (the count was rolled back with the refusal, so the 5-try limit never triggered); a taken slot raises its own error (409 `DEMO-TAKEN`) so nothing half-done is saved; the demos desk crashed when no filter was given; the desk addresses moved from `/api/admin/...` to `/api/registration-desk` and `/api/demo-desk`, because `/api/admin` is open only to admin roles and an Employee could never reach their assigned demos; `/book-demo` showed inside the signed-in frame and its day strip pushed the page sideways; the Registrations cards now show Approved and Rejected counts; the two form checkboxes are linked to their text by id. The cleanup SQL no longer touches the audit log, which cannot be deleted from.
+- **Tested (18 Dec, throwaway database `traderakshak_regtest` on port 8091, demo mode):** `tools/registration-e2e.mjs` 77/77: options, every field error, unticked declaration, valid Retail with sign-in by ID, email and mobile, wrong / expired / reused code, the 5-try limit, the 30-second wait and the 3-an-hour resend limit, already-used email and mobile (neutral answer, owner told), Distributor approve and reject (reason shown at sign-in), bells and the menu count, demo booking, a double booking of one slot, reschedule, cancel, reminders, the Super Admin desk, an Employee seeing only assigned demos, the audit rows. In the browser at 1366 px and 375 px: login, Register (Retail through to sign-in), Book a demo, both desks. Backend 1108 tests pass (one Insights test needs `tools/insights-sample.sql` beside the build); `ng build --configuration production` passes.
+- **Not tested:** real email and SMS delivery (demo mode only, no SMTP or MSG91 keys here); the production server.
+- **Deployed locally (18 Dec, 12:46):** 8080 rebuilt by START.bat; database backed up first, then V123 and V124 applied.
+- **Sign-in with an unexpected field** (for example `username` instead of `email`) returned SYS-500 because an unreadable request body was not handled; `GlobalExceptionHandler` now answers 400 `VAL-002` naming the field.
+
+## Application Insights (2026-12-18)
+
+New menu **Administration > Application Insights** (`/insights`, migration **V123**). Nothing else changed in behaviour,
+except one new audit row when a forbidden word is refused (below).
+
+- **Users:** headline cards for Total, Active and Inactive users; one card per category (Retail, Distributor,
+  Institute with its Admins, Facilitators and Students, Employees, Super Admins) with status counts (Active, Pending,
+  Locked, Inactive, Suspended, Deleted, each with its icon and word); new this week and month, new in the chosen dates,
+  signed in in the last 7 and 30 days, never signed in; a trend line of users over time (click a point to list them).
+  Filters: from/to dates, "view a past date" (users as they were that day), institute, category, status.
+- **Every number is a button.** It opens a side panel with a breadcrumb (Insights › Users › Retail › Locked) and Back,
+  10 rows a page, search, sorting, column show/hide and CSV export. The count and the list are built from the same
+  FROM and WHERE (`InsightCatalog`), so they cannot disagree; `InsightsCountMatchesListTest` checks every number for
+  four kinds of viewer against the local database. A user row opens the user's details: profile, status, institute,
+  last sign-in, features used, sign-ins, reported issues and feedback with their replies, audit history.
+- **Risks** in seven segments (accounts, institutes, Retail and Distributor, access control, alerts and data,
+  compliance, security) plus demos not confirmed within a day: count, Low/Medium/High (icon and word), since when,
+  owner and next step. The Super Admin edits the rules and levels on the Settings tab (audited, `INSIGHT_RULE_SAVED`).
+  Under-18 users without parental consent shows **Not recorded**: no date of birth or consent is collected anywhere,
+  so it is never counted as 0.
+- **Help and feedback:** open issues, new today, overdue, average first reply and resolution time, average rating,
+  counts by screen, institute and status. A row opens the thread; replies and staff notes go through the existing
+  support desk (`SupportDeskService.comment`), which sends the bell and outbox notice; staff notes are never shown to
+  users. Assigning, status, priority and merging stay on the Issue and Feedback desks. A **Help and feedback** button
+  in the header links every role to Report an issue, Give feedback and My requests.
+- **Usage:** features most and least used with a bar per day, sign-ins by day and hour, laptop vs mobile, Telegram
+  posts sent and failed by institute.
+- **Enquiries, demos and distributors:** enquiries new and converted with the percentage; demo bookings (from V124)
+  by status with rates, the next 7 days, not confirmed after a day, by mode, by employee, per day, and bookings
+  followed by a registration with the same email or mobile; a booking opens its track (its audit rows in time order);
+  referred users and sales per distributor.
+- **Who sees what (decided on the server for every number, list, export and link):** Super Admin everything; Admin
+  everything, or the institutes on their list; Employee only the sections granted to them, the platform's own logins
+  plus listed institutes, and only the demos assigned to them; Institute Admin their own institute; Facilitator their
+  mapped students; Student, Retail and Distributor nothing (edited addresses and ids answer "Not found").
+- **Privacy:** lists mask email (`dxxx@domain`) and mobile (`98xxxxx210`); without "open user details" names show as
+  initials. Full values only in the user detail view. Opening a user (`INSIGHTS_USER_OPEN`), a demo and every export
+  (`INSIGHTS_EXPORT`) is in the audit log. CSV cells cannot start a formula.
+- **Forbidden words:** when Chart or Qualified Stocks refuses a word, one `WORDS_REJECTED` audit row is written for
+  the login (the text itself is not stored). The refusal message is unchanged.
+- **Sample data for testing:** `tools/insights-sample.sql` (216 users, 36 issues with replies, 24 feedback, sign-ins,
+  Telegram posts, enquiries, referrals, commissions, uploads, demos) and `tools/insights-sample-cleanup.sql`.
+  Local only, never on the server. No audit rows are faked (the audit log cannot be deleted from), so feature
+  usage and security counts are real activity. `tools/insights-roles-check.js` signs in as each role and checks
+  the refusals.
+- **Browser check fixes:** list and CSV times show as `2026-12-18 14:05` (India time) instead of milliseconds;
+  clickable cards keep the card look; day bars show every day of the chosen dates (zero days drawn flat, up to
+  62 days); the header Help button shows its words only on wide screens so the header fits a 1024 px laptop;
+  sample replies and resolve times never fall in the future.

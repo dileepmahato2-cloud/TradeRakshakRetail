@@ -59,7 +59,7 @@ is missing.
 6. Watch the start: `journalctl -u traderakshak -f`. Expect
    `Successfully applied N migrations ... now at version v120`.
 
-Migrations this release may apply (V81 to V120, whichever the server lacks):
+Migrations this release may apply (V81 to V124, whichever the server lacks):
 access control and roles (V81-V88), the 30-day data lag (V89-V90), sector snapshot (V91),
 accounts, ceiling and MFA (V92), generic broker (V93), Strategy Builder v2 (V94, undo script in
 `db/rollback/postgresql/V94__strategy_builder_v2_down.sql`), support desk and notifications (V95),
@@ -68,9 +68,9 @@ Market Intelligence menu (V100), Admins grant access (V101), and two tables no e
 created: `student_fee_payments` (V95.1, runs before V96) and `dhan_symbol_overrides` (V102),
 the Home menu (V103), trading kill switch (V104), notification preferences and email queue (V105),
 market-data backups (V106), white-label switch and staff institute lists (V107) and support
-known problems (V108), and the daily store of traded far-month stock options (V109), Telegram alerts (V110) and the Data Warehouse backup schedule (V111, all three schedules off) and the removal of the old Strategy Builder (V112: deletes its switch and the Strategy Tester menu entry, no data), the Qualified Stocks upload, strategies and per-institute Telegram channels (V113, live Telegram sending off; undo script in `db/rollback/postgresql/V113__qualified_stocks_workbench_down.sql`) and a demo flag on Telegram posts (V114: marks every earlier Telegram post as demo, because none of them was really sent) and two counts on Qualified Stocks runs (V115: stocks skipped for missing data, and stocks with no earlier value for "crosses"; earlier runs show 0), the Chart menu with its watchlist and permissions (V116; undo script in `db/rollback/postgresql/V116__chart_down.sql`) and Telegram posting once in demo and once for real (V117: a demo copy no longer blocks the real post) and saved Chart layouts and drawings (V118: two new tables; undo script in `db/rollback/postgresql/V118__chart_layouts_drawings_down.sql`), saved builder indicators (V119: one new table; undo script in `db/rollback/postgresql/V119__chart_custom_indicator_down.sql`) and Chart marker rules and their Telegram alerts (V120: three new tables and a trigger that removes a deleted rule's alerts; undo script in `db/rollback/postgresql/V120__chart_markers_alerts_down.sql`). V104-V120 only add
+known problems (V108), and the daily store of traded far-month stock options (V109), Telegram alerts (V110) and the Data Warehouse backup schedule (V111, all three schedules off) and the removal of the old Strategy Builder (V112: deletes its switch and the Strategy Tester menu entry, no data), the Qualified Stocks upload, strategies and per-institute Telegram channels (V113, live Telegram sending off; undo script in `db/rollback/postgresql/V113__qualified_stocks_workbench_down.sql`) and a demo flag on Telegram posts (V114: marks every earlier Telegram post as demo, because none of them was really sent) and two counts on Qualified Stocks runs (V115: stocks skipped for missing data, and stocks with no earlier value for "crosses"; earlier runs show 0), the Chart menu with its watchlist and permissions (V116; undo script in `db/rollback/postgresql/V116__chart_down.sql`) and Telegram posting once in demo and once for real (V117: a demo copy no longer blocks the real post) and saved Chart layouts and drawings (V118: two new tables; undo script in `db/rollback/postgresql/V118__chart_layouts_drawings_down.sql`), saved builder indicators (V119: one new table; undo script in `db/rollback/postgresql/V119__chart_custom_indicator_down.sql`) and Chart marker rules and their Telegram alerts (V120: three new tables and a trigger that removes a deleted rule's alerts; undo script in `db/rollback/postgresql/V120__chart_markers_alerts_down.sql`) and real trading for company logins only (V121: removes Real orders, Broker connection and Auto Buy & Sell from Retail, Training Institute, Facilitator, Student and Distributor roles, logins and institute limits, and turns off their real-trading switch; they keep paper trading) and real trading for Employees (V122: gives the Employee role the Trading page, Real orders and Broker connection; Auto Buy & Sell stays with Admins; undo script in `db/rollback/postgresql/V122__employee_real_trading_down.sql`). V104-V120 only add
 tables, columns and permissions; no existing row is changed except that V107 switches white label on for the platform
-and for institutes that already have a brand, and V109 renames the "F&O Volume Sell" menu to "F&O Volume".
+and for institutes that already have a brand, and V109 renames the "F&O Volume Sell" menu to "F&O Volume". V121 deletes grants as described above; saved broker details are kept.
 
 ### If a start stopped at V96 with `relation "student_fee_payments" does not exist`
 
@@ -108,6 +108,15 @@ sudo nginx -t && sudo systemctl reload nginx
 Edit `server_name` and the certificate paths first. The live-price stream needs the
 `proxy_buffering off` block in that file; without it prices stop updating.
 
+The file also limits requests per client address (sign-in 30 a minute, the API 30 a second, with bursts;
+over the limit the answer is 429) and keeps the live-price stream out of the access log, because its
+sign-in token is in the address. Then close port 8080 to the internet (AWS security group: only 80 and
+443 open to everyone, 22 to your own address), so nobody can go around nginx.
+
+The app sends a Content-Security-Policy on every response. If a page shows a blank area and the browser
+console says "Refused to load ... Content Security Policy", set `CONTENT_SECURITY_POLICY` in
+`/etc/traderakshak.env` (the default is in `AppProperties.Security.DEFAULT_CSP`); do not add a second one in nginx.
+
 ## 7. Checks after start
 
 | Check | Expect |
@@ -135,15 +144,17 @@ Edit `server_name` and the certificate paths first. The live-price stream needs 
 
 ## 8. Settings to make in the app after the first start
 
-- **Data lag:** Super Admin › Data Lag. Institute lag is 30 days (values below 30 are refused).
+- **Data lag:** Super Admin › Data Lag. Institute lag is 30 days (values below 30 are refused). Since 18 Dec 2026 a price exactly 30 days old is no longer shown either (the cut-off is one day further back), so every institute price is more than 30 days old.
+- **Two-factor:** company logins that can place real orders or connect a broker (the Super Admin, Admins and Employees by default) must set up two-factor at their next sign-in; other screens stay closed until they do, whatever *Two-factor for admins and employees* says. Keep the backup codes. A lost phone: another Super Admin or Admin clears it under Accounts › Clear two-factor. If the only Super Admin loses both phone and backup codes, on the server run `sudo -u postgres psql traderakshak -c "DELETE FROM mfa_settings WHERE user_id = (SELECT id FROM users WHERE email = 'superadmin@your-domain.in');"` and sign in again to set it up anew.
+- **Telegram alerts for Retail and Distributor logins** are refused since 18 Dec 2026: they would name stocks on live prices in the company's channel (SEBI circular of 8 May 2026). Institute logins still post to their institute channel on 30-day-delayed prices.
 - **Access control:** Permissions screen. It starts in *watching* mode (refusals are recorded,
   not enforced). Switch to refusing once the refusal list looks right.
 - **White label:** set `white_label.platform_domain` before issuing institute sub-domains.
 - **Strategy Builder** is always the new one since V112 (the old scanner, canvas and Strategy Tester are removed). Install Node 20 before upgrading, or its backtests cannot run.
-- **Telegram:** posts stay in the outbox (demo) until the Super Admin presses *Switch live sending on* in Telegram alerts. Before that, check the server can reach Telegram: `curl -sI https://api.telegram.org | head -1` must print an HTTP line. Each institute that wants strategy alerts needs its own bot token and chat ID in *Institute channels* on the same screen; Retail alerts use the platform channel.
+- **Telegram:** posts stay in the outbox (demo) until the Super Admin presses *Switch live sending on* in Telegram alerts. Before that, check the server can reach Telegram: `curl -sI https://api.telegram.org | head -1` must print an HTTP line. Each institute that wants strategy alerts needs its own bot token and chat ID in *Institute channels* on the same screen. Retail and Distributor logins get no strategy or chart alerts (see above); the platform channel carries the platform's own posts only.
 - **Plan end dates:** a strategy alert is posted only while the owner's plan runs (Retail and Distributor: `users.plan_expiry`; institute logins: the institute's `subscription_expiry`, else `plan_expiry`). A login with no end date on record gets no alerts, and the screen says so. A date with no time ends at 23:59 IST.
 - **Upload size:** Qualified Stocks files are capped at 1 MB and 10,000 rows. The cap is in the module itself (`QswFile.MAX_BYTES`), so raising `MAX_FILE_SIZE_MB` alone does not allow bigger files there.
-- **Trading:** real orders stay off (`real_trading.create` is admin-only; live trading flag off).
+- **Trading:** real orders are for company logins only (Super Admin, Admin, Employee; V121/V122), behind the live trading flag and the pre-trade gate.
 - **Distributor income:** no TDS rate is seeded; enter the section, rates and threshold your tax adviser confirms.
   Payments now book income automatically when the payer signed up with a referral code.
 - **Email:** set SMTP (Settings screen, or `SMTP_*` in `/etc/traderakshak.env`). Until then
@@ -179,3 +190,35 @@ The Telegram alerts page has two states. **Demo** (the default) stores every pos
 6. From the server, check it can reach Telegram: `curl -sI https://api.telegram.org | head -1` must print an HTTP status line. If it hangs, open outbound HTTPS (port 443) in the AWS security group / network ACL.
 
 A list already posted in demo mode is still posted for real once live sending is on (V117). Two real posts of the same list are still refused.
+
+## Application Insights (V123)
+- **V123** adds the menu Administration > Application Insights (`/insights`), the permissions
+  `insights.view`, `insights.export`, `insights_user.view` (open user details), `insights_reply.edit` and one
+  per section (`insights_users`, `insights_risks`, `insights_support`, `insights_usage`, `insights_sales`
+  `.view`). Admins get all of them; Institute Admins all but the sales section; Facilitators view, user
+  details and four sections. Employees get none until the Super Admin grants them on the Permissions screen.
+- It adds the table `insight_risk_rule` (30 editable risk rules; only the Super Admin edits them) and the
+  function `insight_ts(text)`, which reads the old text date columns as India time (and gives NULL for junk).
+  No existing data changes. Undo script: `db/rollback/postgresql/V123__application_insights_down.sql`.
+- **Never run `tools/insights-sample.sql` on the server.** It is sample data for local testing only
+  (remove it with `tools/insights-sample-cleanup.sql`).
+
+## Registration with codes and demo booking (V124)
+- **V124** adds the tables `reg_attempt`, `otp_code`, `demo_booking` and `demo_booking_draft`, the
+  permissions `registrations.*` and `demo_desk.*` (Admins get all four; Employees get `demo_desk.view`,
+  which shows only the demos assigned to them) and two menu items, Registrations and Enquiries and demos.
+  It also lets an Outbox row have no user, for messages sent before an account exists. Undo script:
+  `db/rollback/postgresql/V124__registration_otp_demo_booking_down.sql`. V124 needs V123 first.
+- **Demo mode for codes: `OTP_DEMO`.** On by default: no email or SMS is sent, and every code and
+  message goes to the Outbox marked DEMO and appears in a "Demo OTP" note on screen. **Before real
+  users register, set `OTP_DEMO=false`** in the service environment (or `traderakshak.otp.demo: false`),
+  after the SMTP and SMS (`msg91_api_key`) settings are filled in. With it off, codes are sent and never
+  stored or shown; if email or SMS is not set up, registration answers "Codes cannot be sent right now".
+- **The Register button** shows only when Settings > `auth.self_registration` is on (unchanged switch).
+  Book a demo is always on the sign-in page.
+- **Behind nginx** keep `X-Forwarded-For` set by nginx (the config here does); the per-address limits on
+  the register, code and demo forms use it.
+- The old one-step PAN registration (`POST /api/auth/register`) now refuses with `REG-OLD`.
+- **Two-factor first:** the Super Admin and any Admin or Employee holding real trading or broker editing
+  must set up two-factor before the Registrations and Enquiries and demos screens (and every other
+  non-sign-in screen) open for them. This is the security-audit rule, not new here.

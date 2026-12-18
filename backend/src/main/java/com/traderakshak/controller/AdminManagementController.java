@@ -52,9 +52,16 @@ public class AdminManagementController {
      * Limits a read to what this login may manage: everyone for an operator, one institute
      * otherwise. Only ever a number, so it is safe inside the statement; -1 matches nothing.
      */
+    /** The rows this login may see: everything for operators, otherwise one institute. Pair it with scopeArgs(actor). */
     private static String scope(User actor, String column) {
         if (AccessGuard.operator(actor)) return "1=1";
-        return column + "=" + (actor == null || actor.getInstitutionId() == null ? -1L : actor.getInstitutionId());
+        return column + "=?";
+    }
+
+    /** The value for scope()'s ?, as a parameter: never part of the SQL text. */
+    private static Object[] scopeArgs(User actor) {
+        if (AccessGuard.operator(actor)) return new Object[0];
+        return new Object[] { actor == null || actor.getInstitutionId() == null ? -1L : actor.getInstitutionId() };
     }
 
     @GetMapping("/users/dashboard")
@@ -62,14 +69,14 @@ public class AdminManagementController {
         Map<String, Object> data = new LinkedHashMap<>();
         String mine = scope(actor, "institution_id");
         data.put("summary", Map.of(
-            "totalUsers", count("SELECT COUNT(*) FROM users WHERE " + mine),
-            "activeUsers", count("SELECT COUNT(*) FROM users WHERE status='active' AND " + mine),
-            "inactiveUsers", count("SELECT COUNT(*) FROM users WHERE status<>'active' AND " + mine),
-            "realTradingEnabled", count("SELECT COUNT(*) FROM user_trading_permissions WHERE real_trading_enabled=1 AND " + mine)
+            "totalUsers", count("SELECT COUNT(*) FROM users WHERE " + mine, scopeArgs(actor)),
+            "activeUsers", count("SELECT COUNT(*) FROM users WHERE status='active' AND " + mine, scopeArgs(actor)),
+            "inactiveUsers", count("SELECT COUNT(*) FROM users WHERE status<>'active' AND " + mine, scopeArgs(actor)),
+            "realTradingEnabled", count("SELECT COUNT(*) FROM user_trading_permissions WHERE real_trading_enabled=1 AND " + mine, scopeArgs(actor))
         ));
         data.put("users", users(actor));
-        data.put("institutions", simpleList("SELECT id,name,status FROM institutions WHERE " + scope(actor, "id") + " ORDER BY name LIMIT 200", "id", "name", "status"));
-        data.put("brokers", simpleList("SELECT id,broker_label,broker_name FROM broker_credentials WHERE " + mine + " ORDER BY broker_label LIMIT 200", "id", "label", "name"));
+        data.put("institutions", listBound("SELECT id,name,status FROM institutions WHERE " + scope(actor, "id") + " ORDER BY name LIMIT 200", scopeArgs(actor), "id", "name", "status"));
+        data.put("brokers", listBound("SELECT id,broker_label,broker_name FROM broker_credentials WHERE " + mine + " ORDER BY broker_label LIMIT 200", scopeArgs(actor), "id", "label", "name"));
         data.put("roles", List.of("super_admin", "platform_admin", "admin", "institution_admin", "trainer", "user", "level_1", "level_2", "level_3", "paid_subscriber", "free_trial")
             .stream().filter(r -> AccessGuard.mayAssign(actor, r)).toList());
         data.put("plans", List.of("Free Trial", "Starter", "Pro", "Elite", "Institutional"));
@@ -250,9 +257,9 @@ public class AdminManagementController {
 
     @SuppressWarnings("unchecked")
     private List<Map<String, Object>> users(User actor) {
-        List<Object[]> rows = em.createNativeQuery(
+        List<Object[]> rows = bound(
             "SELECT u.id,u.tr_user_id,u.name,u.email,u.mobile,u.role,u.user_type,u.level,u.plan,u.status,u.plan_expiry,u.segments,u.institution_id,COALESCE(i.name,''),u.last_login,u.login_count,COALESCE(tp.paper_trading_enabled,1),COALESCE(tp.real_trading_enabled,0),COALESCE(tp.max_order_value,0) " +
-            "FROM users u LEFT JOIN institutions i ON i.id=u.institution_id LEFT JOIN user_trading_permissions tp ON tp.user_id=u.id WHERE " + scope(actor, "u.institution_id") + " ORDER BY u.id DESC LIMIT 500")
+            "FROM users u LEFT JOIN institutions i ON i.id=u.institution_id LEFT JOIN user_trading_permissions tp ON tp.user_id=u.id WHERE " + scope(actor, "u.institution_id") + " ORDER BY u.id DESC LIMIT 500", scopeArgs(actor))
             .getResultList();
         List<Map<String, Object>> list = new ArrayList<>();
         for (Object[] r : rows) {
@@ -265,8 +272,10 @@ public class AdminManagementController {
     }
 
     @SuppressWarnings("unchecked")
-    private List<Map<String, Object>> list(String sql, String... keys) {
-        List<Object[]> rows = em.createNativeQuery(sql).getResultList();
+    private List<Map<String, Object>> list(String sql, String... keys) { return listBound(sql, new Object[0], keys); }
+
+    private List<Map<String, Object>> listBound(String sql, Object[] params, String... keys) {
+        List<Object[]> rows = bound(sql, params).getResultList();
         List<Map<String, Object>> list = new ArrayList<>();
         for (Object[] r : rows) {
             Map<String, Object> m = new LinkedHashMap<>();
@@ -279,12 +288,18 @@ public class AdminManagementController {
     private List<Map<String, Object>> simpleList(String sql, String... keys) { return list(sql, keys); }
 
     private List<Map<String, Object>> auditRows(User actor) {
-        return list("SELECT action,COALESCE(CAST(detail AS text),''),to_char(at AT TIME ZONE 'Asia/Kolkata','YYYY-MM-DD HH24:MI:SS') FROM audit_log "
-            + "WHERE target_type='USER' AND " + scope(actor, "institution_id") + " ORDER BY id DESC LIMIT 50", "activityType", "details", "createdAt");
+        return listBound("SELECT action,COALESCE(CAST(detail AS text),''),to_char(at AT TIME ZONE 'Asia/Kolkata','YYYY-MM-DD HH24:MI:SS') FROM audit_log "
+            + "WHERE target_type='USER' AND " + scope(actor, "institution_id") + " ORDER BY id DESC LIMIT 50", scopeArgs(actor), "activityType", "details", "createdAt");
     }
 
     private void saveTradingPermission(Long userId, Long institutionId, Map<String, Object> req, User actor) {
         if (userId == null) return;
+        // Real trading is for company logins only (Super Admin, Admin, Employee); other logins paper trade.
+        if (bool(req.get("realTrading"))) {
+            Object role = em.createNativeQuery("SELECT role_code FROM users WHERE id = ?1").setParameter(1, userId).getResultList().stream().findFirst().orElse(null);
+            if (role == null || !com.traderakshak.security.PermissionService.realTradingRole(String.valueOf(role)))
+                throw new TradeRakshakException("TRADE-COMPANY-ONLY", "Real trading is for company logins only (Super Admin, Admin, Employee). This login keeps paper trading.");
+        }
         int updated = em.createNativeQuery("UPDATE user_trading_permissions SET institution_id=?,paper_trading_enabled=?,real_trading_enabled=?,max_order_value=?,max_daily_order_value=?,allowed_segments=?,broker_ids=?,updated_by=?,updated_at=? WHERE user_id=?")
             .setParameter(1, institutionId).setParameter(2, bool(req.get("paperTrading")) ? 1 : 0).setParameter(3, bool(req.get("realTrading")) ? 1 : 0)
             .setParameter(4, dbl(req.get("maxOrderValue"), 0)).setParameter(5, dbl(req.get("maxDailyOrderValue"), 0))
@@ -299,7 +314,7 @@ public class AdminManagementController {
     }
 
     private void audit(User actor, Long targetUserId, String type, Object details) {
-        Object[] t = targetUserId == null ? null : (Object[]) single("SELECT name,institution_id FROM users WHERE id=" + targetUserId);
+        Object[] t = targetUserId == null ? null : (Object[]) single("SELECT name,institution_id FROM users WHERE id=?", targetUserId);
         auditLog.record(actor, type, "USER", targetUserId, t == null ? null : String.valueOf(t[0]), t == null ? null : lng(t[1]), details);
     }
 

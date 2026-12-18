@@ -123,6 +123,21 @@ GET     /api/tracker/intel/export                          lagged market_intel_e
 
 # Phase 3: second sign-in step, own two-factor, Institute Admin grants to own people (no market data)
 POST    /api/auth/mfa/verify                               none
+GET     /api/auth/signup/options                           none
+GET     /api/auth/challenge                                none
+POST    /api/auth/signup/start                             none
+POST    /api/auth/signup/resend                            none
+POST    /api/auth/signup/verify                            none
+POST    /api/auth/signup/complete                          none
+GET     /api/auth/demo/slots                               none
+POST    /api/auth/demo/start                               none
+POST    /api/auth/demo/resend                              none
+POST    /api/auth/demo/confirm                             none
+POST    /api/auth/demo/manage/start                        none
+POST    /api/auth/demo/manage/verify                       none
+POST    /api/auth/demo/manage/reschedule                   none
+POST    /api/auth/demo/manage/cancel                       none
+GET     /api/registration-desk/pending-count             none
 GET     /api/security/two-factor                           none
 POST    /api/security/two-factor/setup                     none
 POST    /api/security/two-factor/confirm                   none
@@ -342,3 +357,16 @@ GET     /api/qualified-stocks/workbench/runs/{id}           none
 GET     /api/qualified-stocks/workbench/runs/{id}/export    none
 GET     /api/qualified-stocks/workbench/runs/{id}/telegram-preview none
 GET     /api/qualified-stocks/workbench/posts               none
+
+# Application Insights: counts and lists of accounts, issues and usage; no market prices.
+GET     /api/insights/me                                   none
+GET     /api/insights/summary                              none
+GET     /api/insights/risks                                none
+GET     /api/insights/rules                                none
+GET     /api/insights/support                              none
+GET     /api/insights/usage                                none
+GET     /api/insights/list                                 none
+GET     /api/insights/export                               none
+GET     /api/insights/user/{id}                            none
+GET     /api/insights/thread/{kind}/{id}                   none
+POST    /api/insights/thread/{kind}/{id}/reply             none

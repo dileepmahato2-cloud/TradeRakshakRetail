@@ -201,7 +201,7 @@ import { MyKillSwitchComponent } from '../kill-switch/my-kill-switch.component';
     <div class="confirm">
       <div class="dialog">
         <div class="panel-title">Confirm {{ order.side }} Order</div>
-        <p class="subtle">Review this order before placing it. Real Trading can use real money when broker setup allows it.</p>
+        <p class="subtle">Review this order before placing it. {{ realOrders ? 'Real Trading can use real money when broker setup allows it.' : 'This is a paper order: no real money is used.' }}</p>
         <div class="calc" style="margin:12px 0">
           <div><span class="subtle">Mode</span><strong>{{ order.mode }}</strong></div>
           <div><span class="subtle">Symbol</span><strong>{{ order.symbol }}</strong></div>

@@ -61,6 +61,16 @@ public class GlobalExceptionHandler {
         return ResponseEntity.badRequest().body(body);
     }
 
+    /** A body that is not valid JSON, or has a field this request does not take, is the caller's mistake (400), not a server fault. */
+    @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+    public ResponseEntity<Map<String, Object>> handleUnreadable(org.springframework.http.converter.HttpMessageNotReadableException ex) {
+        Throwable c = ex.getMostSpecificCause();
+        String msg = c instanceof com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException u
+            ? "The request has a field this form does not take: " + u.getPropertyName() + "."
+            : "The request could not be read. Please check what was sent.";
+        return ResponseEntity.badRequest().body(baseError("VAL-002", msg));
+    }
+
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<Map<String, Object>> handleMaxUpload(MaxUploadSizeExceededException ex) {
         return error(HttpStatus.PAYLOAD_TOO_LARGE, "UPL-001",

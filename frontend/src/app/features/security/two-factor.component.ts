@@ -31,7 +31,8 @@ import { AuthService } from '../../core/services/auth.service';
     @if (v.required && !v.enabled) {
       <div class="tcard mt-4" style="border-color:var(--mk-warn-line);background:var(--mk-warn-soft)"><div class="tcard-body text-sm">
         <b>◆ Required for your login.</b> Admin and employee logins must use two-factor.
-        {{ v.mode === 'ENFORCE' ? 'Other screens stay closed until it is set up.' : 'You will be asked at every sign-in until it is set up.' }}
+        {{ v.mode === 'ENFORCE' || v.blocking ? 'Other screens stay closed until it is set up.' : 'You will be asked at every sign-in until it is set up.' }}
+        @if (v.money) { Logins that can place real orders or connect a broker always need it. }
       </div></div>
     }
 

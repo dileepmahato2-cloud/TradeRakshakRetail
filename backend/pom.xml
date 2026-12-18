@@ -8,7 +8,8 @@
   <parent>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-parent</artifactId>
-    <version>3.3.0</version>
+    <!-- 3.3.13: the last 3.3 patch (security fixes since 3.3.0). See SEBI-SECURITY-AUDIT.md B4. -->
+    <version>3.3.13</version>
     <relativePath/>
   </parent>
 

@@ -144,6 +144,8 @@ app:
     # Encrypts stored broker tokens, PINs and TOTP secrets. Left empty, a key is created once in
     # key-dir. It is not in the database: keep a copy of that folder with your backups.
     credential-key: ${CREDENTIAL_KEY:}
+    # Content-Security-Policy on every response (SEBI-SECURITY-AUDIT.md B5). Empty uses the built-in default.
+    content-security-policy: ${CONTENT_SECURITY_POLICY:}
     key-dir: ${KEY_DIR:${DATA_DIR:./data}/keys}
 
   # Sample logins with published passwords. For a development machine only.

@@ -48,8 +48,8 @@ class DataViewPriceTest {
     }
 
     @Test
-    void cutOffIsThirtyDaysBack() {
-        assertEquals(LocalDate.of(2026, 11, 15), CUT.cutOff());
+    void cutOffIsMoreThanThirtyDaysBack() {
+        assertEquals(LocalDate.of(2026, 11, 14), CUT.cutOff());
     }
 
     @Test

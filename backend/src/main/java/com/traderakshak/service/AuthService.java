@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -72,7 +73,26 @@ public class AuthService {
     }
 
     private User find(String typed) {
-        return (typed.contains("@") ? userRepo.findByEmail(typed.toLowerCase(Locale.ROOT)) : userRepo.findByLoginName(typed)).orElse(null);
+        if (typed.contains("@")) return userRepo.findByEmail(typed.toLowerCase(Locale.ROOT)).orElse(null);
+        String digits = typed.replaceAll("[\\s-]", "");
+        if (digits.matches("(\\+?91)?[6-9]\\d{9}")) {
+            // Sign-in by mobile: only when exactly one live login has that number.
+            List<Long> ids = jdbc.queryForList("SELECT id FROM users WHERE deleted_at IS NULL "
+                + "AND right(regexp_replace(COALESCE(mobile,''), '\\D', '', 'g'), 10) = ?", Long.class, digits.substring(digits.length() - 10));
+            if (ids.size() == 1) return userRepo.findById(ids.get(0)).orElse(null);
+        }
+        return userRepo.findByLoginName(typed).orElse(null);
+    }
+
+    /** What a self-registered distributor waiting for, or refused, approval is told after a right password. */
+    private String applicationMessage(long userId) {
+        List<Map<String, Object>> r = jdbc.queryForList("SELECT ref_no, decision, reject_reason FROM reg_attempt WHERE user_id = ? "
+            + "AND decision IN ('PENDING','REJECTED') ORDER BY id DESC LIMIT 1", userId);
+        if (r.isEmpty()) return null;
+        Object ref = r.get(0).get("ref_no");
+        return "PENDING".equals(r.get(0).get("decision"))
+            ? "Your application is being reviewed. Reference: " + ref + ". You can sign in once it is approved."
+            : "Your application " + ref + " was not approved. Reason: " + r.get(0).get("reject_reason");
     }
 
     // The wrong-password count is saved and then an exception is thrown. Without noRollbackFor that
@@ -120,6 +140,8 @@ public class AuthService {
         if (!user.isEnabled()) {
             String st = user.getStatus() == null ? "" : user.getStatus().toLowerCase(Locale.ROOT);
             sessions.refused(user.getId(), typed, type, "Login is " + (st.isEmpty() ? "switched off" : st), ip, device);
+            String application = applicationMessage(user.getId());   // self-registered distributors
+            if (application != null) throw new TradeRakshakException("AUTH-006", application);
             switch (st) {
                 case "deleted" -> throw refused();
                 case "pending" -> throw new TradeRakshakException("AUTH-006", "This login is not activated yet. Use the link you were sent, or ask your administrator.");
@@ -202,6 +224,9 @@ public class AuthService {
         if (!registrationOpen())
             throw new TradeRakshakException("REG-000",
                 "New registrations are closed. Please ask the administrator to create your login.");
+        // Since 2026-12-18 registration verifies the email and the mobile first (RegistrationService).
+        // This older one-step form would skip that, so it is refused.
+        if (req != null) throw new TradeRakshakException("REG-OLD", "Please register with the Register button on the sign-in page.");
         String email = req.getEmail().trim().toLowerCase();
         if (userRepo.existsByEmail(email))
             throw new TradeRakshakException("REG-001","Email already registered.");

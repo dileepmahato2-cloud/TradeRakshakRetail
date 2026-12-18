@@ -46,12 +46,19 @@ public class AppProperties {
 
     @Data
     public static class Security {
+        /** Scripts only from this site; Google Fonts for the Inter font; inline styles because Angular injects component styles. */
+        public static final String DEFAULT_CSP = "default-src 'self'; script-src 'self'; "
+            + "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; "
+            + "img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; "
+            + "base-uri 'self'; form-action 'self'";
         private int bcryptStrength = 12;  // BRD §17 L4
         private int maxFailedLogins = 5;
         private int lockoutMinutes = 30;
         private String fernetKey;         // PAN encryption key (BRD §17 L4)
         private String credentialKey;     // encrypts stored broker logins; empty = a key file in keyDir
         private String keyDir;            // where LocalKeys keeps the secrets it creates
+        /** Content-Security-Policy sent on every response (audit B5). Blank = the default below. */
+        private String contentSecurityPolicy = DEFAULT_CSP;
     }
 
     @Data

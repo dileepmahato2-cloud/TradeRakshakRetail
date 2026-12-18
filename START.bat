@@ -333,6 +333,11 @@ echo  ================================================================
 echo   CLOSE THIS WINDOW = STOP THE APPLICATION
 echo  ================================================================
 echo.
+:: Release the start lock as soon as the app listens on its port. It used to be released only after
+:: java exited, and closing this window (the normal way to stop) skips that line, so the next START
+:: within 15 minutes said "Another start is already in progress". Once the port is open, the
+:: already-running check above stops a second start, so the lock is no longer needed.
+start "" /b powershell -NoProfile -Command "$t=(Get-Date).AddMinutes(10); while((Get-Date) -lt $t){ if(Get-NetTCPConnection -LocalPort %APP_PORT% -State Listen -EA SilentlyContinue){break}; Start-Sleep -Seconds 2 }; Remove-Item -LiteralPath '%START_LOCK%' -Recurse -Force -EA SilentlyContinue" >nul 2>&1
 "%JAVA_EXE%" %JAVA_HEAP_OPTS% ^
   --add-opens=java.base/sun.nio.ch=ALL-UNNAMED ^
   -Djava.net.preferIPv4Stack=true ^

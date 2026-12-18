@@ -203,6 +203,29 @@ public class NotificationDeliveryService {
         return new Mail(host, port, user, pass, firstNonBlank(setting("smtp_from_email"), user));
     }
 
+    /**
+     * Sends one message at once, without queueing it: for verification codes, which are never stored.
+     * False when the channel is not set up or the provider refused it.
+     */
+    public boolean sendDirect(String channel, String to, String subject, String body) {
+        try {
+            if ("EMAIL".equals(channel)) {
+                Mail m = mailSettings();
+                if (m == null) return false;
+                send(m, "TradeRakshak", to, subject, body);
+                return true;
+            }
+            if ("SMS".equals(channel)) return !setting("msg91_api_key").isEmpty() && channels.sendSms(to, body);
+        } catch (Exception e) {
+            log.warn("[Notify] Direct {} send failed: {}", channel, e.getClass().getSimpleName());
+        }
+        return false;
+    }
+
+    public boolean channelReady(String channel) {
+        return "EMAIL".equals(channel) ? mailSettings() != null : "SMS".equals(channel) && !setting("msg91_api_key").isEmpty();
+    }
+
     private void send(Mail m, String displayName, String to, String subject, String body) throws Exception {
         JavaMailSenderImpl s = new JavaMailSenderImpl();
         s.setHost(m.host()); s.setPort(m.port()); s.setUsername(m.user()); s.setPassword(m.password());

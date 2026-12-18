@@ -621,6 +621,15 @@ public class QswService {
             return out;
         }
         boolean inst = QswScope.INSTITUTE_ROLES.contains(role);
+        // SEBI circular of 8 May 2026 (FAQ 8): naming stocks on prices from the last 30 days is not education.
+        // Retail and other platform logins see live prices, and their alerts would go out on the company's
+        // own channel, so they do not post. Institute logins post on 30-day-delayed prices to their institute.
+        if (!inst) {
+            out.put("allowed", false);
+            out.put("message", "Telegram alerts are not available for this login: they would name stocks on live prices "
+                + "in the company's channel, which SEBI allows only for registered research analysts.");
+            return out;
+        }
         String raw = inst ? (String) u.get("inst_expiry") : (String) u.get("plan_expiry");
         ZonedDateTime until = planEnd(raw);
         String whose = inst ? "your institute's plan" : "your plan";

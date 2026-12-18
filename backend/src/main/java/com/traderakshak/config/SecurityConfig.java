@@ -48,6 +48,12 @@ public class SecurityConfig {
     private final UserDetailsService      userDetailsService;
     private final AppProperties           props;
 
+    /** The configured policy; a blank setting falls back to the default rather than sending an empty header. */
+    String csp() {
+        String v = props.getSecurity().getContentSecurityPolicy();
+        return v == null || v.isBlank() ? AppProperties.Security.DEFAULT_CSP : v.trim();
+    }
+
     @Bean public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder(props.getSecurity().getBcryptStrength());
     }
@@ -71,6 +77,9 @@ public class SecurityConfig {
                 .contentTypeOptions(c -> {})
                 .referrerPolicy(r -> r.policy(
                     ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
+                // Audit B5: limits what an injected script could load or send. app.security.content-security-policy changes it.
+                // Kept before permissionsPolicy, which returns its own config object, not the headers builder.
+                .contentSecurityPolicy(c -> c.policyDirectives(csp()))
                 .permissionsPolicy(p -> p.policy("geolocation=(), camera=(), microphone=()")))
             .cors(c -> c.configurationSource(corsSource()))
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

@@ -137,9 +137,9 @@ public class SubscriptionAdminController {
 
     @GetMapping("/plans/{planId}/features")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getPlanFeatures(@PathVariable Long planId) {
-        return ResponseEntity.ok(ApiResponse.ok(list(
-            "SELECT id,plan_id,feature_key,feature_label,allowed FROM plan_features WHERE plan_id=" + planId + " ORDER BY feature_key",
-            "id", "planId", "featureKey", "featureLabel", "allowed")));
+        return ResponseEntity.ok(ApiResponse.ok(listBound(
+            "SELECT id,plan_id,feature_key,feature_label,allowed FROM plan_features WHERE plan_id=? ORDER BY feature_key",
+            new Object[] { planId }, "id", "planId", "featureKey", "featureLabel", "allowed")));
     }
 
     @PostMapping("/plans/{planId}/features")

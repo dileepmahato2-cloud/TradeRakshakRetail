@@ -8,18 +8,7 @@
   <meta name="theme-color" content="#121b2e">
   <!-- Apply the saved theme before anything draws (ThemeService takes over once Angular starts).
        Same key and default as src/app/core/services/theme.service.ts. -->
-  <script>
-    (function () {
-      var t = 'light';
-      try {
-        var c = localStorage.getItem('tr_theme') || 'dark';
-        t = c === 'system'
-          ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
-          : (c === 'dark' ? 'dark' : 'light');
-      } catch (e) {}
-      document.documentElement.setAttribute('data-theme', t);
-    })();
-  </script>
+  <script src="assets/js/theme-init.js"></script>
   <link rel="icon" type="image/x-icon" href="favicon.ico">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">

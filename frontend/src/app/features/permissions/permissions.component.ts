@@ -81,7 +81,7 @@ interface Row { module: string; label: string; adminOnly: boolean; codes: Record
             <tbody>
               @for (m of rows(); track m.module) {
                 <tr>
-                  <td>{{ m.label }} @if (m.adminOnly) { <span class="off text-xs" title="A screen built for staff. It can still be given to this role.">Admin screen</span> }</td>
+                  <td>{{ m.label }} @if (companyOnly(m.module, r.code)) { <span class="off text-xs" title="Real trading is for company logins only (Super Admin, Admin, Employee). This role uses paper trading.">Company logins only</span> } @else if (m.adminOnly) { <span class="off text-xs" title="A screen built for staff. It can still be given to this role.">Admin screen</span> }</td>
                   @for (f of functions; track f) {
                     <td class="c">
                       @if (m.codes[f]; as code) {
@@ -126,7 +126,7 @@ interface Row { module: string; label: string; adminOnly: boolean; codes: Record
               <thead><tr><th>Screen</th>@for (f of functions; track f) { <th>{{ f | titlecase }}</th> }</tr></thead>
               <tbody>
                 @for (m of rows(); track m.module) {
-                    <tr><td>{{ m.label }} @if (m.adminOnly) { <span class="off text-xs">Admin screen</span> }</td>
+                    <tr><td>{{ m.label }} @if (companyOnly(m.module, u.role)) { <span class="off text-xs">Company logins only</span> } @else if (m.adminOnly) { <span class="off text-xs">Admin screen</span> }</td>
                       @for (f of functions; track f) {
                         <td>
                           @if (m.codes[f]; as code) {
@@ -252,10 +252,15 @@ export class PermissionsComponent implements OnInit {
   roleLabel(code: string): string { return this.cat()?.roles.find(r => r.code === code)?.label || code; }
   /** The Super Admin and Admin roles and logins are changed by the Super Admin only (the server says the same). */
   private adminLevel(role: string): boolean { return role === 'SUPER_ADMIN' || role === 'ADMIN'; }
+  /** Real orders, broker connections and Auto Buy & Sell: company logins only (the server refuses the rest). */
+  companyOnly(module: string, role: string): boolean {
+    return ['real_trading', 'broker', 'auto_trade'].includes(module) && !['SUPER_ADMIN', 'ADMIN', 'STAFF'].includes(role);
+  }
   roleEditable(r: Role): boolean { return this.canEdit() && !r.locked && (this.isSuper() || !this.adminLevel(r.code)); }
   /** Changing permissions goes only to Admins; anything else to anyone, if the person ticking holds it. */
   mayTick(code: string, role: string): boolean {
     if (code === 'permissions.edit' && role !== 'ADMIN') return false;
+    if (this.companyOnly(code.split('.')[0], role)) return false;
     return this.grantable().has(code);
   }
   fixed(u: Login): boolean { return u.role === 'SUPER_ADMIN' || u.role === 'DISTRIBUTOR' || (u.role === 'ADMIN' && !this.isSuper()); }

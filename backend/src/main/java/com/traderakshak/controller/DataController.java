@@ -1561,7 +1561,7 @@ public class DataController {
         try {
             stats.put("totalRecords", q("SELECT COUNT(*) FROM stock_master WHERE " + stockMasterNonIndexWhere()));
             String today = DateUtil.today();
-            stats.put("importedToday", q("SELECT COUNT(*) FROM stock_master WHERE COALESCE(created_at,'') LIKE '" + today + "%' OR COALESCE(updated_at,'') LIKE '" + today + "%'"));
+            stats.put("importedToday", q("SELECT COUNT(*) FROM stock_master WHERE COALESCE(created_at,'') LIKE ? OR COALESCE(updated_at,'') LIKE ?", today + "%", today + "%"));
             stats.put("duplicateRecords", q("SELECT COALESCE(SUM(cnt - 1),0) FROM (SELECT COUNT(*) cnt FROM stock_master GROUP BY UPPER(exchange), UPPER(symbol) HAVING COUNT(*) > 1) sub"));
             stats.put("failedRecords", q("SELECT COALESCE(SUM(CAST(COALESCE(rows_imported,0) AS BIGINT)),0) FROM data_fetch_logs WHERE status='failed' AND data_type LIKE '%Stock%'"));
             String lastFetchTime = ql("SELECT COALESCE(MAX(created_at),'Never') FROM data_fetch_logs WHERE data_type LIKE '%Stock%' OR data_type LIKE '%stock%'");
@@ -1931,8 +1931,11 @@ public class DataController {
             Map.of("type",uploadType,"imported",count,"failed",failed)));
     }
 
-    private long q(String sql) {
-        try { Object r = em.createNativeQuery(sql).getSingleResult(); return r==null?0:((Number)r).longValue(); }
+    private long q(String sql, Object... params) {
+        try {
+            jakarta.persistence.Query query = em.createNativeQuery(sql);
+            for (int i = 0; i < params.length; i++) query.setParameter(i + 1, params[i]);
+            Object r = query.getSingleResult(); return r==null?0:((Number)r).longValue(); }
         catch (Exception e) { return 0; }
     }
     private String ql(String sql) {

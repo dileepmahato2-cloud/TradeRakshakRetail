@@ -110,7 +110,7 @@ import { AuthService } from '../../../core/services/auth.service';
         </fieldset>
 
         <div class="mb-4">
-          <label class="block text-sm text-slate-400 mb-1" for="login-name">Email or username</label>
+          <label class="block text-sm text-slate-400 mb-1" for="login-name">Email, user ID or mobile</label>
           <input type="text" id="login-name" name="email" [(ngModel)]="email" required
             autocomplete="username" autocapitalize="none" spellcheck="false"
             class="input auth-input"
@@ -144,13 +144,15 @@ import { AuthService } from '../../../core/services/auth.service';
       </form>
       }
 
-      <p class="text-center text-sm text-slate-500 mt-4">
+      <div class="mt-4 grid gap-2" [class.grid-cols-2]="canRegister()">
         @if (canRegister()) {
-          New user? <a routerLink="/register" class="text-blue-400 hover:underline">Register with PAN</a>
-        } @else {
-          Need a login? Please ask your administrator.
+          <a routerLink="/register" class="btn-secondary text-center text-sm py-2">Register</a>
         }
-      </p>
+        <a routerLink="/book-demo" class="btn-secondary text-center text-sm py-2">Book a demo</a>
+      </div>
+      @if (!canRegister()) {
+        <p class="text-center text-xs text-slate-500 mt-2">Need a login? Please ask your administrator.</p>
+      }
     </div>
 
     <!-- SEBI disclaimer footer -->

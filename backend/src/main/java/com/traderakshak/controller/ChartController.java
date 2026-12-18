@@ -38,6 +38,7 @@ public class ChartController {
     private final ChartMarkerService markers;
     private final ChartStrategyService strategies;
     private final ChartAlertService alerts;
+    private final com.traderakshak.service.insights.WordsRejectionLog wordsLog;
 
     @GetMapping("/meta")
     public ResponseEntity<ApiResponse<Object>> meta(@AuthenticationPrincipal User u) { return run(() -> chart.meta(u)); }
@@ -229,6 +230,7 @@ public class ChartController {
         } catch (AccessDeniedException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.error("CH-404", "Not found."));
         } catch (IllegalArgumentException | IllegalStateException e) {
+            wordsLog.note(e, "Chart");
             return ResponseEntity.badRequest().body(ApiResponse.error("CH-001", e.getMessage()));
         }
     }

@@ -43,11 +43,15 @@ public class TwoFactorService {
     private final PasswordEncoder encoder;
     private final AppConfigService config;
     private final AuditLog audit;
+    /** Looked up when needed: who holds Real orders or Broker connection (audit B6). */
+    private final org.springframework.beans.factory.ObjectProvider<PermissionService> permissions;
 
     private volatile Set<Long> enabledCache;
     private volatile long enabledAt;
 
-    public TwoFactorService(JdbcTemplate jdbc, SecretCipher cipher, PasswordEncoder encoder, AppConfigService config, AuditLog audit) {
+    public TwoFactorService(JdbcTemplate jdbc, SecretCipher cipher, PasswordEncoder encoder, AppConfigService config, AuditLog audit,
+                            org.springframework.beans.factory.ObjectProvider<PermissionService> permissions) {
+        this.permissions = permissions;
         this.jdbc = jdbc;
         this.cipher = cipher;
         this.encoder = encoder;
@@ -65,6 +69,19 @@ public class TwoFactorService {
 
     public static boolean isAdminRole(User u) { return u != null && ADMIN_ROLES.contains(PermissionService.roleOf(u)); }
 
+    /**
+     * A company login that can move real money: Real orders or Broker connection (SEBI-SECURITY-AUDIT.md B6).
+     * Such a login must use two-factor whatever the mode says; nobody can switch that off on the settings screen.
+     */
+    public boolean moneyLogin(User u) {
+        if (!isAdminRole(u)) return false;
+        PermissionService p = permissions == null ? null : permissions.getIfAvailable();
+        return p != null && (p.can(u, "real_trading.create") || p.can(u, "broker.edit"));
+    }
+
+    /** Two-factor is required for this login: an admin or employee while the mode is not OFF, or a money login always. */
+    public boolean required(User u) { return isAdminRole(u) && (!"OFF".equals(mode()) || moneyLogin(u)); }
+
     public boolean enabled(Long userId) {
         if (userId == null) return false;
         Set<Long> c = enabledCache;
@@ -78,11 +95,11 @@ public class TwoFactorService {
 
     /** True when this login must still set two-factor up (an admin or employee, mode not OFF, not on yet). */
     public boolean setupRequired(User u) {
-        return isAdminRole(u) && !"OFF".equals(mode()) && !enabled(u.getId());
+        return required(u) && !enabled(u.getId());
     }
 
     /** True when the ENFORCE mode blocks this login until set-up is done. */
-    public boolean blocking(User u) { return "ENFORCE".equals(mode()) && setupRequired(u); }
+    public boolean blocking(User u) { return setupRequired(u) && ("ENFORCE".equals(mode()) || moneyLogin(u)); }
 
     public Map<String, Object> status(User u) {
         Map<String, Object> out = new LinkedHashMap<>();
@@ -94,9 +111,11 @@ public class TwoFactorService {
         out.put("setup_at", on ? row.get(0).get("setup_at") : null);
         out.put("last_used", on ? row.get(0).get("last_used") : null);
         out.put("backup_codes_left", on ? backupHashes(row.get(0).get("backup_codes")).size() : 0);
-        out.put("required", isAdminRole(u) && !"OFF".equals(mode()));
+        out.put("required", required(u));
+        out.put("money", moneyLogin(u));
+        out.put("blocking", !on && blocking(u));
         out.put("mode", mode());
-        out.put("can_disable", !(isAdminRole(u) && !"OFF".equals(mode())));
+        out.put("can_disable", !required(u));
         return out;
     }
 
@@ -150,8 +169,10 @@ public class TwoFactorService {
     /** Turns it off with the password and a current code; admins and employees cannot while it is required. */
     @Transactional
     public void disable(User u, String password, String code, String storedPasswordHash) {
-        if (isAdminRole(u) && !"OFF".equals(mode()))
-            throw new TradeRakshakException("MFA-004", "Two-factor is required for admin and employee logins and cannot be turned off.");
+        if (required(u))
+            throw new TradeRakshakException("MFA-004", moneyLogin(u)
+                ? "Two-factor is required for logins that can place real orders or connect a broker, and cannot be turned off."
+                : "Two-factor is required for admin and employee logins and cannot be turned off.");
         if (password == null || !encoder.matches(password, storedPasswordHash))
             throw new TradeRakshakException("MFA-005", "The password is not right.");
         if (!verify(u, code, true)) throw new TradeRakshakException("MFA-002", "That code is not right.");

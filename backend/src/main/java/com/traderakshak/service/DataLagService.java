@@ -168,7 +168,9 @@ public class DataLagService {
      */
     static Cutoff compute(Scope scope, int lagDays, LocalDate today, boolean sessionOpen, boolean pastOpen,
                           Predicate<LocalDate> tradingDay) {
-        LocalDate cutOff = today.minusDays(lagDays);
+        // SEBI (8 May 2026, FAQ 8) bars price data "of the preceding thirty days". Prices on the cut-off day are
+        // served, so with a lag it is one day further back: every price shown is more than 30 days old.
+        LocalDate cutOff = lagDays > 0 ? today.minusDays(lagDays + 1L) : today;
         LocalDate asOf;
         Mode mode;
         if (lagDays > 0) {

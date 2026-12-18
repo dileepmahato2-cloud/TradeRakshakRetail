@@ -41,7 +41,7 @@ class AdminScreenFilesTest {
         while (m.find()) {
             String before = routes.substring(from, m.start());
             from = m.end();
-            if (before.matches("(?s).*path: '(login|register|change-password|verify/:token)'.*")) continue;
+            if (before.matches("(?s).*path: '(login|register|book-demo|change-password|verify/:token)'.*")) continue;
             Matcher p = Pattern.compile("perm: '([^']*)'").matcher(before);
             String perm = null;
             while (p.find()) perm = p.group(1);

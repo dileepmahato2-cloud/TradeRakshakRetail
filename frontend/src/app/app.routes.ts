@@ -8,6 +8,8 @@ export const routes: Routes = [
   { path: '', pathMatch: 'full', canActivate: [authGuard, homeGuard], children: [] },
   { path: 'login',    loadComponent: () => import('./features/auth/login/login.component').then(m => m.LoginComponent) },
   { path: 'register', loadComponent: () => import('./features/auth/register/register.component').then(m => m.RegisterComponent) },
+  // Public: Book a demo, and moving or cancelling one, from the sign-in page.
+  { path: 'book-demo', loadComponent: () => import('./features/auth/demo/book-demo.component').then(m => m.BookDemoComponent) },
   // Public: the QR code on a certificate PDF opens this page.
   { path: 'verify/:token', loadComponent: () => import('./features/learning/verify-certificate.component').then(m => m.VerifyCertificateComponent) },
   { path: 'change-password', canActivate: [authGuard], loadComponent: () => import('./features/auth/change-password/change-password.component').then(m => m.ChangePasswordComponent) },
@@ -61,6 +63,9 @@ export const routes: Routes = [
       { path: 'learning/fees',       data: { perm: 'fees.edit' }, loadComponent: () => import('./features/learning/fee-records.component').then(m => m.FeeRecordsComponent) },
       { path: 'learning',            data: { perm: 'learning.view' }, loadComponent: () => import('./features/learning/my-learning.component').then(m => m.MyLearningComponent) },
       // Phase 6: support desks and request tracking
+      { path: 'admin/registrations', data: { perm: 'registrations.view' }, loadComponent: () => import('./features/registration-desk/registrations-desk.component').then(m => m.RegistrationsDeskComponent) },
+      { path: 'admin/demos',         data: { perm: 'demo_desk.view' }, loadComponent: () => import('./features/registration-desk/demo-desk.component').then(m => m.DemoDeskComponent) },
+      { path: 'insights',            data: { perm: 'insights.view' }, loadComponent: () => import('./features/insights/insights.component').then(m => m.InsightsComponent) },
       { path: 'admin/issue-desk',    data: { perm: 'issue_desk.view', type: 'ISSUE' }, loadComponent: () => import('./features/support/support-desk.component').then(m => m.SupportDeskComponent) },
       { path: 'admin/feedback-desk', data: { perm: 'feedback_desk.view', type: 'FEEDBACK' }, loadComponent: () => import('./features/support/support-desk.component').then(m => m.SupportDeskComponent) },
       { path: 'support/requests',    data: { perm: 'notifications.view' }, loadComponent: () => import('./features/support/my-requests.component').then(m => m.MyRequestsComponent) },

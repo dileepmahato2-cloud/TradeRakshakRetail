@@ -54,7 +54,7 @@ class DataLagServiceTest {
     void designExampleOf15December() {
         // Design 7.4: on 15 Dec 2026 an institute student can test up to Friday 13 November 2026.
         Cutoff c = DataLagService.compute(Scope.INSTITUTE, 30, LocalDate.of(2026, 12, 15), true, true, WEEKDAYS);
-        assertEquals(LocalDate.of(2026, 11, 15), c.cutOff());
+        assertEquals(LocalDate.of(2026, 11, 14), c.cutOff());
         assertEquals(LocalDate.of(2026, 11, 13), c.asOf());
         assertEquals(Mode.DELAYED, c.mode());
         assertFalse(c.live());
@@ -142,6 +142,14 @@ class DataLagServiceTest {
         s.recordRead(student, "dashboard",
             DataLagService.compute(Scope.INSTITUTE, 30, LocalDate.of(2026, 12, 15), true, true, WEEKDAYS));
         verify(jdbc).update(startsWith("INSERT INTO data_use_log"), eq(7L), eq(5L), any(), eq("dashboard"), eq(30),
-            eq(java.sql.Date.valueOf(LocalDate.of(2026, 11, 15))));
+            eq(java.sql.Date.valueOf(LocalDate.of(2026, 11, 14))));
+    }
+
+    @Test
+    void aPriceExactlyThirtyDaysOldIsNotServed() {
+        // Wednesday 16 Dec: Monday 16 Nov is exactly 30 days back, inside "the preceding thirty days".
+        Cutoff c = DataLagService.compute(Scope.INSTITUTE, 30, LocalDate.of(2026, 12, 16), true, true, WEEKDAYS);
+        assertEquals(LocalDate.of(2026, 11, 15), c.cutOff());
+        assertEquals(LocalDate.of(2026, 11, 13), c.asOf());
     }
 }

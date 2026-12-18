@@ -132,9 +132,22 @@ public class PermissionService {
             .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
-    /** Changing permissions stays with the Super Admin and Admins; every other function may go to any role. */
+    /**
+     * Real money stays with company logins (2026-12-18): real orders, broker connections and Auto Buy &
+     * Sell are held only by the Super Admin, Admins and Employees (STAFF). Retail, Training Institute,
+     * Facilitator, Student and Distributor logins paper trade only, whatever a role, login or template
+     * grant says; such a grant is refused when saved and has no effect if it is already stored.
+     */
+    public static final Set<String> REAL_TRADING_MODULES = Set.of("real_trading", "broker", "auto_trade");
+    public static final Set<String> COMPANY_ROLES = Set.of(SUPER, ADMIN, "STAFF");
+
+    public static boolean realTradingRole(String role) { return COMPANY_ROLES.contains(role); }
+
+    /** Changing permissions stays with the Super Admin and Admins; real trading with company logins; every other function may go to any role. */
     private static boolean mayHold(String role, Permission p) {
-        return !p.code.equals(EDIT) || administrator(role);
+        if (p.code.equals(EDIT)) return administrator(role);
+        if (REAL_TRADING_MODULES.contains(p.module)) return realTradingRole(role);
+        return true;
     }
 
     private static final String EDIT = "permissions.edit";
@@ -305,7 +318,10 @@ public class PermissionService {
 
     private static Permission givable(State s, String role, String code) {
         Permission p = known(s, code);
-        if (!mayHold(role, p)) throw new TradeRakshakException("ACL-002", p.label + " is for administrators only.");
+        if (!mayHold(role, p))
+            throw new TradeRakshakException("ACL-002", REAL_TRADING_MODULES.contains(p.module)
+                ? p.label + " is for company logins only (Super Admin, Admin, Employee). Other logins use paper trading."
+                : p.label + " is for administrators only.");
         return p;
     }
 

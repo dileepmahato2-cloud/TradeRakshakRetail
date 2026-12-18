@@ -1264,6 +1264,13 @@ public class TradingController {
     }
 
     private ResponseEntity<ApiResponse<Map<String, Object>>> submitRealOrder(Map<String, Object> req, User user, String side, String symbol, String authHeader) {
+        // Every path to a real order passes here: only company logins (Super Admin, Admin, Employee)
+        // holding "Real orders" may place one. Everyone else paper trades.
+        if (!com.traderakshak.security.PermissionService.realTradingRole(com.traderakshak.security.PermissionService.roleOf(user))
+                || !permissions.can(user, "real_trading.create")) {
+            return ResponseEntity.status(org.springframework.http.HttpStatus.FORBIDDEN).body(ApiResponse.error("TRADING-REAL-COMPANY",
+                "Real orders are for company logins only (Super Admin, Admin, Employee). Use paper trading."));
+        }
         Long brokerId = lng(req.get("brokerId"));
         if (brokerId == null) {
             return ResponseEntity.badRequest().body(ApiResponse.error("TRADING-BROKER", "Select a verified trading-enabled broker."));
@@ -1421,20 +1428,20 @@ public class TradingController {
 
     private Map<String, Object> portfolioSummary(User user) {
         Map<String, Object> s = new LinkedHashMap<>();
-        double openInvested = qd("SELECT COALESCE(SUM(entry_price * qty),0) FROM paper_trades WHERE user_id=" + user.getId() + " AND status='open'");
-        double realized = qd("SELECT COALESCE(SUM(pnl),0) FROM paper_trades WHERE user_id=" + user.getId() + " AND status='closed'");
-        s.put("todayPnl", qd("SELECT COALESCE(SUM(pnl),0) FROM paper_trades WHERE user_id=" + user.getId() + " AND exit_date='" + sessionDay(null) + "'"));
-        s.put("openPositions", q("SELECT COUNT(*) FROM paper_trades WHERE user_id=" + user.getId() + " AND status='open'"));
-        s.put("closedPositions", q("SELECT COUNT(*) FROM paper_trades WHERE user_id=" + user.getId() + " AND status='closed'"));
-        s.put("holdings", q("SELECT COUNT(DISTINCT symbol) FROM paper_trades WHERE user_id=" + user.getId() + " AND status='open'"));
+        double openInvested = qd("SELECT COALESCE(SUM(entry_price * qty),0) FROM paper_trades WHERE user_id=? AND status='open'", user.getId());
+        double realized = qd("SELECT COALESCE(SUM(pnl),0) FROM paper_trades WHERE user_id=? AND status='closed'", user.getId());
+        s.put("todayPnl", qd("SELECT COALESCE(SUM(pnl),0) FROM paper_trades WHERE user_id=? AND exit_date=?", user.getId(), String.valueOf(sessionDay(null))));
+        s.put("openPositions", q("SELECT COUNT(*) FROM paper_trades WHERE user_id=? AND status='open'", user.getId()));
+        s.put("closedPositions", q("SELECT COUNT(*) FROM paper_trades WHERE user_id=? AND status='closed'", user.getId()));
+        s.put("holdings", q("SELECT COUNT(DISTINCT symbol) FROM paper_trades WHERE user_id=? AND status='open'", user.getId()));
         s.put("availableFunds", round(100000 - openInvested));
         s.put("availableMargin", round(100000 - openInvested));
         s.put("marginUtilization", round(openInvested));
         s.put("riskUtilizationPct", openInvested > 0 ? round(openInvested / 100000 * 100) : 0);
         s.put("realizedPnl", round(realized));
-        s.put("unrealizedPnl", qd("SELECT COALESCE(SUM(pnl),0) FROM paper_trades WHERE user_id=" + user.getId() + " AND status='open'"));
-        s.put("activeStrategies", q("SELECT COUNT(*) FROM trading_auto_settings WHERE user_id=" + user.getId() + " AND status='active'"));
-        s.put("autoTradeStatus", q("SELECT COUNT(*) FROM trading_auto_settings WHERE user_id=" + user.getId() + " AND automated_execution=1 AND status='active'") > 0 ? "Active" : "Inactive");
+        s.put("unrealizedPnl", qd("SELECT COALESCE(SUM(pnl),0) FROM paper_trades WHERE user_id=? AND status='open'", user.getId()));
+        s.put("activeStrategies", q("SELECT COUNT(*) FROM trading_auto_settings WHERE user_id=? AND status='active'", user.getId()));
+        s.put("autoTradeStatus", q("SELECT COUNT(*) FROM trading_auto_settings WHERE user_id=? AND automated_execution=1 AND status='active'", user.getId()) > 0 ? "Active" : "Inactive");
         return s;
     }
 
@@ -1858,8 +1865,14 @@ public class TradingController {
     private Long lng(Object v) { try { return v == null || text(v).isBlank() ? null : Long.parseLong(text(v)); } catch (Exception e) { return null; } }
     private double dbl(Object v, double fallback) { try { return v == null || text(v).isBlank() ? fallback : Double.parseDouble(String.valueOf(v)); } catch (Exception e) { return fallback; } }
     private double round(double v) { return Math.round(v * 100.0) / 100.0; }
-    private long q(String sql) { try { Object r = em.createNativeQuery(sql).getSingleResult(); return r == null ? 0 : ((Number) r).longValue(); } catch (Exception e) { return 0; } }
-    private double qd(String sql) { try { Object r = em.createNativeQuery(sql).getSingleResult(); return r == null ? 0 : ((Number) r).doubleValue(); } catch (Exception e) { return 0; } }
+    private long q(String sql, Object... params) { try { Object r = bound(sql, params).getSingleResult(); return r == null ? 0 : ((Number) r).longValue(); } catch (Exception e) { return 0; } }
+    private double qd(String sql, Object... params) { try { Object r = bound(sql, params).getSingleResult(); return r == null ? 0 : ((Number) r).doubleValue(); } catch (Exception e) { return 0; } }
+    /** Values go in as parameters (? in order), never into the SQL text. */
+    private jakarta.persistence.Query bound(String sql, Object... params) {
+        jakarta.persistence.Query query = em.createNativeQuery(sql);
+        for (int i = 0; i < params.length; i++) query.setParameter(i + 1, params[i]);
+        return query;
+    }
 
     @SuppressWarnings("unchecked")
     private List<Map<String, Object>> asMapList(Object value) {
