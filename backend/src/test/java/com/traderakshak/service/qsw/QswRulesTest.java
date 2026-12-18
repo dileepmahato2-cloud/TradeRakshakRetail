@@ -59,7 +59,7 @@ class QswRulesTest {
 
     @Test void betweenAndComparisons() {
         JsonNode b = j("{'type':'group','op':'AND','items':[{'type':'rule','column':'Price','op':'between','value':{'kind':'number','number':100},'value2':{'kind':'number','number':500}}]}");
-        assertEquals("Price is between 100 and 500", QswRules.describe(b));
+        assertEquals("Price is between 100 and 500 (both included)", QswRules.describe(b));
         assertTrue(QswRules.evaluate(b, row("Price", 100.0), null).passed());
         assertTrue(QswRules.evaluate(b, row("Price", 500.0), null).passed());
         assertFalse(QswRules.evaluate(b, row("Price", 501.0), null).passed());

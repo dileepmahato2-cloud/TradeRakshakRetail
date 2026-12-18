@@ -28,9 +28,13 @@ class QswFileTest {
         assertFalse(p.ok());
         String all = String.join("\n", p.errors());
         assertTrue(all.contains("Row 3, Price: \"abc\" is not a number"), all);
-        assertTrue(all.contains("Row 4: AAA appears again (first on row 2)"), all);
         assertTrue(all.contains("Row 5: Stock Name is empty"), all);
-        assertTrue(all.contains("Row 8, RSI: \"oops\" is not a number"), all);
+        // Since 2026-12-17 these two are warnings, not errors: a repeated symbol keeps the latest row,
+        // and a non-number in a number column (other than Price) is read as empty.
+        String warn = String.join("\n", p.warnings());
+        assertTrue(warn.contains("Row 4: AAA appears again (also on row 2); row 4 is used"), warn);
+        assertTrue(warn.contains("Row 8, RSI: \"oops\" is not a number"), warn);
+        assertFalse(all.contains("appears again") || all.contains("oops"), all);
     }
 
     @Test void refusesMissingRequiredColumns() {

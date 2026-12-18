@@ -243,6 +243,96 @@ public final class ScanIndicators {
         return new double[][]{line, dir};
     }
 
+    /**
+     * [upper, middle, lower] Bollinger Bands: middle = SMA(n), bands = middle +/- mult x the
+     * population standard deviation of the same n closes (TA-Lib BBANDS and TradingView's ta.bb).
+     */
+    public static double[][] bollinger(double[] c, int n, double mult) {
+        double[] mid = sma(c, n), up = nanArray(c.length), lo = nanArray(c.length);
+        for (int i = 0; i < c.length; i++) {
+            if (Double.isNaN(mid[i])) continue;
+            double ss = 0;
+            for (int j = i - n + 1; j <= i; j++) { double d = c[j] - mid[i]; ss += d * d; }
+            double sd = Math.sqrt(ss / n);
+            up[i] = mid[i] + mult * sd;
+            lo[i] = mid[i] - mult * sd;
+        }
+        return new double[][]{up, mid, lo};
+    }
+
+    /**
+     * Session VWAP: the running sum of typical price ((H + L + C) / 3) x volume over the running
+     * sum of volume, starting again whenever {@code session[i]} differs from the bar before (one
+     * value per trading day for intraday bars). NaN until the session has traded any volume.
+     */
+    public static double[] vwap(double[] h, double[] l, double[] c, double[] v, long[] session) {
+        double[] out = nanArray(c.length);
+        double pv = 0, vol = 0;
+        for (int i = 0; i < c.length; i++) {
+            if (i == 0 || session[i] != session[i - 1]) { pv = 0; vol = 0; }
+            if (!Double.isNaN(v[i]) && v[i] > 0) {
+                pv += (h[i] + l[i] + c[i]) / 3.0 * v[i];
+                vol += v[i];
+            }
+            if (vol > 0) out[i] = pv / vol;
+        }
+        return out;
+    }
+
+    /** WMA: weights 1..n, the newest value weighted n (TA-Lib WMA). NaN while any value in the window is. */
+    public static double[] wma(double[] x, int n) {
+        double[] out = nanArray(x.length);
+        if (n < 1) return out;
+        double den = n * (n + 1) / 2.0;
+        for (int i = n - 1; i < x.length; i++) {
+            double num = 0;
+            boolean ok = true;
+            for (int j = 0; j < n && ok; j++) {
+                double v = x[i - n + 1 + j];
+                if (Double.isNaN(v)) ok = false; else num += v * (j + 1);
+            }
+            if (ok) out[i] = num / den;
+        }
+        return out;
+    }
+
+    /** Highest value of the last n (this one included); NaN while any value in the window is. */
+    public static double[] highest(double[] x, int n) { return extreme(x, n, true); }
+
+    /** Lowest value of the last n (this one included); NaN while any value in the window is. */
+    public static double[] lowest(double[] x, int n) { return extreme(x, n, false); }
+
+    private static double[] extreme(double[] x, int n, boolean high) {
+        double[] out = nanArray(x.length);
+        if (n < 1) return out;
+        for (int i = n - 1; i < x.length; i++) {
+            double m = high ? Double.NEGATIVE_INFINITY : Double.POSITIVE_INFINITY;
+            boolean ok = true;
+            for (int j = i - n + 1; j <= i && ok; j++) {
+                if (Double.isNaN(x[j])) ok = false;
+                else m = high ? Math.max(m, x[j]) : Math.min(m, x[j]);
+            }
+            if (ok) out[i] = m;
+        }
+        return out;
+    }
+
+    /** x - x n bars ago. */
+    public static double[] change(double[] x, int n) {
+        double[] out = nanArray(x.length);
+        if (n < 1) return out;
+        for (int i = n; i < x.length; i++) out[i] = x[i] - x[i - n];
+        return out;
+    }
+
+    /** Rate of change in per cent: 100 x (x - x n bars ago) / x n bars ago (TA-Lib ROC). NaN when that is 0. */
+    public static double[] roc(double[] x, int n) {
+        double[] out = nanArray(x.length);
+        if (n < 1) return out;
+        for (int i = n; i < x.length; i++) out[i] = x[i - n] == 0 ? Double.NaN : 100.0 * (x[i] - x[i - n]) / x[i - n];
+        return out;
+    }
+
     /** The newest value, NaN for an empty series. */
     public static double last(double[] x) {
         return x.length == 0 ? Double.NaN : x[x.length - 1];

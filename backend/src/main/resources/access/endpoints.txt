@@ -237,6 +237,42 @@ GET     /api/trading/**                                   auto_trade.view
 *       /api/trading/**                                   auto_trade.edit
 
 # ── Qualified Stocks ──────────────────────────────────────────────────────────
+# ── Chart (V116). Whose watchlist may be read is decided in ChartService (chart_others.view) ──
+GET     /api/chart/meta                                   chart.view
+GET     /api/chart/symbols                                chart.view
+GET     /api/chart/bars                                   chart.view
+GET     /api/chart/watchlist                              chart.view
+POST    /api/chart/watchlist                              chart.view
+DELETE  /api/chart/watchlist/{symbol}                     chart.view
+# Phase 2 (V118): indicators, layouts, drawings. Whose layouts/drawings may be read: ChartSavedService.
+GET     /api/chart/indicators                             chart.view chart_indicator.view
+GET     /api/chart/layouts                                chart.view
+POST    /api/chart/layouts                                chart.view chart_layout.edit
+PUT     /api/chart/layouts/{id}                           chart.view chart_layout.edit
+DELETE  /api/chart/layouts/{id}                           chart.view chart_layout.edit
+GET     /api/chart/drawings                               chart.view
+PUT     /api/chart/drawings/{symbol}                      chart.view chart_drawing.edit
+# Phase 3 (V119): indicator builder. Whose saved indicators may be read or used: ChartBuilderService.
+GET     /api/chart/builder                                chart.view chart_indicator.view|chart_builder.edit
+GET     /api/chart/builder/blocks                         chart.view chart_builder.edit
+POST    /api/chart/builder/preview                        chart.view chart_builder.edit
+POST    /api/chart/builder                                chart.view chart_builder.edit
+PUT     /api/chart/builder/{id}                           chart.view chart_builder.edit
+DELETE  /api/chart/builder/{id}                           chart.view chart_builder.edit
+PUT     /api/chart/builder/{id}/share                     chart.view chart_builder.edit chart_share.assign
+# Phases 4-6 (V120): marker rules, strategies on the chart, Telegram alerts. Whose items: the chart services.
+GET     /api/chart/markers                                chart.view chart_marker.edit
+GET     /api/chart/markers/run                            chart.view chart_marker.edit
+POST    /api/chart/markers                                chart.view chart_marker.edit
+PUT     /api/chart/markers/{id}                           chart.view chart_marker.edit
+DELETE  /api/chart/markers/{id}                           chart.view chart_marker.edit
+GET     /api/chart/strategies                             chart.view chart_strategy.view
+GET     /api/chart/strategies/{id}/run                    chart.view chart_strategy.view
+GET     /api/chart/alerts                                 chart.view chart_alert.create
+POST    /api/chart/alerts                                 chart.view chart_alert.create
+DELETE  /api/chart/alerts/{id}                            chart.view chart_alert.create
+GET     /api/chart/alerts/{id}/preview                    chart.view chart_alert.create
+POST    /api/chart/alerts/{id}/check                      chart.view chart_alert.create
 GET     /api/qualified-stocks/workbench/context            qualified_stocks.view
 GET     /api/qualified-stocks/workbench/template           qualified_stocks.view
 POST    /api/qualified-stocks/workbench/uploads/check      qs_upload.create

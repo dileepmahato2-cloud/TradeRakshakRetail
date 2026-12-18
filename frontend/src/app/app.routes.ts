@@ -24,6 +24,8 @@ export const routes: Routes = [
       { path: 'my-students', data: { perm: 'my_students.view', kind: 'mine' }, loadComponent: () => import('./features/institute/people.component').then(m => m.PeopleComponent) },
       { path: 'mapping', data: { perm: 'mapping.view' }, loadComponent: () => import('./features/institute/mapping.component').then(m => m.MappingComponent) },
       { path: 'institutes', data: { perm: 'users.view' }, loadComponent: () => import('./features/institute/institutes.component').then(m => m.InstitutesComponent) },
+      { path: 'chart/builder', data: { perm: 'chart_builder.edit' }, loadComponent: () => import('./features/chart/chart-builder.component').then(m => m.ChartBuilderComponent) },
+      { path: 'chart', data: { perm: 'chart.view' }, loadComponent: () => import('./features/chart/chart.component').then(m => m.ChartComponent) },
       { path: 'qualified-stocks', data: { perm: 'qualified_stocks.view' }, loadComponent: () => import('./features/qualified-stocks/qualified-stocks.component').then(m => m.QualifiedStocksComponent) },
       { path: 'login-activity', data: { perm: 'login_activity.view', view: 'logins' }, loadComponent: () => import('./features/activity/activity.component').then(m => m.ActivityComponent) },
       { path: 'audit-log', data: { perm: 'audit_log.view', view: 'audit' }, loadComponent: () => import('./features/activity/activity.component').then(m => m.ActivityComponent) },

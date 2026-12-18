@@ -117,6 +117,7 @@ public class QswService {
         out.put("ok", p.ok());
         out.put("upload_id", id);
         out.put("errors", p.errors());
+        out.put("warnings", p.warnings());
         out.put("skipped_rows", p.skipped());
         out.put("rows_read", p.rowsRead());
         out.put("rows_saved", p.ok() ? p.rows().size() : 0);
@@ -384,26 +385,21 @@ public class QswService {
         Map<Integer, Map<String, Object>> rows = rowsOf(upId);
         Map<String, Map<String, Object>> previous = previousBySymbol(u);
         String symCol = u.roleColumn("symbol");
-        int afterBase = 0;
+        // Base filter first; the strategy's rules only see the stocks that pass it (QswRules.run).
+        QswRules.RunResult rr = QswRules.run(s.base(), s.rules(), rows, previous, symCol);
+        int afterBase = rr.afterBase(), skippedMissing = rr.skippedMissing(), noHistory = rr.noHistory();
         ArrayNode results = json.createArrayNode();
-        List<Integer> qualified = new ArrayList<>();
-        for (Map.Entry<Integer, Map<String, Object>> e : rows.entrySet()) {
-            Map<String, Object> prev = previous.get(String.valueOf(e.getValue().get(symCol)));
-            QswRules.Outcome base = QswRules.evaluate(s.base(), e.getValue(), prev);
-            if (!base.passed()) continue;
-            afterBase++;
-            QswRules.Outcome o = QswRules.evaluate(s.rules(), e.getValue(), prev);
-            if (!o.passed()) continue;
+        List<Integer> qualified = new ArrayList<>(rr.qualified().keySet());
+        rr.qualified().forEach((rowNo, matched) -> {
             ObjectNode r = results.addObject();
-            r.put("row", e.getKey());
+            r.put("row", rowNo);
             ArrayNode m = r.putArray("matched");
-            o.matched().forEach(m::add);
-            qualified.add(e.getKey());
-        }
+            matched.forEach(m::add);
+        });
         ZonedDateTime now = ZonedDateTime.now(DateUtil.IST);
-        long runId = jdbc.queryForObject("INSERT INTO qsw_run (strategy_id, owner_id, institute_id, upload_id, run_by, total, after_base, qualified, results) "
-            + "VALUES (?,?,?,?,?,?,?,?,CAST(? AS JSONB)) RETURNING id", Long.class,
-            strategyId, s.ownerId(), s.instituteId(), upId, actor.getId(), rows.size(), afterBase, qualified.size(), write(results));
+        long runId = jdbc.queryForObject("INSERT INTO qsw_run (strategy_id, owner_id, institute_id, upload_id, run_by, total, after_base, qualified, results, skipped_missing, no_history) "
+            + "VALUES (?,?,?,?,?,?,?,?,CAST(? AS JSONB),?,?) RETURNING id", Long.class,
+            strategyId, s.ownerId(), s.instituteId(), upId, actor.getId(), rows.size(), afterBase, qualified.size(), write(results), skippedMissing, noHistory);
 
         Map<String, Object> tg = null;
         if (s.telegramOn()) {
@@ -416,7 +412,7 @@ public class QswService {
         }
         audit.record(actor, "QS_STRATEGY_RUN", "qualified_stocks", strategyId, s.name(), s.instituteId(),
             Map.of("run_id", runId, "upload_id", upId, "total", rows.size(), "after_base", afterBase, "qualified", qualified.size(),
-                   "telegram", tg == null ? "off" : String.valueOf(tg.get("message"))));
+                   "skipped_missing", skippedMissing, "no_history", noHistory, "telegram", tg == null ? "off" : String.valueOf(tg.get("message"))));
         Map<String, Object> out = result(actor, runId);
         if (tg != null) out.put("telegram_result", tg);
         return out;
@@ -478,6 +474,8 @@ public class QswService {
         out.put("total", r.get("total"));
         out.put("after_base", r.get("after_base"));
         out.put("qualified", r.get("qualified"));
+        out.put("skipped_missing", r.get("skipped_missing"));
+        out.put("no_history", r.get("no_history"));
         out.put("stocks", stocks);
         out.put("telegram", r.get("telegram"));
         return out;
@@ -485,7 +483,7 @@ public class QswService {
 
     public List<Map<String, Object>> runs(User actor, long strategyId) {
         Strategy s = strategy(actor, strategyId);
-        return jdbc.queryForList("SELECT r.id, to_char(r.run_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD HH24:MI') AS run_at, r.total, r.after_base, r.qualified, "
+        return jdbc.queryForList("SELECT r.id, to_char(r.run_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD HH24:MI') AS run_at, r.total, r.after_base, r.qualified, r.skipped_missing, r.no_history, "
             + "r.telegram, u.file_name, b.name AS run_by FROM qsw_run r JOIN qsw_upload u ON u.id = r.upload_id JOIN users b ON b.id = r.run_by "
             + "WHERE r.strategy_id = ? AND r.owner_id = ? ORDER BY r.id DESC LIMIT 30", strategyId, s.ownerId());
     }
@@ -498,7 +496,8 @@ public class QswService {
         StringBuilder b = new StringBuilder("﻿");
         b.append(csv(QswMessages.DISCLAIMER)).append("\r\n");
         b.append(csv("Strategy: " + res.get("strategy") + " | Run: " + res.get("run_at") + " IST | Total " + res.get("total")
-            + ", after base filter " + res.get("after_base") + ", qualified " + res.get("qualified"))).append("\r\n");
+            + ", after base filter " + res.get("after_base") + ", qualified " + res.get("qualified")
+            + ", skipped for missing data " + res.get("skipped_missing") + ", no earlier value for crosses " + res.get("no_history"))).append("\r\n");
         List<String> head = new ArrayList<>();
         cols.forEach(c -> head.add(String.valueOf(c.get("name"))));
         head.add("Rules matched");

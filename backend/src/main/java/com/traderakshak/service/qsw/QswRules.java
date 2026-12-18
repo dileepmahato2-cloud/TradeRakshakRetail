@@ -154,70 +154,142 @@ public final class QswRules {
 
     // ── Evaluating ──────────────────────────────────────────────────────────────
 
-    /** The result of one stock: did it pass, and which rules held (in plain English). */
-    public record Outcome(boolean passed, List<String> matched) {}
+    /** Two numbers closer than this, relative to their size (at least 1e-9), are equal: decimals parsed from text are never exact. */
+    static final double TOLERANCE = 1e-9;
+
+    /**
+     * The result of one stock: did it pass, which rules held (in plain English), whether some rule
+     * could not be judged because a value was empty or not a number ({@code missing}), and whether a
+     * "crosses" rule had no earlier value to compare with ({@code noHistory}). A rule that cannot be
+     * judged is false for that stock; it never stops the run.
+     */
+    public record Outcome(boolean passed, List<String> matched, boolean missing, boolean noHistory) {
+        public Outcome(boolean passed, List<String> matched) { this(passed, matched, false, false); }
+    }
+
+    private static final class Ctx {
+        final List<String> matched = new ArrayList<>();
+        boolean missing, noHistory;
+    }
 
     /**
      * @param row  the stock's values (Double for numbers, String for text)
      * @param prev the same stock in the owner's previous upload, or null; only "crosses" uses it
      */
     public static Outcome evaluate(JsonNode group, Map<String, Object> row, Map<String, Object> prev) {
-        List<String> matched = new ArrayList<>();
-        boolean ok = group == null || group.path("items").isEmpty() || evalGroup(group, row, prev, matched);
-        return new Outcome(ok, matched);
+        Ctx c = new Ctx();
+        Boolean v = group == null ? null : evalGroup(group, row, prev, c);
+        return new Outcome(v == null || v, c.matched, c.missing, c.noHistory);
     }
 
-    private static boolean evalGroup(JsonNode g, Map<String, Object> row, Map<String, Object> prev, List<String> matched) {
-        boolean and = "AND".equals(g.path("op").asText("AND"));
-        JsonNode items = g.path("items");
-        if (items.isEmpty()) return true;
-        boolean result = and;
-        // Every rule is looked at (no short cut), so the list of matched rules is complete.
-        for (JsonNode it : items) {
-            boolean v = "group".equals(it.path("type").asText()) ? evalGroup(it, row, prev, matched) : evalRule(it, row, prev, matched);
-            result = and ? result && v : result || v;
+    /**
+     * True or false, or null for a group with no rules at all: an empty bracket is ignored rather than
+     * counted as true, which inside an OR would have let every stock through.
+     */
+    private static Boolean evalGroup(JsonNode g, Map<String, Object> row, Map<String, Object> prev, Ctx c) {
+        boolean and = !"OR".equalsIgnoreCase(g.path("op").asText("AND"));
+        Boolean result = null;
+        // Every rule is looked at (no short cut), so the list of matched rules is complete and the
+        // order of the rules can never change the result.
+        for (JsonNode it : g.path("items")) {
+            Boolean v = "group".equals(it.path("type").asText()) ? evalGroup(it, row, prev, c) : (Boolean) evalRule(it, row, prev, c);
+            if (v == null) continue;
+            result = result == null ? v : and ? result && v : result || v;
         }
         return result;
     }
 
-    private static boolean evalRule(JsonNode r, Map<String, Object> row, Map<String, Object> prev, List<String> matched) {
+    private static boolean evalRule(JsonNode r, Map<String, Object> row, Map<String, Object> prev, Ctx c) {
         Op op = Op.of(r.path("op").asText());
         String col = r.path("column").asText();
+        JsonNode value = r.path("value");
         boolean ok;
         if (op == Op.CROSSES_ABOVE || op == Op.CROSSES_BELOW) {
-            Double now = num(row.get(col)), before = prev == null ? null : num(prev.get(col));
-            Double rhsNow = rhsNumber(r.path("value"), row), rhsBefore = prev == null ? null : rhsNumber(r.path("value"), prev);
-            ok = now != null && before != null && rhsNow != null && rhsBefore != null
-                && (op == Op.CROSSES_ABOVE ? before <= rhsBefore && now > rhsNow : before >= rhsBefore && now < rhsNow);
+            Double now = num(row.get(col)), rhsNow = rhsNumber(value, row);
+            if (now == null || rhsNow == null) { c.missing = true; return false; }
+            Double before = prev == null ? null : num(prev.get(col)), rhsBefore = prev == null ? null : rhsNumber(value, prev);
+            // Two data points are needed: today's and the previous upload's. With only one the stock
+            // does not qualify, and the run says how many stocks that happened to.
+            if (before == null || rhsBefore == null) { c.noHistory = true; return false; }
+            ok = op == Op.CROSSES_ABOVE ? le(before, rhsBefore) && gt(now, rhsNow) : ge(before, rhsBefore) && lt(now, rhsNow);
         } else if (op == Op.BETWEEN) {
-            Double v = num(row.get(col)), lo = rhsNumber(r.path("value"), row), hi = rhsNumber(r.path("value2"), row);
-            ok = v != null && lo != null && hi != null && v >= Math.min(lo, hi) && v <= Math.max(lo, hi);
-        } else if (row.get(col) instanceof String || "text".equals(r.path("value").path("kind").asText())) {
-            String left = row.get(col) == null ? null : row.get(col).toString().trim();
-            String right = "column".equals(r.path("value").path("kind").asText())
-                ? Objects.toString(row.get(r.path("value").path("column").asText()), null) : r.path("value").path("text").asText(null);
-            ok = left != null && right != null && (op == Op.EQ ? left.equalsIgnoreCase(right.trim()) : op == Op.NE && !left.equalsIgnoreCase(right.trim()));
+            Double v = num(row.get(col)), lo = rhsNumber(value, row), hi = rhsNumber(r.path("value2"), row);
+            if (v == null || lo == null || hi == null) { c.missing = true; return false; }
+            // Both ends included. A range whose low end is above its high end matches nothing (a number
+            // range like that is refused when the strategy is saved; from two columns it can only be
+            // the data, and swapping them quietly would answer a different question).
+            ok = !gt(lo, hi) && ge(v, lo) && le(v, hi);
+        } else if (row.get(col) instanceof String || "text".equals(value.path("kind").asText())) {
+            String left = norm(row.get(col));
+            String right = norm("column".equals(value.path("kind").asText()) ? row.get(value.path("column").asText()) : value.path("text").asText(null));
+            if (left == null || right == null) { c.missing = true; return false; }
+            ok = op == Op.EQ ? left.equals(right) : op == Op.NE && !left.equals(right);
         } else {
-            Double v = num(row.get(col)), w = rhsNumber(r.path("value"), row);
-            ok = v != null && w != null && switch (op) {
-                case GT -> v > w;
-                case LT -> v < w;
-                case GTE -> v >= w - 1e-9;
-                case LTE -> v <= w + 1e-9;
-                case EQ -> Math.abs(v - w) < 1e-9;
-                case NE -> Math.abs(v - w) >= 1e-9;
+            Double v = num(row.get(col)), w = rhsNumber(value, row);
+            if (v == null || w == null) { c.missing = true; return false; }
+            ok = switch (op) {
+                case GT -> gt(v, w);
+                case LT -> lt(v, w);
+                case GTE -> ge(v, w);
+                case LTE -> le(v, w);
+                case EQ -> eq(v, w);
+                case NE -> !eq(v, w);
                 default -> false;
             };
         }
-        if (ok) matched.add(describeRule(r));
+        if (ok) c.matched.add(describeRule(r));
         return ok;
+    }
+
+    /**
+     * One run over an upload: the counts and, for each qualified row, the rules it matched.
+     * qualified <= afterBase <= total always holds: the base filter runs first, and the rules only on
+     * the stocks that pass it.
+     *
+     * @param skippedMissing stocks that did not qualify while some rule they reached had an empty or non-numeric value
+     * @param noHistory      the other stocks that did not qualify while a "crosses" rule had no previous value for them
+     */
+    public record RunResult(int total, int afterBase, Map<Integer, List<String>> qualified, int skippedMissing, int noHistory) {}
+
+    /** @param rows by row number, in upload order; @param previous the previous upload's rows by symbol */
+    public static RunResult run(JsonNode base, JsonNode rules, Map<Integer, Map<String, Object>> rows,
+                                Map<String, Map<String, Object>> previous, String symbolColumn) {
+        int afterBase = 0, skippedMissing = 0, noHistory = 0;
+        Map<Integer, List<String>> qualified = new LinkedHashMap<>();
+        for (Map.Entry<Integer, Map<String, Object>> e : rows.entrySet()) {
+            Map<String, Object> prev = previous == null ? null : previous.get(String.valueOf(e.getValue().get(symbolColumn)));
+            Outcome b = evaluate(base, e.getValue(), prev);
+            Outcome o = b.passed() ? evaluate(rules, e.getValue(), prev) : null;
+            boolean passed = o != null && o.passed();
+            if (!passed) {
+                if (b.missing() || (o != null && o.missing())) skippedMissing++;
+                else if (b.noHistory() || (o != null && o.noHistory())) noHistory++;
+            }
+            if (!b.passed()) continue;
+            afterBase++;
+            if (passed) qualified.put(e.getKey(), o.matched());
+        }
+        return new RunResult(rows.size(), afterBase, qualified, skippedMissing, noHistory);
+    }
+
+    static boolean eq(double a, double b) { return Math.abs(a - b) <= TOLERANCE * Math.max(1, Math.max(Math.abs(a), Math.abs(b))); }
+    static boolean gt(double a, double b) { return a > b && !eq(a, b); }
+    static boolean lt(double a, double b) { return a < b && !eq(a, b); }
+    static boolean ge(double a, double b) { return a > b || eq(a, b); }
+    static boolean le(double a, double b) { return a < b || eq(a, b); }
+
+    /** Text for comparing: case ignored, outer spaces dropped, runs of inner spaces read as one. Null when empty. */
+    static String norm(Object o) {
+        if (o == null) return null;
+        String t = o.toString().replace('\u00A0', ' ').trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
+        return t.isEmpty() ? null : t;
     }
 
     private static Double rhsNumber(JsonNode v, Map<String, Object> row) {
         return "column".equals(v.path("kind").asText()) ? num(row.get(v.path("column").asText())) : v.path("number").isNumber() ? v.path("number").asDouble() : null;
     }
 
-    private static Double num(Object o) { return o instanceof Number n ? n.doubleValue() : null; }
+    private static Double num(Object o) { return o instanceof Number n && Double.isFinite(n.doubleValue()) ? n.doubleValue() : null; }
 
     /** Every column a group names, so a run can say which are missing from the chosen file. */
     public static Set<String> columns(JsonNode group) {
@@ -257,7 +329,8 @@ public final class QswRules {
         boolean text = "text".equals(r.path("value").path("kind").asText());
         String words = text ? (op == Op.EQ ? "is" : "is not") : op.words;
         String s = left + " " + words + " " + value(r.path("value"));
-        if (op == Op.BETWEEN) s += " and " + value(r.path("value2"));
+        if (op == Op.BETWEEN) s += " and " + value(r.path("value2")) + " (both included)";
+        if (op == Op.CROSSES_ABOVE || op == Op.CROSSES_BELOW) s += " since the previous upload";
         return s;
     }
 

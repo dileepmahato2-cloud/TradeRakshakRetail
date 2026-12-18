@@ -129,6 +129,8 @@ public class TelegramAlertService {
             throw new IllegalArgumentException("Paste the bot token from BotFather.");
         if (!CHAT.matcher(chat).matches())
             throw new IllegalArgumentException("The chat ID is a number (a channel or group starts with -100) or @channelname.");
+        if (chat.toLowerCase(java.util.Locale.ROOT).endsWith("bot") && chat.startsWith("@"))
+            throw new IllegalArgumentException(chat + " is a bot's username. A bot cannot post to a bot: use the channel's or group's @name (from its t.me link) or its -100 number.");
         if (!link.isEmpty() && !LINK.matcher(link).matches())
             throw new IllegalArgumentException("The channel or group link starts with https://t.me/");
         if (note.isEmpty()) throw new IllegalArgumentException("The opening note cannot be empty.");
@@ -248,8 +250,8 @@ public class TelegramAlertService {
 
         // The days whose daily alert actually went out, read back from the outbox; their stocks from the stored freeze.
         List<String> days = jdbc.queryForList("SELECT DISTINCT split_part(dedupe_key, ':', 3) AS d FROM notification_delivery_log "
-            + "WHERE channel = ? AND notification_type = 'TELEGRAM_DAILY' AND status = 'SENT' AND dedupe_key LIKE 'telegram:daily:%' "
-            + "AND split_part(dedupe_key, ':', 3) BETWEEN ? AND ? ORDER BY 1", String.class, CHANNEL, from.toString(), to.toString());
+            + "WHERE channel = ? AND notification_type = 'TELEGRAM_DAILY' AND status = 'SENT' AND demo = ? AND dedupe_key LIKE 'telegram:daily:%' "
+            + "AND split_part(dedupe_key, ':', 3) BETWEEN ? AND ? ORDER BY 1", String.class, CHANNEL, sender.demo(), from.toString(), to.toString());
         List<Map<String, Object>> alerted = new ArrayList<>();
         for (String d : days) {
             for (Map<String, Object> r : rows(tracker.finalizedListFor(null, null, StockTrackerService.STRATEGY_VOLUME, 1, d))) {
@@ -329,6 +331,8 @@ public class TelegramAlertService {
         if (token.isEmpty() && !exists) throw new IllegalArgumentException("Paste the institute's bot token from BotFather.");
         if (!CHAT.matcher(chat).matches())
             throw new IllegalArgumentException("The chat ID is a number (a channel or group starts with -100) or @channelname.");
+        if (chat.toLowerCase(java.util.Locale.ROOT).endsWith("bot") && chat.startsWith("@"))
+            throw new IllegalArgumentException(chat + " is a bot's username. A bot cannot post to a bot: use the channel's or group's @name (from its t.me link) or its -100 number.");
         if (!link.isEmpty() && !LINK.matcher(link).matches()) throw new IllegalArgumentException("The channel or group link starts with https://t.me/");
         if (token.isEmpty()) {
             jdbc.update("UPDATE telegram_institute_channel SET chat_id = ?, channel_link = ?, updated_by = ?, updated_at = now() WHERE institution_id = ?",
@@ -390,8 +394,8 @@ public class TelegramAlertService {
         Long id;
         try {
             id = jdbc.queryForObject("INSERT INTO notification_delivery_log (user_id, channel, notification_type, subject, message, recipient, status, "
-                    + "category, dedupe_key, attempts, created_at, institute_id, telegram_target) VALUES (?,?,?,?,?,?,'SENDING','DATA',?,0,?,?,?) RETURNING id", Long.class,
-                ownerId, CHANNEL, type, subject, text, target.chatId(), dedupeKey, DateUtil.now(), target.instituteId(), target.kind());
+                    + "category, dedupe_key, attempts, created_at, institute_id, telegram_target, demo) VALUES (?,?,?,?,?,?,'SENDING','DATA',?,0,?,?,?,?) RETURNING id", Long.class,
+                ownerId, CHANNEL, type, subject, text, target.chatId(), dedupeKey, DateUtil.now(), target.instituteId(), target.kind(), sender.demo());
         } catch (DuplicateKeyException twice) {
             return null;
         }
@@ -509,9 +513,13 @@ public class TelegramAlertService {
         return s;
     }
 
+    /**
+     * Posted already in the current mode. A demo post (stored in the outbox only) never stops the real post of
+     * the same list once live sending is on; demo posts stop only a second demo post (V117).
+     */
     private boolean alreadyPosted(String keyOrPrefix) {
-        Long n = jdbc.queryForObject("SELECT COUNT(*) FROM notification_delivery_log WHERE channel = ? AND status <> 'FAILED' AND "
-            + (keyOrPrefix.endsWith(":") ? "dedupe_key LIKE ?" : "dedupe_key = ?"), Long.class, CHANNEL,
+        Long n = jdbc.queryForObject("SELECT COUNT(*) FROM notification_delivery_log WHERE channel = ? AND status <> 'FAILED' AND demo = ? AND "
+            + (keyOrPrefix.endsWith(":") ? "dedupe_key LIKE ?" : "dedupe_key = ?"), Long.class, CHANNEL, sender.demo(),
             keyOrPrefix.endsWith(":") ? keyOrPrefix + "%" : keyOrPrefix);
         return n != null && n > 0;
     }

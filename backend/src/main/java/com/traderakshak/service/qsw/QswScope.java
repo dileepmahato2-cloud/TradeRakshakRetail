@@ -45,11 +45,14 @@ public class QswScope {
     /** A SQL condition over a table aliased {@code t} with owner_id and institute_id, and its arguments. */
     public record Where(String sql, List<Object> args, boolean onlyOwn) {}
 
-    public Where where(User actor) {
+    public Where where(User actor) { return where(actor, VIEW_OTHERS); }
+
+    /** The same rule for another module, whose "view others" permission is {@code viewOthers} (the Chart uses chart_others.view). */
+    public Where where(User actor, String viewOthers) {
         long me = actor.getId();
         String role = PermissionService.roleOf(actor);
         if ("SUPER_ADMIN".equals(role)) return new Where("TRUE", List.of(), false);
-        if (OWN_ONLY.contains(role) || !permissions.can(actor, VIEW_OTHERS)) return own(me);
+        if (OWN_ONLY.contains(role) || !permissions.can(actor, viewOthers)) return own(me);
         Long inst = actor.getInstitutionId();
         switch (role) {
             case "INSTITUTE" -> {
@@ -74,8 +77,10 @@ public class QswScope {
 
     private static Where own(long me) { return new Where("t.owner_id = ?", List.of(me), true); }
 
-    public boolean maySee(User actor, long ownerId, Long instituteId) {
-        Where w = where(actor);
+    public boolean maySee(User actor, long ownerId, Long instituteId) { return maySee(actor, ownerId, instituteId, VIEW_OTHERS); }
+
+    public boolean maySee(User actor, long ownerId, Long instituteId, String viewOthers) {
+        Where w = where(actor, viewOthers);
         List<Object> args = new ArrayList<>();
         args.add(ownerId);
         args.add(instituteId);

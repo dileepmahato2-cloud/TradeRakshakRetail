@@ -291,6 +291,39 @@ GET     /api/distribution/admin/statements/{id}              none
 # Qualified Stocks: the login's own uploaded stock list, strategies and Telegram posts. Only what the user
 # uploaded is shown, never platform prices, so no market data and no data-use row. The 3:15 PM lists
 # (GET /api/qualified-stocks...) stay unlisted: they are live data and remain closed to institute scope.
+# Chart (V116): bars end at the cut-off set by DataLagService; ChartService applies it itself.
+GET     /api/chart/meta                                    none
+GET     /api/chart/symbols                                 none
+GET     /api/chart/bars                                    lagged chart
+GET     /api/chart/watchlist                               none
+POST    /api/chart/watchlist                               none
+DELETE  /api/chart/watchlist/{symbol}                      none
+GET     /api/chart/indicators                              lagged chart
+GET     /api/chart/layouts                                 none
+POST    /api/chart/layouts                                 none
+PUT     /api/chart/layouts/{id}                            none
+DELETE  /api/chart/layouts/{id}                            none
+GET     /api/chart/drawings                                none
+PUT     /api/chart/drawings/{symbol}                       none
+GET     /api/chart/builder                                 none
+GET     /api/chart/builder/blocks                          none
+POST    /api/chart/builder/preview                         lagged chart
+POST    /api/chart/builder                                 none
+PUT     /api/chart/builder/{id}                            none
+DELETE  /api/chart/builder/{id}                            none
+PUT     /api/chart/builder/{id}/share                      none
+GET     /api/chart/markers                                 none
+GET     /api/chart/markers/run                             lagged chart
+POST    /api/chart/markers                                 none
+PUT     /api/chart/markers/{id}                            none
+DELETE  /api/chart/markers/{id}                            none
+GET     /api/chart/strategies                              none
+GET     /api/chart/strategies/{id}/run                     lagged chart
+GET     /api/chart/alerts                                  none
+POST    /api/chart/alerts                                  none
+DELETE  /api/chart/alerts/{id}                             none
+GET     /api/chart/alerts/{id}/preview                     lagged chart
+POST    /api/chart/alerts/{id}/check                       lagged chart
 GET     /api/qualified-stocks/workbench/context             none
 GET     /api/qualified-stocks/workbench/template            none
 POST    /api/qualified-stocks/workbench/uploads/check       none

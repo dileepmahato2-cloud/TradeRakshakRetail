@@ -35,13 +35,21 @@ public final class QswFile {
     public record Row(int rowNo, Map<String, Object> values) {}
 
     /**
-     * @param errors  each with its row number ("Row 7: ..."); a non-empty list means nothing is saved
-     * @param skipped the row numbers of empty rows
+     * @param errors   each with its row number ("Row 7: ..."); a non-empty list means nothing is saved
+     * @param skipped  the row numbers of empty rows
+     * @param warnings saved anyway, but worth knowing: a repeated symbol (the latest row is kept) and a
+     *                 value in a number column that is not a number (read as empty, so any rule on it is
+     *                 false for that stock)
      */
     public record Parsed(List<Column> columns, List<Row> rows, List<String> errors, List<Integer> skipped, int rowsRead,
-                         String symbolColumn, String nameColumn, String priceColumn) {
+                         String symbolColumn, String nameColumn, String priceColumn, List<String> warnings) {
         public boolean ok() { return errors.isEmpty(); }
     }
+
+    /** Values that mean "no value": read as empty, never as text or zero. Compared lower-case. */
+    static final Set<String> MISSING = Set.of("n/a", "na", "#n/a", "-", "--", "---", "\u2013", "\u2014", "null", "nil", "none", "nan", "?");
+
+    static boolean missing(String v) { return v == null || v.isBlank() || MISSING.contains(v.trim().toLowerCase(Locale.ROOT)); }
 
     public static Parsed read(String fileName, byte[] bytes) {
         List<String> errors = new ArrayList<>();
@@ -107,14 +115,14 @@ public final class QswFile {
             raw.add(vals);
             rowNos.add(r + 1);
         }
-        if (raw.isEmpty()) return new Parsed(List.of(), List.of(), List.of("The file has no stock rows under the header."), skipped, read, symbolCol, nameCol, priceCol);
+        if (raw.isEmpty()) return new Parsed(List.of(), List.of(), List.of("The file has no stock rows under the header."), skipped, read, symbolCol, nameCol, priceCol, List.of());
 
         // Column types: a column is a number column when most of its filled cells are numbers.
         List<Column> columns = new ArrayList<>();
         for (int c = 0; c < header.size(); c++) {
             int filled = 0, numeric = 0;
             for (List<String> v : raw) {
-                if (v.get(c).isEmpty()) continue;
+                if (missing(v.get(c))) continue;
                 filled++;
                 if (number(v.get(c)) != null) numeric++;
             }
@@ -124,19 +132,21 @@ public final class QswFile {
 
         // Values, with every problem listed by row.
         List<Row> rows = new ArrayList<>();
-        Map<String, Integer> symbols = new HashMap<>();
+        List<String> warnings = new ArrayList<>();
+        Map<String, Integer> symbols = new HashMap<>();      // symbol -> index in rows
         for (int i = 0; i < raw.size(); i++) {
             int rowNo = rowNos.get(i);
             Map<String, Object> values = new LinkedHashMap<>();
             for (int c = 0; c < header.size(); c++) {
                 String h = header.get(c), v = raw.get(i).get(c);
                 if (v.length() > MAX_CELL) { err(errors, "Row " + rowNo + ", " + h + ": the value is longer than " + MAX_CELL + " characters."); v = v.substring(0, MAX_CELL); }
-                if (v.isEmpty()) {
+                if (missing(v)) {
                     if (h.equals(symbolCol) || h.equals(nameCol) || h.equals(priceCol)) err(errors, "Row " + rowNo + ": " + h + " is empty.");
                     values.put(h, null);
                 } else if (columns.get(c).type() == Type.NUMBER) {
                     Double d = number(v);
-                    if (d == null) err(errors, "Row " + rowNo + ", " + h + ": \"" + v + "\" is not a number.");
+                    if (d == null && h.equals(priceCol)) err(errors, "Row " + rowNo + ", " + h + ": \"" + v + "\" is not a number.");
+                    else if (d == null) warn(warnings, "Row " + rowNo + ", " + h + ": \"" + v + "\" is not a number; it is read as empty, so rules on " + h + " are false for this stock.");
                     else if (h.equals(priceCol) && d <= 0) err(errors, "Row " + rowNo + ": Price must be more than 0.");
                     values.put(h, d);
                 } else {
@@ -148,30 +158,50 @@ public final class QswFile {
                 String s = sym.toString().trim().toUpperCase(Locale.ROOT);
                 values.put(symbolCol, s);
                 if (!SYMBOL.matcher(s).matches()) err(errors, "Row " + rowNo + ": the symbol \"" + s + "\" has characters a stock symbol cannot have.");
-                Integer first = symbols.putIfAbsent(s, rowNo);
-                if (first != null) err(errors, "Row " + rowNo + ": " + s + " appears again (first on row " + first + ").");
+                Integer earlier = symbols.get(s);
+                if (earlier != null) {
+                    // The same stock twice: the later row is the newer data, so it replaces the earlier one.
+                    warn(warnings, "Row " + rowNo + ": " + s + " appears again (also on row " + rows.get(earlier).rowNo() + "); row " + rowNo + " is used.");
+                    rows.set(earlier, null);
+                }
+                symbols.put(s, rows.size());
             }
             rows.add(new Row(rowNo, values));
         }
+        rows.removeIf(Objects::isNull);
         if (errors.size() > MAX_ERRORS) {
             int more = errors.size() - MAX_ERRORS;
             errors = new ArrayList<>(errors.subList(0, MAX_ERRORS));
             errors.add("... and " + more + " more problems.");
         }
-        return new Parsed(columns, rows, errors, skipped, read, symbolCol, nameCol, priceCol);
+        return new Parsed(columns, rows, errors, skipped, read, symbolCol, nameCol, priceCol, warnings);
     }
 
     private static Parsed fail(String why) {
-        return new Parsed(List.of(), List.of(), List.of(why), List.of(), 0, null, null, null);
+        return new Parsed(List.of(), List.of(), List.of(why), List.of(), 0, null, null, null, List.of());
     }
 
     private static void err(List<String> errors, String e) { if (errors.size() <= MAX_ERRORS) errors.add(e); }
 
-    /** "1,234.5", "12%", "-3" -> numbers; anything else null. */
+    private static void warn(List<String> warnings, String w) {
+        if (warnings.size() < MAX_ERRORS) warnings.add(w);
+        else if (warnings.size() == MAX_ERRORS) warnings.add("... and more.");
+    }
+
+    /**
+     * "1,234.5", "1,25,000", "12%", "-3", "₹ 1,200", "Rs. 99", "INR 50", "$12", "1 250", "(45)" -> numbers;
+     * anything else null. Commas and spaces are thousands separators; a currency sign or word may stand
+     * before or after the number; "(45)" is -45 as in accounts.
+     */
     public static Double number(String s) {
         if (s == null) return null;
-        String t = s.trim().replace(",", "").replace("₹", "").replaceFirst("(?i)^rs\\.?\\s*", "");
-        if (t.endsWith("%")) t = t.substring(0, t.length() - 1).trim();
+        String t = s.replace('\u00A0', ' ').replace('\u2212', '-').trim();
+        boolean negative = t.startsWith("(") && t.endsWith(")");
+        if (negative) t = t.substring(1, t.length() - 1);
+        t = t.replaceAll("[₹$€£]", "").replaceAll("(?i)^(rs\\.?|inr)\\s*|\\s*(rs\\.?|inr)$", "")
+             .replace(",", "").replaceAll("\\s+", "");
+        if (t.endsWith("%")) t = t.substring(0, t.length() - 1);
+        if (negative) t = t.startsWith("-") || t.startsWith("+") ? "" : "-" + t;
         if (t.isEmpty() || !t.matches("^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$")) return null;
         try {
             double d = Double.parseDouble(t);

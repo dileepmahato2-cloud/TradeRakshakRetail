@@ -143,6 +143,13 @@ class IndicatorReferenceTest {
             double[][] sMacd = ScanIndicators.macd(c, 12, 26, 9);
             double[][] sSto = ScanIndicators.slowStochastic(h, l, c, 14, 3);
             double[][] sSr = ScanIndicators.stochasticRsi(c, 14, 14, 3, 3);
+            double[][] sBb = ScanIndicators.bollinger(c, 20, 2);
+            check(d, "scanner bollinger upper", "bb_upper", PRICE, i -> sBb[0][i]);
+            check(d, "scanner bollinger middle", "bb_mid", PRICE, i -> sBb[1][i]);
+            check(d, "scanner bollinger lower", "bb_lower", PRICE, i -> sBb[2][i]);
+            check(d, "scanner macd histogram", "macd_hist", PRICE, i -> sMacd[2][i]);
+            double[] sWma = ScanIndicators.wma(c, 20);
+            check(d, "scanner wma(20)", "wma20", PRICE, i -> sWma[i]);
             check(d, "scanner rsi(14)", "rsi14", OSC, i -> sRsi[i]);
             check(d, "scanner sma(20)", "sma20", PRICE, i -> sSma[i]);
             check(d, "scanner ema(20)", "ema20", PRICE, i -> sEma[i]);

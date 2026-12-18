@@ -950,3 +950,247 @@ Every indicator was compared bar for bar with TA-Lib 0.8.4 on RELIANCE, TCS and 
 
 GlobalExceptionHandler: an upload over the limit now says "File too large. Maximum size is N MB."
 It used to print the storage settings, folder paths included.
+
+## Qualified Stocks strategy calculation audit (2026-12-17)
+
+Full report: QS-STRATEGY-CALCULATION-AUDIT.md. Only the calculation, its text, its counts and
+tests changed.
+- **Uploads:**
+  - Empty, N/A, NA, #N/A, "-" and "—" count as empty.
+  - Text in a number column (not Price) is a warning and reads as empty.
+  - A repeated symbol is a warning, and the latest row is used.
+  - Before, all three refused the whole file.
+  - Numbers may carry $ € £ ₹, Rs/INR before or after, inner spaces, (45) and a Unicode minus.
+  - Placeholders no longer count against a column being numeric.
+- **Rules:**
+  - Text compares ignore case and all extra spaces.
+  - > and < share the tolerance of =.
+  - "between" from two columns with the low end above the high end matches nothing (it used to
+    swap them).
+  - An empty bracket is ignored (inside OR it used to let every stock through).
+- **Runs:**
+  - The loop moved to QswRules.run() (pure, testable).
+  - New counts: stocks skipped for missing data, and stocks with no earlier value for "crosses".
+    They are shown on the results and in the CSV export, and stored by migration V115 (undo
+    script in db/rollback).
+- **Plain English:** "between ... (both included)", "crosses above ... since the previous upload".
+- **Screen:** an upload warning list and a "Skipped: missing data" chip with two short notes;
+  nothing else changed.
+- **Tests:**
+  - QswCalculationAuditTest: 133 table cases, all pass.
+  - tools/qs-handcheck: 10 real stocks, 2 strategies, independent Python check, 20/20 match.
+  - QswFileTest and QswRulesTest updated to the new behaviour.
+- **Your decision:** a column is numeric only when 80% of its filled cells are numbers, so a tiny
+  file with one junk value becomes a text column.
+
+## Chart menu, phase 1, and a Telegram fix (2026-12-17)
+
+**Chart (new, Market Analytics > Chart, /chart, V116)**
+- Uses TradingView Lightweight Charts 5.4 (open source, Apache 2.0; the TradingView logo and link are kept as
+  its licence asks). Added because the app had no financial chart library; it is loaded only with the Chart screen.
+- Every price comes from one server-side data provider (ChartDataProvider). For now it is DemoChartDataProvider:
+  20 stocks, labelled "Demo data (not real prices)" on screen, in the API and on downloaded images. It runs
+  from Jan 2005 (5,000+ daily candles) with 1-minute bars behind 1m/5m/15m/1H, so every timeframe agrees. A
+  licensed feed replaces it by implementing the same interface.
+- The 30-day lag is applied on the server from the account (DataLagService); institute reads are logged
+  (institute-data.txt: lagged chart).
+- Screen:
+  - symbol search with suggestions and a watchlist (add, remove, click to open);
+  - timeframes 1m to 1M; candlestick, bar, line, area and Heikin Ashi;
+  - volume, crosshair read-out, last-price line, log scale, auto-fit;
+  - 1M to All ranges and a date picker;
+  - full screen, the app's light/dark theme, PNG download;
+  - data source and "as of"; "For education only. Not a buy or sell call.";
+  - older candles load as you scroll back; touch and pinch work on phones.
+- Up candles are hollow and down candles filled, so colour is not the only sign.
+- Permissions added for all phases: chart.view, chart_indicator.view, chart_drawing.edit,
+  chart_layout.edit, chart_builder.edit, chart_share.assign, chart_marker.edit, chart_strategy.view,
+  chart_alert.create and chart_others.view.
+  - Retail, Distributor, Student, Facilitator and Institute get them; Facilitator and Institute also get
+    chart_others.view.
+  - Institute ceilings are not raised.
+- QswScope.where/maySee take the module's "view others" permission, so the Chart reuses the same visibility
+  rule.
+- Tests: DemoChartDataProviderTest covers 20 symbols, 5,000+ bars, every timeframe against the minutes,
+  pages fitting together, past bars never changing, nothing after the cut-off, bars in progress, and speed.
+
+**Telegram (V117)**
+- Fixed: a post stored in demo mode blocked the real post of the same list after live sending was switched
+  on (both the code check and the unique index counted demo rows). Demo and real are now unique separately,
+  and the demo flag is set when the row is created.
+- Fixed: a bot's username (ending in "bot") is refused as the chat ID with a clear reason. A bot cannot post
+  to a bot.
+- deploy/DEPLOY.md has the steps to make posts reach the channel.
+
+**Build:** the release jar had shipped every earlier front-end build (1,068 chunk files) because the
+scratch build did not clear target/classes/static. Now it does: 97 files, 82 MB release.
+
+## Chart menu, phase 2: indicators, drawings, saved layouts (2026-12-18)
+
+**Indicators.** SMA, EMA, Bollinger Bands and VWAP over the candles; RSI, Stoch RSI, MACD and ATR in
+panes of their own (RSI with 70/30 lines, Stoch RSI 80/20, MACD 0). Every number can be changed;
+at most 10 indicators per chart. The values are worked out on the server by `ScanIndicators`, the
+app's one formula module, and never in the browser. `ScanIndicators` gained `bollinger` (population
+SD, as TA-Lib) and `vwap` (starts again each trading day, so it is offered on 1m to 1H only). The
+server reads extra older candles first (10 x the longest period, 300 to 4,000) so the first candle
+shown already has settled values. The indicator list is read by a fixed pattern
+(`name:number:number`), never run. Indicators follow the 30-day data lag like the candles, and an
+institute login's indicator read is written to `data_use_log` (screen `chart`).
+
+**Drawing tools.** Trend line, horizontal line, vertical line, rectangle and a one-line note (at
+most 40 characters), in six colours. Drawings are kept per login and stock and show on every
+timeframe at the same moment and price. The list beside the chart removes one or all. A note with
+a word the platform never shows (Buy, Sell, Long, Short, Bull(ish), Bear(ish), Target, Stop-loss,
+Entry, Exit, Signal, and their plurals) is refused with "This word is not allowed. This platform
+is for education only." (`ChartWords`, checked on the server; the screen checks the same list
+first). The downloaded image includes the drawings.
+
+**Saved layouts.** "Save as…", "Save", "Delete" and a Layout list: chart type, timeframe, log scale
+and indicators (not the stock, so a layout fits any stock). At most 30 per login, names up to 40
+characters, also checked for those words.
+
+**Who sees what.** Layouts and drawings are the owner's. `?owner=` lets a Facilitator (own
+students), an Institute Admin (own institute) and the Super Admin read someone else's, read-only;
+anyone else gets "not found", also by editing the address. Only the owner can change or delete.
+Every create, change and delete, and every look at someone else's items, is in the audit log
+(`CHART_LAYOUT_*`, `CHART_DRAWINGS_*`, `CHART_VIEW_OTHERS_*`). The screen has no picker for another
+person's items yet; the server side is in place.
+
+**Permissions.** `/api/chart/indicators` needs "Use indicators", saving layouts "Save layouts",
+saving drawings "Use drawing tools" (all from V116); the buttons hide without them. The MACD lines
+are sent as `macd`, `average`, `histogram`.
+
+**Database.** V118: `chart_layout`, `chart_drawing` (JSON built by the server from checked fields).
+Undo: `db/rollback/postgresql/V118__chart_layouts_drawings_down.sql`.
+
+**Also changed.** The full-screen button now reads "Close full screen" (it used one of the words).
+
+**Tests.** `ChartIndicatorsTest`: the chart's values against TA-Lib on RELIANCE, TCS and YESBANK
+(SMA 20/50, EMA 20/50, BB, RSI, Stoch RSI, MACD, ATR, last 200 candles; 0.01 for prices, 0.1 for
+0-100 values), VWAP by hand, the indicator list refusing bad input, and the warm-up giving the same
+values as the full history. `ChartSavedServiceTest`: words, layout settings and names, drawings.
+`IndicatorReferenceTest` now also checks the shared Bollinger Bands and MACD histogram. 1,060 tests
+pass; production build OK. Checked in the browser as a student (indicators, panes, trend line,
+saving and applying layouts) on a laptop and at 375 px; by API: Institute Admin reads a student's
+layouts read-only and gets "not found" on change and delete; a student editing the address to
+another student gets "not found"; no login gets 401.
+
+**Not checked.** The local database runs access control in watching mode (`acl_mode = LOG`), so a
+login without "Use indicators" was logged in `acl_refusals` (matched to the right permission) but
+not refused locally; on a server in normal mode it is refused.
+
+## Chart menu, phases 3 to 6 and the phase 2 gaps (2026-12-18)
+
+**Phase 2 gaps filled.** Re-reading the phase 2 spec showed missing pieces; they are now in:
+- Indicator search box; each indicator has its own colour, line width (1-4 px), Hide/Show and Edit
+  (new numbers keep its place, colour and width).
+- Fibonacci retracement tool (0, 23.6, 38.2, 50, 61.8, 78.6 and 100 %, each labelled with its price).
+- Drawings can be selected (tap or click), moved by dragging, recoloured, a note re-worded, locked
+  (a locked drawing cannot be moved, changed or removed) and deleted (Delete key too). Undo and
+  redo (buttons, Ctrl+Z, Ctrl+Y) cover every change; each change is saved.
+- Layouts now also keep the stock and the drawings. Applying one opens that stock and asks before
+  its drawings replace different ones.
+
+**Phase 3: indicator builder** (Chart › Indicator builder, `/chart/builder`, "Use indicator builder").
+- An indicator is a list of named steps (Add, Edit, Delete, Move up/down, Duplicate). Blocks:
+  - data: open, high, low, close, volume, hl2, hlc3, ohlc4;
+  - functions: SMA, EMA, RMA, WMA, RSI, Stoch RSI, MACD, ATR, Bollinger, Highest, Lowest, Change,
+    Rate of change, Average volume;
+  - maths: add, subtract, multiply, divide, absolute, min, max;
+  - compare and combine: greater, less, crosses above, crosses below, AND, OR, NOT.
+- A step's input is candle data, a number or an earlier step.
+- Each step is checked as you type, and the server checks again: missing period, a step that uses
+  itself, a step used before it comes, a deleted step in use, divide by zero, a condition used as a
+  number.
+- The screen also shows the whole indicator in plain English, a live preview on a chosen stock and
+  timeframe, overlay or own pane, and up to 5 levels.
+- Save, Save as, Load, Clone, Delete, and Share with your institute ("Share indicators", read-only for
+  others). There are 10 templates. Export and import use a JSON file; an import is read as data
+  (never run), checked for format, version, size (100 KB) and shape, then checked step by step.
+- Saved indicators appear under "My indicators" in the chart's Indicators menu.
+- Every value comes from the shared `ScanIndicators` module. It gained WMA, Highest, Lowest, Change
+  and ROC, and the old engine's WMA now uses it.
+- Warm-up candles and a forming candle stay empty, never 0.
+
+**Phase 4: condition markers** (◆ Markers, "Use markers").
+- A marker rule is your own condition (from 8 starting conditions or one of your indicators) plus
+  its look:
+  - shape: arrow, triangle, circle, square, diamond, flag or cross;
+  - position: above, below or on the close;
+  - size, and a colour from a neutral set (blue and grey first, no red or green);
+  - a label of up to 12 characters, with the forbidden words refused.
+- Hovering a marker shows the date, time, rule name and the rule's values.
+- A movable info table shows "✓ Condition met" (blue) or "○ Condition not met" (grey) for the latest
+  closed candle.
+- The Markers list on the right jumps to a date and counts the markers in view.
+- Only closed candles are marked, so markers never repaint (tested). No profit, loss or win rate is
+  shown. The footer says markers are not a buy or sell call.
+
+**Phase 5: strategies on the chart** (▤ Strategy, "Run strategy on chart").
+- Lists the saved Qualified Stocks strategies you may see, with their rules in plain English.
+- Each candle is judged by the same rule engine as the table (`QswRules`), on column values worked
+  out from candles with `ScanIndicators`:
+  - names it recognises include Close/LTP, Open, High, Low, Volume, Prev close, Change, Change %,
+    RSI n, EMA n, SMA n, WMA n, ATR n, ROC n, Avg volume n, MACD lines, Stoch RSI, Bollinger bands
+    and 52-week high/low (1D only);
+  - "crosses" compares a candle with the one before it.
+- A column the chart cannot work out (a sector, market cap…) is named, with "Ignore that rule" or
+  "Cancel".
+- The latest closed candle is marked on the chart with its result.
+- Qualified Stocks results have an "📈 Open chart" button. It opens the stock with the strategy and
+  shows the table's answer next to the chart's, with the file values beside the chart values; when
+  they differ, the screen says why (file values vs candle values).
+- A test judges all 20 demo stocks both ways and they agree.
+
+**Phase 6: Telegram alerts** (✈ Telegram alerts, "Send marker alerts").
+- "Send to Telegram" on a marker rule or a strategy, on 15m, 1H, 1D or 1W candles, over the stocks
+  on your chart watchlist (up to 50).
+- Checked every 5 minutes (and by "Check now"). A stock is posted once per candle, only when the rule
+  becomes true on a newly closed candle (table `chart_alert_sent`).
+- The message is the agreed format: disclaimer first, Date, Strategy, then Stock name, Symbol, Time
+  (when the candle closed, IST) and Price. It splits at 20 stocks, and a message with a forbidden word
+  is not posted.
+- Posts go only to the owner's institute channel (the platform channel for a login with no
+  institute). In demo mode they go to the Outbox. They follow the same plan-expiry rule as Qualified
+  Stocks alerts.
+- "Preview" shows the message without posting.
+
+**Who sees what.**
+- Builder indicators, marker rules and alerts belong to their owner. `?owner=` gives a Facilitator
+  (own students), an Institute Admin (own institute) or the Super Admin a read-only view; anyone
+  else gets "not found", also by editing an id in the address.
+- Strategies follow the Qualified Stocks visibility rules.
+- Create, change, delete, share, unshare, every alert created, removed and posted, and every look at
+  someone else's items are audited (`CHART_INDICATOR_*`, `CHART_MARKER_*`, `CHART_ALERT_*`,
+  `CHART_VIEW_OTHERS_*`).
+- Marker, strategy, preview and alert reads respect the 30-day lag (`lagged chart` in
+  institute-data.txt).
+
+**Database.**
+- V119: `chart_custom_indicator`.
+- V120: `chart_marker_rule`, `chart_alert`, `chart_alert_sent`, and a trigger removing a deleted
+  rule's alerts.
+- Undo scripts are in `db/rollback/postgresql/`.
+
+**Tests.**
+- `ChartBuilderTest` (9): templates, a 5-step chain by hand, crosses at the exact boundary, a loop,
+  divide by zero, a bad import, a forming candle, 5,000 candles × 10 indicators.
+- `ChartMarkersStrategiesTest` (12): marker look and forbidden words, starting conditions, markers
+  against RSI by hand, no repaint, "became true", 5,000 candles × 10 rules, column recognition,
+  ignoring rules, table-vs-chart agreement on 20 stocks, crosses on the first candle and at the
+  boundary, the alert message format and the split at 20.
+- 1,081 back-end tests pass; the production build is OK.
+- Local checks (28 API checks):
+  - a student previews with the 30-day cut-off and saves; forbidden names and labels are refused;
+  - another student gets "not found" using, deleting or running someone else's items by id;
+  - the Institute Admin reads a student's list read-only;
+  - no login gets 401.
+- In the browser as a student: markers, strategy, info table, markers list, builder with preview;
+  the phone width (375 px) has no overflow.
+
+**Not checked.**
+- No Telegram channel is set up locally, so the real post refused with "The platform Telegram
+  channel is not connected yet". The student's alert also refused because the local institute has
+  no plan end date. The preview showed the exact message. The once-per-candle guard is a database
+  constraint, but no post reached it locally.
+- Local access control runs in watching mode (`acl_mode = LOG`), as in phase 2.

@@ -1,6 +1,8 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { AccessService } from '../../core/services/access.service';
 import { ApiService } from '../../core/services/api.service';
 
 /** One rule or one bracket of rules, as the server stores it (QswRules on the server). */
@@ -26,7 +28,7 @@ const BASE = '/qualified-stocks/workbench';
 @Component({
   selector: 'app-qs-workbench',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   styles: [`
     .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
     .bar label{font-size:12px;color:var(--text-muted)}
@@ -197,6 +199,10 @@ const BASE = '/qualified-stocks/workbench';
             <ul class="errs bad">@for (e of c.errors; track $index) { <li>{{ e }}</li> }</ul></div>
         }
         @if (c.skipped_rows?.length) { <p class="muted mt-1">⚠ Empty rows skipped: {{ c.skipped_rows.join(', ') }}</p> }
+        @if (c.warnings?.length) {
+          <div class="mt-1"><p class="text-sm font-semibold">⚠ {{ c.warnings.length }} warning{{ c.warnings.length === 1 ? '' : 's' }} (the file can still be saved):</p>
+            <ul class="errs">@for (w of c.warnings; track $index) { <li>{{ w }}</li> }</ul></div>
+        }
         @if (c.preview?.length) {
           <p class="muted mt-2 mb-1">Preview: first {{ c.preview.length }} rows</p>
           <div class="wrap" style="max-height:260px"><table class="table-base">
@@ -365,16 +371,20 @@ const BASE = '/qualified-stocks/workbench';
         <div class="chip">Total uploaded<b>{{ r.total | number }}</b></div>
         <div class="chip">After base filter<b>{{ r.after_base | number }}</b></div>
         <div class="chip">Qualified<b>{{ r.qualified | number }}</b></div>
+        @if (r.skipped_missing) { <div class="chip">⚠ Skipped: missing data<b>{{ r.skipped_missing | number }}</b></div> }
       </div>
+      @if (r.skipped_missing) { <p class="muted text-sm mb-2">⚠ {{ r.skipped_missing | number }} stock{{ r.skipped_missing === 1 ? '' : 's' }} did not qualify because a value a rule needed was empty or not a number.</p> }
+      @if (r.no_history) { <p class="muted text-sm mb-2">ⓘ {{ r.no_history | number }} stock{{ r.no_history === 1 ? '' : 's' }} could not be judged on "crosses above / below": it needs the same stock in your previous upload, and there was no value there.</p> }
       @if (r.telegram) { <p class="text-sm mb-2">📣 Telegram: {{ r.telegram }}</p> }
       @if (!r.stocks.length) {
         <p class="text-sm font-semibold" role="status">∅ No stock qualified.</p>
       } @else {
         <div class="wrap"><table class="table-base">
-          <thead><tr><th>Row</th>@for (c of r.columns; track c.name) { <th [class.r]="c.type === 'number'">{{ c.name }}</th> }<th>Rules matched</th></tr></thead>
+          <thead><tr><th>Row</th>@for (c of r.columns; track c.name) { <th [class.r]="c.type === 'number'">{{ c.name }}</th> }<th>Rules matched</th>@if (canChart) { <th>Chart</th> }</tr></thead>
           <tbody>@for (s of resultPage(); track s._row) {
             <tr><td>{{ s._row }}</td>@for (c of r.columns; track c.name) { <td [class.r]="c.type === 'number'">{{ cell(s[c.name], c) }}</td> }
-              <td style="white-space:normal;min-width:260px">@for (m of s._matched; track $index) { <div>✓ {{ m }}</div> }</td></tr>
+              <td style="white-space:normal;min-width:260px">@for (m of s._matched; track $index) { <div>✓ {{ m }}</div> }</td>
+              @if (canChart) { <td>@if (symbolOf(s, r); as sym) { <a class="btn-secondary" style="padding:3px 8px;font-size:12px;white-space:nowrap" routerLink="/chart" [queryParams]="{ symbol: sym, strategy: r.strategy_id, run: r.run_id }" [title]="'Open ' + sym + ' on the chart with this strategy'">📈 Open chart</a> }</td> }</tr>
           }</tbody>
         </table></div>
         <ng-container *ngTemplateOutlet="pagerTpl; context: { page: resPage(), pages: resPages(), go: 'results' }"></ng-container>
@@ -419,6 +429,15 @@ const BASE = '/qualified-stocks/workbench';
 })
 export class QsWorkbenchComponent implements OnInit {
   private api = inject(ApiService);
+  /** "Open chart" on a result row needs the chart and its strategy permission (Chart, phase 5). */
+  readonly canChart = inject(AccessService).can('chart.view') && inject(AccessService).can('chart_strategy.view');
+
+  /** The stock symbol of a result row, from the column the upload marked as the symbol. */
+  symbolOf(s: any, r: any): string | null {
+    const col = (r?.columns || []).find((c: any) => c.role === 'symbol');
+    const v = col ? s[col.name] : null;
+    return v ? String(v).trim().toUpperCase() : null;
+  }
 
   ctx = signal<any>(null);
   error = signal('');

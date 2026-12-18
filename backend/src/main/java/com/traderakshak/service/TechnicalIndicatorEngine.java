@@ -75,10 +75,7 @@ public class TechnicalIndicatorEngine {
     // ── WMA ───────────────────────────────────────────────────────────────────
     public double wma(List<Double> prices, int period) {
         if (prices == null || prices.size() < period) return 0;
-        List<Double> slice = prices.subList(prices.size() - period, prices.size());
-        double num = 0, den = 0;
-        for (int i = 0; i < period; i++) { num += slice.get(i) * (i + 1); den += (i + 1); }
-        return round2(num / den);
+        return round2(ScanIndicators.last(ScanIndicators.wma(ScanIndicators.array(prices), period)));
     }
 
     // ── VWAP ──────────────────────────────────────────────────────────────────

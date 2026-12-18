@@ -57,9 +57,9 @@ is missing.
    stored broker logins cannot be read and everyone signs in again.
 5. `sudo systemctl restart traderakshak` (or `./stop.sh` then `./start-server.sh`).
 6. Watch the start: `journalctl -u traderakshak -f`. Expect
-   `Successfully applied N migrations ... now at version v114`.
+   `Successfully applied N migrations ... now at version v120`.
 
-Migrations this release may apply (V81 to V114, whichever the server lacks):
+Migrations this release may apply (V81 to V120, whichever the server lacks):
 access control and roles (V81-V88), the 30-day data lag (V89-V90), sector snapshot (V91),
 accounts, ceiling and MFA (V92), generic broker (V93), Strategy Builder v2 (V94, undo script in
 `db/rollback/postgresql/V94__strategy_builder_v2_down.sql`), support desk and notifications (V95),
@@ -68,7 +68,7 @@ Market Intelligence menu (V100), Admins grant access (V101), and two tables no e
 created: `student_fee_payments` (V95.1, runs before V96) and `dhan_symbol_overrides` (V102),
 the Home menu (V103), trading kill switch (V104), notification preferences and email queue (V105),
 market-data backups (V106), white-label switch and staff institute lists (V107) and support
-known problems (V108), and the daily store of traded far-month stock options (V109), Telegram alerts (V110) and the Data Warehouse backup schedule (V111, all three schedules off) and the removal of the old Strategy Builder (V112: deletes its switch and the Strategy Tester menu entry, no data), the Qualified Stocks upload, strategies and per-institute Telegram channels (V113, live Telegram sending off; undo script in `db/rollback/postgresql/V113__qualified_stocks_workbench_down.sql`) and a demo flag on Telegram posts (V114: marks every earlier Telegram post as demo, because none of them was really sent). V104-V114 only add
+known problems (V108), and the daily store of traded far-month stock options (V109), Telegram alerts (V110) and the Data Warehouse backup schedule (V111, all three schedules off) and the removal of the old Strategy Builder (V112: deletes its switch and the Strategy Tester menu entry, no data), the Qualified Stocks upload, strategies and per-institute Telegram channels (V113, live Telegram sending off; undo script in `db/rollback/postgresql/V113__qualified_stocks_workbench_down.sql`) and a demo flag on Telegram posts (V114: marks every earlier Telegram post as demo, because none of them was really sent) and two counts on Qualified Stocks runs (V115: stocks skipped for missing data, and stocks with no earlier value for "crosses"; earlier runs show 0), the Chart menu with its watchlist and permissions (V116; undo script in `db/rollback/postgresql/V116__chart_down.sql`) and Telegram posting once in demo and once for real (V117: a demo copy no longer blocks the real post) and saved Chart layouts and drawings (V118: two new tables; undo script in `db/rollback/postgresql/V118__chart_layouts_drawings_down.sql`), saved builder indicators (V119: one new table; undo script in `db/rollback/postgresql/V119__chart_custom_indicator_down.sql`) and Chart marker rules and their Telegram alerts (V120: three new tables and a trigger that removes a deleted rule's alerts; undo script in `db/rollback/postgresql/V120__chart_markers_alerts_down.sql`). V104-V120 only add
 tables, columns and permissions; no existing row is changed except that V107 switches white label on for the platform
 and for institutes that already have a brand, and V109 renames the "F&O Volume Sell" menu to "F&O Volume".
 
@@ -113,7 +113,7 @@ Edit `server_name` and the certificate paths first. The live-price stream needs 
 | Check | Expect |
 |---|---|
 | `curl -s http://127.0.0.1:8080/api/actuator/health` | `{"status":"UP"}` |
-| `psql ... -At -c "select version from flyway_schema_history where success order by installed_rank desc limit 1"` | `114` (`max(version::int)` fails: one version is `53.1`) |
+| `psql ... -At -c "select version from flyway_schema_history where success order by installed_rank desc limit 1"` | `120` (`max(version::int)` fails: one version is `53.1`) |
 | Open `https://your-domain.in/verify/000000000000000000000000` without signing in | the certificate check page ("No certificate has this code") |
 | `./PREDEPLOY-BACKUP.sh --verify` | all migrations applied, none failed |
 | Open `https://your-domain.in`, sign in as super admin | dashboard loads |
@@ -166,3 +166,16 @@ backup step made (`pg_restore --clean --if-exists -d traderakshak <dump>`), put
 Same jar. Use `START.bat` / `STOP.bat` from the source folder, or run
 `java -Xmx1536m '-Dspring.profiles.active=prod' -jar traderakshak.jar` (keep the quotes in PowerShell) with the variables above set
 as system environment variables. Back up with `BACKUP-DATABASE.bat` before an upgrade.
+
+## Telegram: making posts really reach the channel (after this release)
+
+The Telegram alerts page has two states. **Demo** (the default) stores every post in the outbox only; the history shows it as "Stored (demo, not sent)". **Live** sends through the Telegram Bot API.
+
+1. Super Admin > Administration > Telegram alerts.
+2. **Chat ID** must be the channel or group, never the bot. For the link https://t.me/Investmentgurudm the chat ID is `@Investmentgurudm` (a public channel), or the -100... number of a private one. `@Investmentgurudmbot` is the bot itself: Telegram refuses a bot posting to a bot, and this release refuses to save it.
+3. In Telegram, add the bot to that channel as an **administrator** allowed to post messages.
+4. Save, then press **Switch live sending on** and confirm.
+5. Press **Send test message**. The history row must say sent, without "demo". If it fails, the row shows Telegram's own reason (for example "chat not found": wrong chat ID or bot not added).
+6. From the server, check it can reach Telegram: `curl -sI https://api.telegram.org | head -1` must print an HTTP status line. If it hangs, open outbound HTTPS (port 443) in the AWS security group / network ACL.
+
+A list already posted in demo mode is still posted for real once live sending is on (V117). Two real posts of the same list are still refused.
