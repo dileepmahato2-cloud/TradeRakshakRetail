@@ -1,21 +1,155 @@
 // Condition builder (spec Section 4.2): operand pickers, comparators, nested AND/OR groups,
 // reorder / duplicate / enable / delete, inline validation and a live logic preview.
+//
+// Two presentations share this one component. The backtest wizard shows every clause as an open form,
+// as it always has. A Scanner rule shows each clause as a sentence of chips that opens on a tap, which
+// is how a scan of forty filters stays readable on a phone (spec sections 2 and 5).
 
-import { Fragment, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, Fragment, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ValidationMessage } from '../../types/backtest';
 import { COMPARATORS, comparatorMeta, type IndicatorMeta } from '../../types/catalog';
 import type { ConditionNode, GroupNode, Join, Operand, Timeframe, TreeNode } from '../../types/strategy';
 import {
-  addChild, conditionText, crossPartner, CROSSOVER_TEMPLATES, duplicateNode, expressionText, indicatorOperand, isMixed, joinsOf,
-  moveNode, newCondition, newGroup, operandLabel, removeNode, segmentsOf, setAllJoins, setJoin, suggestRight, updateNode, valueOperand,
+  addChild, anyN, canMoveInto, conditionText, countConditions, crossPartner, CROSSOVER_TEMPLATES, duplicateNode, expressionText,
+  indicatorOperand, isMixed, joinsOf, moveNode, moveNodeTo, newCondition, newGroup, operandLabel, removeNode, segmentsOf,
+  setAllJoins, setJoin, setMatch, suggestRight, trimAtLeast, updateNode, valueOperand,
 } from '../../core/conditions';
 import { FORMULA_EXAMPLES, FORMULA_MAX_LENGTH, parseFormula } from '../../core/formula';
 import { defaultParams } from '../../core/indicators';
-import { isIntraday, TIMEFRAME_LABEL, TIMEFRAME_ORDER, tfRank } from '../../core/timeframes';
+import { RULE_COMPARATORS } from '../../core/ruleCatalog';
+import { clauseScanText } from '../../core/ruleTextParse';
+import { isIntraday, isTimeframe, TIMEFRAME_LABEL, TIMEFRAME_ORDER, tfRank } from '../../core/timeframes';
 import { LIMITS } from '../../core/validation';
 import { useApp } from '../../store/app';
 import { anchoredPosition } from '../components/common';
 import { Icon } from '../components/Icon';
+
+/** Which screen is using the builder: the backtest wizard, or a Scanner / Chart / alert rule. */
+export type BuilderModeName = 'strategy' | 'rule';
+export const BuilderMode = createContext<BuilderModeName>('strategy');
+
+/** Which market a rule is read in. Kept on the rule itself, so one place decides it. */
+export type RuleSegment = 'CASH' | 'FUTURES';
+
+// ------------------------------------------------------------------ host hooks
+
+/**
+ * Hands the host a piece of the scan as text, for the clipboard.
+ *
+ * <p>Through the host rather than straight to navigator.clipboard, so the page can say "Copied" the same
+ * way its own Copy as text does, and so a page that cannot write to the clipboard shows no button.
+ */
+export const CopyTextCtx = createContext<((text: string) => void) | null>(null);
+
+/** Asks the host to judge one filter or bracket on a single stock and show the two sides. */
+export const DebugCtx = createContext<((node: TreeNode) => void) | null>(null);
+
+/**
+ * The widths this login may use, as the host read them from the timeframe registry.
+ *
+ * <p>Null means nobody told us, so every width the engine knows is offered - the backtest wizard and the
+ * Chart work that way. The Scanner passes the real list, so a width with no candles behind it is never a
+ * silent dead end: it is shown greyed with the reason, or left out entirely (spec 3A b).
+ */
+export interface TimeframeChoice {
+  code: string;
+  label?: string;
+  usable?: boolean;
+  note?: string;
+  first?: string | null;
+  last?: string | null;
+}
+
+export const TimeframesCtx = createContext<TimeframeChoice[] | null>(null);
+
+/** The markets a scan may be run in, as the server reports them. Null means offer both. */
+export interface SegmentChoice { code: string; label?: string; usable?: boolean; note?: string }
+export const SegmentsCtx = createContext<SegmentChoice[] | null>(null);
+
+const DEFAULT_SEGMENTS: SegmentChoice[] = [{ code: 'CASH', label: 'cash' }, { code: 'FUTURES', label: 'futures' }];
+
+interface TfOption { tf: Timeframe; label: string; usable: boolean; note?: string; range?: string }
+
+/** Widths offerable at or above the base candle, narrowest first, each saying whether it may be picked. */
+function useTimeframeChoices(base: Timeframe): TfOption[] {
+  const known = useContext(TimeframesCtx);
+  if (!known) {
+    return TIMEFRAME_ORDER.filter((tf) => tfRank(tf) >= tfRank(base))
+      .map((tf) => ({ tf, label: TIMEFRAME_LABEL[tf], usable: true }));
+  }
+  const seen = new Set<string>();
+  return known
+    .filter((c) => isTimeframe(c.code) && tfRank(c.code as Timeframe) >= tfRank(base) && !seen.has(c.code) && seen.add(c.code))
+    .sort((a, b) => tfRank(a.code as Timeframe) - tfRank(b.code as Timeframe))
+    .map((c) => ({
+      tf: c.code as Timeframe,
+      label: c.label || TIMEFRAME_LABEL[c.code as Timeframe] || c.code,
+      usable: c.usable !== false,
+      note: c.note,
+      range: c.first && c.last ? `${c.first} to ${c.last}` : undefined,
+    }));
+}
+
+/** Copies this filter or bracket as text, in the form Paste scan text reads back. */
+function CopyTextButton({ text, what }: { text: () => string; what: string }) {
+  const onCopy = useContext(CopyTextCtx);
+  if (!onCopy) return null;
+  return (
+    <button type="button" className="btn btn-ghost btn-icon btn-sm" aria-label={`Copy this ${what} as text`}
+      title={`Copy this ${what} as text`} onClick={() => onCopy(text())}>⧉</button>
+  );
+}
+
+/** Judges this filter or bracket on one stock, when the host offers it. */
+function DebugButton({ node, what }: { node: TreeNode; what: string }) {
+  const onDebug = useContext(DebugCtx);
+  if (!onDebug) return null;
+  return (
+    <button type="button" className="btn btn-ghost btn-icon btn-sm" aria-label={`Try this ${what} on one stock`}
+      title={`Try this ${what} on one stock`} onClick={() => onDebug(node)}>🐞</button>
+  );
+}
+
+// ------------------------------------------------------------------ drag and drop
+
+/**
+ * Dragging a filter or bracket to another place in the tree.
+ *
+ * <p>Plain HTML drag and drop, the way the rest of the app does it, rather than a library. Dragging never
+ * reaches a keyboard or a touch screen, so the up and down buttons stay and do the same job.
+ */
+interface DragState {
+  id: string | null;
+  over: string | null;
+  start: (id: string) => void;
+  end: () => void;
+  enter: (id: string | null) => void;
+  drop: (groupId: string, index: number) => void;
+}
+
+const DragCtx = createContext<DragState | null>(null);
+
+function useDragProps(id: string, groupId: string, index: number) {
+  const drag = useContext(DragCtx);
+  if (!drag) return {};
+  return {
+    draggable: true,
+    'data-dragging': drag.id === id ? '' : undefined,
+    'data-drop-over': drag.over === id && drag.id !== id ? '' : undefined,
+    onDragStart: (e: React.DragEvent) => { e.stopPropagation(); e.dataTransfer.effectAllowed = 'move'; drag.start(id); },
+    onDragEnd: () => drag.end(),
+    onDragOver: (e: React.DragEvent) => { e.preventDefault(); e.stopPropagation(); drag.enter(id); },
+    onDragLeave: () => { if (drag.over === id) drag.enter(null); },
+    onDrop: (e: React.DragEvent) => { e.preventDefault(); e.stopPropagation(); drag.drop(groupId, index); },
+  };
+}
+
+/** The handle that says a row can be dragged. Hidden from readers: the buttons beside it do the same. */
+function Grip() {
+  const drag = useContext(DragCtx);
+  if (!drag) return null;
+  return <span className="drag-grip" aria-hidden title="Drag to move">⠿</span>;
+}
 
 // ------------------------------------------------------------------ indicator picker
 
@@ -165,11 +299,45 @@ function OperandEditor({ operand, onChange, baseTf, allowValue, label, suggested
 
 // ------------------------------------------------------------------ condition row
 
-const AVAILABLE_TF = (base: Timeframe) => TIMEFRAME_ORDER.filter((tf) => tfRank(tf) >= tfRank(base));
+/**
+ * One clause as a sentence of chips: when, what, the test, and what it is tested against.
+ *
+ * <p>Every chip carries its own wording as well as its colour, since colour alone would say nothing to
+ * someone who cannot tell these four apart (spec section 5).
+ */
+function ChipSentence({ node, onOpen }: { node: ConditionNode; onOpen: () => void }) {
+  const m = comparatorMeta(node.cmp);
+  const when: string[] = [TIMEFRAME_LABEL[node.tf] ?? node.tf];
+  if (node.offset > 0) when.push(`${node.offset} candle${node.offset > 1 ? 's' : ''} ago`);
+  else when.push(node.candle === 'current' ? 'live candle' : 'latest closed');
+
+  const right = m.needsN
+    ? [{ kind: 'val', text: `${node.n ?? 3} candles` }]
+    : m.needsRight2
+      ? [{ kind: 'val', text: operandLabel(node.right) }, { kind: 'op', text: 'and' }, { kind: 'val', text: operandLabel(node.right2) }]
+      : m.needsRight
+        ? [{ kind: node.right?.kind === 'value' ? 'val' : 'ind', text: operandLabel(node.right) }]
+        : [];
+
+  const chip = (kind: string, label: string, text: string, key: string) => (
+    <button key={key} type="button" className={`rchip rchip-${kind}`} onClick={onOpen}
+      aria-label={`${label}: ${text}. Edit this filter`}><small>{label}</small>{text}</button>
+  );
+
+  return (
+    <div className="chip-sentence">
+      {chip('tf', 'When', when.join(' · '), 'tf')}
+      {chip('ind', 'Value', operandLabel(node.left), 'left')}
+      {chip('op', 'Is', m.label, 'cmp')}
+      {right.map((r, i) => chip(r.kind, r.kind === 'val' ? 'Number' : 'Value', r.text, `r${i}`))}
+    </div>
+  );
+}
 
 interface RowProps {
   node: ConditionNode;
   baseTf: Timeframe;
+  groupId: string;
   index: number;
   siblings: number;
   messages: ValidationMessage[];
@@ -177,16 +345,26 @@ interface RowProps {
   onAction: (a: 'up' | 'down' | 'dup' | 'del') => void;
 }
 
-function ConditionRow({ node, baseTf, index, siblings, messages, onChange, onAction }: RowProps) {
+function ConditionRow({ node, baseTf, groupId, index, siblings, messages, onChange, onAction }: RowProps) {
+  const mode = useContext(BuilderMode);
+  const dragProps = useDragProps(node.id, groupId, index);
+  // The wizard keeps its form open as it always was; a scan rule reads as chips until it is tapped.
+  const [editing, setEditing] = useState(false);
+  const chips = mode === 'rule' && !editing;
+  const comparators = mode === 'rule' ? COMPARATORS.filter((c) => RULE_COMPARATORS.includes(c.id)) : COMPARATORS;
+  const timeframes = useTimeframeChoices(baseTf);
   const m = comparatorMeta(node.cmp);
   const errors = messages.filter((x) => x.level === 'error');
   const warns = messages.filter((x) => x.level === 'warning');
   const set = (patch: Partial<ConditionNode>) => onChange({ ...node, ...patch });
   const isCross = node.cmp === 'crosses_above' || node.cmp === 'crosses_below';
+  const chosen = timeframes.find((t) => t.tf === node.tf);
   return (
-    <div className={`cond${errors.length ? ' invalid' : ''}${node.enabled ? '' : ' disabled'}`} aria-label={`Condition: ${conditionText(node, baseTf)}`}>
+    <div className={`cond${chips ? ' chips' : ''}${errors.length ? ' invalid' : ''}${node.enabled ? '' : ' disabled'}`}
+      aria-label={`Condition: ${conditionText(node, baseTf)}`} {...dragProps}>
       <div>
-        <div className="cond-main">
+        {chips && <ChipSentence node={node} onOpen={() => setEditing(true)} />}
+        <div className="cond-main" hidden={chips}>
           <OperandEditor label="Left operand" operand={node.left} baseTf={baseTf} allowValue={false}
             onChange={(left) => set({ left, right: suggestRight(left, node.right, node.cmp) ?? node.right })} />
           <select className="cmp-select" aria-label="Operator" value={node.cmp}
@@ -198,7 +376,7 @@ function ConditionRow({ node, baseTf, index, siblings, messages, onChange, onAct
                 right2: meta.needsRight2 ? node.right2 ?? valueOperand(70) : undefined, n: meta.needsN ? node.n ?? 3 : undefined,
               });
             }}>
-            {COMPARATORS.map((c) => <option key={c.id} value={c.id}>{c.symbol.length <= 2 ? `${c.symbol}  ${c.label}` : c.label}</option>)}
+            {comparators.map((c) => <option key={c.id} value={c.id}>{c.symbol.length <= 2 ? `${c.symbol}  ${c.label}` : c.label}</option>)}
           </select>
           {m.needsRight && <OperandEditor label="Right operand" operand={node.right} baseTf={baseTf} allowValue suggested={crossPartner(node.left)} onChange={(right) => set({ right })} />}
           {m.needsRight2 && <><span className="muted">and</span><OperandEditor label="Upper bound" operand={node.right2 ?? valueOperand(70)} baseTf={baseTf} allowValue onChange={(right2) => set({ right2 })} /></>}
@@ -208,24 +386,57 @@ function ConditionRow({ node, baseTf, index, siblings, messages, onChange, onAct
             </label>
           )}
         </div>
-        <div className="cond-meta">
+        <div className="cond-meta" hidden={chips}>
           <select className="select select-sm" style={{ width: 'auto' }} aria-label="Condition timeframe" value={node.tf}
             onChange={(e) => { const tf = e.target.value as Timeframe; set({ tf, candle: tf === baseTf ? node.candle : 'completed' }); }}>
-            {AVAILABLE_TF(baseTf).map((tf) => <option key={tf} value={tf}>{TIMEFRAME_LABEL[tf]}{tf === baseTf ? ' (strategy)' : ''}</option>)}
+            {/* Only widths the registry reports; one with no candles is greyed and says so, never a dead end. */}
+            {timeframes.map((t) => (
+              <option key={t.tf} value={t.tf} disabled={!t.usable}>
+                {t.label}{t.tf === baseTf ? (mode === 'rule' ? ' (same as the chart)' : ' (strategy)') : ''}{t.usable ? '' : ` – ${t.note ?? 'No data loaded yet'}`}
+              </option>
+            ))}
           </select>
-          <select className="select select-sm" style={{ width: 'auto' }} aria-label="Candle reference" value={node.candle}
-            onChange={(e) => set({ candle: e.target.value as ConditionNode['candle'] })}>
-            <option value="completed">Completed candle</option>
-            {/* On daily and weekly candles this would be the same candle; it returns with intraday data. */}
-            <option value="current" disabled={!isIntraday(baseTf) || node.tf !== baseTf}>Current candle (live) – intraday only</option>
-          </select>
-          <label className="param">Offset
-            <input type="number" min={0} max={50} value={node.offset} aria-label="Bars back"
-              onChange={(e) => set({ offset: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} /> bars back
-          </label>
+          {chosen?.range && <span className="small muted" title="Candles stored for this width">{chosen.range}</span>}
+          {mode === 'rule' ? (
+            // Rules judge closed candles only: "latest" is the latest CLOSED candle.
+            <span className="row" style={{ gap: 6 }}>
+              <select className="select select-sm" style={{ width: 'auto' }} aria-label="Which candle" value={node.offset > 0 ? 'ago' : 'latest'}
+                onChange={(e) => set({ offset: e.target.value === 'latest' ? 0 : Math.max(1, node.offset), candle: 'completed' })}>
+                <option value="latest">Latest closed candle</option>
+                <option value="ago">n candles ago</option>
+              </select>
+              {node.offset > 0 && (
+                <label className="param">
+                  <input type="number" min={1} max={365} value={node.offset} aria-label="Candles ago"
+                    onChange={(e) => set({ offset: Math.max(1, Math.min(365, Math.floor(Number(e.target.value) || 1))) })} /> candles ago
+                </label>
+              )}
+            </span>
+          ) : (
+            <>
+              <select className="select select-sm" style={{ width: 'auto' }} aria-label="Candle reference" value={node.candle}
+                onChange={(e) => set({ candle: e.target.value as ConditionNode['candle'] })}>
+                <option value="completed">Completed candle</option>
+                {/* On daily and weekly candles this would be the same candle; it returns with intraday data. */}
+                <option value="current" disabled={!isIntraday(baseTf) || node.tf !== baseTf}>Current candle (live) – intraday only</option>
+              </select>
+              <label className="param">Offset
+                <input type="number" min={0} max={50} value={node.offset} aria-label="Bars back"
+                  onChange={(e) => set({ offset: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} /> bars back
+              </label>
+            </>
+          )}
         </div>
       </div>
       <div className="cond-actions">
+        <Grip />
+        {mode === 'rule' && (
+          <button className="btn btn-ghost btn-icon btn-sm" onClick={() => setEditing(!editing)}
+            aria-expanded={editing} aria-label={editing ? 'Close this filter' : 'Edit this filter'}
+            title={editing ? 'Done' : 'Edit'}>{editing ? '✓' : '✎'}</button>
+        )}
+        <CopyTextButton text={() => clauseScanText(node)} what="filter" />
+        <DebugButton node={node} what="filter" />
         <button className="btn btn-ghost btn-icon btn-sm" disabled={index === 0} onClick={() => onAction('up')} aria-label="Move condition up"><Icon name="up" size={14} /></button>
         <button className="btn btn-ghost btn-icon btn-sm" disabled={index === siblings - 1} onClick={() => onAction('down')} aria-label="Move condition down"><Icon name="down" size={14} /></button>
         <button className="btn btn-ghost btn-icon btn-sm" onClick={() => onAction('dup')} aria-label="Duplicate condition"><Icon name="copy" size={14} /></button>
@@ -234,10 +445,10 @@ function ConditionRow({ node, baseTf, index, siblings, messages, onChange, onAct
         </button>
         <button className="btn btn-ghost btn-icon btn-sm" onClick={() => onAction('del')} aria-label="Delete condition"><Icon name="trash" size={14} /></button>
       </div>
-      {isCross && !errors.length && (
+      {isCross && !errors.length && !chips && (
         <div className="cond-help">
-          Fires only on the candle where {operandLabel(node.left)} moves from {node.cmp === 'crosses_above' ? 'at or below' : 'at or above'} {operandLabel(node.right)} on
-          the previous candle to {node.cmp === 'crosses_above' ? 'above' : 'below'} it. Staying {node.cmp === 'crosses_above' ? 'above' : 'below'} afterwards does not fire again.
+          {mode === 'rule' ? 'Is met' : 'Fires'} only on the candle where {operandLabel(node.left)} moves from {node.cmp === 'crosses_above' ? 'at or below' : 'at or above'} {operandLabel(node.right)} on
+          the previous candle to {node.cmp === 'crosses_above' ? 'above' : 'below'} it. Staying {node.cmp === 'crosses_above' ? 'above' : 'below'} afterwards {mode === 'rule' ? 'is not met again' : 'does not fire again'}.
         </div>
       )}
       {errors.length > 0 && <div className="cond-errors">{[...new Set(errors.map((e) => e.message))].map((t) => <span key={t}>{t}</span>)}</div>}
@@ -281,6 +492,30 @@ function JoinAll({ group, root, setRoot }: { group: GroupNode; root: GroupNode; 
   );
 }
 
+/**
+ * "Passes all | any N of the below filters" - the sentence a Scanner group opens with (spec section 2).
+ *
+ * <p>"all" joins every filter with AND. "any N" joins them with OR and remembers how many must hold, so
+ * the wording and the judging can never drift apart.
+ */
+function MatchMode({ group, root, setRoot }: { group: GroupNode; root: GroupNode; setRoot: (g: GroupNode) => void }) {
+  const enabled = group.items.filter((x) => x.enabled).length;
+  const need = anyN(group) ?? 0;
+  return (
+    <span className="row" style={{ gap: 6 }}>
+      <span className="small">Passes</span>
+      <select className="select select-sm" style={{ width: 'auto' }} aria-label="How many filters must be met" value={need}
+        onChange={(e) => setRoot(setMatch(root, group.id, Number(e.target.value)))}>
+        <option value={0}>all</option>
+        {Array.from({ length: Math.max(0, enabled - 1) }, (_, i) => i + 1).map((n) => (
+          <option key={n} value={n}>any {n}</option>
+        ))}
+      </select>
+      <span className="small">of the below filters</span>
+    </span>
+  );
+}
+
 // ------------------------------------------------------------------ group
 
 interface GroupProps {
@@ -292,80 +527,115 @@ interface GroupProps {
   setRoot: (g: GroupNode) => void;
   index?: number;
   siblings?: number;
+  parentId?: string;
+  segment?: RuleSegment;
+  onSegment?: (s: RuleSegment) => void;
 }
 
-function GroupEditor({ group, root, depth, baseTf, messagesFor, setRoot, index = 0, siblings = 1 }: GroupProps) {
+function GroupEditor({ group, root, depth, baseTf, messagesFor, setRoot, index = 0, siblings = 1, parentId, segment, onSegment }: GroupProps) {
+  const mode = useContext(BuilderMode);
+  const segments = useContext(SegmentsCtx) ?? DEFAULT_SEGMENTS;
   const nested = depth > 1;
+  const [open, setOpen] = useState(true);
+  const dragProps = useDragProps(group.id, parentId ?? group.id, index);
   const ownErrors = nested ? messagesFor(group.id) : [];
   const joins = joinsOf(group);
   const mixed = isMixed(group);
+  /** Every change trims a stale "any N": deleting filters must not leave "any 3 of 2". */
+  const commit = (g: GroupNode) => setRoot(updateNode(g, group.id, (n) => trimAtLeast(n as GroupNode)));
   const action = (id: string, a: 'up' | 'down' | 'dup' | 'del') => {
     if (a === 'up') setRoot(moveNode(root, id, -1));
     if (a === 'down') setRoot(moveNode(root, id, 1));
     if (a === 'dup') setRoot(duplicateNode(root, id));
-    if (a === 'del') setRoot(removeNode(root, id));
+    if (a === 'del') commit(removeNode(root, id));
   };
   const full = group.items.length >= LIMITS.maxConditionsPerGroup;
+  const hidden = countConditions(group);
+  const head = nested || group.items.length > 1 || !!onSegment;
   return (
     <div className={`group${nested ? ' nested bracket' : ''}${group.enabled ? '' : ' disabled'}`} role="group"
-      aria-label={nested ? 'Bracket group' : 'Conditions'}>
-      {(nested || group.items.length > 1) && (
+      aria-label={nested ? 'Bracket group' : 'Conditions'} {...(nested ? dragProps : {})}>
+      {head && (
         <div className="group-head">
+          <button type="button" className="btn btn-ghost btn-icon btn-sm" aria-expanded={open}
+            aria-label={open ? 'Collapse these filters' : 'Expand these filters'} onClick={() => setOpen(!open)}>{open ? '▾' : '▸'}</button>
           {nested && <span className="bracket-label" aria-hidden>( … )</span>}
           {nested && <strong className="small">Bracket</strong>}
-          <JoinAll group={group} root={root} setRoot={setRoot} />
-          {nested && (
-            <span className="row" style={{ marginLeft: 'auto', gap: 2 }}>
+          {mode === 'rule' ? <MatchMode group={group} root={root} setRoot={setRoot} /> : <JoinAll group={group} root={root} setRoot={setRoot} />}
+          {onSegment && (
+            <span className="row" style={{ gap: 6 }}>
+              <span className="small">in</span>
+              {/* Only markets a scan can really be run in; one that cannot says why, rather than failing at Run Scan. */}
+              <select className="select select-sm" style={{ width: 'auto' }} aria-label="Segment" value={segment ?? 'CASH'}
+                onChange={(e) => onSegment(e.target.value as RuleSegment)}>
+                {segments.map((sg) => (
+                  <option key={sg.code} value={sg.code} disabled={sg.usable === false && sg.code !== (segment ?? 'CASH')}>
+                    {sg.label ?? sg.code.toLowerCase()}{sg.usable === false ? ` – ${sg.note ?? 'Not available'}` : ''}
+                  </option>
+                ))}
+              </select>
+              <span className="small">segment:</span>
+            </span>
+          )}
+          {!open && <span className="small muted">{hidden} filter{hidden === 1 ? '' : 's'} hidden</span>}
+          <span className="row" style={{ marginLeft: 'auto', gap: 2 }}>
+            <Grip />
+            <CopyTextButton text={() => expressionText(group, baseTf, true)} what={nested ? 'bracket' : 'scan'} />
+            <DebugButton node={group} what={nested ? 'bracket' : 'scan'} />
+            {nested && <>
               <button className="btn btn-ghost btn-icon btn-sm" disabled={index === 0} onClick={() => action(group.id, 'up')} aria-label="Move bracket up"><Icon name="up" size={14} /></button>
               <button className="btn btn-ghost btn-icon btn-sm" disabled={index === siblings - 1} onClick={() => action(group.id, 'down')} aria-label="Move bracket down"><Icon name="down" size={14} /></button>
               <button className="btn btn-ghost btn-icon btn-sm" onClick={() => action(group.id, 'dup')} aria-label="Duplicate bracket"><Icon name="copy" size={14} /></button>
               <button className="btn btn-ghost btn-icon btn-sm" aria-pressed={!group.enabled} aria-label={group.enabled ? 'Disable bracket' : 'Enable bracket'}
                 onClick={() => setRoot(updateNode(root, group.id, (n) => ({ ...n, enabled: !n.enabled })))}><Icon name={group.enabled ? 'eye' : 'eyeOff'} size={14} /></button>
               <button className="btn btn-ghost btn-icon btn-sm" onClick={() => action(group.id, 'del')} aria-label="Delete bracket"><Icon name="trash" size={14} /></button>
-            </span>
-          )}
+            </>}
+          </span>
         </div>
       )}
-      {mixed && (
+      {open && mixed && !anyN(group) && (
         <div className="mixed-note">
           <Icon name="info" size={14} />
           <span>AND is applied before OR, so {nested ? 'this bracket' : 'this'} reads as: <code>{expressionText(group, baseTf, true)}</code>. Use a bracket to change the order.</span>
         </div>
       )}
-      <div className="group-body">
-        {group.items.length === 0 && <div className="small muted" style={{ padding: '4px 2px' }}>No conditions yet. Add one below.</div>}
-        {group.items.map((it: TreeNode, i) => (
-          <Fragment key={it.id}>
-            {i > 0 && <Connector index={i} value={joins[i]} onChange={(j) => setRoot(setJoin(root, group.id, i, j))} />}
-            {it.type === 'group' ? (
-              <GroupEditor group={it} root={root} depth={depth + 1} baseTf={baseTf} messagesFor={messagesFor} setRoot={setRoot} index={i} siblings={group.items.length} />
-            ) : (
-              <ConditionRow node={it} baseTf={baseTf} index={i} siblings={group.items.length} messages={messagesFor(it.id)}
-                onChange={(n) => setRoot(updateNode(root, it.id, () => n))} onAction={(a) => action(it.id, a)} />
+      {open && (
+        <div className="group-body">
+          {group.items.length === 0 && <div className="small muted" style={{ padding: '4px 2px' }}>No conditions yet. Add one below.</div>}
+          {group.items.map((it: TreeNode, i) => (
+            <Fragment key={it.id}>
+              {i > 0 && !anyN(group) && <Connector index={i} value={joins[i]} onChange={(j) => setRoot(setJoin(root, group.id, i, j))} />}
+              {it.type === 'group' ? (
+                <GroupEditor group={it} root={root} depth={depth + 1} baseTf={baseTf} messagesFor={messagesFor} setRoot={setRoot}
+                  index={i} siblings={group.items.length} parentId={group.id} />
+              ) : (
+                <ConditionRow node={it} baseTf={baseTf} groupId={group.id} index={i} siblings={group.items.length} messages={messagesFor(it.id)}
+                  onChange={(n) => commit(updateNode(root, it.id, () => n))} onAction={(a) => action(it.id, a)} />
+              )}
+            </Fragment>
+          ))}
+          {ownErrors.length > 0 && <div className="cond-errors">{ownErrors.map((e) => <span key={e.message}>{e.message}</span>)}</div>}
+          <div className="add-row">
+            <button className="btn btn-sm" disabled={full} onClick={() => setRoot(addChild(root, group.id, newCondition(baseTf)))}>
+              <Icon name="plus" size={14} />Condition</button>
+            {depth < LIMITS.maxDepth && (
+              <button className="btn btn-sm" disabled={full} title="Add a bracket to combine conditions, e.g. (A OR B)"
+                onClick={() => {
+                  const b = newGroup('OR', [newCondition(baseTf), newCondition(baseTf, { left: indicatorOperand('CLOSE'), cmp: 'gt', right: { ...indicatorOperand('EMA'), params: { period: 20 } } })]);
+                  setRoot(addChild(root, group.id, b));
+                }}><Icon name="group" size={14} />Bracket ( )</button>
             )}
-          </Fragment>
-        ))}
-        {ownErrors.length > 0 && <div className="cond-errors">{ownErrors.map((e) => <span key={e.message}>{e.message}</span>)}</div>}
-        <div className="add-row">
-          <button className="btn btn-sm" disabled={full} onClick={() => setRoot(addChild(root, group.id, newCondition(baseTf)))}>
-            <Icon name="plus" size={14} />Condition</button>
-          {depth < LIMITS.maxDepth && (
-            <button className="btn btn-sm" disabled={full} title="Add a bracket to combine conditions, e.g. (A OR B)"
-              onClick={() => {
-                const b = newGroup('OR', [newCondition(baseTf), newCondition(baseTf, { left: indicatorOperand('CLOSE'), cmp: 'gt', right: { ...indicatorOperand('EMA'), params: { period: 20 } } })]);
-                setRoot(addChild(root, group.id, b));
-              }}><Icon name="group" size={14} />Bracket ( )</button>
-          )}
-          <select className="select select-sm quick-add" value="" aria-label="Add a crossover condition" disabled={full}
-            onChange={(e) => {
-              const t = CROSSOVER_TEMPLATES.find((x) => x.key === e.target.value);
-              if (t) setRoot(addChild(root, group.id, t.build(baseTf)));
-            }}>
-            <option value="">+ Add crossover…</option>
-            {CROSSOVER_TEMPLATES.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
-          </select>
+            <select className="select select-sm quick-add" value="" aria-label="Add a crossover condition" disabled={full}
+              onChange={(e) => {
+                const t = CROSSOVER_TEMPLATES.find((x) => x.key === e.target.value);
+                if (t) setRoot(addChild(root, group.id, t.build(baseTf)));
+              }}>
+              <option value="">+ Add crossover…</option>
+              {CROSSOVER_TEMPLATES.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+            </select>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
@@ -373,9 +643,22 @@ function GroupEditor({ group, root, depth, baseTf, messagesFor, setRoot, index =
 // ------------------------------------------------------------------ logic preview
 
 function renderExpr(g: GroupNode, baseTf: Timeframe, top: boolean): ReactNode {
+  const need = anyN(g);
+  const item = (it: TreeNode) => (it.type === 'group' ? renderExpr(it, baseTf, false) : <span>{conditionText(it, baseTf)}</span>);
+  if (need) {
+    const items = g.items.filter((it) => it.enabled);
+    if (!items.length) return null;
+    return (
+      <>
+        <span className="op-or">at least {need} of </span>
+        <span className="paren">(</span>
+        {items.map((it, i) => <Fragment key={it.id}>{i > 0 && <span className="muted">; </span>}{item(it)}</Fragment>)}
+        <span className="paren">)</span>
+      </>
+    );
+  }
   const segs = segmentsOf(g);
   if (!segs.length) return null;
-  const item = (it: TreeNode) => (it.type === 'group' ? renderExpr(it, baseTf, false) : <span>{conditionText(it, baseTf)}</span>);
   const count = segs.reduce((a, s) => a + s.length, 0);
   const body = segs.map((seg, si) => {
     const inner = seg.map((it, k) => (
@@ -402,10 +685,21 @@ export function LogicPreview({ group, baseTf, emptyText = 'No conditions yet.' }
 
 /** Plain-language reading of the top level: which conditions must hold together, and which are alternatives. */
 export function ReadsAs({ group, baseTf, verb }: { group: GroupNode; baseTf: Timeframe; verb: string }) {
-  const segs = segmentsOf(group);
-  if (!segs.length) return null;
   const text = (it: TreeNode) => (it.type === 'group' ? expressionText(it, baseTf, true) : conditionText(it, baseTf));
   const list = (seg: TreeNode[]) => <ul>{seg.map((it) => <li key={it.id}><code>{text(it)}</code>{it.type === 'group' && <span className="muted small"> (bracket)</span>}</li>)}</ul>;
+  const need = anyN(group);
+  if (need) {
+    const items = group.items.filter((it) => it.enabled);
+    if (!items.length) return null;
+    return (
+      <div className="reads-as">
+        <strong>{verb} when AT LEAST {need} of these {items.length} filters are true:</strong>
+        {list(items)}
+      </div>
+    );
+  }
+  const segs = segmentsOf(group);
+  if (!segs.length) return null;
   return (
     <div className="reads-as">
       {segs.length === 1 ? (
@@ -422,30 +716,50 @@ export function ReadsAs({ group, baseTf, verb }: { group: GroupNode; baseTf: Tim
 
 // ------------------------------------------------------------------ public component
 
-export function ConditionBuilder({ root, onChange, baseTf, messages, pathPrefix, title, description, verb = 'Signal' }: {
+export function ConditionBuilder({ root, onChange, baseTf, messages, pathPrefix, title, description, verb = 'Signal', segment, onSegment }: {
   root: GroupNode; onChange: (g: GroupNode) => void; baseTf: Timeframe; messages: ValidationMessage[]; pathPrefix: string;
-  title: string; description?: string; verb?: string;
+  title: string; description?: string; verb?: string; segment?: RuleSegment; onSegment?: (s: RuleSegment) => void;
 }) {
   const messagesFor = (id: string) => messages.filter((m) => m.path?.startsWith(pathPrefix) && m.path.endsWith(`/${id}`));
   const rootErrors = messages.filter((m) => m.path === pathPrefix);
+  const [drag, setDrag] = useState<{ id: string | null; over: string | null }>({ id: null, over: null });
+  const dragState: DragState = {
+    id: drag.id,
+    over: drag.over,
+    start: (id) => setDrag({ id, over: null }),
+    end: () => setDrag({ id: null, over: null }),
+    enter: (over) => setDrag((d) => (d.over === over ? d : { ...d, over })),
+    drop: (groupId, index) => {
+      const id = drag.id;
+      setDrag({ id: null, over: null });
+      if (!id) return;
+      if (!canMoveInto(root, id, groupId, LIMITS.maxDepth)) return;
+      const moved = moveNodeTo(root, id, groupId, index, LIMITS.maxDepth);
+      if (moved === root) return;
+      // Both ends may have changed size, so a stale "any N" on either is trimmed back.
+      onChange(updateNode(moved, groupId, (n) => trimAtLeast(n as GroupNode)));
+    },
+  };
   return (
-    <div className="stack">
-      <div>
-        <h3>{title}</h3>
-        {description && <p className="small muted" style={{ marginTop: 2 }}>{description}</p>}
+    <DragCtx.Provider value={dragState}>
+      <div className="stack">
+        <div>
+          <h3>{title}</h3>
+          {description && <p className="small muted" style={{ marginTop: 2 }}>{description}</p>}
+        </div>
+        <div className="andor-help small">
+          <span><span className="pill and">AND</span> both sides must be true</span>
+          <span><span className="pill or">OR</span> either side is enough</span>
+          <span><span className="pill">( )</span> bracket conditions to decide the order</span>
+        </div>
+        {rootErrors.length > 0 && <div className="cond-errors" style={{ fontSize: 13 }}>{rootErrors.map((e) => <span key={e.message}>{e.message}</span>)}</div>}
+        <GroupEditor group={root} root={root} depth={1} baseTf={baseTf} messagesFor={messagesFor} setRoot={onChange} segment={segment} onSegment={onSegment} />
+        <div className="stack-sm">
+          <div className="label">Logic preview</div>
+          <LogicPreview group={root} baseTf={baseTf} />
+          <ReadsAs group={root} baseTf={baseTf} verb={verb} />
+        </div>
       </div>
-      <div className="andor-help small">
-        <span><span className="pill and">AND</span> both sides must be true</span>
-        <span><span className="pill or">OR</span> either side is enough</span>
-        <span><span className="pill">( )</span> bracket conditions to decide the order</span>
-      </div>
-      {rootErrors.length > 0 && <div className="cond-errors" style={{ fontSize: 13 }}>{rootErrors.map((e) => <span key={e.message}>{e.message}</span>)}</div>}
-      <GroupEditor group={root} root={root} depth={1} baseTf={baseTf} messagesFor={messagesFor} setRoot={onChange} />
-      <div className="stack-sm">
-        <div className="label">Logic preview</div>
-        <LogicPreview group={root} baseTf={baseTf} />
-        <ReadsAs group={root} baseTf={baseTf} verb={verb} />
-      </div>
-    </div>
+    </DragCtx.Provider>
   );
 }

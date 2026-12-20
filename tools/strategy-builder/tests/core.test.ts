@@ -180,7 +180,7 @@ describe('validation', () => {
       ]),
     ]);
     expect(expressionText(g, '1D')).toBe(
-      'RSI(14) >= 45 AND (MACD(12,26,9) MACD line crosses above MACD(12,26,9) Signal line OR Stoch RSI(14,14,3,3) %K crosses above Stoch RSI(14,14,3,3) %D)',
+      'RSI(14) >= 45 AND (MACD(12,26,9) MACD line crosses above MACD(12,26,9) Average line OR Stoch RSI(14,14,3,3) %K crosses above Stoch RSI(14,14,3,3) %D)',
     );
   });
 });

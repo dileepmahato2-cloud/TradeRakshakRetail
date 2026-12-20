@@ -97,6 +97,14 @@ export const INDICATORS: IndicatorDef[] = [
   def('LOWER_WICK_PCT', 'Lower wick %', 'Lower wick %', 'Price & candle', 'Lower shadow as % of the candle range.', V, [], () => 0,
     (s) => ({ value: s.c.map((c, i) => { const r = s.h[i] - s.l[i]; return r === 0 ? 0 : ((Math.min(c, s.o[i]) - s.l[i]) / r) * 100; }) })),
 
+  def('HA', 'Heikin-Ashi candle', 'HA', 'Price & candle', 'Smoothed candle: close = (O+H+L+C)/4, open = average of the previous HA open and close.',
+    [O('close', 'Close'), O('open', 'Open'), O('high', 'High'), O('low', 'Low')], [], () => 10, (s) => {
+      const close = s.c.map((c, i) => (s.o[i] + s.h[i] + s.l[i] + c) / 4);
+      const open: number[] = [];
+      for (let i = 0; i < close.length; i++) open.push(i === 0 ? (s.o[0] + s.c[0]) / 2 : (open[i - 1] + close[i - 1]) / 2);
+      return { close, open, high: s.h.map((h, i) => Math.max(h, open[i], close[i])), low: s.l.map((l, i) => Math.min(l, open[i], close[i])) };
+    }),
+
   // ---- Moving averages
   def('SMA', 'Simple moving average', 'SMA', 'Moving averages', 'Average close over the period.', V, [PERIOD(20)],
     (p) => p.period, (s, p) => ({ value: sma(s.c, p.period) })),
@@ -117,7 +125,15 @@ export const INDICATORS: IndicatorDef[] = [
       return { value: wma(zip(half, full, (a, b) => 2 * a - b), Math.max(1, Math.floor(Math.sqrt(p.period)))) };
     }),
 
+  def('TMA', 'Triangular moving average', 'TMA', 'Moving averages', 'An average of an average: SMA(SMA(close, ⌈n/2⌉), ⌊n/2⌋+1).', V, [PERIOD(20, 2)],
+    (p) => p.period + 1, (s, p) => ({ value: sma(sma(s.c, Math.ceil(p.period / 2)), Math.floor(p.period / 2) + 1) })),
+
   // ---- Momentum
+  def('WILLR', 'Williams %R', 'Williams %R', 'Momentum', 'Close against the highest high and lowest low of the period, from -100 to 0.', V, [PERIOD(14, 2, 200)],
+    (p) => p.period, (s, p) => {
+      const hh = highest(s.h, p.period), ll = lowest(s.l, p.period);
+      return { value: s.c.map((c, i) => { const r = hh[i] - ll[i]; return Number.isNaN(r) ? NaN : r === 0 ? -50 : (-100 * (hh[i] - c)) / r; }) };
+    }),
   def('RSI', 'Relative Strength Index', 'RSI', 'Momentum', 'Wilder RSI, 0–100.', V, [PERIOD(14, 2, 200)],
     (p) => p.period + 1, (s, p) => ({ value: rsiSeries(s.c, p.period) })),
   def('STOCH', 'Stochastic oscillator', 'Stoch', 'Momentum', 'Close vs high–low range, smoothed.',
@@ -153,9 +169,10 @@ export const INDICATORS: IndicatorDef[] = [
     (p) => p.period, (s, p) => ({ value: zip(s.c, lag(s.c, p.period), (c, b) => c - b) })),
 
   // ---- Trend
-  def('MACD', 'MACD', 'MACD', 'Trend', 'EMA(fast) − EMA(slow) with signal line.',
-    [O('line', 'MACD line'), O('signal', 'Signal line'), O('hist', 'Histogram')],
-    [P('fast', 'Fast', 12, 1, 200), P('slow', 'Slow', 26, 2, 400), P('signal', 'Signal', 9, 1, 100)],
+  def('MACD', 'MACD', 'MACD', 'Trend', 'EMA(fast) − EMA(slow), with its average line (an EMA of the MACD line).',
+    // The key "signal" is kept so saved strategies load; only the shown name changed (education wording).
+    [O('line', 'MACD line'), O('signal', 'Average line'), O('hist', 'Histogram')],
+    [P('fast', 'Fast', 12, 1, 200), P('slow', 'Slow', 26, 2, 400), P('signal', 'Average', 9, 1, 100)],
     (p) => p.slow + p.signal, (s, p) => {
       const line = zip(ema(s.c, p.fast), ema(s.c, p.slow), (a, b) => a - b);
       const signal = ema(line, p.signal);
@@ -294,7 +311,8 @@ export const INDICATORS: IndicatorDef[] = [
       };
     }),
   def('ICHIMOKU', 'Ichimoku Cloud', 'Ichimoku', 'Pivots & Ichimoku', 'Conversion, base and leading spans (spans plotted 26 ahead).',
-    [O('conversion', 'Conversion line'), O('base', 'Base line'), O('spanA', 'Leading span A'), O('spanB', 'Leading span B')],
+    [O('conversion', 'Conversion line'), O('base', 'Base line'), O('spanA', 'Leading span A'), O('spanB', 'Leading span B'),
+     O('cloudTop', 'Cloud top'), O('cloudBottom', 'Cloud bottom')],
     [P('conversion', 'Conversion', 9, 1, 100), P('base', 'Base', 26, 1, 200), P('spanB', 'Span B', 52, 1, 300)],
     (p) => p.spanB + p.base, (s, p) => {
       const mid = (n: number) => zip(highest(s.h, n), lowest(s.l, n), (a, b) => (a + b) / 2);
@@ -302,7 +320,11 @@ export const INDICATORS: IndicatorDef[] = [
       // Leading spans are displaced forward: the value shown at bar t was computed at t − base.
       const spanA = lag(zip(conversion, base, (a, b) => (a + b) / 2), p.base);
       const spanB = lag(mid(p.spanB), p.base);
-      return { conversion, base, spanA, spanB };
+      // The cloud's edges: whichever span is higher is its top, so a clause can ask about the cloud itself
+      // without the person having to know which span leads. NaN carries through while either span is warming up.
+      const cloudTop = zip(spanA, spanB, (a, b) => Math.max(a, b));
+      const cloudBottom = zip(spanA, spanB, (a, b) => Math.min(a, b));
+      return { conversion, base, spanA, spanB, cloudTop, cloudBottom };
     }),
 ];
 

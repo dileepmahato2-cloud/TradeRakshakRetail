@@ -36,6 +36,7 @@ POST    /api/auth/demo/manage/cancel                      public
 POST    /api/auth/mfa/verify                              public
 POST    /api/auth/change-password                         signed_in
 GET     /api/security/two-factor                          signed_in
+PUT     /api/security/two-factor/mode                     signed_in
 POST    /api/security/two-factor/setup                    signed_in
 POST    /api/security/two-factor/confirm                  signed_in
 POST    /api/security/two-factor/backup-codes             signed_in
@@ -287,6 +288,42 @@ POST    /api/chart/alerts                                 chart.view chart_alert
 DELETE  /api/chart/alerts/{id}                            chart.view chart_alert.create
 GET     /api/chart/alerts/{id}/preview                    chart.view chart_alert.create
 POST    /api/chart/alerts/{id}/check                      chart.view chart_alert.create
+# Condition markers on the shared Strategy Builder (V126). Whose records: RuleVisibility; limits: RuleLimits.
+GET     /api/rules/meta                                   chart_marker.edit|scanner.view
+POST    /api/rules/check                                  chart_marker.edit|scanner.view
+GET     /api/rules/strategies                             chart_marker.edit|scanner.view|rule_strategy.edit
+POST    /api/rules/strategies                             rule_strategy.edit
+PUT     /api/rules/strategies/{id}                        rule_strategy.edit
+DELETE  /api/rules/strategies/{id}                        rule_strategy.edit
+PUT     /api/rules/strategies/{id}/share                  rule_strategy.edit rule_share.assign
+POST    /api/rules/strategies/{id}/like                   chart_marker.edit|scanner.view|rule_strategy.edit
+DELETE  /api/rules/strategies/{id}/like                   chart_marker.edit|scanner.view|rule_strategy.edit
+POST    /api/rules/strategies/{id}/clone                  rule_strategy.edit
+GET     /api/rules/strategies/{id}/alert                  scanner.view
+PUT     /api/rules/strategies/{id}/alert                  scanner.view chart_alert.create
+DELETE  /api/rules/strategies/{id}/alert                  scanner.view
+GET     /api/rules/strategies/{id}/alert/history          scanner.view
+POST    /api/rules/strategies/{id}/alert/check            scanner.view chart_alert.create
+GET     /api/rules/markers                                chart.view chart_marker.edit
+POST    /api/rules/markers                                chart.view chart_marker.edit
+PUT     /api/rules/markers/order                          chart.view chart_marker.edit
+PUT     /api/rules/markers/{id}                           chart.view chart_marker.edit
+DELETE  /api/rules/markers/{id}                           chart.view chart_marker.edit
+POST    /api/rules/markers/{id}/copy                      chart.view chart_marker.edit
+PUT     /api/rules/markers/{id}/share                     chart.view chart_marker.edit rule_share.assign
+PUT     /api/rules/markers/{id}/alert                     chart.view chart_marker.edit chart_alert.create
+GET     /api/rules/markers/{id}/alerts                    chart.view chart_marker.edit
+GET     /api/rules/markers/{id}/alert/preview             chart.view chart_alert.create
+POST    /api/rules/markers/{id}/alert/check               chart.view chart_alert.create
+POST    /api/rules/scan                                   scanner.view
+POST    /api/rules/scan/excel                             scanner.view
+POST    /api/rules/backtest                               scanner.view
+GET     /api/rules/timeframes                             chart_marker.edit|scanner.view
+POST    /api/rules/timeframes/refresh                     scanner.view
+PUT     /api/rules/timeframes/{segment}/{code}            scanner.view
+GET     /api/rules/limits                                 permissions.view
+PUT     /api/rules/limits/{role}                          permissions.edit
+GET     /api/rules/data-quality                           permissions.view
 GET     /api/qualified-stocks/workbench/context            qualified_stocks.view
 GET     /api/qualified-stocks/workbench/template           qualified_stocks.view
 POST    /api/qualified-stocks/workbench/uploads/check      qs_upload.create
@@ -480,6 +517,7 @@ GET     /api/tracker/fno-volume-sell/**                   fno_signals.view
 GET     /api/option-strikes/export/**                     option_strikes.export
 GET     /api/option-strikes/**                            option_strikes.view
 POST    /api/option-strikes/daily/run                     option_strikes.view
+GET     /api/tracker/stock-search/suggest             stock_upload.view tracker.view
 GET     /api/tracker/stock-search                     stock_upload.view tracker.view
 GET     /api/tracker/stock-history                        stock_upload.view|strategy_tester.view
 GET     /api/tracker/**                                   stock_upload.view

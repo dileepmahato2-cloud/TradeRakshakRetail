@@ -8,7 +8,7 @@ import { dailyCandles, DEMO_CALENDAR } from './support/demoData';
 
 describe('crossover building helpers', () => {
   it('picks the natural partner for the left side', () => {
-    expect(operandLabel(crossPartner(indicatorOperand('MACD', 'line'))!)).toBe('MACD(12,26,9) Signal line');
+    expect(operandLabel(crossPartner(indicatorOperand('MACD', 'line'))!)).toBe('MACD(12,26,9) Average line');
     expect(operandLabel(crossPartner(indicatorOperand('STOCHRSI', 'k'))!)).toBe('Stoch RSI(14,14,3,3) %D');
     expect(operandLabel(crossPartner({ ...indicatorOperand('EMA'), params: { period: 9 } })!)).toBe('EMA(21)');
     expect(operandLabel(crossPartner(indicatorOperand('EMA'))!)).toBe('EMA(50)');
@@ -53,7 +53,7 @@ describe('custom formulas (spec 4.8)', () => {
     const f = parseFormula('(close - ema(20)) / atr(14)');
     expect(f.ok && f.text).toBe('(Close - EMA(20)) / ATR(14)');
     const g = parseFormula('MACD(12,26,9).signal * -2 + 1');
-    expect(g.ok && g.text).toBe('MACD(12,26,9).signal * -2 + 1');
+    expect(g.ok && g.text).toBe('MACD(12,26,9).average * -2 + 1');
     const candles = dailyCandles('TCS');
     const ctx = new SymbolContext('TCS', candles, '1D', DEMO_CALENDAR);
     const i = 300;

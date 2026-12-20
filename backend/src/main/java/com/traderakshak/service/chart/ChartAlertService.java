@@ -41,7 +41,6 @@ public class ChartAlertService {
 
     public static final String PERM = "chart_alert.create", POST_TYPE = "CHART_ALERT";
     public static final int MAX_ALERTS = 20, MAX_STOCKS = 50;
-    public static final List<String> TIMEFRAMES = List.of("15m", "1H", "1D", "1W");
     private static final DateTimeFormatter HM = DateTimeFormatter.ofPattern("HH:mm");
 
     private final JdbcTemplate jdbc;
@@ -53,6 +52,7 @@ public class ChartAlertService {
     private final TelegramAlertService telegram;
     private final PermissionService permissions;
     private final UserRepository users;
+    private final com.traderakshak.service.rules.TimeframeRegistryService registry;
 
     record Alert(long id, long ownerId, Long instituteId, String kind, long refId, String timeframe, boolean active) {}
 
@@ -90,7 +90,11 @@ public class ChartAlertService {
     }
 
     private String nameOf(Alert a) {
-        String sql = "rule".equals(a.kind) ? "SELECT name FROM chart_marker_rule WHERE id = ?" : "SELECT name FROM qsw_strategy WHERE id = ? AND deleted_at IS NULL";
+        String sql = switch (a.kind) {
+            case "rule" -> "SELECT name FROM chart_marker_rule WHERE id = ?";
+            case "condition" -> "SELECT name FROM chart_condition_marker WHERE id = ?";
+            default -> "SELECT name FROM qsw_strategy WHERE id = ? AND deleted_at IS NULL";
+        };
         return jdbc.queryForList(sql, String.class, a.refId).stream().findFirst().orElse("(deleted)");
     }
 
@@ -110,7 +114,7 @@ public class ChartAlertService {
         try { ref = Long.parseLong(String.valueOf(body.get("ref_id"))); }
         catch (NumberFormatException e) { throw new IllegalArgumentException("Choose a marker rule or a strategy."); }
         String tf = body.get("timeframe") == null ? "1D" : body.get("timeframe").toString();
-        if (!TIMEFRAMES.contains(tf)) throw new IllegalArgumentException("Alerts run on 15m, 1H, 1D or 1W candles.");
+        if (!registry.alertTimeframes("CASH").contains(tf)) throw new IllegalArgumentException(registry.alertTimeframeProblem("CASH"));
         String name;
         if (kind.equals("rule")) {
             ChartMarkerService.Rule r = markers.usable(u, ref);
@@ -145,14 +149,21 @@ public class ChartAlertService {
         return query("WHERE a.id = ? AND a.owner_id = ?", id, u.getId()).stream().findFirst().orElseThrow(QswScope::notFound);
     }
 
+    /** Preview and "check now" of a condition marker's alert live in the Markers panel (ConditionAlertService). */
+    private Alert ownOld(User u, long id) {
+        Alert a = own(u, id);
+        if ("condition".equals(a.kind)) throw new IllegalArgumentException("Open this alert from the marker in the Markers panel.");
+        return a;
+    }
+
     // ── Checking ─────────────────────────────────────────────────────────────
 
     /** A stock that became true on its last closed candle. */
-    record Hit(String symbol, String name, LocalDateTime candle, double price) {}
+    public record Hit(String symbol, String name, LocalDateTime candle, double price) {}
 
     /** The messages the alert would post now, without posting or storing anything. */
     public Map<String, Object> preview(User u, long id) {
-        Alert a = own(u, id);
+        Alert a = ownOld(u, id);
         Found f = find(a, u);
         List<Hit> fresh = f.hits.stream().filter(h -> !sent(a.id, h)).toList();
         Map<String, Object> out = new LinkedHashMap<>();
@@ -167,14 +178,15 @@ public class ChartAlertService {
 
     /** Checks one alert now and posts what is new (the same as the background check does). */
     public Map<String, Object> checkNow(User u, long id) {
-        Alert a = own(u, id);
+        Alert a = ownOld(u, id);
         return check(a, u, u);
     }
 
     /** Every five minutes: each active alert, for its owner, on the newest closed candles. */
     @Scheduled(fixedDelayString = "PT5M", initialDelayString = "PT3M")
     public void tick() {
-        for (Alert a : query("WHERE a.active")) {
+        // condition-marker alerts (kind 'condition') are checked by ConditionAlertService with the shared rule engine
+        for (Alert a : query("WHERE a.active AND a.kind <> 'condition'")) {
             try {
                 User owner = users.findById(a.ownerId).orElse(null);
                 if (owner == null || !permissions.can(owner, PERM)) continue;
@@ -284,7 +296,10 @@ public class ChartAlertService {
     }
 
     /** The agreed message format; refuses a message that would carry a word alerts never use. */
-    static List<String> messages(String name, List<Hit> hits, String timeframe) {
+    public static List<String> messages(String name, List<Hit> hits, String timeframe) { return messages("Strategy", name, hits, timeframe); }
+
+    /** {@code label}: the heading word, "Rule" for condition markers. */
+    public static List<String> messages(String label, String name, List<Hit> hits, String timeframe) {
         if (hits.isEmpty()) return List.of();
         ChartTimeframe tf = ChartTimeframe.of(timeframe);
         List<QswMessages.Line> lines = new ArrayList<>();
@@ -292,7 +307,7 @@ public class ChartAlertService {
             LocalDateTime close = tf.intraday() ? h.candle.plusMinutes(tf.minutes) : h.candle.toLocalDate().atTime(15, 30);
             lines.add(new QswMessages.Line(h.name, h.symbol, close.format(HM), h.price));
         }
-        List<String> parts = QswMessages.parts(hits.get(0).candle.toLocalDate(), name, lines, false);
+        List<String> parts = QswMessages.parts(hits.get(0).candle.toLocalDate(), label, name, lines, false);
         for (String p : parts)
             if (!ChartWords.allowed(p.replace(QswMessages.DISCLAIMER, "")))
                 throw new IllegalStateException("The message would contain a word alerts never use. Rename the rule or strategy.");
@@ -300,7 +315,7 @@ public class ChartAlertService {
     }
 
     /** The owner's institute channel, or the platform channel for a login with no institute. Never another institute's. */
-    private TelegramAlertService.Target target(long ownerId) {
+    public TelegramAlertService.Target target(long ownerId) {
         Long inst = scope.instituteOf(ownerId);
         if (inst != null) {
             TelegramAlertService.Target t = telegram.instituteTarget(inst);

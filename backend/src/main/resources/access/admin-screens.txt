@@ -26,6 +26,7 @@ app-options
 app-permissions
 app-pricing
 app-project-health
+app-scanner-settings
 app-screener
 app-sector-intelligence
 app-stock-ranking

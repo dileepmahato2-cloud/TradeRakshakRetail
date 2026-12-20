@@ -411,3 +411,69 @@
   .trsb .wizard-foot { flex-wrap: wrap; }
   .trsb .btn { max-width: 100%; white-space: normal; height: auto; min-height: 34px; }
 }
+
+/* Drag and drop in the condition tree: the grip, the row in hand, and where it would land.
+   Up and down buttons remain the keyboard and touch path, so this is affordance only. */
+.drag-grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  min-height: 26px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: grab;
+  user-select: none;
+}
+.cond[data-dragging],
+.group[data-dragging] { opacity: .4; }
+.cond[data-drop-over],
+.group[data-drop-over] { box-shadow: inset 0 2px 0 var(--accent); }
+
+/* The clause as a sentence of chips (Scanner rules). Each chip names what it holds as well as
+   colouring it, so the four kinds are told apart without relying on colour. */
+.chip-sentence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+}
+.rchip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  min-height: 34px;                 /* a comfortable touch target on a phone */
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-raised, rgba(255, 255, 255, .04));
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+  text-align: left;
+}
+.rchip small {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  opacity: .72;
+}
+.rchip:hover, .rchip:focus-visible { border-color: var(--accent); }
+.rchip-tf  { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.rchip-ind { border-color: color-mix(in srgb, var(--pos, #22c55e) 45%, transparent); }
+.rchip-op  { border-color: color-mix(in srgb, var(--warn, #f59e0b) 55%, transparent); }
+.rchip-val { border-color: color-mix(in srgb, var(--muted) 55%, transparent); }
+.cond.disabled .chip-sentence { opacity: .55; }
+/* These two are display:flex, which beats the browser's own [hidden] rule, so say it explicitly. */
+.cond-main[hidden], .cond-meta[hidden] { display: none; }
+
+/* On a phone the open form is tall, so its icons sit above it (see the 640px block). A chip
+   sentence is one short line, so its icons read better after the words, as they do on a laptop. */
+@media (max-width: 640px) {
+  .trsb .cond.chips .cond-actions { order: 0; margin: 2px 0 0; justify-content: flex-end; gap: 4px; }
+}

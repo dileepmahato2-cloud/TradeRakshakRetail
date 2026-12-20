@@ -37,6 +37,11 @@ export class ApiService {
     return this.http.get(`${this.base}${path}`, { responseType: 'blob' });
   }
 
+  /** The same, for a file built from what is posted - a table too big or too awkward for a query string. */
+  postBlob(path: string, body: unknown): Observable<Blob> {
+    return this.http.post(`${this.base}${path}`, body, { responseType: 'blob' });
+  }
+
   upload<T = any>(path: string, formData: FormData): Observable<T> {
     return this.http.post<T>(`${this.base}${path}`, formData);
   }

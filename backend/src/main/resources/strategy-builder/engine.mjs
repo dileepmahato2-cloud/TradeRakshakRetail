@@ -247,6 +247,22 @@ const INDICATORS = [
       return r === 0 ? 0 : (Math.min(c, s.o[i]) - s.l[i]) / r * 100;
     }) })
   ),
+  def(
+    "HA",
+    "Heikin-Ashi candle",
+    "HA",
+    "Price & candle",
+    "Smoothed candle: close = (O+H+L+C)/4, open = average of the previous HA open and close.",
+    [O("close", "Close"), O("open", "Open"), O("high", "High"), O("low", "Low")],
+    [],
+    () => 10,
+    (s) => {
+      const close = s.c.map((c, i) => (s.o[i] + s.h[i] + s.l[i] + c) / 4);
+      const open = [];
+      for (let i = 0; i < close.length; i++) open.push(i === 0 ? (s.o[0] + s.c[0]) / 2 : (open[i - 1] + close[i - 1]) / 2);
+      return { close, open, high: s.h.map((h, i) => Math.max(h, open[i], close[i])), low: s.l.map((l, i) => Math.min(l, open[i], close[i])) };
+    }
+  ),
   // ---- Moving averages
   def(
     "SMA",
@@ -311,7 +327,35 @@ const INDICATORS = [
       return { value: wma(zip(half, full, (a, b) => 2 * a - b), Math.max(1, Math.floor(Math.sqrt(p.period)))) };
     }
   ),
+  def(
+    "TMA",
+    "Triangular moving average",
+    "TMA",
+    "Moving averages",
+    "An average of an average: SMA(SMA(close, ⌈n/2⌉), ⌊n/2⌋+1).",
+    V,
+    [PERIOD(20, 2)],
+    (p) => p.period + 1,
+    (s, p) => ({ value: sma(sma(s.c, Math.ceil(p.period / 2)), Math.floor(p.period / 2) + 1) })
+  ),
   // ---- Momentum
+  def(
+    "WILLR",
+    "Williams %R",
+    "Williams %R",
+    "Momentum",
+    "Close against the highest high and lowest low of the period, from -100 to 0.",
+    V,
+    [PERIOD(14, 2, 200)],
+    (p) => p.period,
+    (s, p) => {
+      const hh = highest(s.h, p.period), ll = lowest(s.l, p.period);
+      return { value: s.c.map((c, i) => {
+        const r = hh[i] - ll[i];
+        return Number.isNaN(r) ? NaN : r === 0 ? -50 : -100 * (hh[i] - c) / r;
+      }) };
+    }
+  ),
   def(
     "RSI",
     "Relative Strength Index",
@@ -402,9 +446,10 @@ const INDICATORS = [
     "MACD",
     "MACD",
     "Trend",
-    "EMA(fast) − EMA(slow) with signal line.",
-    [O("line", "MACD line"), O("signal", "Signal line"), O("hist", "Histogram")],
-    [P("fast", "Fast", 12, 1, 200), P("slow", "Slow", 26, 2, 400), P("signal", "Signal", 9, 1, 100)],
+    "EMA(fast) − EMA(slow), with its average line (an EMA of the MACD line).",
+    // The key "signal" is kept so saved strategies load; only the shown name changed (education wording).
+    [O("line", "MACD line"), O("signal", "Average line"), O("hist", "Histogram")],
+    [P("fast", "Fast", 12, 1, 200), P("slow", "Slow", 26, 2, 400), P("signal", "Average", 9, 1, 100)],
     (p) => p.slow + p.signal,
     (s, p) => {
       const line = zip(ema(s.c, p.fast), ema(s.c, p.slow), (a, b) => a - b);
@@ -744,6 +789,20 @@ const defaultParams = (id) => {
   const d = getIndicator(id);
   return d ? Object.fromEntries(d.params.map((p) => [p.key, p.default])) : {};
 };
+const FUNCTIONS = {
+  HIGHEST: { label: "Highest", help: "HIGHEST(High, 20) - highest value of the last 20 candles", args: "window" },
+  LOWEST: { label: "Lowest", help: "LOWEST(Low, 20) - lowest value of the last 20 candles", args: "window" },
+  SUM: { label: "Sum", help: "SUM(Volume, 5) - total of the last 5 candles", args: "window" },
+  COUNT: { label: "Count of true", help: "COUNT(Close > Open, 5) - in how many of the last 5 candles the comparison was true", args: "count" },
+  MIN: { label: "Min", help: "MIN(Open, Close) - the smaller of two values", args: "pair" },
+  MAX: { label: "Max", help: "MAX(Open, Close) - the larger of two values", args: "pair" },
+  ROUND: { label: "Round", help: "ROUND(RSI(14)) or ROUND(Close, 1) - rounded to 0 or the given decimals", args: "round" },
+  FLOOR: { label: "Floor", help: "FLOOR(Close) - rounded down to a whole number", args: "one" },
+  ABS: { label: "Absolute", help: "ABS(Close - Open) - the value without its sign", args: "one" },
+  PCTCHANGE: { label: "Percent change", help: "PCTCHANGE(Close, 5) - % change against 5 candles ago", args: "back" },
+  AGO: { label: "Candles ago", help: "AGO(Close, 1) - the value 1 candle ago, so Close > AGO(Close, 1) means the close rose", args: "back" }
+};
+const FUNCTION_MAX_WINDOW = 500;
 const NAME_TO_ID = /* @__PURE__ */ new Map();
 for (const d of INDICATORS) {
   NAME_TO_ID.set(d.id.toLowerCase().replace(/[^a-z0-9]/g, ""), d.id);
@@ -775,6 +834,14 @@ function tokenize(src) {
     if ("+-*/".includes(ch)) {
       out.push({ k: "op", v: ch, at: i });
       i++;
+      continue;
+    }
+    if ("<>=!".includes(ch)) {
+      const two = src.slice(i, i + 2);
+      const v = [">=", "<=", "!=", "=="].includes(two) ? two : ch;
+      if (v === "!") return { ok: false, error: 'Use != for "not equal"', at: i };
+      out.push({ k: "cmp", v: v === "==" ? "=" : v, at: i });
+      i += v.length;
       continue;
     }
     if (ch === "(") {
@@ -816,6 +883,7 @@ function parseUncached(src) {
   const toks = tokenize(src);
   if (!Array.isArray(toks)) return toks;
   let p = 0;
+  let depth = 0;
   const refs = [];
   const peek = () => toks[p];
   const fail = (error, at = peek()?.at ?? src.length) => ({ ok: false, error, at });
@@ -868,6 +936,45 @@ function parseUncached(src) {
       p++;
       return e;
     }
+    if (tk.k === "name" && tk.v.toUpperCase() in FUNCTIONS && toks[p + 1]?.k === "lp") {
+      const f = tk.v.toUpperCase();
+      const kind = FUNCTIONS[f].args;
+      p += 2;
+      if (++depth > 6) return fail("Too many functions inside each other (at most 6)", tk.at);
+      const args = [];
+      while (peek() && peek().k !== "rp") {
+        let a = expr();
+        if ("ok" in a) return a;
+        if (peek()?.k === "cmp") {
+          if (kind !== "count" || args.length > 0) return fail("A comparison (>, <, =, ...) is allowed only as the first value of COUNT", peek().at);
+          const o = toks[p++].v;
+          const b = expr();
+          if ("ok" in b) return b;
+          a = { t: "cmp", o, a, b };
+        }
+        args.push(a);
+        if (peek()?.k === "comma") p++;
+        else if (peek()?.k !== "rp") return fail('Expected "," or ")"');
+      }
+      if (peek()?.k !== "rp") return fail('Missing closing bracket ")"');
+      p++;
+      depth--;
+      const want = kind === "one" ? [1, 1] : kind === "round" ? [1, 2] : [2, 2];
+      if (args.length < want[0] || args.length > want[1])
+        return fail(`${f} needs ${want[0] === want[1] ? want[0] : want[0] + " or " + want[1]} value${want[1] > 1 ? "s" : ""}: ${FUNCTIONS[f].help}`, tk.at);
+      if (kind === "count" && args[0].t !== "cmp") return fail("COUNT needs a comparison first, e.g. COUNT(Close > Open, 5)", tk.at);
+      let n = 0;
+      if (kind === "window" || kind === "count" || kind === "back" || kind === "round" && args.length === 2) {
+        const last = args[args.length - 1];
+        const max = kind === "round" ? 6 : FUNCTION_MAX_WINDOW;
+        const min = kind === "round" ? 0 : 1;
+        if (last.t !== "num" || !Number.isInteger(last.v) || last.v < min || last.v > max)
+          return fail(`The last value of ${f} must be a whole number from ${min} to ${max}`, tk.at);
+        n = last.v;
+        args.pop();
+      }
+      return { t: "fn", f, args, n };
+    }
     if (tk.k === "name") {
       p++;
       const id = NAME_TO_ID.get(tk.v.toLowerCase().replace(/[^a-z0-9]/g, ""));
@@ -895,9 +1002,10 @@ function parseUncached(src) {
       if (peek()?.k === "dot") {
         p++;
         const out = peek();
-        if (out?.k !== "name") return fail(`Expected an output name after "." (${d.outputs.map((o) => o.key).join(", ")})`);
-        const match = d.outputs.find((o) => o.key.toLowerCase() === out.v.toLowerCase() || o.label.toLowerCase().replace(/[^a-z0-9%]/g, "") === out.v.toLowerCase());
-        if (!match) return fail(`${d.short} has no output "${out.v}". Use one of: ${d.outputs.map((o) => o.key).join(", ")}`, out.at);
+        if (out?.k !== "name") return fail(`Expected an output name after "." (${d.outputs.map((o) => o.key === "signal" ? "average" : o.key).join(", ")})`);
+        const want = out.v.toLowerCase() === "average" ? "signal" : out.v.toLowerCase();
+        const match = d.outputs.find((o) => o.key.toLowerCase() === want || o.label.toLowerCase().replace(/[^a-z0-9%]/g, "") === want);
+        if (!match) return fail(`${d.short} has no output "${out.v}". Use one of: ${d.outputs.map((o) => o.key === "signal" ? "average" : o.key).join(", ")}`, out.at);
         output = match.key;
         p++;
       }
@@ -908,15 +1016,33 @@ function parseUncached(src) {
       const op = { kind: "indicator", id: d.id, output, params };
       refs.push(op);
       const pText = d.params.length ? `(${d.params.map((pd) => params[pd.key]).join(",")})` : "";
-      return { t: "ref", op, text: `${d.short.replace(/\s+/g, "")}${pText}${d.outputs.length > 1 ? `.${output}` : ""}` };
+      return { t: "ref", op, text: `${d.short.replace(/\s+/g, "")}${pText}${d.outputs.length > 1 ? `.${output === "signal" ? "average" : output}` : ""}` };
     }
     return fail(`Unexpected "${tk.v}"`);
   };
   const ast = expr();
   if ("ok" in ast) return ast;
   if (p < toks.length) return fail(`Unexpected "${toks[p].v}"`);
+  if (ast.t === "cmp") return fail("A comparison is allowed only inside COUNT", 0);
   if (!refs.length) return fail("Use at least one price field or indicator", 0);
-  return { ok: true, ast, refs, text: formulaText(ast) };
+  return { ok: true, ast, refs, text: formulaText(ast), window: windowOf(ast) };
+}
+function windowOf(n) {
+  switch (n.t) {
+    case "num":
+    case "ref":
+      return 0;
+    case "neg":
+      return windowOf(n.a);
+    case "bin":
+    case "cmp":
+      return Math.max(windowOf(n.a), windowOf(n.b));
+    case "fn": {
+      const inner = Math.max(0, ...n.args.map(windowOf));
+      const kind = FUNCTIONS[n.f].args;
+      return inner + (kind === "window" || kind === "count" ? n.n - 1 : kind === "back" ? n.n : 0);
+    }
+  }
 }
 const PREC = { "+": 1, "-": 1, "*": 2, "/": 2 };
 function formulaText(n, parent = 0, right = false) {
@@ -932,21 +1058,67 @@ function formulaText(n, parent = 0, right = false) {
       const s = `${formulaText(n.a, p)} ${n.o} ${formulaText(n.b, p, true)}`;
       return p < parent || right && p === parent ? `(${s})` : s;
     }
+    case "cmp":
+      return `${formulaText(n.a)} ${n.o} ${formulaText(n.b)}`;
+    case "fn": {
+      const kind = FUNCTIONS[n.f].args;
+      const extra = kind === "window" || kind === "count" || kind === "back" || kind === "round" && n.n > 0 ? [String(n.n)] : [];
+      return `${n.f}(${[...n.args.map((a) => formulaText(a)), ...extra].join(", ")})`;
+    }
   }
 }
-function evalFormula(n, get) {
+const EPS$1 = 1e-4;
+function evalFormula(n, get, back = 0) {
   switch (n.t) {
     case "num":
       return n.v;
     case "ref":
-      return get(n.op);
+      return get(n.op, back);
     case "neg": {
-      const a = evalFormula(n.a, get);
+      const a = evalFormula(n.a, get, back);
       return a === null ? null : -a;
     }
+    case "cmp": {
+      const a = evalFormula(n.a, get, back);
+      const b = evalFormula(n.b, get, back);
+      if (a === null || b === null) return null;
+      const tol = EPS$1 * Math.max(1, Math.abs(b));
+      const r = n.o === ">" ? a > b : n.o === "<" ? a < b : n.o === ">=" ? a >= b : n.o === "<=" ? a <= b : n.o === "=" ? Math.abs(a - b) <= tol : Math.abs(a - b) > tol;
+      return r ? 1 : 0;
+    }
+    case "fn": {
+      const kind = FUNCTIONS[n.f].args;
+      if (kind === "window" || kind === "count") {
+        let acc = n.f === "HIGHEST" ? -Infinity : n.f === "LOWEST" ? Infinity : 0;
+        for (let k = 0; k < n.n; k++) {
+          const v = evalFormula(n.args[0], get, back + k);
+          if (v === null) return null;
+          acc = n.f === "HIGHEST" ? Math.max(acc, v) : n.f === "LOWEST" ? Math.min(acc, v) : acc + v;
+        }
+        return acc;
+      }
+      if (kind === "back") {
+        const now = evalFormula(n.args[0], get, back);
+        const then = evalFormula(n.args[0], get, back + n.n);
+        if (n.f === "AGO") return then;
+        if (now === null || then === null || then === 0) return null;
+        return (now - then) / Math.abs(then) * 100;
+      }
+      const a = evalFormula(n.args[0], get, back);
+      if (a === null) return null;
+      if (kind === "pair") {
+        const b = evalFormula(n.args[1], get, back);
+        if (b === null) return null;
+        return n.f === "MIN" ? Math.min(a, b) : Math.max(a, b);
+      }
+      if (n.f === "ABS") return Math.abs(a);
+      if (n.f === "FLOOR") return Math.floor(a + 1e-9);
+      const m = 10 ** n.n;
+      return Math.round(a * m + (a >= 0 ? 1e-9 : -1e-9)) / m;
+    }
     case "bin": {
-      const a = evalFormula(n.a, get);
-      const b = evalFormula(n.b, get);
+      const a = evalFormula(n.a, get, back);
+      const b = evalFormula(n.b, get, back);
       if (a === null || b === null) return null;
       if (n.o === "+") return a + b;
       if (n.o === "-") return a - b;
@@ -968,10 +1140,22 @@ function nextTradingDay(cal, ts) {
   for (let guard = 0; guard < 30 && !cal.isTradingDay(t); guard++) t += DAY_MS;
   return t;
 }
-const TIMEFRAME_ORDER = ["1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "1D", "1W", "1M"];
-const tfRank = (tf) => TIMEFRAME_ORDER.indexOf(tf);
-const isIntraday = (tf) => tfRank(tf) < tfRank("1D");
-const TIMEFRAME_LABEL = {
+function tfMinutes(tf) {
+  const m = /^([1-9][0-9]{0,3})(m|h)$/.exec(tf ?? "");
+  if (!m) return 0;
+  const n = Number(m[1]) * (m[2] === "h" ? 60 : 1);
+  return n <= 375 ? n : 0;
+}
+function tfLength(tf) {
+  if (tf === "1D") return 1440;
+  if (tf === "1W") return 10080;
+  if (tf === "1M") return 43200;
+  return tfMinutes(tf) || -1;
+}
+const isTimeframe = (tf) => tfLength(tf) > 0;
+const tfRank = (tf) => tfLength(tf);
+const isIntraday = (tf) => tfMinutes(tf) > 0;
+const KNOWN_LABEL = {
   "1m": "1 minute",
   "3m": "3 minutes",
   "5m": "5 minutes",
@@ -984,6 +1168,16 @@ const TIMEFRAME_LABEL = {
   "1W": "Weekly",
   "1M": "Monthly"
 };
+function tfLabel(tf) {
+  if (tf in KNOWN_LABEL) return KNOWN_LABEL[tf];
+  const m = /^([0-9]+)(m|h)$/.exec(tf ?? "");
+  if (!m) return tf;
+  const n = Number(m[1]);
+  return n + (m[2] === "h" ? n === 1 ? " hour" : " hours" : n === 1 ? " minute" : " minutes");
+}
+const TIMEFRAME_LABEL = new Proxy(KNOWN_LABEL, {
+  get: (t, k) => typeof k === "string" ? t[k] ?? tfLabel(k) : void 0
+});
 function periodKey(ts, tf) {
   const d = new Date(ts);
   if (tf === "1M") return `${d.getUTCFullYear()}-${d.getUTCMonth()}`;
@@ -993,7 +1187,58 @@ function periodKey(ts, tf) {
   }
   return tsToIso(ts);
 }
-function resample(base, tf, cal) {
+const TF_MINUTES = new Proxy({}, {
+  get: (_t, k) => typeof k === "string" ? tfMinutes(k) : void 0
+});
+const SESSION_OPEN_MIN = 9 * 60 + 15;
+const SESSION_CLOSE_MIN = 15 * 60 + 30;
+const minuteOfDay = (ts) => Math.floor(ts % DAY_MS / 6e4);
+const dayOf = (ts) => ts - ts % DAY_MS;
+function resampleIntraday(base, tf, baseMin, cal) {
+  const tfMin = TF_MINUTES[tf];
+  const keyOf = (ts) => {
+    if (tfMin > 0) return `${dayOf(ts)}|${Math.floor((minuteOfDay(ts) - SESSION_OPEN_MIN) / tfMin)}`;
+    return periodKey(dayOf(ts), tf);
+  };
+  const candles = [];
+  const endIdx = [];
+  let key = "";
+  base.forEach((b, i) => {
+    const k2 = keyOf(b.t);
+    if (k2 !== key) {
+      candles.push({ ...b });
+      endIdx.push(i);
+      key = k2;
+    } else {
+      const c = candles[candles.length - 1];
+      c.h = Math.max(c.h, b.h);
+      c.l = Math.min(c.l, b.l);
+      c.c = b.c;
+      c.v += b.v;
+      endIdx[endIdx.length - 1] = i;
+    }
+  });
+  const reachesEnd = (i) => {
+    const t = base[i].t;
+    const end = Math.min(minuteOfDay(t) + baseMin, SESSION_CLOSE_MIN);
+    if (tfMin > 0) {
+      const slot = Math.floor((minuteOfDay(t) - SESSION_OPEN_MIN) / tfMin);
+      return end >= Math.min(SESSION_OPEN_MIN + (slot + 1) * tfMin, SESSION_CLOSE_MIN);
+    }
+    if (end < SESSION_CLOSE_MIN) return false;
+    if (tf === "1D") return true;
+    return periodKey(nextTradingDay(cal, dayOf(t)), tf) !== periodKey(dayOf(t), tf);
+  };
+  const completedAt = new Array(base.length).fill(-1);
+  let k = -1;
+  for (let i = 0; i < base.length; i++) {
+    while (k + 1 < endIdx.length && (endIdx[k + 1] < i || endIdx[k + 1] === i && reachesEnd(i))) k++;
+    completedAt[i] = k;
+  }
+  return { candles, completedAt };
+}
+function resample(base, tf, cal, baseTf = "1D") {
+  if (TF_MINUTES[baseTf] > 0) return resampleIntraday(base, tf, TF_MINUTES[baseTf], cal);
   const candles = [];
   const endIdx = [];
   let key = "";
@@ -1021,6 +1266,47 @@ function resample(base, tf, cal) {
   }
   return { candles, completedAt };
 }
+function candleEnd(t, tf) {
+  const day = t - t % DAY_MS;
+  const w = tfMinutes(tf);
+  if (w > 0) return day + Math.min(Math.floor(t % DAY_MS / 6e4) + w, SESSION_CLOSE_MIN) * 6e4;
+  return day + SESSION_CLOSE_MIN * 6e4;
+}
+function alignClosed(base, baseTf, other, otherTf) {
+  const out = new Array(base.length).fill(-1);
+  let k = -1;
+  for (let i = 0; i < base.length; i++) {
+    const end = candleEnd(base[i].t, baseTf);
+    while (k + 1 < other.length && candleEnd(other[k + 1].t, otherTf) <= end) k++;
+    out[i] = k;
+  }
+  return out;
+}
+const makeId = () => {
+  try {
+    if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID().slice(0, 12);
+  } catch {
+  }
+  return Math.random().toString(36).slice(2, 14);
+};
+const indicatorOperand = (id, output) => {
+  const d = getIndicator(id);
+  return { kind: "indicator", id, output: output ?? d?.outputs[0]?.key, params: defaultParams(id) };
+};
+const valueOperand = (value) => ({ kind: "value", value });
+const newCondition = (tf, partial = {}) => ({
+  type: "condition",
+  id: makeId(),
+  left: indicatorOperand("RSI"),
+  cmp: "gte",
+  right: valueOperand(50),
+  tf,
+  candle: "completed",
+  offset: 0,
+  enabled: true,
+  ...partial
+});
+const newGroup = (op = "AND", items = []) => ({ type: "group", id: makeId(), op, items, enabled: true });
 const joinsOf = (g) => g.items.map((_, i) => i === 0 ? g.op : g.joins?.[i] ?? g.op);
 function segmentsOf(g) {
   const joins = joinsOf(g);
@@ -1032,6 +1318,7 @@ function segmentsOf(g) {
   });
   return segs;
 }
+const anyN = (g) => g.op === "OR" && Number.isInteger(g.atLeast) && g.atLeast > 1 ? g.atLeast : 0;
 const countConditions = (g) => g.items.reduce((acc, it) => acc + (it.type === "group" ? countConditions(it) : 1), 0);
 const countEnabled = (g) => g.enabled ? g.items.reduce((acc, it) => acc + (it.type === "group" ? countEnabled(it) : it.enabled ? 1 : 0), 0) : 0;
 const groupDepth = (g) => 1 + Math.max(0, ...g.items.filter((x) => x.type === "group").map(groupDepth));
@@ -1067,12 +1354,30 @@ function conditionText(c, baseTf) {
   if (m.needsRight2) return `${left} between ${operandLabel(c.right)} and ${operandLabel(c.right2)}`;
   return `${left} ${m.symbol} ${operandLabel(c.right)}`;
 }
+function expressionText(g, baseTf, top = true) {
+  const segs = segmentsOf(g);
+  if (!segs.length) return "";
+  const text = (it) => it.type === "group" ? expressionText(it, baseTf, false) : conditionText(it, baseTf);
+  const need = anyN(g);
+  if (need) {
+    const items = g.items.filter((it) => it.enabled).map(text).filter(Boolean);
+    return `at least ${need} of (${items.join("; ")})`;
+  }
+  const parts = segs.map((seg) => {
+    const body2 = seg.map(text).filter(Boolean).join(" AND ");
+    return seg.length > 1 && segs.length > 1 ? `(${body2})` : body2;
+  });
+  const body = parts.join(" OR ");
+  const count = segs.reduce((a, x) => a + x.length, 0);
+  return !top && count > 1 ? `(${body})` : body;
+}
 class SymbolContext {
-  constructor(symbol, candles, baseTf, calendar) {
+  constructor(symbol, candles, baseTf, calendar, extra = /* @__PURE__ */ new Map()) {
     this.symbol = symbol;
     this.candles = candles;
     this.baseTf = baseTf;
     this.calendar = calendar;
+    this.extra = extra;
     this.tfData = /* @__PURE__ */ new Map();
     this.cache = /* @__PURE__ */ new Map();
     this.n = candles.length;
@@ -1081,10 +1386,38 @@ class SymbolContext {
   tf(tf) {
     const hit = this.tfData.get(tf);
     if (hit) return hit;
-    const r = resample(this.candles, tf, this.calendar);
+    const stored = this.extra.get(tf);
+    if (stored && tf !== this.baseTf) {
+      const at = alignClosed(this.candles, this.baseTf, stored, tf);
+      const d2 = { ohlcv: toOHLCV(stored), map: (i) => at[i] ?? -1 };
+      this.tfData.set(tf, d2);
+      return d2;
+    }
+    const src = this.buildSource(tf);
+    if (src) {
+      const [srcTf, list] = src;
+      const at = alignClosed(this.candles, this.baseTf, list, srcTf);
+      const r22 = resample(list, tf, this.calendar, srcTf);
+      const d2 = { ohlcv: toOHLCV(r22.candles), map: (i) => at[i] >= 0 ? r22.completedAt[at[i]] ?? -1 : -1 };
+      this.tfData.set(tf, d2);
+      return d2;
+    }
+    const r = resample(this.candles, tf, this.calendar, this.baseTf);
     const d = { ohlcv: toOHLCV(r.candles), map: (i) => r.completedAt[i] ?? -1 };
     this.tfData.set(tf, d);
     return d;
+  }
+  /** The longest stored series longer than the base that {@code tf} can be built from, if any. */
+  buildSource(tf) {
+    let best = null;
+    const want = tfMinutes(tf);
+    for (const [xtf, list] of this.extra) {
+      if (xtf === this.baseTf || tfLength(xtf) <= tfLength(this.baseTf) || tfLength(xtf) >= tfLength(tf)) continue;
+      const xm = tfMinutes(xtf);
+      const ok = want > 0 ? xm > 0 && want % xm === 0 : tf === "1D" ? xm > 0 : xm > 0 || xtf === "1D";
+      if (ok && (!best || tfLength(xtf) > tfLength(best[0]))) best = [xtf, list];
+    }
+    return best;
   }
   series(op, tf) {
     const d = getIndicator(op.id);
@@ -1106,7 +1439,7 @@ class SymbolContext {
     if (op.kind === "formula") {
       const f = parseFormula(op.formula ?? "");
       if (!f.ok) return null;
-      const v2 = evalFormula(f.ast, (ref) => this.valueAt(ref, tf, offset, i));
+      const v2 = evalFormula(f.ast, (ref, back) => this.valueAt(ref, tf, offset + back, i));
       return v2 !== null && Number.isFinite(v2) ? v2 : null;
     }
     const s = this.series(op, tf);
@@ -1176,6 +1509,17 @@ function evaluateCondition(c, ctx, i) {
 }
 function evaluateGroup(g, ctx, i) {
   const values = {};
+  const need = anyN(g);
+  if (need) {
+    let met = 0;
+    for (const it of g.items) {
+      if (!it.enabled) continue;
+      const r = it.type === "group" ? evaluateGroup(it, ctx, i) : evaluateCondition(it, ctx, i);
+      Object.assign(values, r.values);
+      if (r.result) met++;
+    }
+    return { result: met >= need, values };
+  }
   const segs = segmentsOf(g);
   if (!segs.length) return { result: false, values };
   let result = false;
@@ -1199,16 +1543,20 @@ function treeLookback(g) {
       return;
     }
     const ops = [];
+    let win = 0;
     for (const op of [n.left, n.right, n.right2]) {
       if (op?.kind === "indicator") ops.push(op);
       if (op?.kind === "formula") {
         const f = parseFormula(op.formula ?? "");
-        if (f.ok) ops.push(...f.refs);
+        if (f.ok) {
+          ops.push(...f.refs);
+          win = Math.max(win, f.window);
+        }
       }
     }
     for (const op of ops) {
       const d = getIndicator(op.id);
-      if (d) max = Math.max(max, (d.lookback({ ...defaultParams(d.id), ...op.params ?? {} }) + n.offset + (n.n ?? 1) + 1) * scale(n.tf));
+      if (d) max = Math.max(max, (d.lookback({ ...defaultParams(d.id), ...op.params ?? {} }) + win + n.offset + (n.n ?? 1) + 1) * scale(n.tf));
     }
   };
   visit(g);
@@ -1832,6 +2180,354 @@ async function runBacktest(input) {
   const pendingOrders = [...pendingEntries.values()].map((o) => ({ symbol: o.symbol, direction: o.dir, qty: o.qty, signalTs: o.signalTs }));
   return { trades, equity, metrics, warnings, log, signals, openPositions, pendingOrders };
 }
+const DEFAULT_LIMITS = { maxClauses: 40, maxDepth: 3, maxCandles: 3e4, maxMillis: 4e3 };
+const emptyRule = (timeframe = "1D") => ({
+  schemaVersion: 1,
+  kind: "rule",
+  timeframe,
+  universe: "ALL",
+  symbols: [],
+  baseFilter: newGroup("AND"),
+  condition: newGroup("AND")
+});
+class RuleError extends Error {
+}
+function clausesOf(def2) {
+  const out = [];
+  const visit = (n, base) => n.type === "group" ? n.items.forEach((x) => visit(x, base)) : out.push({ c: n, base });
+  visit(def2.baseFilter, true);
+  visit(def2.condition, false);
+  return out;
+}
+const operandsOf = (c) => [c.left, c.right, c.right2].filter((x) => !!x);
+function uncomputableColumns(c) {
+  const out = [];
+  for (const op of operandsOf(c)) {
+    if (op.kind === "indicator" && !getIndicator(op.id)) out.push(op.id ?? "?");
+    if (op.kind === "formula") {
+      const f = parseFormula(op.formula ?? "");
+      if (!f.ok) out.push(`formula "${op.formula ?? ""}"`);
+    }
+  }
+  return out;
+}
+const RULE_SHAPE_MESSAGE = "The scan is not in the expected form: it needs a condition group and a base filter group (an empty group is fine).";
+const isGroupNode = (g) => !!g && typeof g === "object" && g.type === "group" && Array.isArray(g.items) && g.items.every((x) => !!x && typeof x === "object" && (x.type !== "group" || isGroupNode(x)));
+function ruleShapeOk(def2) {
+  return !!def2 && isGroupNode(def2.condition) && isGroupNode(def2.baseFilter);
+}
+function assertRuleShape(def2) {
+  if (!ruleShapeOk(def2)) throw new RuleError(RULE_SHAPE_MESSAGE);
+}
+function checkRule(def2, baseTf, limits = DEFAULT_LIMITS) {
+  const out = [];
+  if (!ruleShapeOk(def2)) return [{ level: "error", message: RULE_SHAPE_MESSAGE }];
+  const all = clausesOf(def2);
+  if (!countEnabled(def2.condition)) out.push({ level: "error", message: 'Add at least one clause to "when my condition is met".' });
+  if (all.length > limits.maxClauses) out.push({ level: "error", message: `A rule may have at most ${limits.maxClauses} clauses; this one has ${all.length}.` });
+  if (groupDepth(def2.condition) > limits.maxDepth || groupDepth(def2.baseFilter) > limits.maxDepth)
+    out.push({ level: "error", message: `Groups may be nested at most ${limits.maxDepth} deep.` });
+  const groups = (g, out2 = []) => {
+    out2.push(g);
+    g.items.forEach((x) => x.type === "group" && groups(x, out2));
+    return out2;
+  };
+  for (const g of [...groups(def2.condition), ...groups(def2.baseFilter)]) {
+    const need = anyN(g);
+    const live = g.items.filter((x) => x.enabled).length;
+    if (g.enabled && need > live)
+      out.push({ level: "error", message: `A group asks for any ${need} of its filters but has only ${live} switched on, so it can never be met.` });
+  }
+  for (const { c } of all) {
+    if (!c.enabled) continue;
+    const cols = uncomputableColumns(c);
+    if (cols.length) out.push({ level: "error", clauseId: c.id, message: `"${conditionText(c, baseTf)}" uses ${cols.join(", ")}, which the platform cannot calculate from candles.` });
+    if (!isTimeframe(c.tf))
+      out.push({ level: "error", clauseId: c.id, message: `"${conditionText(c, baseTf)}" has a timeframe this platform does not know (${c.tf}).` });
+    else if (tfMinutes(c.tf) > 0 && tfMinutes(baseTf) > 0 && tfMinutes(c.tf) % tfMinutes(baseTf) !== 0)
+      out.push({ level: "error", clauseId: c.id, message: `"${conditionText(c, baseTf)}" is on ${tfLabel(c.tf)} candles, which cannot be built from ${tfLabel(baseTf)} candles. Choose a width that is a whole number of ${tfLabel(baseTf)} candles.` });
+    if (isTimeframe(c.tf) && tfRank(c.tf) < tfRank(baseTf))
+      out.push({ level: "error", clauseId: c.id, message: `"${conditionText(c, baseTf)}" is on ${c.tf} candles, shorter than the ${baseTf} candles it is judged on. Use a ${c.tf} chart or change the clause's timeframe.` });
+    if (c.candle === "current")
+      out.push({ level: "warning", clauseId: c.id, message: `"${conditionText(c, baseTf)}" asks for the live candle; markers and alerts use closed candles only.` });
+  }
+  return out;
+}
+function withoutClauses(def2, ids) {
+  if (!ids.length) return def2;
+  const skip = new Set(ids);
+  const strip = (g) => ({
+    ...g,
+    items: g.items.map((x) => x.type === "group" ? strip(x) : skip.has(x.id) ? { ...x, enabled: false } : x)
+  });
+  return { ...def2, baseFilter: strip(def2.baseFilter), condition: strip(def2.condition) };
+}
+function ruleText(def2, baseTf) {
+  const cond = expressionText(def2.condition, baseTf) || "(no clause yet)";
+  const base = expressionText(def2.baseFilter, baseTf);
+  return `When ${cond}${base ? `, among stocks where ${base}` : ""}`;
+}
+function evaluateGroupFast(g, ctx, i) {
+  const need = anyN(g);
+  if (need) {
+    let met = 0, left = 0;
+    for (const it of g.items) if (it.enabled) left++;
+    for (const it of g.items) {
+      if (!it.enabled) continue;
+      if (it.type === "group" ? evaluateGroupFast(it, ctx, i) : evaluateCondition(it, ctx, i).result) met++;
+      left--;
+      if (met >= need) return true;
+      if (met + left < need) return false;
+    }
+    return false;
+  }
+  const segs = segmentsOf(g);
+  if (!segs.length) return false;
+  for (const seg of segs) {
+    let all = true;
+    for (const it of seg) {
+      all = it.type === "group" ? evaluateGroupFast(it, ctx, i) : evaluateCondition(it, ctx, i).result;
+      if (!all) break;
+    }
+    if (all) return true;
+  }
+  return false;
+}
+const closedCandles = (candles, lastPartial) => lastPartial && candles.length ? candles.slice(0, -1) : candles;
+function ruleContext(symbol, candles, baseTf, calendar, limits = DEFAULT_LIMITS, extra = /* @__PURE__ */ new Map()) {
+  if (candles.length > limits.maxCandles) throw new RuleError(`At most ${limits.maxCandles} candles can be judged at once.`);
+  for (let i = 0; i < candles.length; i++) {
+    const b = candles[i];
+    if (![b.t, b.o, b.h, b.l, b.c].every(Number.isFinite) || i > 0 && b.t <= candles[i - 1].t)
+      throw new RuleError(`Candle ${i + 1} has a missing price or is out of order; the rule was not judged.`);
+  }
+  for (const [tf, list] of extra) for (let i = 1; i < list.length; i++)
+    if (!Number.isFinite(list[i].c) || list[i].t <= list[i - 1].t) throw new RuleError(`The stored ${tf} candles have a missing price or are out of order; the rule was not judged.`);
+  return new SymbolContext(symbol, candles, baseTf, calendar, extra);
+}
+function evaluateRule(def2, ctx, limits = DEFAULT_LIMITS) {
+  const errors = checkRule(def2, ctx.baseTf, limits).filter((p) => p.level === "error");
+  if (errors.length) throw new RuleError(errors[0].message);
+  const start = Date.now();
+  const n = ctx.n;
+  const met = new Uint8Array(n);
+  const firstMet = [];
+  const hasBase = countEnabled(def2.baseFilter) > 0;
+  for (let i = 0; i < n; i++) {
+    if ((i & 255) === 255 && Date.now() - start > limits.maxMillis)
+      throw new RuleError(`The rule took longer than ${limits.maxMillis / 1e3} seconds and was stopped. Use fewer clauses or fewer candles.`);
+    const ok = evaluateGroupFast(def2.condition, ctx, i) && (!hasBase || evaluateGroupFast(def2.baseFilter, ctx, i));
+    if (ok) {
+      met[i] = 1;
+      if (i === 0 || !met[i - 1]) firstMet.push(i);
+    }
+  }
+  const look = Math.max(treeLookback(def2.condition), treeLookback(def2.baseFilter));
+  return { met, firstMet, warmup: Math.min(n, look), millis: Date.now() - start };
+}
+function explain(def2, ctx, i) {
+  const clauses = [];
+  for (const { c, base } of clausesOf(def2)) {
+    if (!c.enabled) continue;
+    const r = evaluateCondition(c, ctx, i);
+    clauses.push({ id: c.id, text: conditionText(c, ctx.baseTf), base, met: r.result, values: r.values });
+  }
+  const hasBase = countEnabled(def2.baseFilter) > 0;
+  const met = evaluateGroupFast(def2.condition, ctx, i) && (!hasBase || evaluateGroupFast(def2.baseFilter, ctx, i));
+  return { met, clauses };
+}
+function scanSymbols(def2, data, baseTf, calendar, limits = DEFAULT_LIMITS, extras = /* @__PURE__ */ new Map()) {
+  const errors = checkRule(def2, baseTf, limits).filter((p) => p.level === "error");
+  if (errors.length) throw new RuleError(errors[0].message);
+  const rows = [];
+  const start = Date.now();
+  for (const [symbol, candles] of data) {
+    if (Date.now() - start > limits.maxMillis * 10) throw new RuleError("The scan took too long and was stopped. Use a smaller universe.");
+    if (!candles.length) {
+      rows.push({ symbol, met: false, prevMet: null, t: null, close: null, clauses: [], problem: "No closed candles stored." });
+      continue;
+    }
+    try {
+      const ctx = ruleContext(symbol, candles, baseTf, calendar, limits, extras.get(symbol));
+      const last = ctx.n - 1;
+      const e = explain(def2, ctx, last);
+      rows.push({ symbol, met: e.met, prevMet: last > 0 ? explain(def2, ctx, last - 1).met : null, t: candles[last].t, close: candles[last].c, clauses: e.clauses });
+    } catch (err2) {
+      rows.push({ symbol, met: false, prevMet: null, t: null, close: null, clauses: [], problem: err2 instanceof Error ? err2.message : String(err2) });
+    }
+  }
+  return rows;
+}
+function backtestSymbols(def2, data, baseTf, calendar, from, to, limits = DEFAULT_LIMITS, extras = /* @__PURE__ */ new Map(), maxHits = 400) {
+  const errors = checkRule(def2, baseTf, limits).filter((p) => p.level === "error");
+  if (errors.length) throw new RuleError(errors[0].message);
+  const rows = [];
+  const start = Date.now();
+  for (const [symbol, candles] of data) {
+    if (Date.now() - start > limits.maxMillis * 10) throw new RuleError("The backtest took too long and was stopped. Use fewer stocks or a shorter range.");
+    try {
+      const ctx = ruleContext(symbol, candles, baseTf, calendar, limits, extras.get(symbol));
+      const run = evaluateRule(def2, ctx, limits);
+      const hits = [];
+      let inRange = 0;
+      let more = false;
+      for (let i = 0; i < ctx.n; i++) {
+        const t = candles[i].t;
+        if (t < from || t > to) continue;
+        inRange++;
+        if (!run.met[i]) continue;
+        if (hits.length < maxHits) hits.push(t);
+        else more = true;
+      }
+      rows.push({ symbol, hits, candles: inRange, more, ...inRange === 0 ? { problem: "No stored candles in this range." } : {} });
+    } catch (err2) {
+      if (err2 instanceof RuleError && /took longer/.test(err2.message)) throw err2;
+      rows.push({ symbol, hits: [], candles: 0, more: false, problem: err2 instanceof Error ? err2.message : String(err2) });
+    }
+  }
+  return rows;
+}
+const RULE_COMPARATORS = ["gt", "lt", "gte", "lte", "eq", "neq", "between", "crosses_above", "crosses_below"];
+const ma = (id, period) => ({ ...indicatorOperand(id), params: { period } });
+const formula = (text) => ({ kind: "formula", formula: text });
+const one = (key, name, description, clauses) => ({
+  key,
+  name,
+  description,
+  build: (tf) => ({ ...emptyRule(tf), condition: newGroup("AND", clauses(tf)) })
+});
+const LIBRARY = [
+  one(
+    "lib-weekly-trend",
+    "Weekly trend conditions",
+    "Weekly close above its 20-week EMA, the 10-week EMA above the 30-week EMA, and the daily close above its 50-day SMA.",
+    () => [
+      newCondition("1W", { left: indicatorOperand("CLOSE"), cmp: "gt", right: ma("EMA", 20) }),
+      newCondition("1W", { left: ma("EMA", 10), cmp: "gt", right: ma("EMA", 30) }),
+      newCondition("1D", { left: indicatorOperand("CLOSE"), cmp: "gt", right: ma("SMA", 50) })
+    ]
+  ),
+  one(
+    "lib-macd-adx",
+    "MACD and ADX conditions",
+    "MACD line above its average line, ADX above 20, and +DI above −DI.",
+    (tf) => [
+      newCondition(tf, { left: indicatorOperand("MACD", "line"), cmp: "gt", right: indicatorOperand("MACD", "signal") }),
+      newCondition(tf, { left: indicatorOperand("ADX", "adx"), cmp: "gt", right: valueOperand(20) }),
+      newCondition(tf, { left: indicatorOperand("ADX", "plusDi"), cmp: "gt", right: indicatorOperand("ADX", "minusDi") })
+    ]
+  ),
+  one(
+    "lib-ma-cross",
+    "Moving average cross",
+    "The 20-candle EMA moves from at or under the 50-candle EMA to above it.",
+    (tf) => [newCondition(tf, { left: ma("EMA", 20), cmp: "crosses_above", right: ma("EMA", 50) })]
+  ),
+  one(
+    "lib-close-ema20",
+    "Close crosses above EMA 20",
+    "The close moves from at or under its 20-candle EMA to above it.",
+    (tf) => [newCondition(tf, { left: indicatorOperand("CLOSE"), cmp: "crosses_above", right: ma("EMA", 20) })]
+  ),
+  one(
+    "lib-ema-9-21",
+    "EMA 9 crosses above EMA 21",
+    "The fast average moves above the slow one.",
+    (tf) => [newCondition(tf, { left: ma("EMA", 9), cmp: "crosses_above", right: ma("EMA", 21) })]
+  ),
+  one(
+    "lib-sma-50-200",
+    "SMA 50 crosses above SMA 200",
+    "The 50-candle average moves above the 200-candle average.",
+    (tf) => [newCondition(tf, { left: ma("SMA", 50), cmp: "crosses_above", right: ma("SMA", 200) })]
+  ),
+  one(
+    "lib-rsi-50",
+    "RSI 14 crosses above 50",
+    "Momentum moves from at or under 50 to above it.",
+    (tf) => [newCondition(tf, { left: indicatorOperand("RSI"), cmp: "crosses_above", right: valueOperand(50) })]
+  ),
+  one(
+    "lib-rsi-30",
+    "RSI 14 crosses above 30",
+    "RSI leaves the area under 30.",
+    (tf) => [newCondition(tf, { left: indicatorOperand("RSI"), cmp: "crosses_above", right: valueOperand(30) })]
+  ),
+  one(
+    "lib-macd",
+    "MACD line crosses above its average line",
+    "The MACD line moves above its 9-candle average line.",
+    (tf) => [newCondition(tf, { left: indicatorOperand("MACD", "line"), cmp: "crosses_above", right: indicatorOperand("MACD", "signal") })]
+  ),
+  one(
+    "lib-stochrsi",
+    "Stoch RSI %K crosses above %D under 20",
+    "%K moves above %D while %K is under 20.",
+    (tf) => [
+      newCondition(tf, { left: indicatorOperand("STOCHRSI", "k"), cmp: "crosses_above", right: indicatorOperand("STOCHRSI", "d") }),
+      newCondition(tf, { left: indicatorOperand("STOCHRSI", "k"), cmp: "lt", right: valueOperand(20) })
+    ]
+  ),
+  one(
+    "lib-supertrend",
+    "Close crosses above Supertrend",
+    "The close moves above the Supertrend line.",
+    (tf) => [newCondition(tf, { left: indicatorOperand("CLOSE"), cmp: "crosses_above", right: indicatorOperand("SUPERTREND", "value") })]
+  ),
+  one(
+    "lib-adx",
+    "ADX above 25 with +DI above −DI",
+    "A strong direction (ADX over 25) with +DI over −DI.",
+    (tf) => [
+      newCondition(tf, { left: indicatorOperand("ADX", "adx"), cmp: "gt", right: valueOperand(25) }),
+      newCondition(tf, { left: indicatorOperand("ADX", "plusDi"), cmp: "gt", right: indicatorOperand("ADX", "minusDi") })
+    ]
+  ),
+  one(
+    "lib-bb-upper",
+    "Close above the upper Bollinger band",
+    "The close is above the 20-candle upper band (2 standard deviations).",
+    (tf) => [newCondition(tf, { left: indicatorOperand("CLOSE"), cmp: "gt", right: indicatorOperand("BB", "upper") })]
+  ),
+  one(
+    "lib-20-high",
+    "Close at a 20-candle high",
+    "The close is at or above the highest high of the last 20 candles before it.",
+    (tf) => [newCondition(tf, { left: indicatorOperand("CLOSE"), cmp: "gte", right: formula("HIGHEST(High, 20)"), offset: 0 })]
+  ),
+  one(
+    "lib-volume-2x",
+    "Volume more than twice its 20-candle average",
+    "Volume is above 2 × average volume (20).",
+    (tf) => [newCondition(tf, { left: indicatorOperand("VOLUME"), cmp: "gt", right: formula("AVG_VOLUME(20) * 2") })]
+  ),
+  one(
+    "lib-3-of-5-up",
+    "Close above open in 3 of the last 5 candles",
+    "COUNT(Close > Open, 5) is 3 or more.",
+    (tf) => [newCondition(tf, { left: formula("COUNT(Close > Open, 5)"), cmp: "gte", right: valueOperand(3) })]
+  ),
+  one(
+    "lib-cmf",
+    "Chaikin Money Flow above 0.1",
+    "CMF (20) is above 0.1.",
+    (tf) => [newCondition(tf, { left: indicatorOperand("CMF"), cmp: "gt", right: valueOperand(0.1) })]
+  ),
+  one(
+    "lib-atr-pct",
+    "ATR 14 is more than 3% of the close",
+    "ATR(14) / Close × 100 is above 3.",
+    (tf) => [newCondition(tf, { left: formula("ATR(14) / Close * 100"), cmp: "gt", right: valueOperand(3) })]
+  )
+];
+function catalogForRules() {
+  return {
+    indicators: catalogMeta(),
+    functions: Object.entries(FUNCTIONS).map(([id, f]) => ({ id, label: f.label, help: f.help })),
+    comparators: COMPARATORS.filter((c) => RULE_COMPARATORS.includes(c.id)),
+    library: LIBRARY.map((l) => ({ key: l.key, name: l.name, description: l.description }))
+  };
+}
 const MAX_COMBINATIONS = 200;
 const MAX_PARAMS = 3;
 const MAX_VALUES_PER_PARAM = 25;
@@ -2148,9 +2844,64 @@ async function main() {
     daily.set(symbol, candles);
   }
   if (!request) throw new Error("No request.");
+  const sessions = new Set((request.sessions ?? []).map(isoToTs));
+  const calendar = { name: "Exchange sessions", isTradingDay: (t) => sessions.size ? sessions.has(t) : ![0, 6].includes(new Date(t).getUTCDay()) };
+  const limits = { ...DEFAULT_LIMITS, ...request.limits ?? {} };
   switch (request.op) {
     case "catalog":
       return catalogMeta();
+    case "rule_catalog":
+      return catalogForRules();
+    case "rule_check": {
+      assertRuleShape(request.rule);
+      const tf = request.baseTf ?? request.rule.timeframe;
+      const rule = withoutClauses(request.rule, request.ignore ?? []);
+      return { problems: checkRule(rule, tf, limits), text: ruleText(rule, tf) };
+    }
+    case "scan": {
+      assertRuleShape(request.rule);
+      const tf = request.baseTf ?? request.rule.timeframe;
+      const partial = new Set(request.partial ?? []);
+      const data = /* @__PURE__ */ new Map();
+      const extras = /* @__PURE__ */ new Map();
+      for (const [name, c] of daily) {
+        const at = name.lastIndexOf("@");
+        const closed = closedCandles(c, partial.has(name));
+        if (at < 0) {
+          data.set(name, closed);
+          continue;
+        }
+        const sym = name.slice(0, at), xtf = name.slice(at + 1);
+        if (!isTimeframe(xtf)) continue;
+        if (!extras.has(sym)) extras.set(sym, /* @__PURE__ */ new Map());
+        extras.get(sym).set(xtf, closed);
+      }
+      const rule = withoutClauses(request.rule, request.ignore ?? []);
+      return { rows: scanSymbols(rule, data, tf, calendar, limits, extras), text: ruleText(rule, tf) };
+    }
+    case "backtest": {
+      assertRuleShape(request.rule);
+      const tf = request.baseTf ?? request.rule.timeframe;
+      const partial = new Set(request.partial ?? []);
+      const data = /* @__PURE__ */ new Map();
+      const extras = /* @__PURE__ */ new Map();
+      for (const [name, c] of daily) {
+        const at = name.lastIndexOf("@");
+        const closed = closedCandles(c, partial.has(name));
+        if (at < 0) {
+          data.set(name, closed);
+          continue;
+        }
+        const sym = name.slice(0, at), xtf = name.slice(at + 1);
+        if (!isTimeframe(xtf)) continue;
+        if (!extras.has(sym)) extras.set(sym, /* @__PURE__ */ new Map());
+        extras.get(sym).set(xtf, closed);
+      }
+      const rule = withoutClauses(request.rule, request.ignore ?? []);
+      const from = Number(request.fromMs), to = Number(request.toMs);
+      if (!Number.isFinite(from) || !Number.isFinite(to) || from > to) throw new RuleError("Choose a start date on or before the end date.");
+      return { rows: backtestSymbols(rule, data, tf, calendar, from, to, limits, extras), text: ruleText(rule, tf) };
+    }
     case "check":
       return check(request);
     case "variant":

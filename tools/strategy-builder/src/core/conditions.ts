@@ -8,7 +8,7 @@ import type {
 } from '../types/strategy';
 import { defaultParams, getIndicator, toOHLCV, type OHLCV } from './indicators';
 import { evalFormula, parseFormula } from './formula';
-import { resample, type TradingCalendar } from './timeframes';
+import { alignClosed, resample, tfLength, tfMinutes, type TradingCalendar } from './timeframes';
 
 // ---------------------------------------------------------------- ids & factories
 
@@ -101,6 +101,41 @@ export const setJoin = (root: GroupNode, groupId: string, index: number, join: J
 export const setAllJoins = (root: GroupNode, groupId: string, join: Join): GroupNode => walkGroup(root, (g) =>
   (g.id === groupId ? { ...g, op: join, joins: g.items.map(() => join) } : null));
 
+/**
+ * Sets how many of a group's filters must be met: 0 for all of them, 1 for any one, N for any N.
+ *
+ * <p>The one place that keeps `op`, `joins` and `atLeast` agreeing. "All" is AND throughout; anything
+ * else is OR throughout, because {@link anyN} only counts for an OR group, and a count left on an AND
+ * group would be ignored while still showing in the saved rule.
+ *
+ * <p>N is clamped to the enabled items: "any 5 of 3" can never be met, and a group that later loses
+ * items has its count brought down by {@link trimAtLeast} rather than becoming unsatisfiable.
+ */
+export function setMatch(root: GroupNode, groupId: string, n: number): GroupNode {
+  const joined = setAllJoins(root, groupId, n === 0 ? 'AND' : 'OR');
+  return updateNode(joined, groupId, (node) => {
+    const g = node as GroupNode;
+    const enabled = g.items.filter((x) => x.enabled).length;
+    const want = Math.min(Math.max(0, Math.trunc(n)), Math.max(enabled, 0));
+    if (want >= 2) return { ...g, atLeast: want };
+    const next = { ...g };
+    delete next.atLeast;
+    return next;
+  });
+}
+
+/** Brings an "any N" down when the group no longer holds N enabled items, so it stays reachable. */
+export function trimAtLeast(g: GroupNode): GroupNode {
+  const need = anyN(g);
+  if (!need) return g;
+  const enabled = g.items.filter((x) => x.enabled).length;
+  if (need <= enabled) return g;
+  const next = { ...g };
+  if (enabled >= 2) next.atLeast = enabled;
+  else delete next.atLeast;
+  return next;
+}
+
 export const isMixed = (g: GroupNode): boolean => {
   const j = joinsOf(g).filter((_, i) => i > 0 && g.items[i].enabled);
   return j.includes('AND') && j.includes('OR');
@@ -136,6 +171,109 @@ export function moveNode(root: GroupNode, id: string, delta: -1 | 1): GroupNode 
   return walk(root);
 }
 
+/** The node with this id, anywhere in the tree, or null. */
+export function findNode(root: GroupNode, id: string): TreeNode | null {
+  if (root.id === id) return root;
+  for (const it of root.items) {
+    if (it.id === id) return it;
+    if (it.type === 'group') {
+      const hit = findNode(it, id);
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
+
+/** The group holding this id, or null when the id is the root or absent. */
+export function parentOf(root: GroupNode, id: string): GroupNode | null {
+  if (root.items.some((x) => x.id === id)) return root;
+  for (const it of root.items) {
+    if (it.type === 'group') {
+      const hit = parentOf(it, id);
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
+
+/** Whether `node` is, or anywhere contains, `id`. */
+export function holdsNode(node: TreeNode, id: string): boolean {
+  if (node.id === id) return true;
+  return node.type === 'group' && node.items.some((x) => holdsNode(x, id));
+}
+
+/** How deep a group sits, counting the root as 1; 0 when it is not in the tree. */
+export function depthOfGroup(root: GroupNode, id: string, at = 1): number {
+  if (root.id === id) return at;
+  for (const it of root.items) {
+    if (it.type === 'group') {
+      const hit = depthOfGroup(it, id, at + 1);
+      if (hit) return hit;
+    }
+  }
+  return 0;
+}
+
+/** Inserts an item at a position; its connector repeats the group's last connector. */
+const insertAt = (root: GroupNode, groupId: string, child: TreeNode, index: number): GroupNode => walkGroup(root, (g) => {
+  if (g.id !== groupId) return null;
+  const joins = joinsOf(g);
+  const items = [...g.items];
+  const i = Math.max(0, Math.min(index, items.length));
+  items.splice(i, 0, child);
+  // Index 0 carries no connector of its own, so an insert at the front takes slot 1, as removeNode does.
+  joins.splice(i === 0 ? 1 : i, 0, joins.length > 1 ? joins[joins.length - 1] : g.op);
+  return withJoins(g, items, joins);
+});
+
+/**
+ * Whether a group would take this node, so a drag can show the right cursor before it lands.
+ *
+ * <p>False for a move that makes no sense or would break the tree: onto itself, into its own contents
+ * (which would take the bracket out of the tree with it), or nested deeper than `maxDepth`. The
+ * caller passes the limit, as LIMITS lives in validation.ts and that module already imports this one.
+ *
+ * <p>A no-op move - dropping an item back where it already sits - is still a legal target, and is
+ * what {@link moveNodeTo} quietly ignores.
+ */
+export function canMoveInto(root: GroupNode, id: string, targetGroupId: string, maxDepth = 3): boolean {
+  const node = findNode(root, id);
+  const target = findNode(root, targetGroupId);
+  if (!node || !target || target.type !== 'group' || id === targetGroupId) return false;
+  if (id === root.id) return false;
+  if (holdsNode(node, targetGroupId)) return false;
+  const targetDepth = depthOfGroup(root, targetGroupId);
+  if (!targetDepth) return false;
+  if (node.type === 'group' && targetDepth + groupDepth(node) > maxDepth) return false;
+  return !!parentOf(root, id);
+}
+
+/**
+ * Moves a condition or bracket to a position in any group - what a drag and drop does.
+ *
+ * <p>{@link moveNode} only swaps with a neighbour inside one group, so it cannot express "out of this
+ * bracket and into that one". Connectors travel with the items, as on every other edit.
+ *
+ * <p>Returns the tree unchanged for a move {@link canMoveInto} refuses, and for a drop that would
+ * put the item back where it already is, so a stray drop is simply ignored.
+ */
+export function moveNodeTo(root: GroupNode, id: string, targetGroupId: string, index: number, maxDepth = 3): GroupNode {
+  if (!canMoveInto(root, id, targetGroupId, maxDepth)) return root;
+  const node = findNode(root, id)!;
+  const target = findNode(root, targetGroupId) as GroupNode;
+
+  const from = parentOf(root, id);
+  if (!from) return root;
+
+  let to = Math.max(0, Math.min(index, target.items.length));
+  if (from.id === targetGroupId) {
+    const at = from.items.findIndex((x) => x.id === id);
+    if (to > at) to -= 1;            // the gap closes behind the item once it is lifted out
+    if (to === at) return root;
+  }
+  return insertAt(removeNode(root, id), targetGroupId, node, to);
+}
+
 /** Appends an item; its connector repeats the group's last connector. */
 export const addChild = (root: GroupNode, groupId: string, child: TreeNode): GroupNode => walkGroup(root, (g) => {
   if (g.id !== groupId) return null;
@@ -157,6 +295,10 @@ export function segmentsOf(g: GroupNode): TreeNode[][] {
   });
   return segs;
 }
+
+/** N for an "any N of" group (N of 2 or more), else 0: such a group counts its met items instead of joining them. */
+export const anyN = (g: GroupNode): number =>
+  (g.op === 'OR' && Number.isInteger(g.atLeast) && (g.atLeast as number) > 1 ? (g.atLeast as number) : 0);
 
 export const countConditions = (g: GroupNode): number =>
   g.items.reduce((acc, it) => acc + (it.type === 'group' ? countConditions(it) : 1), 0);
@@ -209,6 +351,11 @@ export function expressionText(g: GroupNode, baseTf: Timeframe, top = true): str
   const segs = segmentsOf(g);
   if (!segs.length) return '';
   const text = (it: TreeNode) => (it.type === 'group' ? expressionText(it, baseTf, false) : conditionText(it, baseTf));
+  const need = anyN(g);
+  if (need) {
+    const items = g.items.filter((it) => it.enabled).map(text).filter(Boolean);
+    return `at least ${need} of (${items.join('; ')})`;
+  }
   const parts = segs.map((seg) => {
     const body = seg.map(text).filter(Boolean).join(' AND ');
     return seg.length > 1 && segs.length > 1 ? `(${body})` : body;
@@ -241,6 +388,12 @@ export class SymbolContext {
     readonly candles: Candle[],
     readonly baseTf: Timeframe,
     private readonly calendar: TradingCalendar,
+    /**
+     * Stored candles of longer timeframes, closed ones only, oldest first. Real data wins: a timeframe found
+     * here is read as stored, not built from the base candles; weekly and monthly are then built from a
+     * stored daily series. Each base candle sees only the candles that had closed when it closed.
+     */
+    private readonly extra: Map<Timeframe, Candle[]> = new Map(),
   ) {
     this.n = candles.length;
     this.tfData.set(baseTf, { ohlcv: toOHLCV(candles), map: (i) => i });
@@ -249,10 +402,41 @@ export class SymbolContext {
   private tf(tf: Timeframe): TfData {
     const hit = this.tfData.get(tf);
     if (hit) return hit;
-    const r = resample(this.candles, tf, this.calendar);
+    const stored = this.extra.get(tf);
+    if (stored && tf !== this.baseTf) {
+      const at = alignClosed(this.candles, this.baseTf, stored, tf);
+      const d: TfData = { ohlcv: toOHLCV(stored), map: (i) => at[i] ?? -1 };
+      this.tfData.set(tf, d);
+      return d;
+    }
+    // Not stored: built from the longest stored series it can be built from (more history than the base
+    // candles may have), or from the base candles. Each base candle still sees only closed candles.
+    const src = this.buildSource(tf);
+    if (src) {
+      const [srcTf, list] = src;
+      const at = alignClosed(this.candles, this.baseTf, list, srcTf);
+      const r = resample(list, tf, this.calendar, srcTf);
+      const d: TfData = { ohlcv: toOHLCV(r.candles), map: (i) => (at[i] >= 0 ? r.completedAt[at[i]] ?? -1 : -1) };
+      this.tfData.set(tf, d);
+      return d;
+    }
+    const r = resample(this.candles, tf, this.calendar, this.baseTf);
     const d: TfData = { ohlcv: toOHLCV(r.candles), map: (i) => r.completedAt[i] ?? -1 };
     this.tfData.set(tf, d);
     return d;
+  }
+
+  /** The longest stored series longer than the base that {@code tf} can be built from, if any. */
+  private buildSource(tf: Timeframe): [Timeframe, Candle[]] | null {
+    let best: [Timeframe, Candle[]] | null = null;
+    const want = tfMinutes(tf);
+    for (const [xtf, list] of this.extra) {
+      if (xtf === this.baseTf || tfLength(xtf) <= tfLength(this.baseTf) || tfLength(xtf) >= tfLength(tf)) continue;
+      const xm = tfMinutes(xtf);
+      const ok = want > 0 ? xm > 0 && want % xm === 0 : tf === '1D' ? xm > 0 : xm > 0 || xtf === '1D';
+      if (ok && (!best || tfLength(xtf) > tfLength(best[0]))) best = [xtf, list];
+    }
+    return best;
   }
 
   series(op: Operand, tf: Timeframe): number[] | null {
@@ -276,7 +460,7 @@ export class SymbolContext {
     if (op.kind === 'formula') {
       const f = parseFormula(op.formula ?? '');
       if (!f.ok) return null;
-      const v = evalFormula(f.ast, (ref) => this.valueAt(ref, tf, offset, i));
+      const v = evalFormula(f.ast, (ref, back) => this.valueAt(ref, tf, offset + back, i));
       return v !== null && Number.isFinite(v) ? v : null;
     }
     const s = this.series(op, tf);
@@ -345,6 +529,18 @@ export function evaluateCondition(c: ConditionNode, ctx: SymbolContext, i: numbe
  */
 export function evaluateGroup(g: GroupNode, ctx: SymbolContext, i: number): EvalResult {
   const values: Record<string, number | null> = {};
+  const need = anyN(g);
+  if (need) {
+    // Every item is judged, so the values of all of them can be shown, not only the first N met.
+    let met = 0;
+    for (const it of g.items) {
+      if (!it.enabled) continue;
+      const r = it.type === 'group' ? evaluateGroup(it, ctx, i) : evaluateCondition(it, ctx, i);
+      Object.assign(values, r.values);
+      if (r.result) met++;
+    }
+    return { result: met >= need, values };
+  }
   const segs = segmentsOf(g);
   if (!segs.length) return { result: false, values };
   let result = false;
@@ -367,13 +563,14 @@ export function treeLookback(g: GroupNode): number {
   const visit = (n: TreeNode) => {
     if (n.type === 'group') { n.items.forEach(visit); return; }
     const ops: Operand[] = [];
+    let win = 0;
     for (const op of [n.left, n.right, n.right2]) {
       if (op?.kind === 'indicator') ops.push(op);
-      if (op?.kind === 'formula') { const f = parseFormula(op.formula ?? ''); if (f.ok) ops.push(...f.refs); }
+      if (op?.kind === 'formula') { const f = parseFormula(op.formula ?? ''); if (f.ok) { ops.push(...f.refs); win = Math.max(win, f.window); } }
     }
     for (const op of ops) {
       const d = getIndicator(op.id);
-      if (d) max = Math.max(max, (d.lookback({ ...defaultParams(d.id), ...(op.params ?? {}) }) + n.offset + (n.n ?? 1) + 1) * scale(n.tf));
+      if (d) max = Math.max(max, (d.lookback({ ...defaultParams(d.id), ...(op.params ?? {}) }) + win + n.offset + (n.n ?? 1) + 1) * scale(n.tf));
     }
   };
   visit(g);
@@ -468,8 +665,8 @@ export const CROSSOVER_TEMPLATES: ConditionTemplate[] = [
   tpl('sma-50-200-dn', 'SMA(50) crosses below SMA(200) – death cross', () => ma('SMA', 50), 'crosses_below', () => ma('SMA', 200)),
   tpl('close-ema20-up', 'Close crosses above EMA(20) – price over average', () => indicatorOperand('CLOSE'), 'crosses_above', () => ma('EMA', 20)),
   tpl('close-ema20-dn', 'Close crosses below EMA(20)', () => indicatorOperand('CLOSE'), 'crosses_below', () => ma('EMA', 20)),
-  tpl('macd-up', 'MACD line crosses above signal line', () => indicatorOperand('MACD', 'line'), 'crosses_above', () => indicatorOperand('MACD', 'signal')),
-  tpl('macd-dn', 'MACD line crosses below signal line', () => indicatorOperand('MACD', 'line'), 'crosses_below', () => indicatorOperand('MACD', 'signal')),
+  tpl('macd-up', 'MACD line crosses above its average line', () => indicatorOperand('MACD', 'line'), 'crosses_above', () => indicatorOperand('MACD', 'signal')),
+  tpl('macd-dn', 'MACD line crosses below its average line', () => indicatorOperand('MACD', 'line'), 'crosses_below', () => indicatorOperand('MACD', 'signal')),
   tpl('macd-zero', 'MACD line crosses above 0', () => indicatorOperand('MACD', 'line'), 'crosses_above', () => valueOperand(0)),
   tpl('stochrsi-up', 'Stoch RSI %K crosses above %D', () => indicatorOperand('STOCHRSI', 'k'), 'crosses_above', () => indicatorOperand('STOCHRSI', 'd')),
   tpl('stochrsi-dn', 'Stoch RSI %K crosses below %D', () => indicatorOperand('STOCHRSI', 'k'), 'crosses_below', () => indicatorOperand('STOCHRSI', 'd')),
