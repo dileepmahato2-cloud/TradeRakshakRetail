@@ -67,6 +67,33 @@ if not defined MVN_EXE if exist "%APP_DIR%backend\mvnw.cmd" set "MVN_EXE=%APP_DI
 :: The new Strategy Builder runs its backtests in Node.js 20+ (Application Settings > New Strategy Builder).
 where node >nul 2>nul || echo  [!] Node.js was not found. The app starts, but Strategy Builder backtests will not run until Node.js 20+ is installed.
 
+:: The rule engine is built from tools\strategy-builder\src into THREE artefacts, and the Maven
+:: build below rebuilds none of them. A change to the engine source that is not rebuilt is the
+:: worst kind of stale: the browser gets the new catalogue while the server keeps the old
+:: evaluator, so a filter the screen offers silently scores zero on the server. On 2026-12-21 the
+:: server engine was two indicator outputs behind for exactly this reason. Checked before
+:: anything starts, and rebuilt when Node is present.
+set "ENGINE_STALE="
+for /f %%E in ('powershell -NoProfile -ExecutionPolicy Bypass -Command "$r='%APP_DIR%'; $src=Join-Path $r 'tools\strategy-builder\src'; if(-not (Test-Path $src)){'NO';exit}; $newest=(Get-ChildItem $src -Recurse -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1).LastWriteTime; $out=@((Join-Path $r 'backend\src\main\resources\strategy-builder\engine.mjs'), (Join-Path $r 'frontend\src\assets\strategy-builder\strategy-builder.js'), (Join-Path $r 'frontend\src\assets\strategy-builder\rule-worker.js')); $stale=$false; foreach($o in $out){ if(-not (Test-Path $o)){$stale=$true} elseif((Get-Item $o).LastWriteTime -lt $newest){$stale=$true} }; if($stale){'YES'}else{'NO'}" 2^>nul') do set "ENGINE_STALE=%%E"
+if "%ENGINE_STALE%"=="YES" (
+    echo.
+    echo  [!] The rule engine bundles are older than their source.
+    where node >nul 2>nul
+    if errorlevel 1 (
+        echo      Node.js is needed to rebuild them. The app will start, but the Scanner and the
+        echo      server may not agree on what a filter means. Install Node.js 20+ and start again.
+    ) else (
+        echo  [..] Rebuilding the rule engine ^(browser and server^)...
+        pushd "%APP_DIR%tools\strategy-builder"
+        call npm run build:embed --silent
+        call npm run build:server --silent
+        popd
+        copy /y "%APP_DIR%tools\strategy-builder\dist-embed\script\*.js" "%APP_DIR%frontend\src\assets\strategy-builder\" >nul 2>nul
+        copy /y "%APP_DIR%tools\strategy-builder\dist-embed\worker\*.js" "%APP_DIR%frontend\src\assets\strategy-builder\" >nul 2>nul
+        echo  [OK] Rule engine rebuilt.
+    )
+)
+
 :: Detect whether the code has changed since the last build.
 ::   exit 0 = JAR is up to date         → run as-is
 ::   exit 1 = only backend (Java) stale → fast rebuild (reuse Angular build)

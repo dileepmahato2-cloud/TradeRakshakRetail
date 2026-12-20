@@ -52,10 +52,14 @@ is missing.
    `sudo -u traderakshak bash -c 'set -a; . /etc/traderakshak.env; cd /opt/traderakshak; ./PREDEPLOY-BACKUP.sh'`
    It lists the migrations this jar will apply.
 2. Keep the old jar: `cp traderakshak.jar traderakshak.jar.previous`.
-3. Copy the new `traderakshak.jar`, `start-server.sh`, `stop.sh` and `PREDEPLOY-BACKUP.sh` into `/opt/traderakshak`.
+3. Copy the new `traderakshak.jar`, `start-server.sh`, `stop.sh`, `restart-server.sh` and `PREDEPLOY-BACKUP.sh` into `/opt/traderakshak`.
 4. Copy `DATA_DIR/keys` from the old install if it lived somewhere else. Without the same keys,
    stored broker logins cannot be read and everyone signs in again.
-5. `sudo systemctl restart traderakshak` (or `./stop.sh` then `./start-server.sh`).
+5. `sudo systemctl restart traderakshak`. Without the service: `bash restart-server.sh`, never a bare
+   `java -jar traderakshak.jar` (that gets about 512 MB on a 2 GB server and none of the sizing; it ran out of
+   memory before). restart-server.sh keeps the running app's folder and settings, refuses before stopping
+   anything if a needed setting is missing, backs up before migrations, starts it detached so closing the
+   terminal does not stop it, and checks the memory setting took (`ps -ef | grep traderakshak` shows `-Xmx`).
 6. Watch the start: `journalctl -u traderakshak -f`. Expect
    `Successfully applied N migrations ... now at version v120`.
 
@@ -108,7 +112,7 @@ sudo nginx -t && sudo systemctl reload nginx
 Edit `server_name` and the certificate paths first. The live-price stream needs the
 `proxy_buffering off` block in that file; without it prices stop updating.
 
-The file also limits requests per client address (sign-in 30 a minute, the API 30 a second, with bursts;
+The file also limits requests per client address (sign-in 120 a minute, the API 30 a second, with bursts;
 over the limit the answer is 429) and keeps the live-price stream out of the access log, because its
 sign-in token is in the address. Then close port 8080 to the internet (AWS security group: only 80 and
 443 open to everyone, 22 to your own address), so nobody can go around nginx.
@@ -203,6 +207,13 @@ A list already posted in demo mode is still posted for real once live sending is
 - **Never run `tools/insights-sample.sql` on the server.** It is sample data for local testing only
   (remove it with `tools/insights-sample-cleanup.sql`).
 
+## Two-factor off by default (V125)
+
+- V125 sets `security.mfa.admin_mode` to `OFF`: nobody is asked for a code, required to set it up, or blocked,
+  money logins included. Existing set-ups are kept and work again when it is switched on.
+- To switch it on: sign in as the Super Admin, Settings › Two-factor, "Two-factor for everyone", choose Ask or
+  Required, Save. Audited as `MFA_MODE_CHANGED`. Rollback: `db/rollback/postgresql/V125__two_factor_off_by_default_down.sql`.
+
 ## Registration with codes and demo booking (V124)
 - **V124** adds the tables `reg_attempt`, `otp_code`, `demo_booking` and `demo_booking_draft`, the
   permissions `registrations.*` and `demo_desk.*` (Admins get all four; Employees get `demo_desk.view`,
@@ -237,3 +248,50 @@ A list already posted in demo mode is still posted for real once live sending is
 - The contact and newsletter forms send nothing until a receiving service is approved and set in the
   file's `CONFIG`. If that service is on another domain, its address must also be added to `connect-src`
   (`app.security.content-security-policy`).
+
+## This release: one screener, markets as configuration, protected logic (V131–V135)
+
+Five migrations run on first start. All five are additive: no existing column is altered or
+dropped, and every one has a rollback script in `db/rollback/postgresql/`.
+
+| Migration | What it does |
+| --- | --- |
+| V131 | Regroups all 62 menu rows into ten sections. Assigns no route, permission or icon, so no role gains or loses a screen. |
+| V132 | Adds five menu rows for screens that had routes but no row, and renames `Auto Buy & Sell` to `Auto Trade`. |
+| V133 | Removes the `scanner` and `stock_screener` menu rows. `/scanner` redirects to `/strategy-builder`, which now opens on the screener. `scanner.view` is kept — it still guards `/api/rules/*`. |
+| V134 | New `exchange` and `market_segment` tables: which markets the platform works in. Seeded as the hard-coded constants stood, so nothing behaves differently on the day it runs. |
+| V135 | Adds `rule_strategy.is_protected`. A protected scan may be run by whoever holds it, and its clauses are withheld on the server from anyone who is neither its owner nor a Super Admin. |
+
+### Before you package
+
+The rule engine is one TypeScript source built into **three** bundles that no Maven step
+regenerates: `backend/src/main/resources/strategy-builder/engine.mjs` (the server evaluator, run as
+a Node process), and `strategy-builder.js` and `rule-worker.js` under
+`frontend/src/assets/strategy-builder/`.
+
+A bundle left behind is the quiet kind of wrong: a name the catalogue publishes but the evaluator
+does not know evaluates to nothing, so a scan returns "no stocks matched" and reads as a quiet day.
+This happened — on 20 Dec the server bundle was two Ichimoku outputs behind and nothing reported it.
+
+`EngineBundleFreshnessTest` now fails the build rather than let that ship. If it does:
+
+```sh
+cd tools/strategy-builder
+npm run build:embed
+npm run build:server
+cp dist-embed/script/*.js dist-embed/worker/*.js ../../frontend/src/assets/strategy-builder/
+```
+
+On Windows, `START.bat` checks this before anything starts and rebuilds it for you when Node is
+present. `make-release` copies the newest jar and never builds one, so run `mvn package` first and
+check the jar's timestamp.
+
+### After the start
+
+- `acl_menu_items` should hold **60** rows. Spot-check that each row's `route` still opens.
+- Open **Strategy Builder** from the menu: it is the screener now. `/scanner` should redirect to it,
+  and `/strategy-builder/strategies` should still open the saved strategies and backtests.
+- **System Settings → Markets & Segments**: NSE in use, the rest listed as not in use with a reason.
+  Only a Super Admin sees the switches.
+- Mark a scan protected, share it, and open it as a student. Check the browser's network tab, not
+  just the screen: the reply must carry no `definition`. Run Scan must still return results.

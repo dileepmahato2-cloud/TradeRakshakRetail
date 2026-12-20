@@ -133,6 +133,28 @@ set "JAVA_HOME=%JAVA_HOME_PORTABLE%"
 if not exist "%JAVA_EXE%" set "JAVA_EXE=java"
 set "PATH=%JAVA_HOME_PORTABLE%\bin;%PATH%"
 
+:: -- CHECK NODE.JS ------------------------------------------------
+:: Node runs the rule engine on the server: every Scanner alert, every scheduled scan and every
+:: Strategy Builder backtest starts a short-lived Node process over
+:: backend\src\main\resources\strategy-builder\engine.mjs. Without it the app starts and every
+:: screen opens, but those three go quiet, which is hard to tell apart from "no stocks matched".
+:: Warned about here rather than refused: a first install on a machine that only needs to serve
+:: pages is still a useful install.
+echo  [2b/5] Checking Node.js...
+where node >nul 2>nul
+if errorlevel 1 (
+    echo  [!] Node.js was NOT found.
+    echo      The app will start and every screen will open, but these will not run:
+    echo        - Scanner alerts and scheduled scans
+    echo        - Strategy Builder backtests
+    echo      Install Node.js 20 or newer from https://nodejs.org and run INSTALL.bat again.
+    echo.
+) else (
+    echo  [OK] Node.js found:
+    node -v
+    echo.
+)
+
 :: ── STEP 3: CHECK IF ALREADY BUILT ────────────────────────────────
 set "JAR_FILE="
 for /f "delims=" %%f in ('powershell -NoProfile -Command "Get-ChildItem -Path '%APP_DIR%\backend\target' -Filter 'traderakshak-backend-*.jar' | Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName"') do set "JAR_FILE=%%f"

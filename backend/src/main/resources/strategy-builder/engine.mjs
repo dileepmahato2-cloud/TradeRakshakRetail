@@ -769,7 +769,14 @@ const INDICATORS = [
     "Ichimoku",
     "Pivots & Ichimoku",
     "Conversion, base and leading spans (spans plotted 26 ahead).",
-    [O("conversion", "Conversion line"), O("base", "Base line"), O("spanA", "Leading span A"), O("spanB", "Leading span B")],
+    [
+      O("conversion", "Conversion line"),
+      O("base", "Base line"),
+      O("spanA", "Leading span A"),
+      O("spanB", "Leading span B"),
+      O("cloudTop", "Cloud top"),
+      O("cloudBottom", "Cloud bottom")
+    ],
     [P("conversion", "Conversion", 9, 1, 100), P("base", "Base", 26, 1, 200), P("spanB", "Span B", 52, 1, 300)],
     (p) => p.spanB + p.base,
     (s, p) => {
@@ -778,7 +785,9 @@ const INDICATORS = [
       const base = mid(p.base);
       const spanA = lag(zip(conversion, base, (a, b) => (a + b) / 2), p.base);
       const spanB = lag(mid(p.spanB), p.base);
-      return { conversion, base, spanA, spanB };
+      const cloudTop = zip(spanA, spanB, (a, b) => Math.max(a, b));
+      const cloudBottom = zip(spanA, spanB, (a, b) => Math.min(a, b));
+      return { conversion, base, spanA, spanB, cloudTop, cloudBottom };
     }
   )
 ];
