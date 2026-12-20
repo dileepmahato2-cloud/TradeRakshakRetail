@@ -5,6 +5,7 @@ import com.traderakshak.entity.User;
 import com.traderakshak.service.AuditLog;
 import com.traderakshak.service.DataLagService;
 import com.traderakshak.service.chart.ChartService;
+import com.traderakshak.service.platform.PlatformConfigService;
 import com.traderakshak.service.strategybuilder.SbMarketData;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -50,6 +51,7 @@ public class RuleScanService {
     private final DataLagService dataLag;
     private final AuditLog audit;
     private final TimeframeRegistryService registry;
+    private final PlatformConfigService platform;
 
     /**
      * Whether a scan can actually be run in each market.
@@ -64,17 +66,18 @@ public class RuleScanService {
         "Futures candles are stored, but futures scans are not available yet. Run the scan in the cash segment.";
 
     /** What the Scanner may offer this login, each saying whether it can be picked and why not. */
-    public static List<Map<String, Object>> segmentsFor(RuleLimits.Limits lim) {
+    public static List<Map<String, Object>> segmentsFor(RuleLimits.Limits lim, List<PlatformConfigService.Segment> configured) {
         List<Map<String, Object>> out = new ArrayList<>();
-        for (String seg : TimeframeRegistryService.SEGMENTS) {
-            boolean allowed = lim == null || lim.segmentAllowed(seg);
-            boolean ready = !"FUTURES".equals(seg) || FUTURES_SCANS_READY;
+        for (PlatformConfigService.Segment seg : configured) {
+            boolean allowed = lim == null || lim.segmentAllowed(seg.code());
+            boolean ready = seg.scansReady();
             Map<String, Object> m = new LinkedHashMap<>();
-            m.put("code", seg);
-            m.put("label", "FUTURES".equals(seg) ? "futures" : "cash");
+            m.put("code", seg.code());
+            m.put("label", seg.label() != null ? seg.label() : seg.code().toLowerCase());
             m.put("usable", allowed && ready);
+            // A segment that cannot be picked always says why, so the dropdown is never silently short.
             if (!allowed) m.put("note", "Your role cannot scan this segment");
-            else if (!ready) m.put("note", "Not available yet");
+            else if (!ready) m.put("note", seg.note() != null && !seg.note().isBlank() ? seg.note() : "Not available yet");
             out.add(m);
         }
         return out;
@@ -185,9 +188,12 @@ public class RuleScanService {
                 noData("This rule needs " + String.join(", ", needs) + seg + " data, which is not available. It was not run.", needs, segment, null));
         }
         if (roots.isEmpty()) throw new IllegalArgumentException("Add at least one clause that is switched on.");
-        if ("FUTURES".equals(segment) && !FUTURES_SCANS_READY)
+        // Whether a scan can run in this segment is configuration now (market_segment, V134), not a
+        // constant. The seeded rows match what the constant said, so today nothing changes.
+        Optional<String> blocked = platform.whyNotRunnable(segment);
+        if (blocked.isPresent())
             return new Prepared(rule, name, strategyId, segment, null, List.of(), List.of(), lim, null, null, List.of(), false,
-                noData(FUTURES_NOT_READY, List.of(), segment, null));
+                noData(blocked.get(), List.of(), segment, null));
         String base = roots.stream().min(Comparator.comparingInt(TimeframeRegistryService::lengthMinutes)).orElseThrow();
         List<String> extras = roots.stream().filter(r -> !r.equals(base)).toList();
         List<String> ignore = new ArrayList<>();

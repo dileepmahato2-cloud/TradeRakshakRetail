@@ -168,8 +168,9 @@ const OPT_COLS: Array<{ key: OptCol; label: string }> = [
 
       <div class="two">
         <div class="left" style="min-width:0">
-          <!-- c) Rule tree -->
-          <div class="panel">
+          <!-- c) Rule tree. Hidden for protected logic: showing an empty starter tree beside the
+               notice would read as "this scan has no filters", which is the opposite of the truth. -->
+          <div class="panel" [hidden]="!!protectedId()">
             @if (!meta()) { <div class="muted">{{ loadMsg() }}</div> }
             @else {
               <!-- The one shared builder, the same component the Chart's condition markers and alerts
@@ -182,7 +183,16 @@ const OPT_COLS: Array<{ key: OptCol; label: string }> = [
             }
           </div>
 
-          <!-- d) Action row -->
+          <!-- Protected logic (V135): the filters belong to the platform, so they are not drawn.
+           The scan still runs, on the server, against the real filters. -->
+      @if (protectedId()) {
+        <div class="panel mb-3" role="note" style="border-left:3px solid var(--primary)">
+          <b>The filters of this scan are not shown.</b>
+          <div class="muted mt-1">{{ protectedNote() || 'They belong to the platform. You can run it and see every result, but not read what it asks.' }}</div>
+        </div>
+      }
+
+      <!-- d) Action row -->
           <div class="bar mt-3">
             <button type="button" class="ib primary hidden md:inline-block" (click)="run()" [disabled]="busy() || !meta()">{{ busy() ? 'Scanning…' : '▶ Run Scan' }}</button>
             <button type="button" class="ib" (click)="undo()" [disabled]="!past.length" title="Undo (Ctrl+Z)" aria-label="Undo">↶ Undo</button>
@@ -525,6 +535,9 @@ export class RuleScannerComponent implements OnInit {
   meta = signal<any>(null);
   loadMsg = signal('Loading the Scanner…');
   saved = signal<any>(null);
+  /** Set when the opened scan's filters belong to the platform and were withheld (V135). */
+  protectedId = signal<number | null>(null);
+  protectedNote = signal<string | null>(null);
   library = signal<{ key: string; name: string; description?: string; rule: any }[]>([]);
   pick = signal('');
   res = signal<any>(null);
@@ -826,11 +839,16 @@ export class RuleScannerComponent implements OnInit {
     this.savedId = null;
     if (v.startsWith('s:')) {
       const s = [...(this.saved()?.mine || []), ...(this.saved()?.shared || [])].find((x: any) => x.id === Number(v.slice(2)));
+      // Protected logic (V135): the server sent no definition. Remember the scan's id so Run Scan
+      // asks the server to run the real thing, instead of silently running an empty starter rule.
+      this.protectedId.set(s?.protected && !s?.definition ? s.id : null);
+      this.protectedNote.set(s?.definition_withheld || null);
       def = s?.definition; if (s) { this.name = s.name; this.description = s.description || ''; this.shareChoice = s.shared || 'none'; this.owner = s.owner_name || this.owner; if ((this.saved()?.mine || []).some((x: any) => x.id === s.id)) this.savedId = s.id; }
     } else if (v.startsWith('l:')) {
       const l = this.library().find(x => x.key === v.slice(2));
       def = l?.rule; if (l) { this.name = l.name; this.description = (l as any).description || ''; this.shareChoice = 'none'; this.owner = 'TradeRakshak library'; }
     } else { this.name = 'Untitled scan'; this.description = ''; this.shareChoice = 'none'; this.owner = this.auth.currentUser()?.name || 'me'; }
+    if (!v.startsWith('s:')) { this.protectedId.set(null); this.protectedNote.set(null); }
     this.alertInfo.set(null); this.alertHistory.set([]); this.alertMsg.set(null); this.bt.set(null); this.btErr.set(null);
     if (this.panel() === 'save' || this.panel() === 'share') this.panel.set(null);
     if (this.panel() === 'alert') this.loadAlert();
@@ -1170,9 +1188,12 @@ export class RuleScannerComponent implements OnInit {
   run(): void {
     this.recheck();
     const blocking = this.ruleProblems().length || [...this.ctx.problems.values()].some(p => p.length);
-    if (!this.rule.condition.items.length) { this.msg.set('⚠ Add at least one filter.'); return; }
-    if (blocking && this.ruleProblems().length) { this.msg.set('⚠ ' + this.ruleProblems()[0]); return; }
-    const body: any = { definition: this.rule, universe: this.universe };
+    const guarded = this.protectedId();
+    if (!guarded && !this.rule.condition.items.length) { this.msg.set('⚠ Add at least one filter.'); return; }
+    if (!guarded && blocking && this.ruleProblems().length) { this.msg.set('⚠ ' + this.ruleProblems()[0]); return; }
+    // A protected scan is run by id: the server reads its filters and the browser never has them.
+    const body: any = guarded ? { strategy_id: guarded, universe: this.universe }
+                              : { definition: this.rule, universe: this.universe };
     if (this.universe === 'SINGLE') body.symbols = this.symbolsText.split(/[\s,]+/).map(s => s.trim().toUpperCase()).filter(Boolean).slice(0, 100);
     this.busy.set(true); this.msg.set(null); this.error.set(null); this.open.clear(); this.page.set(1);
     this.api.post<any>('/rules/scan', body).subscribe({

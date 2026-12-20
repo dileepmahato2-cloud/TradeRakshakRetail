@@ -3,6 +3,7 @@ package com.traderakshak.service.rules;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.traderakshak.entity.User;
+import com.traderakshak.security.AccessGuard;
 import com.traderakshak.security.PermissionService;
 import com.traderakshak.service.AuditLog;
 import com.traderakshak.service.qsw.QswScope;
@@ -33,7 +34,21 @@ public class RuleStrategyService {
     private final PermissionService permissions;
     private final AuditLog audit;
 
-    public record Saved(long id, long ownerId, Long instituteId, String name, String description, String shared, JsonNode definition, String updatedAt) {}
+    public record Saved(long id, long ownerId, Long instituteId, String name, String description, String shared, JsonNode definition, String updatedAt,
+                        boolean isProtected) {}
+
+    /**
+     * Whether this login may read the CLAUSES of a scan, as opposed to running it (V135).
+     *
+     * <p>A protected scan carries the platform's own logic. Its holder may run it and read every
+     * result; the clauses are the one thing withheld, and only from people who are neither its
+     * owner nor a Super Admin. The decision is made here, on the server, for every reply - the
+     * screen is told that the clauses are withheld, never trusted to hide them.
+     */
+    public static boolean mayReadDefinition(User u, Saved s) {
+        if (!s.isProtected()) return true;
+        return u != null && (s.ownerId() == u.getId() || u.isSuperAdmin());
+    }
 
     // ── Reading ──────────────────────────────────────────────────────────────
 
@@ -80,7 +95,12 @@ public class RuleStrategyService {
         m.put("name", s.name);
         m.put("description", s.description);
         m.put("shared", s.shared);
-        m.put("definition", s.definition);
+        // Protected logic never leaves the server. The reply says so plainly, so the screen can
+        // explain why the filters are not drawn instead of looking broken or empty.
+        boolean mayRead = mayReadDefinition(u, s);
+        m.put("protected", s.isProtected);
+        if (mayRead) m.put("definition", s.definition);
+        else m.put("definition_withheld", "The filters of this scan belong to the platform. You can run it and see every result, but not read what it asks.");
         m.put("updated_at", s.updatedAt);
         m.put("read_only", s.ownerId != u.getId() && !mayEdit(u, s));
         if (!"none".equals(s.shared)) {
@@ -97,9 +117,11 @@ public class RuleStrategyService {
 
     private List<Saved> query(String where, Object... args) {
         return jdbc.query("SELECT t.id, t.owner_id, t.institute_id, t.name, t.description, t.shared, t.definition::text AS def, "
+                + "COALESCE(t.is_protected, FALSE) AS prot, "
                 + "to_char(t.updated_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD HH24:MI') AS upd FROM rule_strategy t " + where + " ORDER BY lower(t.name), t.id",
             (r, i) -> new Saved(r.getLong("id"), r.getLong("owner_id"), (Long) r.getObject("institute_id"), r.getString("name"),
-                r.getString("description"), r.getString("shared"), read(r.getString("def")), r.getString("upd")), args);
+                r.getString("description"), r.getString("shared"), read(r.getString("def")), r.getString("upd"),
+                r.getBoolean("prot")), args);
     }
 
     private JsonNode read(String json) {
@@ -183,10 +205,31 @@ public class RuleStrategyService {
     }
 
     /** Clone: a copy of a scan this login may see, owned by this login and private. The original is unchanged. */
+    /**
+     * Mark a scan's filters as the platform's own, or stop doing so (V135). Super Admin only.
+     *
+     * <p>Protecting a scan does not change what it finds. It changes who may read what it asks:
+     * after this, everyone it is shared with can still run it and see every result.
+     */
+    public Map<String, Object> setProtected(User u, long id, boolean on) {
+        if (u == null || !u.isSuperAdmin()) throw AccessGuard.denied();
+        Saved s = byId(id).orElseThrow(QswScope::notFound);
+        int n = jdbc.update("UPDATE rule_strategy SET is_protected = ?, updated_at = now() WHERE id = ?", on, id);
+        if (n == 0) throw QswScope.notFound();
+        audit.record(u, on ? "RULE_STRATEGY_PROTECTED" : "RULE_STRATEGY_UNPROTECTED", "rule_strategy", id, s.name(), null,
+            Map.of("id", id, "protected", on, "owner_id", s.ownerId()));
+        return Map.of("id", id, "protected", on, "list", list(u, null));
+    }
+
     public Map<String, Object> copy(User u, long id) {
         if (!permissions.can(u, SAVE)) throw QswScope.notFound();
         Saved s = byId(id).orElseThrow(QswScope::notFound);
         visibility.requireSee(u, s.ownerId, s.instituteId, s.shared);
+        // A clone writes the definition into a scan this login owns and may then read, so cloning
+        // protected logic would hand over the one thing being withheld. Refused, not silently
+        // emptied: an empty copy would look like a bug.
+        if (!mayReadDefinition(u, s))
+            throw new IllegalArgumentException("This scan's filters belong to the platform, so it cannot be copied. You can still run it.");
         RuleLimits.Limits lim = limits.of(u);
         Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM rule_strategy WHERE owner_id = ?", Integer.class, u.getId());
         if (n != null && n >= lim.maxRules()) throw new IllegalArgumentException("You can save at most " + lim.maxRules() + " strategies. Delete one first.");

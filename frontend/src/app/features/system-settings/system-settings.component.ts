@@ -70,6 +70,7 @@ interface AuditEntry {
   <div class="flex flex-wrap gap-1 border-b border-slate-700 pb-2">
     <button (click)="activeTab = 'settings'" [class.active-tab]="activeTab === 'settings'" class="tab-btn">Settings</button>
     <button (click)="activeTab = 'features'" [class.active-tab]="activeTab === 'features'" class="tab-btn">Feature Toggles</button>
+    <button (click)="activeTab = 'markets'; loadMarkets()" [class.active-tab]="activeTab === 'markets'" class="tab-btn">Markets &amp; Segments</button>
     <button (click)="activeTab = 'audit'; loadAuditLog()" [class.active-tab]="activeTab === 'audit'" class="tab-btn">Audit Logs</button>
   </div>
 
@@ -203,6 +204,85 @@ interface AuditEntry {
   }
 
   <!-- AUDIT LOG TAB -->
+  <!-- MARKETS AND SEGMENTS TAB (V134). Which markets this platform works in. A disabled market is
+       listed with its reason, never hidden, so it is clear WHY it cannot be used. -->
+  @if (activeTab === 'markets') {
+    <div class="space-y-4">
+      <p class="text-xs text-slate-400">
+        Which exchanges and segments this platform works in. Switching a market off removes it from
+        the screener everywhere at once; it changes no calculation and no stored data.
+        @if (!auth.isSuperAdmin()) { <b>You can see these but not change them.</b> }
+      </p>
+
+      @if (marketsLoading) { <div class="text-xs text-slate-500">Loading…</div> }
+      @else if (marketsError) { <div class="text-xs" style="color:var(--danger-text)">{{ marketsError }}</div> }
+      @else {
+        @for (ex of exchanges; track ex.code) {
+          <div class="rounded border border-slate-700 p-3" style="background:var(--surface)">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <div>
+                <span class="text-sm font-bold" style="color:var(--text)">{{ ex.code }}</span>
+                <span class="text-xs text-slate-400 ml-2">{{ ex.name }}</span>
+                <span class="text-[10px] text-slate-500 ml-2">{{ ex.country }} · {{ ex.currency }} · {{ ex.timezone }}</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="text-[10px] px-2 py-0.5 rounded"
+                      [style.background]="ex.is_enabled ? 'var(--success-soft, rgba(52,211,153,.15))' : 'var(--surface-raised)'"
+                      [style.color]="ex.is_enabled ? 'var(--success-text)' : 'var(--text-muted)'">
+                  {{ ex.is_enabled ? 'In use' : 'Not in use' }}
+                </span>
+                @if (auth.isSuperAdmin()) {
+                  <button class="btn-sm" [class]="ex.is_enabled ? 'bg-red-600 hover:bg-red-500' : 'bg-green-600 hover:bg-green-500'"
+                          [disabled]="marketsSaving" (click)="setExchange(ex)">
+                    {{ ex.is_enabled ? 'Switch off' : 'Switch on' }}
+                  </button>
+                }
+              </div>
+            </div>
+            @if (ex.note) { <div class="text-[11px] mt-1" style="color:var(--text-muted)">{{ ex.note }}</div> }
+
+            <div class="mt-2 overflow-x-auto">
+              <table class="w-full text-xs" style="min-width:560px">
+                <thead><tr class="text-left" style="color:var(--text-muted)">
+                  <th class="py-1 pr-3">Segment</th><th class="py-1 pr-3">In use</th>
+                  <th class="py-1 pr-3">Scans can run</th><th class="py-1 pr-3">Session</th>
+                  <th class="py-1 pr-3">F&amp;O</th><th class="py-1">Note</th>
+                </tr></thead>
+                <tbody>
+                  @for (sg of segmentsOf(ex.code); track sg.code) {
+                    <tr class="border-t border-slate-800">
+                      <td class="py-1.5 pr-3 font-medium" style="color:var(--text)">{{ sg.label || sg.code }}</td>
+                      <td class="py-1.5 pr-3">
+                        @if (auth.isSuperAdmin()) {
+                          <input type="checkbox" [checked]="sg.is_enabled" [disabled]="marketsSaving"
+                                 (change)="setSegment(ex.code, sg, 'enabled', $event)"
+                                 [attr.aria-label]="sg.code + ' in use'">
+                        } @else { {{ sg.is_enabled ? 'Yes' : 'No' }} }
+                      </td>
+                      <td class="py-1.5 pr-3">
+                        @if (auth.isSuperAdmin()) {
+                          <input type="checkbox" [checked]="sg.scans_ready" [disabled]="marketsSaving || !sg.is_enabled"
+                                 (change)="setSegment(ex.code, sg, 'scansReady', $event)"
+                                 [attr.aria-label]="sg.code + ' scans can run'">
+                        } @else { {{ sg.scans_ready ? 'Yes' : 'No' }} }
+                      </td>
+                      <td class="py-1.5 pr-3" style="color:var(--text-muted)">{{ sg.session_open }}–{{ sg.session_close }}</td>
+                      <td class="py-1.5 pr-3" style="color:var(--text-muted)">{{ sg.supports_fno ? 'Yes' : 'No' }}</td>
+                      <td class="py-1.5" style="color:var(--text-muted)">{{ sg.note || '—' }}</td>
+                    </tr>
+                  }
+                  @if (!segmentsOf(ex.code).length) {
+                    <tr><td colspan="6" class="py-2 text-center text-slate-500">No segment is configured for this market.</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        }
+      }
+    </div>
+  }
+
   @if (activeTab === 'audit') {
     <div class="panel">
       <div class="panel-header flex items-center justify-between">
@@ -273,7 +353,59 @@ export class SystemSettingsComponent implements OnInit {
   auditLog: AuditEntry[] = [];
   auditFilter = '';
 
+  /** Markets and segments (V134). Read for any administrator; only a Super Admin may change them. */
+  exchanges: any[] = [];
+  marketSegments: any[] = [];
+  marketsLoading = false;
+  marketsSaving = false;
+  marketsError = '';
+
   constructor(private api: ApiService, public auth: AuthService) {}
+
+  loadMarkets(): void {
+    this.marketsLoading = true;
+    this.marketsError = '';
+    this.api.get<any>('/platform/markets').subscribe({
+      next: r => {
+        const d = r?.data ?? r ?? {};
+        this.exchanges = d.exchanges || [];
+        this.marketSegments = d.segments || [];
+        this.marketsLoading = false;
+      },
+      error: e => {
+        // Say what went wrong rather than showing an empty screen that looks like "no markets".
+        this.marketsError = e?.error?.message || 'The markets could not be read. The configuration tables may not have been created yet.';
+        this.marketsLoading = false;
+      },
+    });
+  }
+
+  segmentsOf(exchange: string): any[] {
+    return this.marketSegments.filter(s => s.exchange_code === exchange);
+  }
+
+  setExchange(ex: any): void {
+    const turningOff = !!ex.is_enabled;
+    if (turningOff && !confirm(`Switch ${ex.code} off? It will stop being offered in the screener for everyone.`)) return;
+    this.marketsSaving = true;
+    this.api.put<any>(`/platform/markets/${ex.code}`, { enabled: !ex.is_enabled }).subscribe({
+      next: () => { this.marketsSaving = false; this.showStatus(`${ex.code} saved.`, 'success'); this.loadMarkets(); },
+      error: e => { this.marketsSaving = false; this.showStatus(e?.error?.message || 'Could not save.', 'error'); },
+    });
+  }
+
+  setSegment(exchange: string, sg: any, field: 'enabled' | 'scansReady', event: Event): void {
+    const on = (event.target as HTMLInputElement).checked;
+    this.marketsSaving = true;
+    this.api.put<any>(`/platform/markets/${exchange}/segments/${sg.code}`, { [field]: on }).subscribe({
+      next: () => { this.marketsSaving = false; this.showStatus(`${exchange} ${sg.code} saved.`, 'success'); this.loadMarkets(); },
+      error: e => {
+        this.marketsSaving = false;
+        this.showStatus(e?.error?.message || 'Could not save.', 'error');
+        this.loadMarkets();   // put the checkbox back to what the server actually holds
+      },
+    });
+  }
 
   ngOnInit(): void {
     this.loadSettings();

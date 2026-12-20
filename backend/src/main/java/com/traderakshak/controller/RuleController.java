@@ -2,6 +2,7 @@ package com.traderakshak.controller;
 
 import com.traderakshak.dto.response.ApiResponse;
 import com.traderakshak.entity.User;
+import com.traderakshak.service.platform.PlatformConfigService;
 import com.traderakshak.security.PermissionService;
 import com.traderakshak.service.DataLagService;
 import com.traderakshak.service.chart.ChartService;
@@ -27,6 +28,7 @@ import java.util.function.Supplier;
 public class RuleController {
 
     private final RuleEngine engine;
+    private final PlatformConfigService platform;
     private final RuleLimits limits;
     private final RuleStrategyService strategies;
     private final ConditionMarkerService markers;
@@ -56,7 +58,7 @@ public class RuleController {
             m.put("demo", chart.demoData());
             m.put("data_lag", dataLag.cutoffFor(u).toMap());
             m.put("timeframes", Map.of("CASH", timeframes.forUser(u, "CASH"), "FUTURES", timeframes.forUser(u, "FUTURES")));
-            m.put("segments", RuleScanService.segmentsFor(limits.of(u)));
+            m.put("segments", RuleScanService.segmentsFor(limits.of(u), platform.enabledSegments()));
             m.put("is_super_admin", u != null && u.isSuperAdmin());
             m.put("universes", RuleScanService.UNIVERSES);
             return m;
@@ -112,6 +114,16 @@ public class RuleController {
     @DeleteMapping("/strategies/{id}/like")
     public ResponseEntity<ApiResponse<Object>> strategyUnlike(@AuthenticationPrincipal User u, @PathVariable long id) {
         return run(() -> strategies.like(u, id, false));
+    }
+
+    /**
+     * Mark a scan's filters as the platform's own, or stop doing so (V135). Super Admin only - the
+     * service checks that again, so the address cannot be reached by guessing it.
+     */
+    @PutMapping("/strategies/{id}/protected")
+    public ResponseEntity<ApiResponse<Object>> strategyProtected(@AuthenticationPrincipal User u, @PathVariable long id,
+                                                                 @RequestBody Map<String, Object> body) {
+        return run(() -> strategies.setProtected(u, id, Boolean.parseBoolean(String.valueOf(body.get("protected")))));
     }
 
     /** Clone: a private copy, owned by this login, of a scan it may see. */
@@ -247,7 +259,9 @@ public class RuleController {
     @GetMapping("/timeframes")
     public ResponseEntity<ApiResponse<Object>> timeframes(@AuthenticationPrincipal User u, @RequestParam(defaultValue = "CASH") String segment) {
         return run(() -> {
-            if (!TimeframeRegistryService.SEGMENTS.contains(segment)) throw new IllegalArgumentException("Choose cash or futures.");
+            // The segments a scan may be saved with are configuration (market_segment, V134).
+            if (!platform.segmentCodes().contains(segment))
+                throw new IllegalArgumentException("Choose one of: " + String.join(", ", platform.segmentCodes()).toLowerCase() + ".");
             return timeframes.forUser(u, segment);
         });
     }

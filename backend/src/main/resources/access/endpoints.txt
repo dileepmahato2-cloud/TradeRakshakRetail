@@ -298,6 +298,8 @@ DELETE  /api/rules/strategies/{id}                        rule_strategy.edit
 PUT     /api/rules/strategies/{id}/share                  rule_strategy.edit rule_share.assign
 POST    /api/rules/strategies/{id}/like                   chart_marker.edit|scanner.view|rule_strategy.edit
 DELETE  /api/rules/strategies/{id}/like                   chart_marker.edit|scanner.view|rule_strategy.edit
+PUT     /api/rules/strategies/{id}/protected                rule_strategy.edit
+# ^ Super Admin only; the service refuses anyone else. Marks a scan's filters as the platform's own.
 POST    /api/rules/strategies/{id}/clone                  rule_strategy.edit
 GET     /api/rules/strategies/{id}/alert                  scanner.view
 PUT     /api/rules/strategies/{id}/alert                  scanner.view chart_alert.create
@@ -541,6 +543,14 @@ GET     /api/admin/subscriptions/**                       users.view
 GET     /api/enterprise/compliance/**                     unusual_alerts.view
 GET     /api/api/indicators/**                            indicator.view
 *       /api/api/indicators/**                            indicator.edit
+# ── Markets and segments (System Settings, V134) ──────────────────────────────
+# Which exchanges and segments the platform works in. The Scanner does not read these: it learns
+# its segments from /api/rules/meta. The two writes are narrowed again to Super Admin in the
+# controller, and the service writes each change to the audit log.
+GET     /api/platform/markets                             system.view
+PUT     /api/platform/markets/{code}                      system.view
+PUT     /api/platform/markets/{exchange}/segments/{code}  system.view
+
 # ── Registrations and demos (V124) ─────────────────────────────────────────────
 GET     /api/registration-desk                          registrations.view
 GET     /api/registration-desk/pending-count            signed_in
