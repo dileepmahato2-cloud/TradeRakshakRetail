@@ -119,6 +119,22 @@ JAR_FILE=$(newest_jar)
 # Rebuild when any source is newer than the jar - otherwise a pulled update is never compiled
 # and the server keeps running the previous version under the new code's name.
 STALE=""
+# Node runs the rule engine on the server: every Scanner alert, every scheduled scan and every
+# Strategy Builder backtest starts a short-lived Node process over
+# backend/src/main/resources/strategy-builder/engine.mjs. Without it the app starts and every
+# screen opens, but those three go quiet, which is hard to tell apart from "no stocks matched".
+# Warned about rather than refused: an install that only serves pages is still a useful install.
+echo "  [..] Checking Node.js..."
+if command -v node >/dev/null 2>&1; then
+    echo "  [OK] Node.js $(node -v) found"
+else
+    echo "  [!] Node.js was NOT found."
+    echo "      The app will start and every screen will open, but these will not run:"
+    echo "        - Scanner alerts and scheduled scans"
+    echo "        - Strategy Builder backtests"
+    echo "      Install Node.js 20 or newer, then run install.sh again."
+fi
+echo ""
 if [ -n "$JAR_FILE" ]; then
     # Same list as start.sh and START.bat; static/ is build output, not source.
     STALE=$(find "$APP_DIR/backend/src/main/java" "$APP_DIR/backend/src/main/resources/application.yml"                  "$APP_DIR/backend/src/main/resources/db" "$APP_DIR/backend/src/main/resources/logback-spring.xml" "$APP_DIR/backend/src/main/resources/access" "$APP_DIR/backend/src/main/resources/strategy-builder" "$APP_DIR/backend/src/main/resources/support-templates"                  "$APP_DIR/backend/pom.xml" "$APP_DIR/frontend/src" "$APP_DIR/frontend/package.json"                  "$APP_DIR/frontend/package-lock.json" "$APP_DIR/frontend/angular.json"                  "$APP_DIR/frontend/tailwind.config.js" "$APP_DIR/frontend/tsconfig.json"                  "$APP_DIR/frontend/tsconfig.app.json"                  -newer "$JAR_FILE" -type f -print -quit 2>/dev/null || true)

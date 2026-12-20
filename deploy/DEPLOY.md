@@ -299,3 +299,14 @@ check the jar's timestamp.
 **V136** grants the Home page to Employee and Distributor, the two roles that never had it. Check
 after the start: sign in as each and confirm they land on Home with their own figures, and that no
 other role's landing page moved.
+
+### On Linux
+
+`start.sh` and `install.sh` carry the same two checks as their Windows counterparts: `start.sh`
+compares the engine source against all three bundles and rebuilds them when npm is present, and
+`install.sh` warns when Node.js is missing. Both skip the engine check without comment when
+`tools/strategy-builder` is not present, which is the normal case on a server where only a jar was
+deployed — there, the check that matters already ran at package time as `EngineBundleFreshnessTest`.
+
+`stop.sh` and `STOP.bat` needed nothing: they stop the application by port and a shutdown trigger
+file, and correctly leave PostgreSQL alone.

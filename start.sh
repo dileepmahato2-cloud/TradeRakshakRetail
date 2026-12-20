@@ -58,6 +58,41 @@ newer_than() {   # first file under the given paths that is newer than $1, or no
     find "${existing[@]}" -type f -newer "$ref" -print -quit 2>/dev/null || true
 }
 
+# The rule engine is one TypeScript source built into THREE artefacts, and no Maven step
+# rebuilds any of them. A change to the engine that is not rebuilt is the quiet kind of wrong:
+# the browser gets the new catalogue while the server keeps the old evaluator, so a filter the
+# screen offers silently scores zero. On 2026-12-21 the server bundle was two indicator outputs
+# behind for exactly this reason. Skipped without comment on a server that has no tools/ copy,
+# which is the normal case when only a jar was deployed.
+ENGINE_SRC="$APP_DIR/tools/strategy-builder/src"
+if [ -d "$ENGINE_SRC" ]; then
+    ENGINE_OUT=("$APP_DIR/backend/src/main/resources/strategy-builder/engine.mjs"
+                "$APP_DIR/frontend/src/assets/strategy-builder/strategy-builder.js"
+                "$APP_DIR/frontend/src/assets/strategy-builder/rule-worker.js")
+    ENGINE_STALE=""
+    for out in "${ENGINE_OUT[@]}"; do
+        if [ ! -f "$out" ] || [ -n "$(find "$ENGINE_SRC" -type f -newer "$out" -print -quit 2>/dev/null)" ]; then
+            ENGINE_STALE="yes"
+        fi
+    done
+    if [ -n "$ENGINE_STALE" ]; then
+        echo ""
+        echo "  [!] The rule engine bundles are older than their source."
+        if command -v npm >/dev/null 2>&1; then
+            echo "  [..] Rebuilding the rule engine (browser and server)..."
+            ( cd "$APP_DIR/tools/strategy-builder" \
+              && npm run build:embed --silent \
+              && npm run build:server --silent \
+              && cp dist-embed/script/*.js dist-embed/worker/*.js \
+                   "$APP_DIR/frontend/src/assets/strategy-builder/" ) \
+              && echo "  [OK] Rule engine rebuilt." \
+              || echo "  [!] The rebuild failed. Fix it before trusting a scan result."
+        else
+            echo "      npm is needed to rebuild them. The app will start, but the Scanner and the"
+            echo "      server may not agree on what a filter means."
+        fi
+    fi
+fi
 JAR="$(newest_jar)"
 BUILD=""
 if [ -z "$JAR" ] || [ ! -d "$APP_DIR/frontend/dist/traderakshak-frontend/browser" ]; then
