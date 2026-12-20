@@ -107,6 +107,11 @@ Super Admin, Employee, Institute Admin, Facilitator, Student, Retail, Distributo
 - [ ] Sector sort, the heatmap toggle, the band ladder, the freshness chip and the conflict note.
 - [ ] "No data" shows where new highs/lows were not measured, rather than a zero.
 
+### Role dashboards (V136)
+- [ ] Sign in as **Employee** and as **Distributor**: both should land on Home and see it in the menu.
+- [ ] Their figures are their own, not the platform's - check the scope in /api/home/summary.
+- [ ] Every other role still lands on Home exactly as before.
+
 ### The rest
 - [ ] Widths 360, 768, 1024 and 1440 px on every changed screen.
 - [ ] Dark and light mode, including the two deliberate deviations from the prototype palette.

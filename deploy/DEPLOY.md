@@ -295,3 +295,7 @@ check the jar's timestamp.
   Only a Super Admin sees the switches.
 - Mark a scan protected, share it, and open it as a student. Check the browser's network tab, not
   just the screen: the reply must carry no `definition`. Run Scan must still return results.
+
+**V136** grants the Home page to Employee and Distributor, the two roles that never had it. Check
+after the start: sign in as each and confirm they land on Home with their own figures, and that no
+other role's landing page moved.

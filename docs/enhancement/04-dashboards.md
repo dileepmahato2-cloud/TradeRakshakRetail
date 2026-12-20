@@ -84,3 +84,48 @@ guidance whatever it is called, and the fix is to reword it at source, not to re
 `tsc --noEmit` clean. `ng build --configuration production` clean, initial bundle **481.19 kB**
 (+0.11 kB). Nothing was verified against a running instance: no database was reachable, so the
 screen has not been seen with real values.
+
+---
+
+## The role dashboards (closing phase 4)
+
+The brief asks for "each role dashboard". **Six of them were not built, and should not be** — one
+already exists and serves every role.
+
+`/home` is that page. Its own header comment calls it the role dashboard, and every block on it sits
+behind the permission it needs, so a Student sees their paper account, an Institute Admin sees their
+institute's figures, a Super Admin sees the platform's, and a Facilitator sees neither. The server
+decides the scope, not the screen: `/api/home/summary` returns `platform`, `institute` or `own`
+from the account itself. Building six copies would have been the duplication rule 6 forbids, and six
+places for the same figure to drift.
+
+### What was actually missing
+
+Two of the seven roles had no Home at all.
+
+V82 granted the `dashboard` module to RETAIL, STUDENT, INSTITUTE and FACILITATOR; V103 added ADMIN
+and wrote down the intent that "every role opens on Home, administrators included". **STAFF
+(Employee)** was seeded with `profile` and nothing else. **DISTRIBUTOR** was not in that list — it
+was added as a role later and granted things one migration at a time, never this one. So both landed
+on whatever happened to be their first menu item.
+
+That also tied their landing page to `sort_order`, which V131 had just rewritten. Every other role
+matches `/home` by name, so the order cannot move them; those two could be moved by it.
+
+**V136** grants `dashboard.view` to both. It opens nothing that was closed:
+
+- the `/home` **route** is already `perm: ''` — any login could always reach it by typing the
+  address;
+- `/api/home/summary` decides its own scope from the account, so an Employee sees their own figures,
+  not the platform's;
+- `dashboard.view` guards nothing else — it appears once in `endpoints.txt`, for that one address.
+
+For a role with few permissions Home is still a real page rather than an empty one: the "Go to"
+block is ungated and lists every screen that login actually holds.
+
+### A correction
+
+I wrote earlier in this phase that `home` had `for_admin = FALSE` and that administrators therefore
+could not reach it. That was wrong, and wrong the same way the phase 1 menu inventory was wrong: I
+read V82's `INSERT` without replaying V103's `UPDATE`, which sets `for_admin = TRUE`. Administrators
+have landed on Home since V103.

@@ -25,6 +25,10 @@ reached from a link on the merged page.
 two hard-coded Java constants into two tables a Super Admin can change, seeded exactly as the
 constants stood.
 
+**The last two role dashboards (V136).** Employee and Distributor had never been granted the Home
+page, so they landed on whatever was first in their menu. Both now land on the same adaptive Home
+every other role uses.
+
 **Protected logic (V135).** A scan can be marked as carrying the platform's own logic: whoever holds
 it may run it and read every result, and the clauses are withheld on the server from anyone who is
 neither its owner nor a Super Admin. Cloning such a scan is refused.
