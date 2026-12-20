@@ -498,12 +498,15 @@ function JoinAll({ group, root, setRoot }: { group: GroupNode; root: GroupNode; 
  * <p>"all" joins every filter with AND. "any N" joins them with OR and remembers how many must hold, so
  * the wording and the judging can never drift apart.
  */
-function MatchMode({ group, root, setRoot }: { group: GroupNode; root: GroupNode; setRoot: (g: GroupNode) => void }) {
+function MatchMode({ group, root, setRoot, nested }: { group: GroupNode; root: GroupNode; setRoot: (g: GroupNode) => void; nested?: boolean }) {
   const enabled = group.items.filter((x) => x.enabled).length;
   const need = anyN(group) ?? 0;
   return (
     <span className="row" style={{ gap: 6 }}>
-      <span className="small">Passes</span>
+      {/* The top group names what is being judged, as the spec words it: "Stock passes all of the
+          below filters in cash segment:". A nested group is already labelled Bracket, so it only
+          needs the verb. */}
+      <span className="small">{nested ? 'Passes' : 'Stock passes'}</span>
       <select className="select select-sm" style={{ width: 'auto' }} aria-label="How many filters must be met" value={need}
         onChange={(e) => setRoot(setMatch(root, group.id, Number(e.target.value)))}>
         <option value={0}>all</option>
@@ -561,7 +564,7 @@ function GroupEditor({ group, root, depth, baseTf, messagesFor, setRoot, index =
             aria-label={open ? 'Collapse these filters' : 'Expand these filters'} onClick={() => setOpen(!open)}>{open ? '▾' : '▸'}</button>
           {nested && <span className="bracket-label" aria-hidden>( … )</span>}
           {nested && <strong className="small">Bracket</strong>}
-          {mode === 'rule' ? <MatchMode group={group} root={root} setRoot={setRoot} /> : <JoinAll group={group} root={root} setRoot={setRoot} />}
+          {mode === 'rule' ? <MatchMode group={group} root={root} setRoot={setRoot} nested={nested} /> : <JoinAll group={group} root={root} setRoot={setRoot} />}
           {onSegment && (
             <span className="row" style={{ gap: 6 }}>
               <span className="small">in</span>

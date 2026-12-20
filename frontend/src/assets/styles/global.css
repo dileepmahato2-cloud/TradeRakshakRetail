@@ -23,40 +23,45 @@
   color-scheme: dark;
 
   /* Surfaces, darkest to lightest. */
-  /* Revamp palette, taken from the approved UI prototype (TradeRakshak_UI_XHTML, assets/app.css):
-     page #0B1220, panel #121B2E, panel2 #192540, line #2A3855, text #E6ECF5, muted #9AABC7,
-     brand #2563EB, up #22C3A6, down #F2545B, amber #F5B83D. */
-  --bg-deep:            #0b1220;  --bg-deep-rgb: 11 18 32;            /* deepest wells, footer */
-  --bg:                 #0b1220;  --bg-rgb: 11 18 32;                /* page background */
-  --surface-sunken:     #0b1220;  --surface-sunken-rgb: 11 18 32;    /* wells, inputs, inner panels */
-  --surface:            #121b2e;  --surface-rgb: 18 27 46;           /* cards */
-  --surface-raised:     #192540;  --surface-raised-rgb: 25 37 64;    /* table heads, chips */
-  --surface-hover:      #1f2d4d;  --surface-hover-rgb: 31 45 77;     /* row / control hover */
-  --table-head:         #192540;
+  /* Revamp palette, from the approved enhancement prototype (2026-12-20):
+     page #080F1D, panel #111D30, panel2 #17253A, line #26364E, text #EBF3FF, muted #96A9C2,
+     blue #4BA8FF, up #34D399, down #FB7185, amber #FBBF24.
+     Two values are deliberately NOT the prototype's. --primary stays #2563EB, the darker blue,
+     because the prototype puts dark text on its bright blue while this app puts white on it, and
+     white on #4BA8FF fails AA; the bright blue is --primary-text instead, for links. And the
+     light theme's --text-muted is #5C6E89 rather than the prototype's #61748F, which measures
+     4.48:1 on --surface-raised and so misses AA by a hair. */
+  --bg-deep:            #080f1d;  --bg-deep-rgb: 8 15 29;            /* deepest wells, footer */
+  --bg:                 #080f1d;  --bg-rgb: 8 15 29;                /* page background */
+  --surface-sunken:     #080f1d;  --surface-sunken-rgb: 8 15 29;    /* wells, inputs, inner panels */
+  --surface:            #111d30;  --surface-rgb: 17 29 48;           /* cards */
+  --surface-raised:     #17253a;  --surface-raised-rgb: 23 37 58;    /* table heads, chips */
+  --surface-hover:      #1e3048;  --surface-hover-rgb: 30 48 72;     /* row / control hover */
+  --table-head:         #17253a;
 
   /* Lines. */
-  --border:             #2a3855;  --border-rgb: 42 56 85;
-  --border-strong:      #354668;  --border-strong-rgb: 53 70 104;
+  --border:             #26364e;  --border-rgb: 38 54 78;
+  --border-strong:      #51698f;  --border-strong-rgb: 81 105 143;
 
   /* Text. */
-  --text:               #e6ecf5;
+  --text:               #ebf3ff;
   --text-2:             #c9d4e6;
-  --text-muted:         #9aabc7;
+  --text-muted:         #96a9c2;
   --text-faint:         #6f81a0;
 
   /* Brand and intent. --primary is the darker blue so white text on it passes AA.
      Up is the prototype's teal, down its red; colour is always paired with an arrow or a word. */
   --primary:            #2563eb;  --primary-rgb: 37 99 235;
   --primary-hover:      #1d4ed8;
-  --primary-text:       #6ea0ff;
+  --primary-text:       #4ba8ff;
   --primary-soft:       #16274a;
   --primary-soft-border:#2a4a8a;
-  --accent:             #f5b83d;  --accent-rgb: 245 184 61;          /* brand amber */
-  --success:            #22c3a6;  --success-text: #4fd8bf;
+  --accent:             #fbbf24;  --accent-rgb: 251 191 36;          /* brand amber */
+  --success:            #34d399;  --success-text: #5ee0ab;
   --success-soft:       #0f2b2a;  --success-border: #1b6f61;
-  --danger:             #f2545b;  --danger-text: #f7797f;
+  --danger:             #fb7185;  --danger-text: #fd94a3;
   --danger-soft:        #2e1519;  --danger-border: #8a2a30;
-  --warning:            #f5b83d;  --warning-text: #f7c65e;
+  --warning:            #fbbf24;  --warning-text: #fcd34d;
   --warning-soft:       #2e2410;  --warning-border: #8a6416;
   --series-ce:          #3987e5;  --series-pe: #d95926;              /* calls and puts in charts */
 
@@ -67,7 +72,7 @@
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, .25);
   --shadow:    0 1px 3px rgba(0, 0, 0, .3), 0 1px 2px rgba(0, 0, 0, .2);
   --shadow-lg: 0 6px 24px rgba(0, 0, 0, .35);
-  --focus-ring: 0 0 0 3px rgba(245, 184, 61, .45);
+  --focus-ring: 0 0 0 3px rgba(251, 191, 36, .45);
 
   --card-bg: var(--surface);
   --shadow-card: none;
@@ -77,8 +82,11 @@
   --brand-grad: var(--primary);
 
   /* Type. */
-  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'DejaVu Sans', sans-serif;
-  --font-mono: ui-monospace, 'SFMono-Regular', 'Cascadia Mono', Consolas, monospace;
+  /* Inter and JetBrains Mono lead the stacks. Neither is shipped or downloaded - a machine that
+     has one uses it, every other machine falls through to what it already had. No new dependency,
+     so nothing blocks first paint. */
+  --font-sans: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'DejaVu Sans', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', 'Cascadia Mono', Consolas, monospace;
 
   /* Layout. */
   --sidebar-w: 16rem;
@@ -91,6 +99,19 @@
   --blue:  var(--primary-text);
   --green: var(--success);
   --red:   var(--danger);
+
+  /* Aliases for the names used in the enhancement brief. They point at the tokens above rather
+     than carrying their own values, so a theme change still only has to touch one place, and the
+     light theme needs no copy of this block. --accent is NOT among them: in this application
+     --accent has always been the brand amber, while the brief uses that name for the blue, so
+     taking the brief's spelling would silently recolour every element that reads --accent today.
+     The blue is --primary (button fills, AA with white on it) and --primary-text (links). */
+  --bull:      var(--success);
+  --bear:      var(--danger);
+  --neutral:   var(--warning);
+  --nodata:    var(--text-faint);
+  --surface-2: var(--surface-raised);
+  --brand:     var(--accent);
 }
 
 /* ── Light theme ─────────────────────────────────────────────────────────────
@@ -103,39 +124,39 @@
   color-scheme: light;
 
   --bg-deep:            #ffffff;  --bg-deep-rgb: 255 255 255;
-  --bg:                 #f3f6fb;  --bg-rgb: 243 246 251;
-  --surface-sunken:     #f3f6fb;  --surface-sunken-rgb: 243 246 251;
+  --bg:                 #f0f5fb;  --bg-rgb: 240 245 251;
+  --surface-sunken:     #f0f5fb;  --surface-sunken-rgb: 240 245 251;
   --surface:            #ffffff;  --surface-rgb: 255 255 255;
-  --surface-raised:     #eef3fa;  --surface-raised-rgb: 238 243 250;
+  --surface-raised:     #f4f8ff;  --surface-raised-rgb: 244 248 255;
   --surface-hover:      #e4ecf7;  --surface-hover-rgb: 228 236 247;
-  --table-head:         #eef3fa;
+  --table-head:         #f4f8ff;
 
-  --border:             #d5ddea;  --border-rgb: 213 221 234;
+  --border:             #d9e3f1;  --border-rgb: 217 227 241;
   --border-strong:      #c2cde0;  --border-strong-rgb: 194 205 224;
 
-  --text:               #0b1220;
+  --text:               #14253c;
   --text-2:             #26344d;
-  --text-muted:         #4a5a75;
+  --text-muted:         #5c6e89;
   --text-faint:         #7b889b;
 
-  --primary:            #2563eb;  --primary-rgb: 37 99 235;
-  --primary-hover:      #1d4ed8;
-  --primary-text:       #1d4ed8;
+  --primary:            #146bd9;  --primary-rgb: 20 107 217;
+  --primary-hover:      #0f57b0;
+  --primary-text:       #146bd9;
   --primary-soft:       #eaf1fe;
   --primary-soft-border:#bcd2fb;
-  --accent:             #b07800;  --accent-rgb: 176 120 0;
-  --success:            #0b7a68;  --success-text: #0b7a68;
+  --accent:             #8f6100;  --accent-rgb: 143 97 0;
+  --success:            #087e5d;  --success-text: #087e5d;
   --success-soft:       #e6f7f3;  --success-border: #9fdccf;
-  --danger:             #c0262e;  --danger-text: #c0262e;
+  --danger:             #c83353;  --danger-text: #c83353;
   --danger-soft:        #fef1f1;  --danger-border: #f4b7b7;
-  --warning:            #b07800;  --warning-text: #8a5a00;
+  --warning:            #8f6100;  --warning-text: #7a5200;
   --warning-soft:       #fff7e8;  --warning-border: #f2d08f;
   --series-ce:          #2a78d6;  --series-pe: #eb6834;
 
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, .06);
   --shadow:    0 1px 3px rgba(15, 23, 42, .08), 0 1px 2px rgba(15, 23, 42, .05);
   --shadow-lg: 0 16px 40px -12px rgba(15, 23, 42, .18);
-  --focus-ring: 0 0 0 3px rgba(245, 184, 61, .55);
+  --focus-ring: 0 0 0 3px rgba(251, 191, 36, .55);
 
   --card-bg: var(--surface);
   --shadow-card: none;
@@ -659,3 +680,34 @@ main h1:first-of-type { font-size: var(--title-size) !important; line-height: 1.
 /* Eight screens title the page with a div.title (22-28px in their own styles): Events, Trading, Users,
    Data Warehouse, Profile, Issues, Feedback, Strategy Hub. Each uses it once, as the page title. */
 main .title.title { font-size: var(--title-size); line-height: 1.3; margin-bottom: .25rem; }
+
+/* ── Phase 3: menu search and the icons-only rail ────────────────────────────
+   Both are additive. Nothing here changes an existing rule, so a screen that does not use
+   these classes looks exactly as it did. */
+
+.nav-find {
+  width: 100%;
+  background: var(--surface-sunken);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  border-radius: var(--radius);
+  padding: .45rem .6rem;
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+.nav-find::placeholder { color: var(--text-faint); }
+.nav-find:focus { outline: 3px solid var(--warning); outline-offset: 2px; }
+
+/* Collapsed sidebar: the labels go, the icons stay, and the hit target keeps its height so a
+   mouse or a finger has as much to aim at as before. Only from lg up - below that the sidebar
+   is already an overlay drawer, where an icons-only strip would help nobody. */
+@media (min-width: 1024px) {
+  .app-sidebar[data-rail] { width: 4.25rem; }
+  .app-sidebar[data-rail] .nav-group,
+  .app-sidebar[data-rail] .nav-find,
+  .app-sidebar[data-rail] .nav-link > span,
+  .app-sidebar[data-rail] .nav-link > .ml-auto { display: none; }
+  .app-sidebar[data-rail] .nav-link { justify-content: center; padding-left: 0; padding-right: 0; }
+  /* The search box is hidden while collapsed, so Ctrl+K must bring the sidebar back first. */
+  .app-sidebar[data-rail] .nav-ico { margin: 0; }
+}

@@ -27,7 +27,6 @@ app-permissions
 app-pricing
 app-project-health
 app-scanner-settings
-app-screener
 app-sector-intelligence
 app-stock-ranking
 app-stock-tracker
@@ -38,7 +37,6 @@ app-system-settings
 app-tracker-dashboard
 app-unusual-alerts
 app-users
-app-watchlist
 app-support-desk
 app-white-label
 app-distribution-admin

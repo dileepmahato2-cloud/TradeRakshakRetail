@@ -1,6 +1,6 @@
 import { BrandService } from './core/services/brand.service';
 import { NotificationBellComponent } from './features/notification-center/notification-bell.component';
-import { Component, OnDestroy, HostListener, signal, effect, inject } from '@angular/core';
+import { Component, OnDestroy, HostListener, signal, effect, inject, computed, ViewChild, ElementRef } from '@angular/core';
 import { ApiService } from './core/services/api.service';
 import { CommonModule } from '@angular/common';
 import { RouterLink, RouterLinkActive, RouterOutlet, Router, NavigationEnd } from '@angular/router';
@@ -37,6 +37,7 @@ import { ThemeService, ThemeChoice } from './core/services/theme.service';
                   duration-200 ease-out flex flex-col overscroll-contain
                   app-sidebar
                   lg:static lg:z-auto lg:w-[var(--sidebar-w)] lg:max-w-none lg:translate-x-0 lg:flex-shrink-0"
+           [attr.data-rail]="rail() ? '' : null"
            [class.translate-x-0]="navOpen"
            [class.-translate-x-full]="!navOpen"
            [attr.aria-hidden]="navOpen ? null : 'true'"
@@ -74,8 +75,29 @@ import { ThemeService, ThemeChoice } from './core/services/theme.service';
       </div>
 
       <!-- Tapping any link closes the drawer; the click bubbles up to here. -->
+      <!-- Quick search. It filters the list the server already sent, so a login can never find
+           a screen it may not open, and no extra request is made. Ctrl/Cmd+K puts the cursor here. -->
+      <div class="px-3 pt-1 pb-2">
+        <input #navFind type="search" [value]="navQuery" (input)="onNavFind($event)"
+               class="nav-find" placeholder="Search menu    Ctrl K" aria-label="Search the menu"
+               autocomplete="off" spellcheck="false">
+      </div>
       <nav class="flex-1 overflow-y-auto px-3 pb-3 pt-1" (click)="onNavClick($event)">
-        @for (group of navGroups(); track group.label) {
+        @if (!navQuery && recent().length > 1) {
+          <div class="nav-group">Recently visited</div>
+          <div class="space-y-0.5">
+            @for (r of recent(); track r.route) {
+              <a [routerLink]="r.route" routerLinkActive="active" class="nav-link">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round" class="nav-ico" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+                </svg>
+                <span class="truncate">{{ r.label }}</span>
+              </a>
+            }
+          </div>
+        }
+        @for (group of visibleGroups(); track group.label) {
             <div class="nav-group">{{ group.label }}</div>
             <div class="space-y-0.5">
               @for (item of group.items; track item.route) {
@@ -128,6 +150,14 @@ import { ThemeService, ThemeChoice } from './core/services/theme.service';
             </span>
           </div>
         }
+        <button type="button" (click)="toggleRail()" class="nav-link w-full hidden lg:flex"
+                [attr.aria-pressed]="rail()" title="Collapse the menu to icons">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+               stroke-linecap="round" stroke-linejoin="round" class="nav-ico" aria-hidden="true">
+            <path d="M4 5h16M4 12h10M4 19h16"/><path [attr.d]="rail() ? 'M17 9l3 3-3 3' : 'M20 9l-3 3 3 3'"/>
+          </svg>
+          <span class="truncate">{{ rail() ? 'Expand menu' : 'Collapse menu' }}</span>
+        </button>
         <button type="button" (click)="logout()" class="nav-link w-full text-red-400 hover:text-red-300">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
                stroke-linejoin="round" class="nav-ico" aria-hidden="true">
@@ -280,6 +310,84 @@ export class AppComponent implements OnDestroy {
   /** The sidebar: the server sends the entries this login may open, in display order. */
   navGroups(): NavGroup[] { return this.access.info()?.menu || []; }
 
+  /** What the user typed in the menu search box. Read straight off the input rather than through
+   *  ngModel: FormsModule in the root component puts @angular/forms in the first bundle every
+   *  visitor downloads, which cost 44 kB for one text box. */
+  navQuery = '';
+
+  onNavFind(e: Event): void {
+    this.navQuery = (e.target as HTMLInputElement).value;
+    this.navOpenAllForSearch();
+  }
+
+  /**
+   * The menu as drawn: the server's list, narrowed to what matches the search box. The search
+   * never reaches past this list, so it can only ever find screens this login may already open.
+   * A group whose items all fall away is dropped, which is also what hides a group a role has
+   * no permitted child in.
+   */
+  visibleGroups(): NavGroup[] {
+    const q = this.navQuery.trim().toLowerCase();
+    if (!q) return this.navGroups();
+    const hit = (i: NavItem): boolean =>
+      (i.label || '').toLowerCase().includes(q) || (i.route || '').toLowerCase().includes(q);
+    const out: NavGroup[] = [];
+    for (const g of this.navGroups()) {
+      const items: NavItem[] = [];
+      for (const i of g.items) {
+        const kids = (i.children || []).filter(hit);
+        if (hit(i)) items.push(i);
+        else if (kids.length) items.push({ ...i, children: kids });
+      }
+      if (items.length || g.label.toLowerCase().includes(q)) out.push({ ...g, items: items.length ? items : g.items });
+    }
+    return out;
+  }
+
+  /** While searching, every parent is open - a match hidden inside a closed parent is no match. */
+  navOpenAllForSearch(): void {
+    if (!this.navQuery.trim()) return;
+    for (const g of this.visibleGroups()) for (const i of g.items) if (i.children) this.openMenus.add(i.route);
+  }
+
+  @ViewChild('navFind') private navFind?: ElementRef<HTMLInputElement>;
+
+  /** Ctrl+K / Cmd+K jumps to the menu search, the shortcut the brief asks for. */
+  @HostListener('document:keydown', ['$event'])
+  onKey(e: KeyboardEvent): void {
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
+      // Un-collapse first: the search box is hidden on the rail, so focusing it there would do nothing.
+      e.preventDefault(); this.navOpen = true; this.rail.set(false);
+      setTimeout(() => this.navFind?.nativeElement.focus(), 0);
+    } else if (e.key === 'Escape' && this.navQuery) { this.navQuery = ''; }
+  }
+
+  /**
+   * The last five screens this login opened, newest first, kept per user in this browser.
+   * Only entries still in the server menu are shown, so a screen whose permission was taken
+   * away does not linger here as a dead link.
+   */
+  private recentRoutes = signal<string[]>([]);
+  recent = computed(() => {
+    const known = new Map<string, string>();
+    for (const g of this.navGroups()) for (const i of g.items.flatMap(x => [x, ...(x.children || [])])) known.set(i.route, i.label);
+    return this.recentRoutes().filter(r => known.has(r)).slice(0, 5).map(r => ({ route: r, label: known.get(r)! }));
+  });
+  private recentKey(): string { return 'tr.recent.' + (this.auth.currentUser()?.trUserId ?? 'anon'); }
+  private rememberVisit(route: string): void {
+    if (!route) return;
+    const next = [route, ...this.recentRoutes().filter(r => r !== route)].slice(0, 5);
+    this.recentRoutes.set(next);
+    try { localStorage.setItem(this.recentKey(), JSON.stringify(next)); } catch { /* private mode */ }
+  }
+
+  /** Icons-only sidebar on wide screens, remembered in this browser. */
+  rail = signal(false);
+  toggleRail(): void {
+    const v = !this.rail(); this.rail.set(v);
+    try { localStorage.setItem('tr.rail', v ? '1' : '0'); } catch { /* private mode */ }
+  }
+
   /** Distributor applications waiting for a decision, next to Registrations in the menu. */
   regPending = signal(0);
   private api = inject(ApiService);
@@ -339,11 +447,18 @@ export class AppComponent implements OnDestroy {
     // A drawer left open across a route change would cover the page the user just asked for.
     // Closing on NavigationEnd also covers navigation that did not come from a nav tap -
     // a redirect, a back gesture, or a link inside the page content.
+    try {
+      this.rail.set(localStorage.getItem('tr.rail') === '1');
+      const saved = localStorage.getItem(this.recentKey());
+      if (saved) this.recentRoutes.set(JSON.parse(saved));
+    } catch { /* private mode, or a value from an older build: start empty */ }
     this.routerSub = this.router.events
       .pipe(filter(e => e instanceof NavigationEnd))
       .subscribe(() => {
         this.navOpen = false;
         this.pageTitle = this.titleFor(this.router.url);
+        this.navQuery = '';
+        this.rememberVisit(this.routeFor(this.router.url));
         // Arriving on a page under a parent entry opens that entry, however the page was reached.
         for (const g of this.navGroups()) for (const i of g.items) if (i.children && this.inSection(i)) this.openMenus.add(i.route);
       });
@@ -372,6 +487,16 @@ export class AppComponent implements OnDestroy {
       if ((path === i.route || path.startsWith(i.route + '/')) && (!best || i.route.length > best.route.length)) best = i;
     }
     return best ? best.label : '';
+  }
+
+  /** The nav route the current URL falls under - the companion of titleFor, for the recent list. */
+  private routeFor(url: string): string {
+    const path = url.split(/[?#]/)[0];
+    let best = '';
+    for (const g of this.navGroups()) for (const i of g.items.flatMap((x): { route: string; label: string }[] => [x, ...(x.children || [])])) {
+      if ((path === i.route || path.startsWith(i.route + '/')) && i.route.length > best.length) best = i.route;
+    }
+    return best;
   }
 
   /** Wall-clock time in India, refreshed every 15 s; the market runs on IST whatever the viewer's zone. */

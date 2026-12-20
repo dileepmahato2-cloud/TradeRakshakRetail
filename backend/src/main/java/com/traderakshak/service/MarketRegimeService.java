@@ -740,22 +740,31 @@ public class MarketRegimeService {
             && pctAbove200 >= 60
             && adr != null && adr > 1.5;
 
+        // The status codes stay exactly as they are: MarketIntelService.Condition.of() parses
+        // these strings, market_health_history stores them and the daily-status CSV exports
+        // them. The screen shows them in its own words instead - see marketStatusWord() in
+        // market-breadth.component.ts - so nothing stored or exported had to move.
+        //
+        // The sentence beside them did have to move. Each one used to tell the reader what
+        // trades to place and how big, which this platform must never do: it is for education
+        // only, and is not a registered adviser. They now describe what the measures below say
+        // and stop there. Only the wording changed; which branch is taken is untouched.
         String status, action, colour;
         if (strongBuy) {
             status = "STRONG BUY MARKET";  colour = "#16a34a";
-            action = "Allow aggressive long trades.";
+            action = "Breadth is positive across every measure below.";
         } else if (score >= 60) {
             status = "BUY MARKET";         colour = "#4ade80";
-            action = "Allow long trades.";
+            action = "Breadth is positive on most measures below.";
         } else if (score >= 40) {
             status = "NO TRADE MARKET";    colour = "#facc15";
-            action = "Avoid new swing positions. Reduce position size by 50%.";
+            action = "Breadth is mixed: the measures below do not agree with each other.";
         } else if (score >= 20) {
             status = "SELL MARKET";        colour = "#f97316";
-            action = "Avoid long trades. Short selling allowed.";
+            action = "Breadth is weak on most measures below.";
         } else {
             status = "STRONG SELL MARKET"; colour = "#dc2626";
-            action = "Only short trades allowed.";
+            action = "Breadth is weak across every measure below.";
         }
         // A score of 80+ that misses one of the other three is a Buy market, not a Strong Buy.
         // Say which test failed, or the screen looks like it is contradicting its own rule.

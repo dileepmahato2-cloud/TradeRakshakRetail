@@ -9,10 +9,13 @@
    ========================================================================== */
 
 :root {
-  /* Market semantics. Teal-green, not pure green, so it separates from red. */
-  --mk-up:        #22c3a6;  --mk-up-text:   #4fe0c4;  --mk-up-soft:   #0c2a2a;  --mk-up-line:   #14675a;
-  --mk-down:      #f2545b;  --mk-down-text: #ff8a8f;  --mk-down-soft: #2c1316;  --mk-down-line: #7f1d1d;
-  --mk-warn:      #f5b83d;  --mk-warn-text: #fbd06b;  --mk-warn-soft: #2d2009;  --mk-warn-line: #92400e;
+  /* Market semantics, in step with --success / --danger / --warning in global.css. Keeping a
+     second green here that differed from those showed two greens for one meaning, so these now
+     carry the same values. Green and red still never stand alone: a screen adds an arrow or a
+     word beside them. */
+  --mk-up:        #34d399;  --mk-up-text:   #5ee0ab;  --mk-up-soft:   #0c2a2a;  --mk-up-line:   #14675a;
+  --mk-down:      #fb7185;  --mk-down-text: #fd94a3;  --mk-down-soft: #2c1316;  --mk-down-line: #7f1d1d;
+  --mk-warn:      #fbbf24;  --mk-warn-text: #fcd34d;  --mk-warn-soft: #2d2009;  --mk-warn-line: #92400e;
   --mk-flat:      #94a3b8;  --mk-flat-text: #b6c2d3;  --mk-flat-soft: #172236;  --mk-flat-line: #2f405e;
   --mk-info:      #3b82f6;  --mk-info-text: #7db0ff;  --mk-info-soft: #13274a;  --mk-info-line: #1e4180;
   --mk-trade:     #8b5cf6;  --mk-trade-text:#b79bff;  --mk-trade-soft:#1e1638;  --mk-trade-line:#4c2f99;

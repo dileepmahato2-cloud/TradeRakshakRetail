@@ -28,13 +28,16 @@ export const routes: Routes = [
       { path: 'institutes', data: { perm: 'users.view' }, loadComponent: () => import('./features/institute/institutes.component').then(m => m.InstitutesComponent) },
       { path: 'chart/builder', data: { perm: 'chart_builder.edit' }, loadComponent: () => import('./features/chart/chart-builder.component').then(m => m.ChartBuilderComponent) },
       { path: 'chart', data: { perm: 'chart.view' }, loadComponent: () => import('./features/chart/chart.component').then(m => m.ChartComponent) },
-      { path: 'scanner', data: { perm: 'scanner.view' }, loadComponent: () => import('./features/rules/scanner.component').then(m => m.RuleScannerComponent) },
+      // The screener is no longer a screen of its own: it is what /strategy-builder opens on.
+      // The old address is kept as a redirect, so saved links, bookmarks and anything that still
+      // points at /scanner lands on the merged screen instead of a dead route.
+      { path: 'scanner', redirectTo: 'strategy-builder', pathMatch: 'full' },
       { path: 'scanner-settings', data: { perm: 'permissions.view' }, loadComponent: () => import('./features/rules/scanner-settings.component').then(m => m.ScannerSettingsComponent) },
       { path: 'qualified-stocks', data: { perm: 'qualified_stocks.view' }, loadComponent: () => import('./features/qualified-stocks/qualified-stocks.component').then(m => m.QualifiedStocksComponent) },
       { path: 'login-activity', data: { perm: 'login_activity.view', view: 'logins' }, loadComponent: () => import('./features/activity/activity.component').then(m => m.ActivityComponent) },
       { path: 'audit-log', data: { perm: 'audit_log.view', view: 'audit' }, loadComponent: () => import('./features/activity/activity.component').then(m => m.ActivityComponent) },
-      { path: 'sector-intelligence', loadComponent: () => import('./features/sector-intelligence/sector-intelligence.component').then(m => m.SectorIntelligenceComponent) },
-      { path: 'screener',            loadComponent: () => import('./features/screener/screener.component').then(m => m.ScreenerComponent) },
+      { path: 'sector-intelligence', data: { perm: 'tracker.view' }, loadComponent: () => import('./features/sector-intelligence/sector-intelligence.component').then(m => m.SectorIntelligenceComponent) },
+      { path: 'screener',            data: { perm: 'scanner.view' }, loadComponent: () => import('./features/screener/screener.component').then(m => m.ScreenerComponent) },
       { path: 'strategy',            loadComponent: () => import('./features/strategy/strategy.component').then(m => m.StrategyComponent) },
       { path: 'backtesting',         loadComponent: () => import('./features/backtesting/backtesting.component').then(m => m.BacktestingComponent) },
       { path: 'trading',             data: { perm: 'trading.view' }, loadComponent: () => import('./features/trading/trading.component').then(m => m.TradingComponent) },
@@ -47,7 +50,7 @@ export const routes: Routes = [
           loadComponent: () => import('./features/journal/journal.component').then(m => m.JournalComponent) })),
       ]},
       { path: 'auto-trade',          data: { perm: 'auto_trade.view' }, loadComponent: () => import('./features/auto-trade/auto-trade.component').then(m => m.AutoTradeComponent) },
-      { path: 'watchlist',           loadComponent: () => import('./features/watchlist/watchlist.component').then(m => m.WatchlistComponent) },
+      { path: 'watchlist',           data: { perm: 'trading.view' }, loadComponent: () => import('./features/watchlist/watchlist.component').then(m => m.WatchlistComponent) },
       { path: 'options',             loadComponent: () => import('./features/options/options.component').then(m => m.OptionsComponent) },
       { path: 'data',                data: { perm: 'data_warehouse.view' }, loadComponent: () => import('./features/data-management/data-management.component').then(m => m.DataManagementComponent) },
       { path: 'stocks',              loadComponent: () => import('./features/stocks/stocks.component').then(m => m.StocksComponent) },
@@ -117,12 +120,15 @@ export const routes: Routes = [
       { path: 'market-breadth/classic', data: { perm: 'tracker.view' }, loadComponent: () => import('./features/market-breadth/market-breadth.component').then(m => m.MarketBreadthComponent) },
 
       // ── Stock Ranking Engine ────────────────────────────────────────────────
-      { path: 'stock-ranking',         loadComponent: () => import('./features/stock-ranking/stock-ranking.component').then(m => m.StockRankingComponent) },
+      { path: 'stock-ranking',         data: { perm: 'tracker.view' }, loadComponent: () => import('./features/stock-ranking/stock-ranking.component').then(m => m.StockRankingComponent) },
 
       // ── Strategy Builder ────────────────────────────────────────────────────
       // Always the new Strategy Builder (tools/strategy-builder). The old scanner, canvas, classic hub
       // and Strategy Tester were removed on 2026-12-17 (V112); their addresses lead here so old
       // bookmarks still open something.
+      // Strategy Builder opens on the screener. Its other screens keep their own addresses
+      // below, so nothing the module did has been taken away - only what the bare address shows.
+      { path: 'strategy-builder', pathMatch: 'full', data: { perm: 'my_logic.view' }, loadComponent: () => import('./features/rules/scanner.component').then(m => m.RuleScannerComponent) },
       { matcher: strategyModuleMatcher, data: { perm: 'my_logic.view' }, loadComponent: () => import('./features/strategy-builder/strategy-module.component').then(m => m.StrategyModuleComponent) },
       { path: 'strategy-tester', redirectTo: 'strategy-builder/backtest', pathMatch: 'full' },
       { path: 'strategy-builder/scanner', redirectTo: 'strategy-builder', pathMatch: 'full' },

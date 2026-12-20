@@ -190,6 +190,10 @@ const OPT_COLS: Array<{ key: OptCol; label: string }> = [
             <button type="button" class="ib" (click)="showPlain.set(!showPlain())" [attr.aria-expanded]="showPlain()">{{ showPlain() ? 'Hide' : 'Show' }} plain English</button>
             <button type="button" class="ib" (click)="panel.set(panel() === 'backtest' ? null : 'backtest')" [attr.aria-expanded]="panel() === 'backtest'">📅 Backtest Results</button>
             <button type="button" class="ib" (click)="openAlert()" [attr.aria-expanded]="panel() === 'alert'">🔔 Create Alert</button>
+            <!-- The screener is now what Strategy Builder opens on, so the module's other
+                 screens - saved strategies, backtests, runs, compare, optimise - need a way in
+                 from here. Nothing was taken away; only the landing screen changed. -->
+            <a class="ib" routerLink="/strategy-builder/strategies" title="Saved strategies, backtests and runs">📈 Strategies &amp; backtests</a>
             @if (meta()?.can_save) { <button type="button" class="ib" (click)="openSave()" [attr.aria-expanded]="panel() === 'save'">Save scan</button> }
             <span class="more">
               <button type="button" class="ib" (click)="moreOpen.set(!moreOpen())" aria-haspopup="menu" [attr.aria-expanded]="moreOpen()">More ▾</button>

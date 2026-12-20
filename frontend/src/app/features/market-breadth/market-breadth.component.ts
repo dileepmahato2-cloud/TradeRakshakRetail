@@ -15,6 +15,41 @@ Chart.register(...registerables);
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink],
   styles: [`
+    /* How old the reading is, as a chip beside the session date. */
+    .fresh-chip { font-size:10px; font-weight:700; border-radius:999px; padding:3px 9px; border:1px solid; letter-spacing:.2px; }
+    .fresh-live    { color:var(--success); border-color:var(--success-border); background:var(--success-soft); }
+    .fresh-delayed { color:var(--warning); border-color:var(--warning-border); background:var(--warning-soft); }
+    .fresh-stale   { color:var(--danger);  border-color:var(--danger-border);  background:var(--danger-soft); }
+    .fresh-unknown { color:var(--nodata);  border-color:var(--border);         background:transparent; }
+
+    .conflict-note { margin:10px 14px 0; padding:9px 12px; border-radius:var(--radius);
+      border-left:3px solid var(--warning); background:var(--warning-soft);
+      color:var(--text-2); font-size:11.5px; line-height:1.6; }
+
+    .legend { display:flex; flex-wrap:wrap; gap:6px 18px; padding:10px 14px 2px;
+      font-size:10.5px; color:var(--text-muted); line-height:1.6; }
+    .legend span { display:inline-flex; align-items:center; gap:6px; }
+    .legend .sw { width:10px; height:10px; border-radius:3px; display:inline-block; flex:0 0 auto; }
+
+    .ladder { display:flex; gap:3px; width:100%; margin-top:6px; }
+    .ladder .rung { flex:1; height:4px; border-radius:2px; }
+    .ladder-name { font-size:9.5px; color:var(--text-muted); margin-top:4px; text-align:center; }
+
+    .seg { display:inline-flex; border:1px solid var(--border); border-radius:var(--radius); overflow:hidden; }
+    .seg button { font-size:10px; padding:4px 11px; background:transparent; color:var(--text-muted); border:0; cursor:pointer; }
+    .seg button.on { background:var(--surface-raised); color:var(--text); font-weight:700; }
+
+    .tbl-hdr.sortable { cursor:pointer; user-select:none; }
+    .tbl-hdr.sortable:hover { color:var(--text); }
+    .sort-caret { font-size:8px; margin-left:4px; color:var(--primary-text); }
+
+    .heat { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; }
+    .heat-tile { background:var(--surface); border:1px solid var(--border); border-left:4px solid;
+      border-radius:var(--radius); padding:9px 11px; min-width:0; }
+    .heat-name { font-size:11px; font-weight:700; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .heat-score { font-size:19px; font-weight:800; line-height:1.2; }
+    .heat-trend { font-size:10px; color:var(--text-muted); }
+
     :host { display:block; font-family:'Inter',sans-serif; }
     /* The ten market-status readings, on ONE line.
        grid-auto-flow:column rather than auto-fit: auto-fit wraps as soon as the cards stop
@@ -74,16 +109,21 @@ Chart.register(...registerables);
   <!-- Header -->
   <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; flex-wrap:wrap; gap:10px;">
     <div>
-      <span style="color:var(--tx-ffffff, #fff); font-size:18px; font-weight:700;">Market Breadth Trend Dashboard</span>
+      <span style="color:var(--tx-ffffff, #fff); font-size:18px; font-weight:700;">Market Health Checkup</span>
       <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Track stock return distribution, positive/negative breadth, sentiment, and trend strength.</div>
     </div>
     <div style="display:flex; gap:8px;">
       <!-- Forces a rescan rather than re-fetching the hourly cache. A Refresh that returns the
            same numbers it already had is the same thing, to the reader, as one that does not
            work. -->
-      <button class="btn-blue" (click)="loadData(true)" [disabled]="loading || healthRefreshing"
+      <!-- One control where there were two. The page had "Refresh Data" here and a second
+           "Refresh" inside the status band, doing different work under the same word. Both
+           handlers are kept and both still run - loadData re-reads breadth, loadHealth
+           recomputes the score - they are simply no longer offered as a choice nobody could
+           make sensibly. -->
+      <button class="btn-blue" (click)="refreshAll()" [disabled]="loading || healthRefreshing"
               title="Re-reads breadth and recomputes the market health score from every constituent.">
-        @if (loading || healthRefreshing) { <span class="spin"></span> Loading... } @else { Refresh Data }
+        @if (loading || healthRefreshing) { <span class="spin"></span> Loading... } @else { Refresh }
       </button>
     </div>
   </div>
@@ -122,14 +162,14 @@ Chart.register(...registerables);
           </div>
           <div style="font-size:24px; font-weight:800; line-height:1.2; margin-top:2px;"
                [style.color]="health.status_colour">
-            {{ health.market_status }}
+            {{ marketStatusWord(health.market_status) }}
           </div>
           <div style="font-size:12px; color:var(--text); margin-top:6px; font-weight:600;">
             {{ health.recommended_action }}
           </div>
           @if (health.strong_buy_blocked_by?.length) {
             <div style="font-size:10px; color:var(--tx-facc15, #facc15); margin-top:6px;">
-              Score is 80+, but Strong Buy also needs: {{ health.strong_buy_blocked_by.join('; ') }}
+              Score is 80+, but the strongest band also needs: {{ health.strong_buy_blocked_by.join('; ') }}
             </div>
           }
 
@@ -137,12 +177,11 @@ Chart.register(...registerables);
                right thing to try: when this was computed, and which session it was computed
                from. They are different problems and only one of them has a button. -->
           <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:10px;">
-            <button class="btn-outline" (click)="loadHealth(true)" [disabled]="healthRefreshing"
-                    style="font-size:10px; padding:5px 13px;"
-                    title="Rescans every constituent against its 20, 50, 100 and 200 day averages. The reading is otherwise computed once an hour.">
-              @if (healthRefreshing) { <span class="spin"></span> Refreshing&hellip; }
-              @else { Refresh }
-            </button>
+            <!-- How old the reading is, as a word rather than a date to subtract. Live means it
+                 was computed within the last recompute window; Delayed means that window has
+                 passed; Stale means it describes an earlier session, which refreshing cannot fix. -->
+            <span class="fresh-chip" [class]="'fresh-chip fresh-' + freshness().kind"
+                  [title]="freshness().hint">{{ freshness().label }}</span>
             <!-- Every reading is now kept, one row per session, so the score can be read back
                  against what the strategies actually did on those days. Until this existed the
                  engine computed a number, served it for an hour and forgot it. -->
@@ -191,8 +230,28 @@ Chart.register(...registerables);
                  [style.width]="health.market_health_score + '%'"
                  [style.background]="health.status_colour"></div>
           </div>
+          <!-- The five bands the score falls into, so the number has somewhere to sit. The
+               boundaries are the engine's own; this only draws them. -->
+          <div class="ladder" role="img"
+               [attr.aria-label]="'Score ' + (health.market_health_score | number:'1.0-1') + ' of 100, in the ' + bandName(health.market_health_score) + ' band'">
+            @for (bnd of bands; track bnd.from) {
+              <span class="rung"
+                    [style.background]="inBand(health.market_health_score, bnd) ? bnd.colour : 'var(--surface-raised)'"
+                    [title]="bnd.name + ' - ' + bnd.from + ' to ' + bnd.to"></span>
+            }
+          </div>
+          <div class="ladder-name">{{ bandName(health.market_health_score) }}</div>
         </div>
       </div>
+
+      @if (signalConflict(); as conflict) {
+        <!-- Two readings pointing opposite ways used to sit side by side with nothing to say
+             why. This explains it in place rather than leaving the reader to guess which one
+             is wrong - neither is. -->
+        <div class="conflict-note" role="note">
+          <strong>Readings disagree.</strong> {{ conflict }}
+        </div>
+      }
 
       <!-- The readings the specification asks to display -->
       <div class="regime-metrics-wrap">
@@ -227,11 +286,19 @@ Chart.register(...registerables);
         <div
              [title]="health.new_highs + ' at a 52-week high vs ' + health.new_lows + ' at a 52-week low'">
           <div class="rm-label" title="New High / New Low">New High / New Low</div>
-          <div class="rm-value"
-               [style.color]="(health.nh_nl_ratio || 0) >= 1 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)'">
-            {{ health.nh_nl_ratio == null ? 'n/a' : (health.nh_nl_ratio | number:'1.2-2') }}
-          </div>
-          <div class="rm-sub">{{ health.new_highs }} hi &middot; {{ health.new_lows }} lo</div>
+          <!-- No stock at a 52-week high AND none at a low is not a reading of zero, it is the
+               absence of a reading: 52-week extremes need a year of daily candles behind them.
+               It used to print a red 0.00, which reads as a bad market rather than missing data. -->
+          @if (nhNlMeasured()) {
+            <div class="rm-value"
+                 [style.color]="(health.nh_nl_ratio || 0) >= 1 ? 'var(--tx-22c55e, #22c55e)' : 'var(--tx-ef4444, #ef4444)'">
+              {{ health.nh_nl_ratio == null ? 'n/a' : (health.nh_nl_ratio | number:'1.2-2') }}
+            </div>
+            <div class="rm-sub">{{ health.new_highs }} hi &middot; {{ health.new_lows }} lo</div>
+          } @else {
+            <div class="rm-value" style="color:var(--nodata); font-size:19px;">No data</div>
+            <div class="rm-sub">Needs a year of daily candles &mdash; see Data coverage</div>
+          }
         </div>
 
         <div>
@@ -245,13 +312,13 @@ Chart.register(...registerables);
                [style.color]="health.composite_rsi_state === 'BULLISH' ? 'var(--tx-22c55e, #22c55e)' : health.composite_rsi_state === 'BEARISH' ? 'var(--tx-ef4444, #ef4444)' : 'var(--tx-facc15, #facc15)'">
             {{ health.composite_rsi == null ? 'n/a' : (health.composite_rsi | number:'1.1-1') }}
           </div>
-          <div class="rm-sub">{{ health.composite_rsi_state }}</div>
+          <div class="rm-sub">{{ trendWord(health.composite_rsi_state) }}</div>
         </div>
         <div [title]="health.composite_note">
           <div class="rm-label" title="Composite Trend">Composite Trend</div>
           <div class="rm-value"
                [style.color]="health.composite_trend === 'BULLISH' ? 'var(--tx-22c55e, #22c55e)' : health.composite_trend === 'BEARISH' ? 'var(--tx-ef4444, #ef4444)' : 'var(--tx-facc15, #facc15)'">
-            {{ health.composite_trend }}
+            {{ trendWord(health.composite_trend) }}
           </div>
           <div class="rm-sub">close vs 50 vs 200 DMA</div>
         </div>
@@ -264,6 +331,14 @@ Chart.register(...registerables);
           <div class="rm-value" style="color:var(--text);">{{ health.total_stocks | number }}</div>
           <div class="rm-sub">{{ health.universe }}</div>
         </div>
+        </div>
+        <!-- What the colours mean, said once. Until now a reader had to infer the bands from
+             the colours, which also left anyone who cannot separate red from green with nothing. -->
+        <div class="legend">
+          <span><i class="sw" style="background:var(--success)"></i>Favourable &mdash; 60% or more above the average, or a ratio of 1.2 and up</span>
+          <span><i class="sw" style="background:var(--warning)"></i>Mixed &mdash; 40 to 59%, or a ratio of 0.8 to 1.19</span>
+          <span><i class="sw" style="background:var(--danger)"></i>Weak &mdash; under 40%, or a ratio below 0.8</span>
+          <span><i class="sw" style="background:var(--nodata)"></i>No data &mdash; not measured for this session</span>
         </div>
       </div>
 
@@ -517,7 +592,7 @@ Chart.register(...registerables);
             <th class="tbl-hdr" style="text-align:right;">RSI</th>
             <th class="tbl-hdr">Trend</th>
             <th class="tbl-hdr" style="text-align:right;">Vol Ratio</th>
-            <th class="tbl-hdr">Signal</th>
+            <th class="tbl-hdr">Condition</th>
             <th class="tbl-hdr">Updated</th>
           </tr></thead>
           <tbody>
@@ -547,23 +622,52 @@ Chart.register(...registerables);
       }
 
       <!-- Sectors, weakest relative strength first: what is turning down is the point. -->
-      <div style="font-size:11px; font-weight:800; color:var(--text); margin-bottom:6px;">Sectors</div>
-      <div class="rwd-scroll" style="margin-bottom:14px;">
+      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:6px;">
+        <div style="font-size:11px; font-weight:800; color:var(--text);">Sectors</div>
+        <div class="seg">
+          <button type="button" [class.on]="sectorView === 'table'" (click)="sectorView = 'table'">Table</button>
+          <button type="button" [class.on]="sectorView === 'heat'"  (click)="sectorView = 'heat'">Heatmap</button>
+        </div>
+        <span style="font-size:10px; color:var(--text-faint);">Tap a column to sort.</span>
+      </div>
+
+      @if (sectorView === 'heat') {
+        <!-- One tile per sector, strongest first. The health number is on every tile, so the
+             colour is a second reading of it and never the only one. -->
+        <div class="heat" style="margin-bottom:14px;">
+          @for (r of sortedSectors(); track r.sector) {
+            <div class="heat-tile" [style.borderLeftColor]="bandColour(r.sector_health_score)"
+                 [title]="r.sector + ' - health ' + r.sector_health_score + ', ' + sectorLabel(r.sector_trend)">
+              <div class="heat-name">{{ r.sector }}</div>
+              <div class="heat-score" [style.color]="bandColour(r.sector_health_score)">{{ r.sector_health_score }}</div>
+              <div class="heat-trend">{{ sectorLabel(r.sector_trend) }}</div>
+            </div>
+          }
+        </div>
+      }
+      <div class="rwd-scroll" style="margin-bottom:14px;" [hidden]="sectorView !== 'table'">
         <table style="width:100%; border-collapse:collapse; min-width:860px;">
           <thead><tr>
-            <th class="tbl-hdr">Sector</th>
-            <th class="tbl-hdr" style="text-align:right;">Health</th>
-            <th class="tbl-hdr">Trend</th>
-            <th class="tbl-hdr" style="text-align:right;">Rel Strength</th>
-            <th class="tbl-hdr" style="text-align:right;">% &gt; 20DMA</th>
-            <th class="tbl-hdr" style="text-align:right;">% &gt; 50DMA</th>
-            <th class="tbl-hdr" style="text-align:right;">Stocks</th>
-            <th class="tbl-hdr" style="text-align:right;">Buy / Hold / Sell</th>
-            <th class="tbl-hdr" style="text-align:right;">Early B / Early Br</th>
-            <th class="tbl-hdr" style="text-align:right;">Bearish %</th>
+            <th class="tbl-hdr sortable"
+                (click)="sortSectors('sector')" [attr.aria-sort]="ariaSort('sector')">Sector<span class="sort-caret">{{ caret('sector') }}</span></th>
+            <th class="tbl-hdr sortable" style="text-align:right;"
+                (click)="sortSectors('sector_health_score')" [attr.aria-sort]="ariaSort('sector_health_score')">Health<span class="sort-caret">{{ caret('sector_health_score') }}</span></th>
+            <th class="tbl-hdr sortable"
+                (click)="sortSectors('sector_trend')" [attr.aria-sort]="ariaSort('sector_trend')">Trend<span class="sort-caret">{{ caret('sector_trend') }}</span></th>
+            <th class="tbl-hdr sortable" style="text-align:right;"
+                (click)="sortSectors('relative_strength')" [attr.aria-sort]="ariaSort('relative_strength')">Rel Strength<span class="sort-caret">{{ caret('relative_strength') }}</span></th>
+            <th class="tbl-hdr sortable" style="text-align:right;"
+                (click)="sortSectors('pct_above_dma20')" [attr.aria-sort]="ariaSort('pct_above_dma20')">% &gt; 20DMA<span class="sort-caret">{{ caret('pct_above_dma20') }}</span></th>
+            <th class="tbl-hdr sortable" style="text-align:right;"
+                (click)="sortSectors('pct_above_dma50')" [attr.aria-sort]="ariaSort('pct_above_dma50')">% &gt; 50DMA<span class="sort-caret">{{ caret('pct_above_dma50') }}</span></th>
+            <th class="tbl-hdr sortable" style="text-align:right;"
+                (click)="sortSectors('stocks')" [attr.aria-sort]="ariaSort('stocks')">Stocks<span class="sort-caret">{{ caret('stocks') }}</span></th>
+            <th class="tbl-hdr" style="text-align:right;" title="Stocks of this sector meeting the strong, neutral and weak conditions">Strong / Neutral / Weak</th>
+            <th class="tbl-hdr" style="text-align:right;" title="Stocks showing early strength / early weakness">Early str / Early wk</th>
+            <th class="tbl-hdr" style="text-align:right;" title="Share of the sector's stocks meeting the weak condition">Weak %</th>
           </tr></thead>
           <tbody>
-            @for (r of scan.sectors; track r.sector) {
+            @for (r of sortedSectors(); track r.sector) {
               <tr>
                 <td class="tbl-cell" style="color:var(--tx-ffffff, #fff); font-weight:600;">{{ r.sector }}</td>
                 <td class="tbl-cell" style="text-align:right;">{{ r.sector_health_score }}</td>
@@ -611,13 +715,16 @@ export class MarketBreadthComponent implements OnInit, OnDestroy {
    * trend and show the stocks of those sectors.
    */
   readonly scanCards: { key: string; label: string; colour: string; kind: 'sector' | 'stock'; match: string }[] = [
-    { key: 'early_bullish_sectors',     label: 'Early Bullish Sectors', colour: 'var(--tx-86efac, #86efac)', kind: 'sector', match: 'IMPROVING' },
-    { key: 'early_bearish_sectors',     label: 'Early Bearish Sectors', colour: 'var(--tx-fca5a5, #fca5a5)', kind: 'sector', match: 'EARLY_WEAKNESS' },
-    { key: 'confirmed_bearish_sectors', label: 'Bearish Confirmed',     colour: 'var(--tx-ef4444, #ef4444)', kind: 'sector', match: 'BEARISH_CONFIRMATION' },
-    { key: 'early_bullish_stocks',      label: 'Early Bullish Stocks',  colour: 'var(--tx-86efac, #86efac)', kind: 'stock',  match: 'EARLY_BULLISH' },
-    { key: 'early_bearish_stocks',      label: 'Early Bearish Stocks',  colour: 'var(--tx-fca5a5, #fca5a5)', kind: 'stock',  match: 'EARLY_BEARISH' },
-    { key: 'confirmed_bullish_stocks',  label: 'Confirmed Buy',         colour: 'var(--tx-22c55e, #22c55e)', kind: 'stock',  match: 'BUY' },
-    { key: 'confirmed_bearish_stocks',  label: 'Confirmed Sell',        colour: 'var(--tx-ef4444, #ef4444)', kind: 'stock',  match: 'SELL' },
+    // The match values are the server's own codes and must not change - they are compared
+    // against what the scanner returns. Only the labels change, to words a teaching platform
+    // may print.
+    { key: 'early_bullish_sectors',     label: 'Early Strength Sectors', colour: 'var(--tx-86efac, #86efac)', kind: 'sector', match: 'IMPROVING' },
+    { key: 'early_bearish_sectors',     label: 'Early Weakness Sectors', colour: 'var(--tx-fca5a5, #fca5a5)', kind: 'sector', match: 'EARLY_WEAKNESS' },
+    { key: 'confirmed_bearish_sectors', label: 'Weakness Confirmed',     colour: 'var(--tx-ef4444, #ef4444)', kind: 'sector', match: 'BEARISH_CONFIRMATION' },
+    { key: 'early_bullish_stocks',      label: 'Early Strength Stocks',  colour: 'var(--tx-86efac, #86efac)', kind: 'stock',  match: 'EARLY_BULLISH' },
+    { key: 'early_bearish_stocks',      label: 'Early Weakness Stocks',  colour: 'var(--tx-fca5a5, #fca5a5)', kind: 'stock',  match: 'EARLY_BEARISH' },
+    { key: 'confirmed_bullish_stocks',  label: 'Strong Confirmed',       colour: 'var(--tx-22c55e, #22c55e)', kind: 'stock',  match: 'BUY' },
+    { key: 'confirmed_bearish_stocks',  label: 'Weak Confirmed',         colour: 'var(--tx-ef4444, #ef4444)', kind: 'stock',  match: 'SELL' },
   ];
 
   /** Sector names whose trend is {@code trend}. */
@@ -655,11 +762,15 @@ export class MarketBreadthComponent implements OnInit, OnDestroy {
     return c ? this.cardStocks(c) : [];
   }
 
+  /** The scanner's codes in words this platform may print. The codes themselves are the
+   *  server's and are matched on elsewhere, so only what is shown changes. */
   signalLabel(s: string): string {
     switch (s) {
-      case 'EARLY_BULLISH': return 'Early Bullish';
-      case 'EARLY_BEARISH': return 'Early Bearish';
-      default: return s;
+      case 'EARLY_BULLISH': return 'Early strength';
+      case 'EARLY_BEARISH': return 'Early weakness';
+      case 'BUY':           return 'Strong';
+      case 'SELL':          return 'Weak';
+      default:              return s;
     }
   }
 
@@ -676,7 +787,7 @@ export class MarketBreadthComponent implements OnInit, OnDestroy {
   sectorLabel(p: string): string {
     switch (p) {
       case 'EARLY_WEAKNESS': return 'Early Weakness';
-      case 'BEARISH_CONFIRMATION': return 'Bearish Confirmation';
+      case 'BEARISH_CONFIRMATION': return 'Weakness Confirmed';
       case 'IMPROVING': return 'Improving';
       default: return 'Neutral';
     }
@@ -838,6 +949,135 @@ export class MarketBreadthComponent implements OnInit, OnDestroy {
   }
 
   /** How stale the reading on screen is, in words. */
+  /**
+   * One control for what used to be two buttons called almost the same thing. Both handlers
+   * still run: loadData re-reads breadth and itself calls loadHealth, which recomputes the score.
+   */
+  refreshAll(): void { this.loadData(true); }
+
+  /**
+   * The regime band in words this platform may print. The stored code is untouched:
+   * MarketIntelService.Condition.of() parses "STRONG BUY MARKET" and the rest,
+   * market_health_history keeps them and the daily-status CSV exports them. Only the screen
+   * changes, so nothing that reads the data has to.
+   */
+  /** Table or heatmap for the sectors panel. */
+  sectorView: 'table' | 'heat' = 'table';
+
+  /** Which column the sector table is ordered by, and which way. */
+  sectorSortKey = 'relative_strength';
+  sectorSortAsc = true;
+
+  sortSectors(key: string): void {
+    if (this.sectorSortKey === key) this.sectorSortAsc = !this.sectorSortAsc;
+    else { this.sectorSortKey = key; this.sectorSortAsc = key === 'sector' || key === 'sector_trend'; }
+  }
+  caret(key: string): string { return this.sectorSortKey === key ? (this.sectorSortAsc ? '\u25B2' : '\u25BC') : ''; }
+  ariaSort(key: string): string { return this.sectorSortKey === key ? (this.sectorSortAsc ? 'ascending' : 'descending') : 'none'; }
+
+  /** The sector rows in the chosen order. Sorting is on a copy, so the server's array keeps its
+   *  own order for anything else that reads it. */
+  sortedSectors(): any[] {
+    const rows = this.scan?.sectors;
+    if (!Array.isArray(rows)) return [];
+    const k = this.sectorSortKey, dir = this.sectorSortAsc ? 1 : -1;
+    return [...rows].sort((a, b) => {
+      const nx = Number(a?.[k]), ny = Number(b?.[k]);
+      if (isFinite(nx) && isFinite(ny)) return (nx - ny) * dir;
+      return String(a?.[k] ?? '').localeCompare(String(b?.[k] ?? '')) * dir;
+    });
+  }
+
+  /** The score bands as the engine already defines them. Drawing only: no threshold is set here. */
+  readonly bands = [
+    { from: 0,  to: 19,  name: 'Strongly weak',       colour: 'var(--danger)'  },
+    { from: 20, to: 39,  name: 'Weak',                colour: '#f97316'        },
+    { from: 40, to: 59,  name: 'No-trade conditions', colour: 'var(--warning)' },
+    { from: 60, to: 79,  name: 'Favourable',          colour: '#4ade80'        },
+    { from: 80, to: 100, name: 'Strongest band',      colour: 'var(--success)' },
+  ];
+  inBand(score: any, b: { from: number; to: number }): boolean {
+    const n = Number(score);
+    return isFinite(n) && n >= b.from && n <= b.to;
+  }
+  bandName(score: any): string {
+    const b = this.bands.find(x => this.inBand(score, x));
+    return b ? b.name : 'not measured';
+  }
+  /** Green / amber / red for a 0-100 sector health score, on the brief's own boundaries. */
+  bandColour(score: any): string {
+    const n = Number(score);
+    if (!isFinite(n)) return 'var(--nodata)';
+    return n >= 61 ? 'var(--success)' : n >= 41 ? 'var(--warning)' : 'var(--danger)';
+  }
+
+  marketStatusWord(v: string | null | undefined): string {
+    switch (String(v || '').toUpperCase()) {
+      case 'STRONG BUY MARKET':  return 'STRONGLY FAVOURABLE';
+      case 'BUY MARKET':         return 'FAVOURABLE';
+      case 'NO TRADE MARKET':    return 'NO-TRADE CONDITIONS';
+      case 'SELL MARKET':        return 'WEAK';
+      case 'STRONG SELL MARKET': return 'STRONGLY WEAK';
+      default:                   return v ? String(v) : '';
+    }
+  }
+
+  /** BULLISH / BEARISH as words a teaching platform may print. The stored value is untouched:
+   *  this maps on the way to the screen only, so the history table and the CSV keep their
+   *  existing vocabulary and nothing that reads them has to change. */
+  trendWord(v: string | null | undefined): string {
+    switch (String(v || '').toUpperCase()) {
+      case 'BULLISH': return 'Uptrend';
+      case 'BEARISH': return 'Downtrend';
+      case 'NEUTRAL': return 'Sideways';
+      default:        return v ? String(v) : 'n/a';
+    }
+  }
+
+  /** Whether 52-week extremes were actually measured. No highs AND no lows is missing data,
+   *  not a reading of zero - the figure needs a year of daily candles behind each stock. */
+  nhNlMeasured(): boolean {
+    const hi = Number(this.health?.new_highs), lo = Number(this.health?.new_lows);
+    if (!isFinite(hi) || !isFinite(lo)) return false;
+    return hi > 0 || lo > 0;
+  }
+
+  /** How old this reading is, as a word. The engine recomputes hourly, so anything inside
+   *  70 minutes is current; past that it is late; a reading of an earlier session is stale
+   *  however recently it ran, and refreshing will not move it. */
+  freshness(): { kind: string; label: string; hint: string } {
+    if (this.healthSessionStale) {
+      return { kind: 'stale', label: 'Stale', hint: 'Computed from an earlier session. Refreshing cannot fix this - the daily closes behind it have not been stored yet.' };
+    }
+    const secs = Number(this.health?.cache_age_seconds);
+    if (!isFinite(secs) || secs < 0) return { kind: 'unknown', label: 'Age unknown', hint: 'The server did not say when this was computed.' };
+    if (secs <= 70 * 60) return { kind: 'live', label: 'Live', hint: 'Computed ' + this.healthAge + '. The engine recomputes hourly between 08:00 and 20:00.' };
+    return { kind: 'delayed', label: 'Delayed', hint: 'Computed ' + this.healthAge + ', past the hourly recompute. Refresh to recompute now.' };
+  }
+
+  /**
+   * The explanation the screen was missing when Composite Trend reads one way and the regime
+   * reads the other - "Uptrend" beside "NO TRADE MARKET" looked like a mistake. It is not:
+   * the trend watches one composite line against its own averages, while the regime weighs
+   * seven readings. Computed here from values already on the page; nothing new is fetched and
+   * no threshold is changed.
+   */
+  signalConflict(): string | null {
+    const t = String(this.health?.composite_trend || '').toUpperCase();
+    const st = String(this.health?.market_status || '').toUpperCase();
+    if (!t || !st) return null;
+    const trendUp = t === 'BULLISH', trendDown = t === 'BEARISH';
+    const regimeWeak = st.includes('SELL') || st.includes('NO TRADE');
+    const regimeStrong = st.startsWith('STRONG BUY') || st === 'BUY MARKET';
+    if (trendUp && regimeWeak) {
+      return 'Composite Trend reads Uptrend while the overall reading does not. The trend follows one composite line against its 50 and 200 day averages; the reading below weighs seven measures, and the others have not followed. Treat the trend as one input, not the conclusion.';
+    }
+    if (trendDown && regimeStrong) {
+      return 'Composite Trend reads Downtrend while the overall reading is positive. The trend follows one composite line against its 50 and 200 day averages; the breadth measures below are still strong. Treat the trend as one input, not the conclusion.';
+    }
+    return null;
+  }
+
   get healthAge(): string {
     const secs = Number(this.health?.cache_age_seconds);
     if (!isFinite(secs) || secs < 0) return '';

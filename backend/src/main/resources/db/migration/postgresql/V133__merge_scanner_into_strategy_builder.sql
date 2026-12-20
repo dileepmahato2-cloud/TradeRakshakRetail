@@ -1,0 +1,22 @@
+-- The screener and the Strategy Builder become one screen.
+--
+-- Both already ran the same rule engine - the Scanner page and the Chart's condition markers
+-- mount the very same React rule builder - so having two menu entries meant two doors into one
+-- room. /strategy-builder now opens on the screener; the module's other screens (saved
+-- strategies, backtests, runs, compare, optimise) keep their own addresses under it and are
+-- reached from a link on the merged page, so no feature is gone.
+--
+-- Two rows are removed from the menu:
+--   scanner        - the screener's own entry. /scanner now redirects to /strategy-builder, so
+--                    saved links still arrive. The permission scanner.view is NOT dropped: it
+--                    still guards /api/rules/* on the server, and scanner_settings still uses it.
+--   stock_screener - added in V132 one step earlier, pointing at the older /screener page. With
+--                    one screener in the menu a second entry labelled "Stock Screener" is the
+--                    confusion this merge exists to remove. The /screener route is untouched.
+--
+-- Nothing else moves. my_logic keeps its route, its permission and its place in
+-- Screening & Strategy; it is simply what you now press to reach the screener.
+--
+-- Reversible: db/rollback/postgresql/V133__merge_scanner_into_strategy_builder_down.sql.
+
+DELETE FROM acl_menu_items WHERE menu_key IN ('scanner', 'stock_screener');
