@@ -28,7 +28,12 @@ public class ChartSavedService {
     public static final int MAX_NOTE = 40;
     static final Set<String> TYPES = Set.of("candles", "bar", "line", "area", "heikin");
     static final Set<String> COLOURS = Set.of("#2563eb", "#f59e0b", "#8b5cf6", "#14b8a6", "#ec4899", "#64748b");
-    static final Map<String, Integer> SHAPES = Map.of("trend", 2, "rect", 2, "fib", 2, "hline", 1, "vline", 1, "text", 1);
+    /** Each drawing tool and how many points it is made of. Map.ofEntries, because Map.of stops at ten. */
+    static final Map<String, Integer> SHAPES = Map.ofEntries(
+        Map.entry("trend", 2), Map.entry("rect", 2), Map.entry("fib", 2),
+        Map.entry("hline", 1), Map.entry("vline", 1), Map.entry("text", 1),
+        Map.entry("ray", 2), Map.entry("eline", 2), Map.entry("hray", 1),
+        Map.entry("arrow", 2), Map.entry("measure", 2), Map.entry("fibext", 2));
     /** Times are seconds; anything outside 1990..2100 is not a chart time. */
     static final long T_MIN = 631152000L, T_MAX = 4102444800L;
 

@@ -2,7 +2,7 @@ import { Component, ElementRef, OnDestroy, AfterViewInit, ViewChild, effect, inj
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, Subscription } from 'rxjs';
 import {
   createChart, CandlestickSeries, BarSeries, LineSeries, AreaSeries, HistogramSeries, ColorType, CrosshairMode, PriceScaleMode,
   IChartApi, ISeriesApi, SeriesType, UTCTimestamp, MouseEventParams, LogicalRange, LineStyle,
@@ -10,8 +10,9 @@ import {
 import { ApiService } from '../../core/services/api.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { AccessService } from '../../core/services/access.service';
+import { LivePriceService } from '../../core/services/live-price.service';
 import { CHART_SCAN_KEY, RuleBuilderComponent, RuleResult, RuleWorker, engineTf, loadRuleModule, ruleTools } from '../rules/rule-module';
-import { DRAW_COLOURS, DRAW_TOOLS, DrawType, Drawing, DrawPoint, FIB_LEVELS, IND_COLOURS, PANE_LEVELS, WORD_MESSAGE, indKey, logicalOf, timeOfLogical, wordAllowed } from './chart-tools';
+import { DRAW_COLOURS, DRAW_TOOLS, DrawType, Drawing, DrawPoint, FIB_EXT_LEVELS, FIB_LEVELS, IND_COLOURS, PANE_LEVELS, WORD_MESSAGE, indKey, logicalOf, timeOfLogical, wordAllowed } from './chart-tools';
 
 /** One bar as the server sends it: t = IST wall-clock seconds, shown on the chart as they are. */
 interface Bar { t: number; o: number; h: number; l: number; c: number; v: number; }
@@ -49,6 +50,8 @@ const PANE_PX = 120;
 const BASE = '/chart';
 const LAST_KEY = 'tr_chart_last';
 const PAGE = 2000;
+/** Seconds in one bar of each intraday timeframe: the server counts these buckets from 09:15. */
+const STEP_SECONDS: Record<string, number> = { '1m': 60, '5m': 300, '15m': 900, '1H': 3600 };
 /** The most candles kept in the browser while jumping back with the range buttons or the date picker. */
 const KEEP_MAX = 30000;
 const DAY = 86400;
@@ -138,6 +141,13 @@ const DAY = 86400;
     .legend b{font-size:13.5px}
     .legend .k{color:var(--text-muted);margin-left:8px;margin-right:3px}
     .legend .nm{margin-left:6px}
+    /* The feed chip. Colour is never the only sign: the state is written out in words. */
+    .feed{margin-left:8px;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;
+      border:1px solid var(--border);border-radius:999px;padding:1px 7px;white-space:nowrap}
+    .f-live{color:var(--success-text);border-color:var(--success-border);background:var(--success-soft)}
+    .f-wait{color:var(--warning-text);border-color:var(--warning-border);background:var(--warning-soft)}
+    .f-warn{color:var(--warning-text);border-color:var(--warning-border);background:var(--warning-soft)}
+    .f-off{color:var(--text-muted)}
     .legend .v{font-variant-numeric:tabular-nums}
     .up{color:var(--success-text,var(--tx-15803d, #15803d))} .down{color:var(--danger,var(--tx-dc2626, #dc2626))}
     .overlay{position:absolute;inset:0;z-index:6;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;font-size:14px;color:var(--text-2);
@@ -530,6 +540,7 @@ const DAY = 86400;
           <span class="flex-1"></span><button type="button" class="ib" (click)="fullscreen()">✕ Close full screen</button></div>
         <div class="legend" aria-live="polite">
           <b>{{ symbol() }}</b><span class="muted nm">{{ name() }} · {{ tf() }}</span>
+          <span class="feed" [class]="'feed f-' + liveState().k" role="status" [attr.aria-label]="'Price feed: ' + liveState().t">{{ liveState().t }}</span>
           @if (hover(); as h) {
             <br><span class="v">{{ h.when }}</span>
             <span class="k">O</span> <span class="v">{{ h.o }}</span><span class="k">H</span> <span class="v">{{ h.h }}</span>
@@ -685,6 +696,8 @@ export class ChartComponent implements AfterViewInit, OnDestroy {
 
   // ── Phase 2: indicators, drawings, layouts ──
   private access = inject(AccessService);
+  /** The one live feed the rest of the application already uses: no second data system. */
+  private livePrices = inject(LivePriceService);
   readonly canInd = this.access.can('chart_indicator.view');
   readonly canDraw = this.access.can('chart_drawing.edit');
   readonly canLayout = this.access.can('chart_layout.edit');
@@ -803,6 +816,24 @@ export class ChartComponent implements AfterViewInit, OnDestroy {
   private suggTimer: any;
   private before: string | null = null;      // set while viewing a past date
 
+  // ── Live prices ─────────────────────────────────────────────────────────
+  private liveSub?: Subscription;
+  private statusSub?: Subscription;
+  /** Wall-clock ms of the newest tick anywhere on the feed: tells a closed market from a quiet stock. */
+  private feedTickAt = 0;
+  /** Wall-clock ms of the newest tick for the open symbol. A signal, because the chip reads it. */
+  symTickAt = signal(0);
+  /**
+   * The feed reports the day's total traded volume, not the volume of a tick, so an intraday bar
+   * grows by the DIFFERENCE between readings. The first reading after the screen opens only sets
+   * this baseline and adds nothing - the alternative is a bar carrying the whole day's volume.
+   */
+  private prevCumVol: number | null = null;
+  private liveClock: any;
+  private refetchAt = 0;
+  /** Ticks every few seconds so the chip can age its own reading. */
+  private clock = signal(0);
+
   constructor() {
     effect(() => { const t = this.theme.applied(); if (this.chart) this.applyTheme(t); });
   }
@@ -863,6 +894,22 @@ export class ChartComponent implements AfterViewInit, OnDestroy {
     this.loadMarkRules();
     this.loadCm();
     this.load();
+    this.startLive();
+  }
+
+  /**
+   * Joins the chart to the feed the application already runs. Until this existed the chart read
+   * /chart/bars once and never again, which is why prices on it never moved.
+   */
+  private startLive(): void {
+    this.livePrices.connect();
+    this.liveSub = this.livePrices.quote$.subscribe(q => this.onQuote(q));
+    this.statusSub = this.livePrices.status$.subscribe(st => {
+      const t = Date.parse(st?.lastTickTime || '');
+      if (isFinite(t)) this.feedTickAt = t;
+    });
+    // The chip says how old the last tick is, so it has to repaint while nothing arrives.
+    this.liveClock = setInterval(() => { if (document.visibilityState === 'visible') this.clock.update(v => v + 1); }, 5000);
   }
 
   ngOnDestroy(): void {
@@ -873,6 +920,10 @@ export class ChartComponent implements AfterViewInit, OnDestroy {
     this.chart?.remove();
     this.ruleWorker.stop();
     clearTimeout(this.cmDraftTimer);
+    this.liveSub?.unsubscribe();
+    this.statusSub?.unsubscribe();
+    clearInterval(this.liveClock);
+    this.livePrices.release();
   }
 
   // ── Loading ────────────────────────────────────────────────────────────
@@ -898,6 +949,8 @@ export class ChartComponent implements AfterViewInit, OnDestroy {
       this.asOf.set(d.as_of);
       this.hasMore.set(!!d.has_more);
       this.lastPartial = !!d.last_partial;
+      this.prevCumVol = null;      // the server's volume is the baseline the next tick counts from
+      this.symTickAt.set(0);
       this.setBars(d.bars, false);
       this.chart?.timeScale().applyOptions({ timeVisible: this.intraday() });
       this.showLast(this.intraday() ? 150 : 180);
@@ -1440,9 +1493,9 @@ export class ChartComponent implements AfterViewInit, OnDestroy {
   drawLabel(d: Drawing): string {
     const name = DRAW_TOOLS.find(x => x.type === d.type)?.label || d.type;
     const when = this.fmtTime(d.points[0].t).replace(' IST', '');
-    if (d.type === 'hline') return `${name} at ${this.price(d.points[0].p)}`;
+    if (d.type === 'hline' || d.type === 'hray') return `${name} at ${this.price(d.points[0].p)}`;
     if (d.type === 'text') return `${name}: "${d.text}"`;
-    if (d.type === 'fib') return `${name} ${this.price(d.points[0].p)} to ${this.price(d.points[1].p)}`;
+    if (d.type === 'fib' || d.type === 'fibext' || d.type === 'measure') return `${name} ${this.price(d.points[0].p)} to ${this.price(d.points[1].p)}`;
     return `${name}, ${when}`;
   }
 
@@ -1639,6 +1692,62 @@ export class ChartComponent implements AfterViewInit, OnDestroy {
         case 'hline': if (ya !== null) out.push({ kind: 'line', x1: 0, y1: ya, x2: w, y2: ya, color: d.color, preview, di }); break;
         case 'vline': if (xa !== null) out.push({ kind: 'line', x1: xa, y1: 0, x2: xa, y2: h, color: d.color, preview, di }); break;
         case 'text': if (xa !== null && ya !== null) out.push({ kind: 'text', x1: xa, y1: ya, x2: xa, y2: ya, color: d.color, text: d.text, preview, di }); break;
+        case 'hray': if (ya !== null && xa !== null) out.push({ kind: 'line', x1: xa, y1: ya, x2: w, y2: ya, color: d.color, preview, di }); break;
+        case 'ray': case 'eline': case 'arrow': {
+          const xb = x(b.t), yb = y(b.p);
+          if (xa === null || ya === null || xb === null || yb === null) break;
+          // A ray carries on past its second point; an extended line past both. The far end is
+          // found by running the slope out to the edge of the pane rather than guessing a length.
+          const far = (fx: number, fy: number, tx: number, ty: number) => {
+            const dx = tx - fx, dy = ty - fy;
+            if (dx === 0) return { x: tx, y: dy >= 0 ? h : 0 };
+            const k = dx > 0 ? (w - tx) / dx : (0 - tx) / dx;
+            return { x: dx > 0 ? w : 0, y: ty + dy * k };
+          };
+          if (d.type === 'eline') {
+            const back = far(xb, yb, xa, ya);
+            out.push({ kind: 'line', x1: back.x, y1: back.y, x2: xb, y2: yb, color: d.color, preview, di });
+          }
+          if (d.type === 'arrow') {
+            out.push({ kind: 'line', x1: xa, y1: ya, x2: xb, y2: yb, color: d.color, preview, di });
+            // The head: two short barbs turned back along the shaft, so no new shape kind is needed.
+            const ang = Math.atan2(yb - ya, xb - xa), len = 11, spread = 0.42;
+            for (const t of [ang + Math.PI - spread, ang + Math.PI + spread])
+              out.push({ kind: 'line', x1: xb, y1: yb, x2: xb + Math.cos(t) * len, y2: yb + Math.sin(t) * len, color: d.color, preview, di });
+            break;
+          }
+          const fwd = far(xa, ya, xb, yb);
+          out.push({ kind: 'line', x1: xa, y1: ya, x2: fwd.x, y2: fwd.y, color: d.color, preview, di });
+          break;
+        }
+        case 'measure': {
+          // Measurement only: how far apart the two points are, in price, per cent and candles.
+          const xb = x(b.t), yb = y(b.p);
+          if (xa === null || ya === null || xb === null || yb === null) break;
+          out.push({ kind: 'rect', x1: xa, y1: ya, x2: xb, y2: yb, color: d.color, preview, di });
+          const diff = b.p - a.p;
+          const pct = a.p > 0 ? (diff / a.p) * 100 : 0;
+          const ia = ts.indexOf(a.t), ib = ts.indexOf(b.t);
+          const span = ia >= 0 && ib >= 0 ? Math.abs(ib - ia) : 0;
+          const sign = diff >= 0 ? '+' : '\u2212';
+          out.push({ kind: 'label', x1: Math.min(xa, xb), y1: Math.min(ya, yb), x2: xa, y2: ya, color: d.color,
+            text: sign + this.price(Math.abs(diff)) + '  ' + sign + Math.abs(pct).toFixed(2) + '%  ' + span + ' candle' + (span === 1 ? '' : 's'),
+            preview, di });
+          break;
+        }
+        case 'fibext': {
+          const xb = x(b.t);
+          if (xa === null || xb === null) break;
+          const left = Math.min(xa, xb), right = Math.max(xa, xb);
+          out.push({ kind: 'line', x1: xa, y1: y(a.p) ?? 0, x2: xb, y2: y(b.p) ?? 0, color: d.color, preview, di, dashed: true });
+          for (const lv of FIB_EXT_LEVELS) {
+            const price = a.p + (b.p - a.p) * lv, yy = y(price);
+            if (yy === null) continue;
+            out.push({ kind: 'line', x1: left, y1: yy, x2: right + (right - left) * 0.6, y2: yy, color: d.color, preview, di });
+            out.push({ kind: 'label', x1: left, y1: yy, x2: left, y2: yy, color: d.color, text: `${(lv * 100).toFixed(1).replace('.0', '')}%  ${this.price(price)}`, preview, di });
+          }
+          break;
+        }
         case 'fib': {
           const xb = x(b.t);
           if (xa === null || xb === null) break;
@@ -1733,6 +1842,114 @@ export class ChartComponent implements AfterViewInit, OnDestroy {
   }
 
   // ── Helpers ────────────────────────────────────────────────────────────
+
+  /** Symbols as the feed and the chart each spell them, reduced to the part that must match. */
+  private sameSym(a: any, b: any): boolean {
+    const n = (v: any) => String(v || '').toUpperCase().replace(/\.(NS|BO)$/, '').replace(/-(EQ|BE|BZ|SM|ST)$/, '').replace(/\s+/g, '');
+    return !!n(a) && n(a) === n(b);
+  }
+
+  /** IST wall-clock seconds - the same stamp the server puts on a bar, whatever zone the browser is in. */
+  private nowIst(): number { return Math.floor(Date.now() / 1000) + 19800; }
+
+  /**
+   * A live price may only touch the chart when it is the chart's own subject. The 30-day lag
+   * exists precisely so nothing after the cut-off is shown, the demo provider is a fixture, and a
+   * past page is a past page.
+   */
+  private liveAllowed(): boolean {
+    return this.lagDays() === 0 && !this.demo() && !this.viewingPast() && this.before === null;
+  }
+
+  private onQuote(q: any): void {
+    const now = Date.now();
+    if (now > this.feedTickAt) this.feedTickAt = now;   // a tick is itself proof the feed is awake
+    if (!this.liveAllowed()) return;
+    if (!this.sameSym(q?.symbol, this.symbol()) && !this.sameSym(q?.tradingSymbol, this.symbol())) return;
+    const ltp = Number(q?.ltp ?? q?.currentPrice);
+    if (!isFinite(ltp) || ltp <= 0) return;
+    this.symTickAt.set(now);
+
+    // Always read the volume, even on a tick that changes no bar, or the next difference would
+    // carry the readings in between.
+    const cum = Number(q?.volume);
+    let dv = 0;
+    if (isFinite(cum) && cum >= 0) {
+      if (this.prevCumVol !== null && cum > this.prevCumVol) dv = cum - this.prevCumVol;
+      this.prevCumVol = cum;
+    }
+
+    const list = [...this.bars()];
+    if (!list.length) return;
+    const i = list.length - 1;
+    const last = list[i];
+    const tf = this.tf();
+
+    if (tf === '1D') {
+      // A daily bar is stamped at the session date, midnight. The tick carries the day's own
+      // open, high, low and total volume, so today's bar is read off the quote rather than
+      // folded together here.
+      const dayT = Math.floor(this.nowIst() / 86400) * 86400;
+      if (dayT < last.t) return;
+      const mine = last.t === dayT;
+      const o = Number(q?.open), h = Number(q?.high), l = Number(q?.low);
+      const bar: Bar = {
+        t: dayT,
+        o: isFinite(o) && o > 0 ? o : (mine ? last.o : ltp),
+        h: Math.max(isFinite(h) && h > 0 ? h : 0, ltp, mine ? last.h : 0),
+        l: Math.min(isFinite(l) && l > 0 ? l : ltp, ltp, mine ? last.l : ltp),
+        c: ltp,
+        v: isFinite(cum) && cum > 0 ? cum : (mine ? last.v : 0),
+      };
+      if (mine) list[i] = bar; else { list.push(bar); this.lastPartial = true; }
+    } else if (this.intraday()) {
+      // Never invent an intraday bucket: the server counts them from 09:15 and clips them at the
+      // close, and a bar on the wrong grid is worse than no live bar at all. While the last bar
+      // is still open its price is folded in; once its time has passed, the server is asked for
+      // the next one.
+      const step = STEP_SECONDS[tf] || 60;
+      if (!this.lastPartial || this.nowIst() >= last.t + step) { this.refetchBars(); return; }
+      list[i] = { ...last, h: Math.max(last.h, ltp), l: Math.min(last.l, ltp), c: ltp, v: last.v + dv };
+    } else {
+      // A week or a month in progress: price only. Its volume is a sum of whole sessions, and
+      // today's running total cannot be put back into that sum without double counting.
+      if (!this.lastPartial) return;
+      list[i] = { ...last, h: Math.max(last.h, ltp), l: Math.min(last.l, ltp), c: ltp };
+    }
+    this.setBars(list, true);
+  }
+
+  /** Quietly replaces the bars so the server mints the new bucket on its own grid. Keeps the view. */
+  private async refetchBars(): Promise<void> {
+    const now = Date.now();
+    if (now - this.refetchAt < 20000 || this.busy()) return;
+    this.refetchAt = now;
+    const id = this.req;
+    try {
+      const r = await this.fetch(null, PAGE);
+      if (id !== this.req) return;
+      this.lastPartial = !!r.data.last_partial;
+      this.hasMore.set(!!r.data.has_more);
+      this.asOf.set(r.data.as_of);
+      this.prevCumVol = null;          // the server's figure is the new baseline
+      this.setBars(r.data.bars, true);
+    } catch { /* the chip already says the feed is quiet; the next tick tries again */ }
+  }
+
+  /** What the chip says, and why. Only ever reports what this screen can actually know. */
+  liveState = computed(() => {
+    this.clock();
+    if (this.demo()) return { k: 'warn', t: 'Demo data' };
+    if (this.lagDays() > 0) return { k: 'warn', t: 'Delayed ' + this.lagDays() + ' days' };
+    if (this.viewingPast()) return { k: 'warn', t: 'Past date' };
+    const conn = this.livePrices.connectionState();
+    if (conn === 'connecting') return { k: 'off', t: 'Connecting' };
+    if (conn !== 'connected') return { k: 'off', t: 'Disconnected' };
+    const seen = this.symTickAt();
+    if (seen && Date.now() - seen < 90000) return { k: 'live', t: 'Live' };
+    if (Date.now() - this.feedTickAt > 120000) return { k: 'off', t: 'Market closed' };
+    return { k: 'wait', t: 'Waiting for prices' };
+  });
 
   private setLag(l: any): void {
     if (!l) return;

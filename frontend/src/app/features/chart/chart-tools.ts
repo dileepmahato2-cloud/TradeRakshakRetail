@@ -9,7 +9,8 @@ const FORBIDDEN = /(?<![a-z])(buy|buys|buying|sell|sells|selling|long|short|bull
 export const WORD_MESSAGE = 'This word is not allowed. This platform is for education only.';
 export function wordAllowed(text: string): boolean { return !FORBIDDEN.test(text || ''); }
 
-export type DrawType = 'trend' | 'hline' | 'vline' | 'rect' | 'fib' | 'text';
+export type DrawType = 'trend' | 'hline' | 'vline' | 'rect' | 'fib' | 'text'
+  | 'ray' | 'eline' | 'hray' | 'arrow' | 'measure' | 'fibext';
 export interface DrawPoint { t: number; p: number; }
 export interface Drawing { type: DrawType; points: DrawPoint[]; color: string; text?: string; locked?: boolean; }
 
@@ -20,6 +21,12 @@ export const DRAW_TOOLS: { type: DrawType; label: string; icon: string; points: 
   { type: 'rect', label: 'Rectangle', icon: '▭', points: 2 },
   { type: 'fib', label: 'Fibonacci retracement', icon: '≣', points: 2 },
   { type: 'text', label: 'Note', icon: 'T', points: 1 },
+  { type: 'ray', label: 'Ray', icon: '↗', points: 2 },
+  { type: 'eline', label: 'Extended line', icon: '↔', points: 2 },
+  { type: 'hray', label: 'Horizontal ray', icon: '→', points: 1 },
+  { type: 'arrow', label: 'Arrow', icon: '➔', points: 2 },
+  { type: 'measure', label: 'Price range', icon: '⇕', points: 2 },
+  { type: 'fibext', label: 'Fibonacci extension', icon: '⋮', points: 2 },
 ];
 
 /** The colours a drawing may have (the server accepts only these). */
@@ -30,6 +37,9 @@ export const DRAW_COLOURS = [
 
 /** Fibonacci retracement levels, from the first point (0) to the second (1). */
 export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+
+/** Fibonacci extension levels: past the second point, in the direction the two points run. */
+export const FIB_EXT_LEVELS = [1, 1.272, 1.414, 1.618, 2, 2.618];
 
 /** Line colours of indicators, in the order they are added. */
 export const IND_COLOURS = ['#f59e0b', '#8b5cf6', '#14b8a6', '#ec4899', '#0ea5e9', '#84cc16', '#f97316', '#a855f7', '#06b6d4', '#e11d48'];
