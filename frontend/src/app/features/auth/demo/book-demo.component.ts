@@ -22,11 +22,11 @@ interface Day { date: string; label: string; slots: { at: string; label: string 
     .opt{position:relative;display:block;border:1px solid var(--border-strong);border-radius:8px;padding:8px 10px;cursor:pointer;text-align:center;font-size:13px;background:var(--surface-raised)}
     .opt.on{border-color:var(--primary);background:var(--primary-soft);font-weight:600}
     .opt:focus-within{outline:2px solid var(--primary);outline-offset:2px}
-    .ferr{color:var(--danger,#f87171);font-size:12px;margin-top:4px}
+    .ferr{color:var(--danger,var(--tx-f87171, #f87171));font-size:12px;margin-top:4px}
     fieldset{min-width:0;max-width:100%}   /* a fieldset otherwise grows to its widest child and the day strip spills out */
     .days{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;max-width:100%}
     .days .opt{min-width:84px;flex:0 0 auto}
-    .demo-note{border:1px dashed var(--warning,#f59e0b);border-radius:8px;padding:8px 10px;font-size:12px}
+    .demo-note{border:1px dashed var(--warning,var(--bd-f59e0b, #f59e0b));border-radius:8px;padding:8px 10px;font-size:12px}
   `],
   template: `
 <div class="min-h-screen flex items-center justify-center px-4 py-10">

@@ -10,7 +10,7 @@ import { CommonModule } from '@angular/common';
     .st{max-width:820px;margin:12px auto 0;padding:24px;border:1px solid var(--border-strong)}
     .tw{overflow-x:auto} table{width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap}
     th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--border)} td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
-    .neg{color:#DC2626}
+    .neg{color:var(--tx-dc2626, #DC2626)}
     @media print { :host ::ng-deep .no-print{display:none !important} }
   `],
   template: `

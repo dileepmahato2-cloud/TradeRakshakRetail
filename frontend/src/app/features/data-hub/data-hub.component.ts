@@ -20,7 +20,7 @@ type Tab = 'upload' | 'quarantine' | 'tables' | 'backup' | 'cleanup';
   styles: [`
     .tabs{display:flex;gap:6px;overflow-x:auto;border-bottom:1px solid var(--border)}
     .tabs button{padding:8px 12px;font-size:13px;font-weight:600;color:var(--text-muted);border-bottom:2px solid transparent;white-space:nowrap;background:none}
-    .tabs button[aria-selected=true]{color:var(--text);border-bottom-color:var(--gold, #c9a227)}
+    .tabs button[aria-selected=true]{color:var(--text);border-bottom-color:var(--gold, var(--bd-c9a227, #c9a227))}
     .wrap{overflow-x:auto}
     table{width:100%;border-collapse:collapse}
     th,td{white-space:nowrap;font-size:12.5px;padding:6px 10px;border-bottom:1px solid var(--border);text-align:left}

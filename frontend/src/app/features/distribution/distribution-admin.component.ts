@@ -23,8 +23,8 @@ function localDay(offsetDays = 0): string { const d = new Date(); d.setDate(d.ge
     .grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
     @media (max-width:760px){.grid3,.grid4{grid-template-columns:minmax(0,1fr)}}
     label.f{display:block;font-size:13px} label.f .input{margin-top:3px}
-    .err{color:#DC2626} .pill{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;border:1px solid var(--border)}
-    .neg{color:#DC2626}
+    .err{color:var(--tx-dc2626, #DC2626)} .pill{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;border:1px solid var(--border)}
+    .neg{color:var(--tx-dc2626, #DC2626)}
   `],
   template: `
 <div class="p-4 sm:p-6 space-y-4">

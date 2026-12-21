@@ -82,7 +82,7 @@ export function engineTf(tf: string): string { return tf === '1H' ? '1h' : tf; }
   standalone: true,
   template: `
     <div #host></div>
-    @if (failed()) { <div class="text-sm" style="color:var(--danger,#dc2626)">⚠ The builder could not be loaded. <button type="button" class="ib" (click)="open()">Try again</button></div> }
+    @if (failed()) { <div class="text-sm" style="color:var(--danger,var(--tx-dc2626, #dc2626))">⚠ The builder could not be loaded. <button type="button" class="ib" (click)="open()">Try again</button></div> }
     @else if (!ready()) { <div class="text-sm muted">Loading the builder…</div> }
   `,
 })

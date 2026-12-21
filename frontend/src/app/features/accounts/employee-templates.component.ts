@@ -23,7 +23,7 @@ interface Template { code: string; label: string; description: string; permissio
     .grid2{display:grid;grid-template-columns:minmax(0,15rem) minmax(0,1fr);gap:16px}
     @media (max-width: 760px){ .grid2{grid-template-columns:1fr} }
     .tlist button{display:block;width:100%;text-align:left;padding:8px 10px;border-radius:8px;border:1px solid var(--border);margin-bottom:6px;background:var(--surface);color:var(--text)}
-    .tlist button[aria-pressed=true]{border-color:var(--gold, #c9a227);box-shadow:inset 3px 0 0 var(--gold, #c9a227)}
+    .tlist button[aria-pressed=true]{border-color:var(--gold, var(--bd-c9a227, #c9a227));box-shadow:inset 3px 0 0 var(--gold, #c9a227)}
     .mod{border-bottom:1px solid var(--border);padding:8px 0;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
     .mod b{min-width:9rem;font-size:13px}
     .mod label{font-size:12.5px;display:inline-flex;gap:5px;align-items:center}

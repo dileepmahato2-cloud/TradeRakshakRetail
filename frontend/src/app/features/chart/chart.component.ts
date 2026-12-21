@@ -10,12 +10,19 @@ import {
 import { ApiService } from '../../core/services/api.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { AccessService } from '../../core/services/access.service';
+import { CHART_SCAN_KEY, RuleBuilderComponent, RuleResult, RuleWorker, engineTf, loadRuleModule, ruleTools } from '../rules/rule-module';
 import { DRAW_COLOURS, DRAW_TOOLS, DrawType, Drawing, DrawPoint, FIB_LEVELS, IND_COLOURS, PANE_LEVELS, WORD_MESSAGE, indKey, logicalOf, timeOfLogical, wordAllowed } from './chart-tools';
 
 /** One bar as the server sends it: t = IST wall-clock seconds, shown on the chart as they are. */
 interface Bar { t: number; o: number; h: number; l: number; c: number; v: number; }
 type ChartType = 'candles' | 'bar' | 'line' | 'area' | 'heikin';
 interface Sym { symbol: string; name: string; exchange?: string; }
+/** One watchlist row: last price and change against the previous close, null when not stored (never filled in). */
+interface WatchItem {
+  symbol: string; name: string | null; exchange?: string | null; available: boolean;
+  last?: number | null; change?: number | null; change_pct?: number | null; volume?: number | null;
+  as_of?: string | null; in_progress?: boolean; quote_status?: string;
+}
 /** An indicator the server offers: kind, label, the pane it is drawn in and its default numbers. */
 interface IndKind { kind: string; label: string; pane: string; defaults: number[]; lines: string[]; }
 /** One indicator's values from the server, aligned with the times in {@code t}. */
@@ -24,6 +31,10 @@ interface IndSeries { key: string; kind: string; label: string; pane: string; li
 interface MarkStyle { shape: string; position: string; color: string; size: string; label: string; }
 interface MarkRule { id: number; name: string; step: string; style: MarkStyle; definition: any; conditions: { id: string; name: string }[]; }
 interface MarkForm { id: number | null; name: string; source: string; definition: any; step: string; style: MarkStyle; }
+/** A condition marker (V126): its rule, how it looks, and whether it is on the chart. */
+interface CmStyle { shape: string; position: string; colour: string; size: string; label: string; mark: string; }
+interface Cm { id: number; owner_id: number; owner_name?: string; name: string; definition: any; strategy_id: number | null; ignored_clauses: string[]; style: CmStyle; order: number; active: boolean; shared: string; read_only: boolean; alert: any; }
+interface CmForm { id: number | null; name: string; source: 'own' | 'saved'; definition: any; pick: string; ignored: string[]; style: CmStyle; active: boolean; }
 /** One mark on the chart, ready to draw. */
 interface Mark { key: string; t: number; d: string; fill: string; stroke: string; x: number; y: number; label: string; lx: number; ly: number; tip: string[]; line?: boolean; }
 /** An indicator on the chart with the user's own colour, line width and whether it is hidden. */
@@ -53,7 +64,7 @@ const DAY = 86400;
 @Component({
   selector: 'app-chart',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, RuleBuilderComponent],
   styles: [`
     :host{display:block}
     .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -73,6 +84,9 @@ const DAY = 86400;
           max-height:300px;overflow:auto;box-shadow:0 6px 18px rgba(0,0,0,.25)}
     .sugg button{display:flex;width:100%;gap:8px;justify-content:space-between;padding:7px 10px;text-align:left;font-size:13px;color:var(--text)}
     .sugg button:hover,.sugg button.act{background:var(--primary-soft)}
+    .sugg .sb{min-width:92px;font-weight:700} .sugg .sn{flex:1;min-width:0;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .sugg .sx{font-size:11px;color:var(--text-muted);border:1px solid var(--border);border-radius:5px;padding:0 5px;white-space:nowrap}
+    .sugg .none{padding:8px 10px;font-size:12.5px;color:var(--text-muted)}
     .wrapc{position:relative;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--surface-raised)}
     .wrapc.fs{border-radius:0;border:0}
     .plotbox{position:relative}
@@ -100,13 +114,16 @@ const DAY = 86400;
     .draw .hit{pointer-events:stroke;cursor:pointer}
     .draw .mk{pointer-events:all;cursor:default}
     .draw .mkl{font:600 10.5px system-ui,sans-serif;pointer-events:none}
-    .infot{position:absolute;z-index:4;background:var(--surface-raised);border:1px solid var(--border-strong);border-radius:8px;font-size:12px;min-width:180px;max-width:280px;box-shadow:0 4px 14px rgba(0,0,0,.12)}
+    .infot{position:absolute;z-index:6;background:var(--surface-raised);border:1px solid var(--border-strong);border-radius:8px;font-size:12px;min-width:180px;max-width:280px;box-shadow:0 4px 14px rgba(0,0,0,.12)}
     .infot .hd{cursor:move;padding:4px 8px;border-bottom:1px solid var(--border);font-weight:700;display:flex;gap:6px;align-items:center;touch-action:none}
     .infot .rw{padding:3px 8px;display:flex;gap:6px;justify-content:space-between}
-    .met{color:#2563eb;font-weight:600} .notmet{color:var(--text-muted)}
+    .infot .rv{padding:0 8px 3px;font-size:11px;color:var(--text-muted)}
+    .sheetx{display:none}
+    @media (max-width: 640px){ .panel.sheet{position:fixed;left:0;right:0;bottom:0;max-height:78vh;overflow:auto;z-index:60;margin:0;border-radius:14px 14px 0 0;box-shadow:0 -8px 24px rgba(0,0,0,.3)} .sheetx{display:inline-flex} }
+    .met{color:var(--tx-2563eb, #2563eb);font-weight:600} .notmet{color:var(--text-muted)}
     .mtip{position:absolute;z-index:5;pointer-events:none;background:var(--surface-raised);border:1px solid var(--border-strong);border-radius:6px;padding:5px 8px;font-size:12px;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.15)}
     .tgb{white-space:pre-wrap;background:var(--surface-sunken);border:1px solid var(--border);border-radius:10px;padding:8px 10px;font-size:12.5px;margin-top:6px;max-width:460px}
-    .need{border:1px solid var(--warning,#f59e0b);border-radius:8px;padding:6px 8px;margin-top:6px}
+    .need{border:1px solid var(--warning,var(--bd-f59e0b, #f59e0b));border-radius:8px;padding:6px 8px;margin-top:6px}
     .cmp td,.cmp th{padding:3px 8px;border-top:1px solid var(--border);text-align:left;white-space:nowrap;font-size:12.5px}
     .draw rect.hit{pointer-events:all}
     .draw .label{font:600 11px system-ui,sans-serif}
@@ -122,7 +139,7 @@ const DAY = 86400;
     .legend .k{color:var(--text-muted);margin-left:8px;margin-right:3px}
     .legend .nm{margin-left:6px}
     .legend .v{font-variant-numeric:tabular-nums}
-    .up{color:var(--success-text,#15803d)} .down{color:var(--danger,#dc2626)}
+    .up{color:var(--success-text,var(--tx-15803d, #15803d))} .down{color:var(--danger,var(--tx-dc2626, #dc2626))}
     .overlay{position:absolute;inset:0;z-index:6;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;font-size:14px;color:var(--text-2);
              background:color-mix(in srgb, var(--surface-raised) 88%, transparent)}
     .loading{position:absolute;right:10px;top:8px;z-index:7;font-size:12px;color:var(--text-muted)}
@@ -130,14 +147,18 @@ const DAY = 86400;
     .wrapc.fs .fsbar{display:flex;gap:8px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--border);flex-wrap:wrap}
     .src{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:12.5px;color:var(--text-2);margin-top:8px}
     .tag{border:1px solid var(--border-strong);border-radius:6px;padding:1px 7px;font-size:12px;font-weight:700}
-    .tag.demo{border-color:var(--warning-text,#b7791f);color:var(--warning-text,#b7791f)}
+    .tag.demo{border-color:var(--warning-text,var(--bd-b7791f, #b7791f));color:var(--warning-text,var(--tx-b7791f, #b7791f))}
     .edu{margin-top:6px;font-size:13px;font-weight:600;color:var(--text)}
     .wl{display:flex;flex-direction:column;gap:4px;max-height:62vh;overflow:auto}
     .wli{display:flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:8px;padding:6px 8px;background:var(--surface-raised)}
     .wli.on{border-color:var(--primary)}
     .wli .open{flex:1;text-align:left;min-width:0}
-    .wli .open b{display:block;font-size:13px;color:var(--text)}
+    .wli .open b{display:block;font-size:13px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .wli .open span{display:block;font-size:11.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .wlh{display:grid;grid-template-columns:minmax(0,1fr) auto auto 26px;gap:6px;font-size:11px;color:var(--text-muted);padding:0 8px 2px}
+    .wli .open{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center}
+    .wli .q{text-align:right;font-variant-numeric:tabular-nums;font-size:12.5px;white-space:nowrap}
+    .wli .q small{display:block;font-size:11px}
     .x{border:0;background:none;color:var(--text-muted);font-size:15px;padding:2px 6px;border-radius:5px}
     .x:hover{background:var(--surface-sunken);color:var(--text)}
     .date{width:150px}
@@ -149,14 +170,14 @@ const DAY = 86400;
     <div class="bar mb-2">
       <div class="search">
         <input class="input" [(ngModel)]="query" (input)="suggest()" (keydown)="searchKey($event)" (focus)="suggest()" (blur)="closeSoon()"
-               placeholder="Search stock, e.g. TCS" aria-label="Search stock" autocomplete="off">
-        @if (suggestions().length && showSugg()) {
+               placeholder="Symbol or company, e.g. Pidilite" aria-label="Search stock" autocomplete="off" maxlength="40">
+        @if (showSugg() && (suggestions().length || query.trim())) {
           <div class="sugg" role="listbox">
             @for (s of suggestions(); track s.symbol; let i = $index) {
               <button type="button" role="option" [class.act]="i === active()" (mousedown)="pick(s)">
-                <b>{{ s.symbol }}</b><span class="muted">{{ s.name }}</span>
+                <span class="sb">{{ s.symbol }}</span><span class="sn">{{ s.name }}</span><span class="sx">{{ s.exchange || 'NSE' }} · Stock</span>
               </button>
-            }
+            } @empty { <div class="none">No stock with stored prices matches "{{ query.trim() }}".</div> }
           </div>
         }
       </div>
@@ -184,7 +205,7 @@ const DAY = 86400;
         <button type="button" class="ib" [class.on]="showInd()" (click)="showInd.set(!showInd())" [attr.aria-expanded]="showInd()">ƒ Indicators{{ inds().length ? ' (' + inds().length + ')' : '' }}</button>
       }
       @if (canBuild) { <a class="ib" routerLink="/chart/builder" title="Make your own indicator from blocks">⚙ Indicator builder</a> }
-      @if (canMarker) { <button type="button" class="ib" [class.on]="panel() === 'markers'" (click)="togglePanel('markers')" [attr.aria-expanded]="panel() === 'markers'">◆ Markers{{ markOn().length ? ' (' + markOn().length + ')' : '' }}</button> }
+      @if (canMarker) { <button type="button" class="ib" [class.on]="panel() === 'markers'" (click)="togglePanel('markers')" [attr.aria-expanded]="panel() === 'markers'">◆ Markers{{ markOn().length + cmActive() ? ' (' + (markOn().length + cmActive()) + ')' : '' }}</button> }
       @if (canStrategy) { <button type="button" class="ib" [class.on]="panel() === 'strategy'" (click)="togglePanel('strategy')" [attr.aria-expanded]="panel() === 'strategy'">▤ Strategy{{ stratRes()?.name ? ': ' + stratRes().name : '' }}</button> }
       @if (canAlert) { <button type="button" class="ib" [class.on]="panel() === 'alerts'" (click)="togglePanel('alerts')" [attr.aria-expanded]="panel() === 'alerts'">✈ Telegram alerts</button> }
       @if (canDraw) {
@@ -293,60 +314,145 @@ const DAY = 86400;
       </div>
     }
     @if (panel() === 'markers' && canMarker) {
-      <div class="panel">
-        <h4>My marker rules</h4>
-        @for (r of markRules(); track r.id) {
+      <div class="panel sheet" role="region" aria-label="Condition markers">
+        <div class="bar"><h4 class="flex-1" style="margin:0">Condition markers</h4>
+          @if (cm(); as c) { <span class="muted">{{ cmActive() }} of {{ c.limits?.max_active_markers }} on the chart · {{ cmItems().length }} of {{ c.limits?.max_rules }} rules</span> }
+          <button type="button" class="x sheetx" (click)="panel.set(null)" aria-label="Close the markers panel">✕</button></div>
+        <div class="muted">A condition marker shows where your own rule was true, on closed candles only, so it never moves later. Same rule engine as the Scanner and alerts.</div>
+        @for (m of cmItems(); track m.id; let i = $index; let last = $last) {
           <div class="arow">
-            <label class="text-sm flex items-center gap-1"><input type="checkbox" [checked]="markOn().includes(r.id)" (change)="toggleMark(r.id)" [attr.aria-label]="'Show ' + r.name"> On the chart</label>
-            <span class="lbl"><span [style.color]="r.style.color">{{ shapeIcon(r.style.shape) }}</span> {{ r.name }} <span class="muted">· {{ condName(r) }} · {{ r.style.position === 'on' ? 'on the price' : r.style.position }}</span></span>
-            <button type="button" class="ib" (click)="editMark(r)">Edit</button>
-            @if (canAlert) { <button type="button" class="ib" (click)="addAlert('rule', r.id)" title="Send to Telegram when this rule becomes true on a newly closed candle">✈ Send to Telegram</button> }
-            <button type="button" class="x" (click)="deleteMark(r)" [attr.aria-label]="'Delete ' + r.name" title="Delete">✕</button>
+            <label class="text-sm flex items-center gap-1"><input type="checkbox" [checked]="m.active" (change)="cmToggle(m)" [attr.aria-label]="'Show ' + m.name + ' on the chart'"> On</label>
+            <span class="lbl" [class.off]="!m.active"><span [style.color]="m.style.colour" aria-hidden="true">{{ shapeIcon(m.style.shape) }}</span> {{ m.name }}
+              @if (m.active) { <span class="muted">· {{ cmCount(m) }}</span> }
+              @if (cmErr(m.id); as e) { <span class="err"> · ⚠ {{ e }}</span> }
+              @if (m.alert) { <span class="muted"> · {{ m.alert.telegram ? '✈ Telegram ' : '' }}{{ m.alert.notify ? '🔔 Notify ' : '' }}({{ m.alert.timeframe }})</span> }
+              @if (m.shared !== 'none') { <span class="muted"> · shared with {{ m.shared === 'students' ? 'your students' : 'your institute' }}</span> }</span>
+            <button type="button" class="ib" (click)="cmMove(i, -1)" [disabled]="i === 0" [attr.aria-label]="'Move ' + m.name + ' up'" title="Move up">↑</button>
+            <button type="button" class="ib" (click)="cmMove(i, 1)" [disabled]="last" [attr.aria-label]="'Move ' + m.name + ' down'" title="Move down">↓</button>
+            <button type="button" class="ib" (click)="cmEdit(m)">Edit</button>
+            <button type="button" class="ib" (click)="cmCopy(m)">Copy</button>
+            @if (cm()?.can_alert) { <button type="button" class="ib" [class.on]="cmAlertFor() === m.id" (click)="cmAlertOpen(m)" [attr.aria-expanded]="cmAlertFor() === m.id">✈ Alert</button> }
+            @if (cm()?.can_share) {
+              <select class="input" style="width:auto" [ngModel]="m.shared" (ngModelChange)="cmShare(m, $event)" [attr.aria-label]="'Share ' + m.name">
+                <option value="none">Not shared</option><option value="students">My students</option><option value="institute">My institute</option>
+              </select>
+            }
+            <button type="button" class="x" (click)="cmDelete(m)" [attr.aria-label]="'Delete ' + m.name" title="Delete">✕</button>
           </div>
-        } @empty { <div class="muted">No rules yet. A marker rule is your own condition; the chart marks each candle where it was true.</div> }
-        @if (!markForm()) { <button type="button" class="ib mt-2" (click)="newMark()">+ New marker rule</button> }
-        @if (markForm(); as f) {
+          @if (cmAlertFor() === m.id) {
+            <div class="card" style="padding:8px;margin:2px 0 6px">
+              <div class="bar">
+                <label class="text-sm flex items-center gap-1"><input type="checkbox" [(ngModel)]="cmAlert.telegram"> ✈ Send to Telegram</label>
+                <label class="text-sm flex items-center gap-1"><input type="checkbox" [(ngModel)]="cmAlert.notify"> 🔔 Notify me</label>
+                <select class="input" style="width:auto" [(ngModel)]="cmAlert.timeframe" aria-label="Alert candles">
+                  @for (t of ['15m', '1H', '1D', '1W']; track t) { <option [value]="t">{{ t }} candles</option> }
+                </select>
+                <button type="button" class="ib on" (click)="cmAlertSave(m)">Save alert</button>
+                @if (m.alert) {
+                  <button type="button" class="ib" (click)="cmAlertPreview(m)">Preview</button>
+                  <button type="button" class="ib" (click)="cmAlertCheck(m)">Check now</button>
+                }
+                <button type="button" class="ib" (click)="cmAlertHistory(m)">History</button>
+              </div>
+              <div class="muted mt-1">Checked every 5 minutes for the stocks on your watchlist. A stock is reported once per candle, when your condition becomes met on a newly closed candle. In demo mode messages stay in the Outbox.</div>
+            </div>
+          }
+        } @empty { <div class="muted mt-1">No condition markers yet. Make one from your own rule or a saved strategy.</div> }
+        @if (cm()?.shared?.length) {
+          <h4 class="mt-2" style="margin-bottom:0">Shared with you (read-only)</h4>
+          @for (m of cm()!.shared; track m.id) {
+            <div class="arow">
+              <span class="lbl"><span [style.color]="m.style.colour" aria-hidden="true">{{ shapeIcon(m.style.shape) }}</span> {{ m.name }} <span class="muted">· by {{ m.owner_name || 'your institute' }}</span></span>
+              <button type="button" class="ib" (click)="cmCopy(m)">Copy to my list</button>
+            </div>
+          }
+        }
+        @if (!cmForm()) { <button type="button" class="ib mt-2" (click)="cmNew()" [disabled]="cmItems().length >= (cm()?.limits?.max_rules ?? 0)">+ New marker rule</button> }
+        @if (cmForm(); as f) {
           <div class="card mt-2" style="padding:10px">
             <b class="text-sm">{{ f.id ? 'Edit marker rule' : 'New marker rule' }}</b>
             <div class="bar mt-2">
-              <input class="input" style="width:200px" [(ngModel)]="f.name" maxlength="40" placeholder="Rule name" aria-label="Rule name">
-              <select class="input" style="width:auto;max-width:260px" [ngModel]="f.source" (ngModelChange)="pickMarkSource($event)" aria-label="Condition from">
-                @if (f.id) { <option value="keep">Keep its condition</option> }
-                <option value="">Condition from…</option>
-                <optgroup label="Starting conditions">@for (t of markTemplates(); track t.key) { <option [value]="'tpl:' + t.key">{{ t.name }}</option> }</optgroup>
-                @if (myWithConditions().length) { <optgroup label="My indicators">@for (m of myWithConditions(); track m.id) { <option [value]="'my:' + m.id">{{ m.name }}</option> }</optgroup> }
-              </select>
-              @if (formConditions().length > 1) {
-                <select class="input" style="width:auto" [(ngModel)]="f.step" aria-label="Which condition">
-                  @for (c of formConditions(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }
-                </select>
-              }
+              <input class="input" style="width:220px" [(ngModel)]="f.name" maxlength="40" placeholder="Rule name" aria-label="Rule name">
+              <div class="seg" role="group" aria-label="Where the rule comes from">
+                <button type="button" [class.on]="f.source === 'own'" (click)="cmSource('own')" [disabled]="!cm()?.can_build" [attr.aria-pressed]="f.source === 'own'">Build my own</button>
+                <button type="button" [class.on]="f.source === 'saved'" (click)="cmSource('saved')" [attr.aria-pressed]="f.source === 'saved'">Use a saved strategy</button>
+              </div>
             </div>
-            @if (f.definition) { <div class="muted mt-1">Condition: {{ formConditionName() }}{{ canBuild ? '. Change its numbers in the indicator builder, save it, then pick it here.' : '' }}</div> }
+            @if (f.source === 'saved') {
+              <select class="input mt-2" style="max-width:360px" [ngModel]="f.pick" (ngModelChange)="cmPick($event)" aria-label="Saved strategy">
+                <option value="">Pick a strategy…</option>
+                @if (cmSaved()?.mine?.length) { <optgroup label="My scans">@for (s of cmSaved()!.mine; track s.id) { <option [value]="'s:' + s.id">{{ s.name }}</option> }</optgroup> }
+                @if (cmSaved()?.shared?.length) { <optgroup label="Shared scans">@for (s of cmSaved()!.shared; track s.id) { <option [value]="'s:' + s.id">{{ s.name }} · {{ s.owner_name }}</option> }</optgroup> }
+                <optgroup label="Ready-made library">@for (l of cmLibrary(); track l.key) { <option [value]="'l:' + l.key">{{ l.name }}</option> }</optgroup>
+              </select>
+              @if (f.definition) { <div class="text-sm mt-1"><b>Rule:</b> {{ cmText(f.definition) }}</div> }
+            } @else {
+              <div class="mt-2"><app-rule-builder [value]="cmValue()" [baseTf]="tf()" [limits]="cm()?.limits" (changed)="cmRuleChanged($event)"></app-rule-builder></div>
+            }
+            @if (cmNeeds().length) {
+              <div class="need">
+                @for (n of cmNeeds(); track n.id) { <div class="text-sm">⚠ {{ n.message }}</div> }
+                <div class="bar mt-1">
+                  <button type="button" class="ib on" (click)="cmIgnore()">Ignore {{ cmNeeds().length === 1 ? 'that clause' : 'those clauses' }}</button>
+                  <button type="button" class="ib" (click)="cmCancel()">Cancel</button>
+                </div>
+              </div>
+            }
+            @if (f.ignored.length) { <div class="muted mt-1">Ignored on the chart: {{ f.ignored.length }} clause{{ f.ignored.length === 1 ? '' : 's' }} it cannot calculate.</div> }
+            @if (cmPreview()) { <div class="text-sm mt-1" aria-live="polite">Preview on {{ symbol() }} {{ tf() }}: {{ cmPreview() }}</div> }
             <div class="bar mt-2">
-              <span class="muted">Shape</span>
+              <span class="muted">Condition marker</span>
               <select class="input" style="width:auto" [(ngModel)]="f.style.shape" aria-label="Shape">
-                @for (sh of markOpts().shapes; track sh) { <option [value]="sh">{{ shapeIcon(sh) }} {{ shapeName(sh) }}</option> }
+                @for (sh of cmShapes; track sh) { <option [value]="sh">{{ shapeIcon(sh) }} {{ shapeName(sh) }}</option> }
               </select>
               <select class="input" style="width:auto" [(ngModel)]="f.style.position" aria-label="Position">
-                <option value="above">Above the candle</option><option value="below">Below the candle</option><option value="on">On the close</option>
+                <option value="above">Above the candle</option><option value="below">Below the candle</option><option value="on">On the price</option>
               </select>
               <select class="input" style="width:auto" [(ngModel)]="f.style.size" aria-label="Size">
                 <option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option>
               </select>
-              @for (c of markOpts().colours; track c) {
-                <button type="button" class="swatch" [class.on]="f.style.color === c" [style.background]="c" (click)="f.style.color = c" [attr.aria-label]="colourName(c)" [title]="colourName(c)"></button>
-              }
-              <input class="input" style="width:120px" [(ngModel)]="f.style.label" maxlength="12" placeholder="Label (12 max)" aria-label="Marker label">
+              <select class="input" style="width:auto" [(ngModel)]="f.style.mark" aria-label="Which candles">
+                <option value="start">Where it becomes met</option><option value="every">Every candle where met</option>
+              </select>
             </div>
             <div class="bar mt-2">
-              <button type="button" class="ib on" (click)="saveMark()">Save rule</button>
-              <button type="button" class="ib" (click)="markForm.set(null)">Cancel</button>
+              @for (c of cmColours; track c) {
+                <button type="button" class="swatch" [class.on]="f.style.colour === c" [style.background]="c" (click)="f.style.colour = c" [attr.aria-label]="'Colour ' + c" [title]="c"></button>
+              }
+              <input type="color" [(ngModel)]="f.style.colour" aria-label="Any colour" title="Any colour" style="width:34px;height:26px;padding:0;border:0;background:none">
+              <input class="input" style="width:130px" [(ngModel)]="f.style.label" maxlength="12" placeholder="Label (12 max)" aria-label="Marker label">
+            </div>
+            <div class="bar mt-2">
+              <button type="button" class="ib on" (click)="cmSave()">Save rule</button>
+              @if (cm()?.can_save && f.definition) { <button type="button" class="ib" (click)="cmSaveStrategy()">Save this marker rule as a strategy</button> }
+              <button type="button" class="ib" (click)="cmForm.set(null); cmPreview.set(null); cmNeeds.set([])">Cancel</button>
             </div>
           </div>
         }
-        @if (markMsg()) { <div class="msg" [class.err]="markMsg()!.startsWith('⚠')">{{ markMsg() }}</div> }
-        <div class="muted mt-1">Only closed candles are marked, so a marker never moves or disappears later. No profit, loss or win rate is shown.</div>
+        @if (cmMsg()) { <div class="msg" [class.err]="cmMsg()!.startsWith('⚠')">{{ cmMsg() }}</div> }
+        @for (t of cmTexts(); track $index) { <div class="tgb">{{ t }}</div> }
+        @if (cmHistory(); as h) {
+          <div class="mt-2 text-sm"><b>Alert history: {{ h.name }}</b></div>
+          <div style="overflow-x:auto"><table class="cmp">
+            <thead><tr><th>Time (IST)</th><th>Stock</th><th>Candle</th><th>Price</th><th>Status</th></tr></thead>
+            <tbody>
+              @for (r of h.items; track $index) { <tr><td>{{ r.time }}</td><td>{{ r.symbol }}</td><td>{{ r.candle }}</td><td>{{ r.price == null ? '–' : 'Rs. ' + r.price }}</td><td>{{ r.status }}</td></tr> }
+              @empty { <tr><td colspan="5" class="muted">No alerts sent yet.</td></tr> }
+            </tbody>
+          </table></div>
+        }
+        @if (markRules().length) {
+          <h4 class="mt-2" style="margin-bottom:0">Earlier marker rules</h4>
+          @for (r of markRules(); track r.id) {
+            <div class="arow">
+              <label class="text-sm flex items-center gap-1"><input type="checkbox" [checked]="markOn().includes(r.id)" (change)="toggleMark(r.id)" [attr.aria-label]="'Show ' + r.name"> On</label>
+              <span class="lbl"><span [style.color]="r.style.color" aria-hidden="true">{{ shapeIcon(r.style.shape) }}</span> {{ r.name }} <span class="muted">· {{ condName(r) }}</span></span>
+              <button type="button" class="x" (click)="deleteMark(r)" [attr.aria-label]="'Delete ' + r.name" title="Delete">✕</button>
+            </div>
+          }
+          @if (markMsg()) { <div class="msg" [class.err]="markMsg()!.startsWith('⚠')">{{ markMsg() }}</div> }
+        }
+        <div class="muted mt-1">No profit, loss, return or win rate is shown. Markers are not a buy or sell call.</div>
       </div>
     }
     @if (panel() === 'strategy' && canStrategy) {
@@ -432,6 +538,8 @@ const DAY = 86400;
             @if (h.chg !== null) { <span class="v" [class.up]="h.chg >= 0" [class.down]="h.chg < 0" style="margin-left:7px">{{ h.chg >= 0 ? '▲' : '▼' }} {{ h.chgText }}</span> }
           }
           @for (r of indRead(); track r.key) { <span class="ind"><span class="sw" [style.background]="r.colour"></span>{{ r.label }} <span class="v">{{ r.text }}</span></span> }
+          @for (c of cmLegendItems(); track c.id) { <span class="ind"><span [style.color]="c.colour" aria-hidden="true">{{ c.icon }}</span> Condition marker: {{ c.name }}</span> }
+          @if (scanOverlay(); as so) { <span class="ind" role="status"><span style="color:var(--tx-f59e0b, #f59e0b)" aria-hidden="true">◆</span> Scanner: {{ so.name }} · {{ scanOverlayError() ? '⚠ ' + scanOverlayError() : scanOverlayCount() + ' candle' + (scanOverlayCount() === 1 ? '' : 's') + ' where the condition was first met' }} <button type="button" (click)="dropScanOverlay()" aria-label="Take the Scanner markers off the chart" style="background:none;border:0;color:inherit;min-width:28px;min-height:28px">✕</button></span> }
         </div>
         @if (loadingOlder()) { <div class="loading">Loading older candles…</div> }
         <div class="plotbox">
@@ -466,17 +574,18 @@ const DAY = 86400;
           </svg>
           @if (tip(); as tp) { <div class="mtip" [style.left.px]="tp.x" [style.top.px]="tp.y">@for (l of tp.lines; track $index) { <div [class.font-bold]="$index === 0">{{ l }}</div> }</div> }
           @if (infoRows().length) {
-            <div class="infot" [style.left.px]="infoX()" [style.top.px]="infoPos().y" role="region" aria-label="Rules on the latest closed candle">
+            <div class="infot" [style.left.px]="infoX()" [style.top.px]="infoPos().y < 0 ? null : infoPos().y" [style.bottom.px]="infoPos().y < 0 ? 34 : null" role="region" aria-label="Rules on the latest closed candle">
               <div class="hd" (pointerdown)="infoGrab($event)"><span class="flex-1">⠿ Latest closed candle</span></div>
               @for (r of infoRows(); track r.name) {
                 <div class="rw"><span>{{ r.name }}</span><span [class.met]="r.met === 1" [class.notmet]="r.met !== 1">{{ r.met === 1 ? '✓ Condition met' : r.met === 0 ? '○ Condition not met' : '– not known yet' }}</span></div>
+                @if (r.vals) { <div class="rv">{{ r.vals }}</div> }
               }
             </div>
           }
         </div>
         @if (error()) { <div class="overlay"><div><b class="err">⚠ {{ error() }}</b><br><button type="button" class="ib mt-2" (click)="load()">Try again</button></div></div> }
         @else if (busy() && !bars().length) { <div class="overlay">Loading {{ symbol() }}…</div> }
-        @else if (!busy() && !bars().length) { <div class="overlay">ⓘ No candles for {{ symbol() }} in {{ tf() }} up to {{ cutOffText() }}.</div> }
+        @else if (!busy() && !bars().length) { <div class="overlay">ⓘ No candles for {{ symbol() }} in {{ tf() }} up to {{ cutOffText() }}.@if (['1m', '5m', '15m'].includes(tf())) {<br>1-, 5- and 15-minute charts need 1-minute prices, which are stored for only a few stocks. Try 1H or 1D.}</div> }
       </div>
       <div class="src">
         <span>Source: <span class="tag" [class.demo]="demo()">{{ sourceLabel() }}</span></span>
@@ -485,7 +594,7 @@ const DAY = 86400;
         @if (keepNote()) { <span class="muted">{{ keepNote() }}</span> }
       </div>
       <div class="edu">For education only. Not a buy or sell call.</div>
-      @if (marks().length || markOn().length || stratRes()) { <div class="muted mt-1">Markers show where your own rule was true in past data. They are not a buy or sell call. For education only.</div> }
+      @if (marks().length || markOn().length || cmActive() || stratRes()) { <div class="muted mt-1">Markers show where your own rule was true in past data. They are not a buy or sell call. For education only.</div> }
       <div class="muted mt-1"><a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">Charts by TradingView Lightweight Charts™</a>
         · Up candles are hollow, down candles are filled.</div>
     </div>
@@ -494,11 +603,17 @@ const DAY = 86400;
       <div class="flex items-center gap-2 mb-2"><b class="text-sm flex-1">Watchlist</b>
         <button type="button" class="ib" (click)="addCurrent()" [disabled]="inWatchlist()" title="Add the open stock">+ {{ symbol() }}</button></div>
       @if (watchError()) { <div class="muted err mb-2">⚠ {{ watchError() }}</div> }
+      @if (watchlist().length) { <div class="wlh"><span>Symbol</span><span>Last</span><span>Change</span><span></span></div> }
       <div class="wl">
         @for (w of watchlist(); track w.symbol) {
           <div class="wli" [class.on]="w.symbol === symbol()">
-            <button type="button" class="open" (click)="open(w.symbol)" [disabled]="!w.available">
-              <b>{{ w.symbol }}</b><span>{{ w.available ? w.name : 'No data for this stock' }}</span></button>
+            <button type="button" class="open" (click)="open(w.symbol)" [disabled]="!w.available" [title]="watchTitle(w)">
+              <div style="min-width:0"><b>{{ w.symbol }}</b><span>{{ w.available ? w.name : 'No data for this stock' }}</span></div>
+              <div class="q">{{ w.last == null ? '—' : fmtPrice(w.last) }}<small class="muted">{{ w.as_of ? fmtDay(w.as_of) + (w.in_progress ? ' · open' : '') : '' }}</small></div>
+              <div class="q" [class.up]="(w.change ?? 0) > 0" [class.down]="(w.change ?? 0) < 0">
+                @if (w.change == null) { <span class="muted">—</span> }
+                @else { {{ w.change > 0 ? '▲' : w.change < 0 ? '▼' : '■' }} {{ fmtSigned(w.change) }}<small>{{ fmtSigned(w.change_pct) }}%</small> }
+              </div></button>
             <button type="button" class="x" (click)="removeWatch(w.symbol)" [attr.aria-label]="'Remove ' + w.symbol" title="Remove">✕</button>
           </div>
         } @empty { <div class="muted">No stocks yet. Open one and press "+".</div> }
@@ -559,7 +674,8 @@ export class ChartComponent implements AfterViewInit, OnDestroy {
   keepNote = signal<string | null>(null);
   isFs = signal(false);
   hover = signal<{ when: string; o: string; h: string; l: string; c: string; v: string; chg: number | null; chgText: string } | null>(null);
-  watchlist = signal<{ symbol: string; name: string | null; available: boolean }[]>([]);
+  watchlist = signal<WatchItem[]>([]);
+  private watchTimer: any;
   watchError = signal<string | null>(null);
   suggestions = signal<Sym[]>([]);
   showSugg = signal(false);
@@ -587,7 +703,7 @@ export class ChartComponent implements AfterViewInit, OnDestroy {
   markData = signal<any[]>([]);
   marks = signal<Mark[]>([]);
   tip = signal<{ x: number; y: number; lines: string[] } | null>(null);
-  infoPos = signal({ x: -1, y: 8 });   // x -1: top right, clear of the legend
+  infoPos = signal({ x: -1, y: -1 });   // x -1: right side; y -1: bottom, clear of the price read-out
   infoX(): number { const p = this.infoPos(); return p.x < 0 ? Math.max(0, this.svgW() - 260) : p.x; }
   visibleMarks = signal(0);
   strategies = signal<any[]>([]);
@@ -605,7 +721,14 @@ export class ChartComponent implements AfterViewInit, OnDestroy {
   myWithConditions = computed(() => this.myIndsFull().filter(m => this.conditionsOf(m.definition).length));
   private myIndsFull = signal<any[]>([]);
   infoRows = computed(() => {
-    const rows: { name: string; met: number | null }[] = this.markData().map(r => ({ name: r.name, met: r.last }));
+    const rows: { name: string; met: number | null; vals?: string }[] = this.markData().map(r => ({ name: r.name, met: r.last }));
+    const closed = this.cmClosed();
+    for (const m of this.cmDrawn()) {
+      if (!m.active) continue;
+      const e = this.cmRes()[m.id]?.explained?.find(x => x.i === closed - 1);
+      rows.push({ name: m.name, met: e ? (e.met ? 1 : 0) : null,
+        vals: e ? e.clauses.flatMap(c => Object.entries(c.values).map(([k, v]) => k + ' ' + (v === null ? '–' : this.num(v as number)))).slice(0, 6).join(' · ') : undefined });
+    }
     const sr = this.stratRes();
     if (sr?.last) rows.push({ name: sr.name, met: sr.last.met ? 1 : 0 });
     return rows;
@@ -613,6 +736,12 @@ export class ChartComponent implements AfterViewInit, OnDestroy {
   markEvents = computed(() => {
     const out: { key: string; t: number; name: string; color: string; icon: string }[] = [];
     for (const r of this.markData()) for (const t of r.times) out.push({ key: r.id + ':' + t, t, name: r.name, color: r.style.color, icon: this.shapeIcon(r.style.shape) });
+    const bars = this.bars();
+    for (const m of this.cmDrawn()) {
+      const r = m.active ? this.cmRes()[m.id] : undefined;
+      if (!r || r.error) continue;
+      for (const i of (m.style.mark === 'every' ? r.met : r.firstMet)) { const b = bars[i]; if (b) out.push({ key: 'c' + m.id + ':' + b.t, t: b.t, name: m.name, color: m.style.colour, icon: this.shapeIcon(m.style.shape) }); }
+    }
     const sr = this.stratRes();
     if (sr?.times) for (const t of sr.times) out.push({ key: 's:' + t, t, name: sr.name, color: '#64748b', icon: '⚑' });
     return out.sort((a, b) => b.t - a.t).slice(0, 300);
@@ -688,7 +817,9 @@ export class ChartComponent implements AfterViewInit, OnDestroy {
     this.logScale.set(!!last.log);
     if (this.canInd && Array.isArray(last.ind)) this.inds.set(this.toItems(last.ind));
     if (this.canMarker && Array.isArray(last.marks)) this.markOn.set(last.marks.filter((x: any) => Number.isInteger(x)).slice(0, 10));
-    if (last.info && isFinite(last.info.x) && isFinite(last.info.y)) this.infoPos.set({ x: last.info.x, y: last.info.y });
+    // {x:-1, y:8} was the old default (top right, under the read-out): treat it as the new default
+    if (last.info && isFinite(last.info.x) && isFinite(last.info.y) && !(last.info.x === -1 && last.info.y === 8)) this.infoPos.set({ x: last.info.x, y: last.info.y });
+    if (q.get('scan') === '1') this.readScanOverlay();
     if (this.canStrategy && /^\d{1,12}$/.test(q.get('strategy') || '')) {
       this.stratId.set(Number(q.get('strategy')));
       this.stratRun = /^\d{1,12}$/.test(q.get('run') || '') ? Number(q.get('run')) : null;
@@ -699,7 +830,10 @@ export class ChartComponent implements AfterViewInit, OnDestroy {
     this.chart = createChart(this.plotEl.nativeElement, {
       autoSize: true,
       crosshair: { mode: CrosshairMode.Normal },
-      layout: { attributionLogo: true, fontSize: 12 },
+      // The licence lets the on-chart mark go only while the notice and the link to
+      // tradingview.com sit elsewhere on a page the reader can reach: they are in this
+      // screen's footer, and the PNG export stamps them on too.
+      layout: { attributionLogo: false, fontSize: 12 },
       localization: { locale: 'en-IN', priceFormatter: (p: number) => this.price(p) },
       rightPriceScale: { mode: this.logScale() ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal, scaleMargins: { top: 0.08, bottom: 0.24 } },
       timeScale: { rightOffset: 4, timeVisible: this.intraday(), secondsVisible: false },
@@ -722,17 +856,23 @@ export class ChartComponent implements AfterViewInit, OnDestroy {
       error: () => {},
     });
     this.loadWatchlist();
+    // Prices move during the session: refresh the quotes every minute while the screen is visible.
+    this.watchTimer = setInterval(() => { if (document.visibilityState === 'visible') this.loadWatchlist(); }, 60000);
     this.loadLayouts();
     this.loadMine();
     this.loadMarkRules();
+    this.loadCm();
     this.load();
   }
 
   ngOnDestroy(): void {
     document.removeEventListener('fullscreenchange', this.fsChange);
     clearTimeout(this.indTimer);
+    clearInterval(this.watchTimer);
     window.removeEventListener('pointermove', this.dragMove);
     this.chart?.remove();
+    this.ruleWorker.stop();
+    clearTimeout(this.cmDraftTimer);
   }
 
   // ── Loading ────────────────────────────────────────────────────────────
@@ -757,6 +897,7 @@ export class ChartComponent implements AfterViewInit, OnDestroy {
       this.setLag(d.data_lag);
       this.asOf.set(d.as_of);
       this.hasMore.set(!!d.has_more);
+      this.lastPartial = !!d.last_partial;
       this.setBars(d.bars, false);
       this.chart?.timeScale().applyOptions({ timeVisible: this.intraday() });
       this.showLast(this.intraday() ? 150 : 180);
@@ -1059,6 +1200,19 @@ export class ChartComponent implements AfterViewInit, OnDestroy {
   }
 
   // ── Watchlist ──────────────────────────────────────────────────────────
+
+  fmtPrice(v: number): string { return v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+  fmtSigned(v: number | null | undefined): string { return v == null ? '' : (v > 0 ? '+' : '') + this.fmtPrice(v); }
+
+  fmtDay(d: string): string { return new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }); }
+
+  watchTitle(w: WatchItem): string {
+    if (!w.available) return 'No stored prices for this stock';
+    if (w.quote_status === 'NO_DATA') return 'No stored price yet';
+    const vol = w.volume != null ? ' · volume ' + w.volume.toLocaleString('en-IN') : '';
+    return `${w.symbol}: last ${this.fmtPrice(w.last!)} on ${w.as_of}${w.in_progress ? ' (session still open)' : ''}${vol}${w.change == null ? ' · no previous close stored' : ''}`;
+  }
 
   private loadWatchlist(): void {
     this.api.get<any>(BASE + '/watchlist').subscribe({
@@ -1694,7 +1848,7 @@ export class ChartComponent implements AfterViewInit, OnDestroy {
   private async loadMarks(): Promise<void> {
     const id = ++this.markReq;
     const bars = this.bars();
-    if (!bars.length) { this.markData.set([]); this.placeMarks(); return; }
+    if (!bars.length) { this.markData.set([]); this.cmRes.set({}); this.placeMarks(); return; }
     const win = { symbol: this.symbol(), tf: this.tf(), before: bars[bars.length - 1].t + 1, count: Math.min(bars.length, KEEP_MAX) };
     if (this.canMarker && this.markOn().length) {
       try {
@@ -1707,6 +1861,8 @@ export class ChartComponent implements AfterViewInit, OnDestroy {
         this.markMsg.set('⚠ ' + (e?.error?.message || 'The markers could not be loaded.'));
       }
     } else this.markData.set([]);
+    if (this.canMarker || this.scanOverlay()) await this.runCm(id);
+    if (id !== this.markReq) return;
     if (this.canStrategy && this.stratId()) await this.runStrategy(id);
     this.placeMarks();
   }
@@ -1796,6 +1952,18 @@ export class ChartComponent implements AfterViewInit, OnDestroy {
         put(r.id + ':' + t, t, r.style, [r.name + ': Condition met', this.fmtTime(t), ...Object.entries(vals).map(([n, v]) => n + ': ' + (v === null ? '–' : this.num(v as number)))]);
       });
     }
+    for (const m of this.cmDrawn()) {
+      const r = m.active ? this.cmRes()[m.id] : undefined;
+      if (!r || r.error) continue;
+      const ex = new Map(r.explained.map(e => [e.i, e]));
+      const st: MarkStyle = { shape: m.style.shape, position: m.style.position, color: m.style.colour, size: m.style.size, label: m.style.label };
+      for (const i of (m.style.mark === 'every' ? r.met : r.firstMet)) {
+        const b = this.bars()[i];
+        if (!b) continue;
+        const e = ex.get(i);
+        put('c' + m.id + ':' + b.t, b.t, st, [(m.id < 0 ? 'Scanner: ' : 'Condition marker: ') + m.name, this.fmtTime(b.t) + ' · Condition met', ...(e ? this.clauseLines(e) : [])]);
+      }
+    }
     const sr = this.stratRes();
     if (sr?.times) {
       const st: MarkStyle = { shape: 'flag', position: 'above', color: '#64748b', size: 'medium', label: '' };
@@ -1842,7 +2010,8 @@ export class ChartComponent implements AfterViewInit, OnDestroy {
   /** The info table can be dragged anywhere over the chart; where it was left is remembered. */
   infoGrab(e: PointerEvent): void {
     e.preventDefault();
-    const start = { x: this.infoX(), y: this.infoPos().y };
+    const box = (e.target as HTMLElement).closest('.infot') as HTMLElement | null;
+    const start = { x: this.infoX(), y: this.infoPos().y < 0 ? (box?.offsetTop ?? 8) : this.infoPos().y };
     const onMove = (ev: PointerEvent) => this.infoPos.set({
       x: Math.round(Math.max(0, Math.min(Math.max(0, this.svgW() - 120), start.x + (ev.clientX - e.clientX)))),
       y: Math.round(Math.max(0, Math.min(Math.max(0, this.svgH() - 40), start.y + (ev.clientY - e.clientY)))),
@@ -1899,6 +2068,329 @@ export class ChartComponent implements AfterViewInit, OnDestroy {
       error: e => this.alertMsg.set('⚠ ' + (e?.error?.message || 'Could not remove.')),
     });
   }
+
+
+  // ── Condition markers on the shared Strategy Builder (V126) ──────────────
+  // The rules are kept on the server (/rules/markers); the chart works them out in a Web Worker with the
+  // same engine the Scanner and alerts use, over the closed candles this screen was given.
+
+  cm = signal<any>(null);
+  cmItems = signal<Cm[]>([]);
+  cmForm = signal<CmForm | null>(null);
+  /** The rule shown in the builder; set when a rule is opened, not on every edit. */
+  cmValue = signal<any>(null);
+  cmMsg = signal<string | null>(null);
+  cmRes = signal<Record<number, RuleResult>>({});
+  cmClosed = signal(0);
+  cmNeeds = signal<{ id: string; message: string }[]>([]);
+  cmPreview = signal<string | null>(null);
+  cmSaved = signal<any>(null);
+  cmLibrary = signal<{ key: string; name: string; rule: any }[]>([]);
+  cmAlertFor = signal<number | null>(null);
+  cmAlert = { telegram: false, notify: true, timeframe: '1D' };
+  cmTexts = signal<string[]>([]);
+  cmHistory = signal<any>(null);
+  readonly cmShapes = ['arrow_up', 'arrow_down', 'triangle_up', 'triangle_down', 'circle', 'square', 'diamond', 'flag', 'cross'];
+  readonly cmColours = ['#3b82f6', '#64748b', '#0ea5e9', '#6366f1', '#14b8a6', '#a855f7', '#f59e0b', '#ec4899'];
+  private ruleWorker = new RuleWorker();
+  private cmReq = 0;
+  private cmDraftTimer: any;
+  private lastPartial = false;
+  cmActive = computed(() => this.cmItems().filter(m => m.active).length);
+  /** A scan handed over by a Scanner symbol link: drawn like a condition marker (id -1), never saved. */
+  scanOverlay = signal<{ name: string; rule: any } | null>(null);
+  cmDrawn = computed<Cm[]>(() => {
+    const so = this.scanOverlay();
+    if (!so) return this.cmItems();
+    const item: Cm = { id: -1, owner_id: 0, name: so.name, definition: so.rule, strategy_id: null, ignored_clauses: [], order: 0, active: true, shared: 'none', read_only: true, alert: null,
+      style: { shape: 'diamond', position: 'above', colour: '#f59e0b', size: 'medium', label: so.name.slice(0, 12), mark: 'start' } };
+    return [...this.cmItems(), item];
+  });
+  scanOverlayError(): string | null { return this.cmRes()[-1]?.error || null; }
+  scanOverlayCount(): number { const r = this.cmRes()[-1]; return r && !r.error ? r.firstMet.length : 0; }
+
+  /** Reads the scan a Scanner link left in this tab; old or malformed hand-overs are ignored. */
+  private readScanOverlay(): void {
+    try {
+      const v = JSON.parse(sessionStorage.getItem(CHART_SCAN_KEY) || 'null');
+      if (v && typeof v.name === 'string' && v.rule?.condition?.type === 'group' && v.rule?.baseFilter?.type === 'group' && Date.now() - Number(v.at) < 86400e3)
+        this.scanOverlay.set({ name: v.name.slice(0, 60) || 'Scan', rule: v.rule });
+    } catch { this.scanOverlay.set(null); }
+  }
+
+  dropScanOverlay(): void {
+    this.scanOverlay.set(null);
+    try { sessionStorage.removeItem(CHART_SCAN_KEY); } catch { /* nothing to remove */ }
+    const r = { ...this.cmRes() }; delete r[-1]; this.cmRes.set(r);
+    this.placeMarks();
+  }
+
+  private loadCm(): void {
+    if (!this.canMarker) return;
+    this.api.get<any>('/rules/markers').subscribe({
+      next: r => { this.cm.set(r.data); this.cmItems.set(r.data.items || []); this.loadMarks(); },
+      error: () => { this.cm.set(null); this.cmItems.set([]); },
+    });
+  }
+
+  private cmList(d: any, msg?: string): void {
+    this.cm.set(d); this.cmItems.set(d.items || []);
+    if (msg) this.cmMsg.set(msg);
+    this.loadMarks();
+  }
+
+  private cmFail(e: any, what: string): void { this.cmMsg.set('⚠ ' + (e?.error?.message || what)); }
+
+  cmCount(m: Cm): string {
+    const r = this.cmRes()[m.id];
+    if (!r || r.error) return '…';
+    const n = (m.style.mark === 'every' ? r.met : r.firstMet).length;
+    return n + ' marker' + (n === 1 ? '' : 's') + ' in the loaded candles';
+  }
+
+  cmErr(id: number): string | null { return this.cmRes()[id]?.error || null; }
+
+  cmText(def: any): string {
+    try { return ruleTools().ruleText(def, engineTf(this.tf())); } catch { return ''; }
+  }
+
+  private blankStyle(name = ''): CmStyle { return { shape: 'arrow_up', position: 'below', colour: '#3b82f6', size: 'medium', label: name.slice(0, 12), mark: 'start' }; }
+
+  async cmNew(): Promise<void> {
+    this.cmMsg.set(null); this.cmNeeds.set([]); this.cmPreview.set(null);
+    const own = !!this.cm()?.can_build;
+    this.cmForm.set({ id: null, name: '', source: own ? 'own' : 'saved', definition: null, pick: '', ignored: [], style: this.blankStyle(), active: true });
+    this.cmValue.set(null);
+    if (!own) this.cmLoadSaved();
+  }
+
+  cmEdit(m: Cm): void {
+    this.cmMsg.set(null); this.cmNeeds.set([]); this.cmPreview.set(null);
+    this.cmForm.set({ id: m.id, name: m.name, source: m.strategy_id ? 'saved' : 'own', definition: m.definition, pick: m.strategy_id ? 's:' + m.strategy_id : '',
+      ignored: [...(m.ignored_clauses || [])], style: { ...this.blankStyle(), ...m.style }, active: m.active });
+    this.cmValue.set(m.definition);
+    if (m.strategy_id) this.cmLoadSaved();
+    this.cmDraft();
+  }
+
+  cmSource(s: 'own' | 'saved'): void {
+    const f = this.cmForm();
+    if (!f) return;
+    this.cmForm.set({ ...f, source: s, pick: s === 'own' ? '' : f.pick });
+    if (s === 'saved') this.cmLoadSaved(); else this.cmValue.set(f.definition);
+  }
+
+  private cmLoadSaved(): void {
+    this.api.get<any>('/rules/strategies').subscribe({ next: r => this.cmSaved.set(r.data), error: () => this.cmSaved.set({ mine: [], shared: [] }) });
+    loadRuleModule().then(() => this.cmLibrary.set(ruleTools().library(engineTf(this.tf())))).catch(() => this.cmLibrary.set([]));
+  }
+
+  cmPick(v: string): void {
+    const f = this.cmForm();
+    if (!f) return;
+    let def: any = null, name = f.name;
+    if (v.startsWith('s:')) {
+      const id = Number(v.slice(2));
+      const s = [...(this.cmSaved()?.mine || []), ...(this.cmSaved()?.shared || [])].find((x: any) => x.id === id);
+      def = s?.definition; if (s && !name) name = s.name.slice(0, 40);
+    } else if (v.startsWith('l:')) {
+      const l = this.cmLibrary().find(x => x.key === v.slice(2));
+      def = l?.rule; if (l && !name) name = l.name.slice(0, 40);
+    }
+    this.cmForm.set({ ...f, pick: v, definition: def, name, ignored: [], style: { ...f.style, label: f.style.label || name.slice(0, 12) } });
+    this.cmDraft();
+  }
+
+  cmRuleChanged(rule: any): void {
+    const f = this.cmForm();
+    if (!f) return;
+    f.definition = rule;
+    clearTimeout(this.cmDraftTimer);
+    this.cmDraftTimer = setTimeout(() => this.cmDraft(), 350);
+  }
+
+  /** Live preview: the draft rule on this chart's closed candles, and any clause the chart cannot calculate. */
+  private async cmDraft(): Promise<void> {
+    const f = this.cmForm();
+    if (!f?.definition) { this.cmPreview.set(null); this.cmNeeds.set([]); return; }
+    try { await loadRuleModule(); } catch { return; }
+    const tf = engineTf(this.tf());
+    const problems = ruleTools().checkRule(ruleTools().withoutClauses(f.definition, f.ignored), tf, { maxClauses: this.cm()?.limits?.max_clauses ?? 10 });
+    const needs = problems.filter((p: any) => p.level === 'error' && p.clauseId && /cannot calculate/.test(p.message));
+    this.cmNeeds.set(needs.map((p: any) => ({ id: p.clauseId, message: p.message })));
+    const blocking = problems.find((p: any) => p.level === 'error' && !needs.includes(p));
+    if (blocking) { this.cmPreview.set('⚠ ' + blocking.message); return; }
+    if (needs.length) { this.cmPreview.set(null); return; }
+    const bars = this.bars();
+    if (!bars.length) { this.cmPreview.set('no candles loaded.'); return; }
+    const rep = await this.ruleWorker.run([{ key: 'draft', rule: ruleTools().withoutClauses(f.definition, f.ignored) }], this.flatCandles(), tf, this.lastPartial,
+      { maxClauses: this.cm()?.limits?.max_clauses ?? 10 }, { draft: [] });
+    const r = rep.results?.[0];
+    if (rep.error || r?.error) { this.cmPreview.set('⚠ ' + (rep.error || r?.error)); return; }
+    const closed = rep.closed ?? 0;
+    const lastMet = r!.met.includes(closed - 1);
+    this.cmPreview.set(`${r!.firstMet.length} time${r!.firstMet.length === 1 ? '' : 's'} the condition became met in ${closed} closed candles; `
+      + `latest closed candle: ${lastMet ? '✓ Condition met' : '○ Condition not met'}.`);
+  }
+
+  cmIgnore(): void {
+    const f = this.cmForm();
+    if (!f) return;
+    this.cmForm.set({ ...f, ignored: [...new Set([...f.ignored, ...this.cmNeeds().map(n => n.id)])] });
+    this.cmNeeds.set([]);
+    this.cmDraft();
+  }
+
+  cmCancel(): void { this.cmForm.set(null); this.cmNeeds.set([]); this.cmPreview.set(null); }
+
+  private cmBody(f: CmForm): any | null {
+    const name = f.name.trim();
+    if (!name) { this.cmMsg.set('⚠ Give the rule a name.'); return null; }
+    if (!wordAllowed(name) || !wordAllowed(f.style.label)) { this.cmMsg.set('⚠ ' + WORD_MESSAGE); return null; }
+    if (!f.definition) { this.cmMsg.set('⚠ ' + (f.source === 'saved' ? 'Pick a strategy.' : 'Add at least one clause.')); return null; }
+    if (this.cmNeeds().length) { this.cmMsg.set('⚠ Choose Ignore or Cancel for the clauses the chart cannot calculate.'); return null; }
+    const body: any = { name, style: { ...f.style, label: f.style.label.trim() }, ignored_clauses: f.ignored, active: f.active };
+    if (f.source === 'saved' && f.pick.startsWith('s:')) body.strategy_id = Number(f.pick.slice(2));
+    else body.definition = f.definition;
+    return body;
+  }
+
+  cmSave(): void {
+    const f = this.cmForm();
+    if (!f) return;
+    const body = this.cmBody(f);
+    if (!body) return;
+    const req = f.id ? this.api.put<any>(`/rules/markers/${f.id}`, body) : this.api.post<any>('/rules/markers', body);
+    req.subscribe({
+      next: r => { this.cmForm.set(null); this.cmPreview.set(null); this.cmList(r.data.list, `✓ "${body.name}" saved.`); },
+      error: e => this.cmFail(e, 'The rule could not be saved.'),
+    });
+  }
+
+  cmSaveStrategy(): void {
+    const f = this.cmForm();
+    if (!f?.definition) return;
+    const name = f.name.trim();
+    if (!name) { this.cmMsg.set('⚠ Give the rule a name first.'); return; }
+    if (!wordAllowed(name)) { this.cmMsg.set('⚠ ' + WORD_MESSAGE); return; }
+    this.api.post<any>('/rules/strategies', { name, description: '', definition: f.definition }).subscribe({
+      next: r => { this.cmSaved.set(r.data.list); this.cmMsg.set(`✓ Saved as the strategy "${name}". It is in My scans for the Scanner and alerts too.`); },
+      error: e => this.cmFail(e, 'The strategy could not be saved.'),
+    });
+  }
+
+  cmToggle(m: Cm): void {
+    this.api.put<any>(`/rules/markers/${m.id}`, { active: !m.active }).subscribe({
+      next: r => this.cmList(r.data.list), error: e => { this.cmFail(e, 'Could not change it.'); this.loadCm(); },
+    });
+  }
+
+  cmMove(i: number, by: number): void {
+    const ids = this.cmItems().map(m => m.id);
+    const j = i + by;
+    if (j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    this.api.put<any>('/rules/markers/order', { ids }).subscribe({ next: r => this.cmList(r.data.list), error: e => this.cmFail(e, 'Could not move it.') });
+  }
+
+  cmCopy(m: Cm): void {
+    this.api.post<any>(`/rules/markers/${m.id}/copy`, {}).subscribe({
+      next: r => this.cmList(r.data.list, `✓ Copied "${m.name}". The copy is switched off until you turn it on.`), error: e => this.cmFail(e, 'Could not copy.'),
+    });
+  }
+
+  cmDelete(m: Cm): void {
+    if (!confirm(`Delete the marker rule "${m.name}"? Its alert is removed too. This cannot be undone.`)) return;
+    this.api.delete<any>(`/rules/markers/${m.id}`).subscribe({ next: r => this.cmList(r.data.list, `✓ "${m.name}" deleted.`), error: e => this.cmFail(e, 'Could not delete.') });
+  }
+
+  cmShare(m: Cm, shared: string): void {
+    this.api.put<any>(`/rules/markers/${m.id}/share`, { shared }).subscribe({ next: r => this.cmList(r.data.list, '✓ Sharing changed.'), error: e => { this.cmFail(e, 'Could not share.'); this.loadCm(); } });
+  }
+
+  cmAlertOpen(m: Cm): void {
+    if (this.cmAlertFor() === m.id) { this.cmAlertFor.set(null); return; }
+    const tf = ['15m', '1H', '1D', '1W'].includes(this.tf()) ? this.tf() : '1D';
+    this.cmAlert = m.alert ? { telegram: !!m.alert.telegram, notify: !!m.alert.notify, timeframe: m.alert.timeframe } : { telegram: false, notify: true, timeframe: tf };
+    this.cmTexts.set([]); this.cmHistory.set(null);
+    this.cmAlertFor.set(m.id);
+  }
+
+  cmAlertSave(m: Cm): void {
+    this.api.put<any>(`/rules/markers/${m.id}/alert`, this.cmAlert).subscribe({
+      next: r => this.cmList(r.data.list, this.cmAlert.telegram || this.cmAlert.notify ? `✓ Alert on for "${m.name}" on ${this.cmAlert.timeframe} candles.` : `✓ Alert off for "${m.name}".`),
+      error: e => this.cmFail(e, 'The alert could not be saved.'),
+    });
+  }
+
+  cmAlertPreview(m: Cm): void {
+    this.cmTexts.set([]);
+    this.api.get<any>(`/rules/markers/${m.id}/alert/preview`).subscribe({
+      next: r => {
+        const d = r.data;
+        this.cmTexts.set(d.texts || []);
+        this.cmMsg.set(d.texts?.length ? `Preview${d.telegram ? ' for ' + d.channel : ''}${d.demo ? ' (demo mode)' : ''}. Nothing has been sent.`
+          : `No stock on your watchlist met the condition newly on its latest closed candle${d.already_sent ? ' (' + d.already_sent + ' already sent)' : ''}. Checked ${d.checked}.`);
+      },
+      error: e => this.cmFail(e, 'No preview.'),
+    });
+  }
+
+  cmAlertCheck(m: Cm): void {
+    this.api.post<any>(`/rules/markers/${m.id}/alert/check`, {}).subscribe({
+      next: r => { this.cmMsg.set('✓ ' + (r.data.message || (r.data.posted + ' stock(s) reported: ' + r.data.status))); this.cmAlertHistory(m); },
+      error: e => this.cmFail(e, 'Could not check.'),
+    });
+  }
+
+  cmAlertHistory(m: Cm): void {
+    this.api.get<any>(`/rules/markers/${m.id}/alerts`).subscribe({ next: r => this.cmHistory.set(r.data), error: e => this.cmFail(e, 'No history.') });
+  }
+
+  /** Bars as the worker takes them: [t ms, o, h, l, c, v, ...], the IST wall clock written as UTC. */
+  private flatCandles(): number[] {
+    const out: number[] = [];
+    for (const b of this.bars()) out.push(b.t * 1000, b.o, b.h, b.l, b.c, b.v);
+    return out;
+  }
+
+  /** Runs the active condition markers in the worker; explanations for the marked candles (hover) and the latest closed one (info table). */
+  private async runCm(reqId: number): Promise<void> {
+    const on = this.cmDrawn().filter(m => m.active);
+    if (!on.length || !this.bars().length) { this.cmRes.set({}); return; }
+    try { await loadRuleModule(); } catch { this.cmMsg.set('⚠ The rule engine could not be loaded.'); return; }
+    const tf = engineTf(this.tf());
+    const id = ++this.cmReq;
+    const rules = on.map(m => ({ key: String(m.id), rule: ruleTools().withoutClauses(m.definition, m.ignored_clauses || []) }));
+    // The Scanner's scan was checked against this login's limits when it ran; the chart only draws it.
+    const limits = { maxClauses: this.scanOverlay() ? 40 : (this.cm()?.limits?.max_clauses ?? 10) };
+    // First pass: where each rule is met. Second pass: explain only the candles that get a marker (at most 300 each).
+    const first = await this.ruleWorker.run(rules, this.flatCandles(), tf, this.lastPartial, limits);
+    if (id !== this.cmReq || reqId !== this.markReq) return;
+    if (first.error) { this.cmMsg.set('⚠ ' + first.error); this.cmRes.set({}); return; }
+    const closed = first.closed ?? 0;
+    const explainAt: Record<string, number[]> = {};
+    for (const r of first.results || []) {
+      const m = on.find(x => String(x.id) === r.key)!;
+      const idx = (m.style.mark === 'every' ? r.met : r.firstMet).slice(-300);
+      explainAt[r.key] = [...idx, closed - 1];
+    }
+    const second = await this.ruleWorker.run(rules, this.flatCandles(), tf, this.lastPartial, limits, explainAt);
+    if (id !== this.cmReq || reqId !== this.markReq) return;
+    const res: Record<number, RuleResult> = {};
+    for (const r of second.results || []) res[Number(r.key)] = r;
+    this.cmClosed.set(closed);
+    this.cmRes.set(res);
+  }
+
+  /** Hover lines: each clause with ✓ or ✗ and its exact values. */
+  private clauseLines(e: RuleResult['explained'][number]): string[] {
+    return e.clauses.map(c => (c.met ? '✓ ' : '✗ ') + (c.base ? 'Base Filter: ' : '') + c.text
+      + (Object.keys(c.values).length ? ' (' + Object.entries(c.values).map(([k, v]) => k + ' ' + (v === null ? '–' : this.num(v))).join(', ') + ')' : ''));
+  }
+
+  private cmLegend = computed(() => this.cmItems().filter(m => m.active).map(m => ({ id: m.id, name: m.name, colour: m.style.colour, icon: this.shapeIcon(m.style.shape) })));
+  cmLegendItems(): { id: number; name: string; colour: string; icon: string }[] { return this.cmLegend(); }
 
   price(p: number): string { return p.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 

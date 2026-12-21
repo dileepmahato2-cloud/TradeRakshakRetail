@@ -173,7 +173,7 @@ export function formulaCheck(text: string): { ok: boolean; error?: string; text?
     } @else if (op?.kind === 'formula') {
       <input class="input" style="width:100%;font-family:ui-monospace,monospace" [ngModel]="op.formula" (ngModelChange)="op.formula = $event; changed.emit()" maxlength="300" [attr.aria-label]="label + ' maths'" placeholder="(Close - EMA(20)) / ATR(14)">
       @if (check(); as r) {
-        @if (r.ok) { <div class="lbl mt-1">✓ Reads as {{ r.text }}</div> } @else { <div class="lbl mt-1" style="color:var(--warning-text,#b45309)">⚠ {{ r.error }}</div> }
+        @if (r.ok) { <div class="lbl mt-1">✓ Reads as {{ r.text }}</div> } @else { <div class="lbl mt-1" style="color:var(--warning-text,var(--tx-b45309, #b45309))">⚠ {{ r.error }}</div> }
       }
       <details class="mt-1"><summary class="lbl" style="cursor:pointer">Functions and how to name indicators</summary>
         <div class="lbl">Indicators by code with their numbers: Close, EMA(20), RSI(14), AVG_VOLUME(20), MACD(12,26,9).average. Use + - * / and brackets.</div>
@@ -273,14 +273,11 @@ export class OperandEditorComponent {
     .sent{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
     .chip{min-height:34px;border-radius:8px;padding:3px 9px;font-size:13.5px;border:1px solid;background:none;cursor:pointer;text-align:left}
     .chip small{font-size:10px;opacity:.75;margin-right:4px;text-transform:uppercase;letter-spacing:.03em}
-    .c-tf{border-color:#0e7490;color:#0e7490;background:rgba(14,116,144,.08)}
+    .c-tf{border-color:var(--bd-155e75, #155e75);color:var(--tx-67e8f9, #67e8f9);background:rgba(14,116,144,.08)}
     .c-ind{border-color:var(--border-strong);color:var(--text);background:var(--surface-raised);font-weight:600}
-    .c-op{border-color:#7c3aed;color:#7c3aed;background:rgba(124,58,237,.08);font-weight:600}
-    .c-val{border-color:#b45309;color:#b45309;background:rgba(180,83,9,.08);font-weight:700}
-    :host-context([data-theme=dark]) .c-tf{color:#67e8f9;border-color:#155e75}
-    :host-context([data-theme=dark]) .c-op{color:#c4b5fd;border-color:#5b21b6}
-    :host-context([data-theme=dark]) .c-val{color:#fcd34d;border-color:#92400e}
-    .prob{font-size:12px;color:var(--warning-text,#b45309);margin:2px 0 0 2px}
+    .c-op{border-color:var(--bd-5b21b6, #5b21b6);color:var(--tx-c4b5fd, #c4b5fd);background:rgba(124,58,237,.08);font-weight:600}
+    .c-val{border-color:var(--bd-92400e, #92400e);color:var(--tx-fcd34d, #fcd34d);background:rgba(180,83,9,.08);font-weight:700}
+    .prob{font-size:12px;color:var(--warning-text,var(--tx-b45309, #b45309));margin:2px 0 0 2px}
     .editor{border:1px solid var(--border-strong);border-radius:10px;padding:10px;margin:6px 0;background:var(--surface)}
     .editor .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
     .lbl{font-size:12px;color:var(--text-muted);display:block;margin-bottom:2px}

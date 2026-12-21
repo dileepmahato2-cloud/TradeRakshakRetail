@@ -17,13 +17,13 @@ import { ApiService } from '../../core/services/api.service';
     .row:last-child{border-bottom:0}
     .row.unread{background:rgb(37 99 235 / .06)}
     .dot{flex:0 0 auto;margin-top:3px;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;border:1px solid var(--border);white-space:nowrap}
-    .dot.new{background:#2563EB;color:#fff;border-color:#2563EB}
+    .dot.new{background:var(--bg-2563eb, #2563EB);color:#fff;border-color:var(--bd-2563eb, #2563EB)}
     .body{flex:1;min-width:0}
     .subject{font-weight:600;font-size:14px}
     .msg{font-size:13px;margin-top:2px;overflow-wrap:anywhere}
     .when{font-size:12px;white-space:nowrap}
     .tabs{display:flex;gap:6px;flex-wrap:wrap}
-    .tabs button[aria-selected=true]{background:var(--accent,#2563EB);color:#fff;border-color:transparent}
+    .tabs button[aria-selected=true]{background:var(--accent,var(--bg-2563eb, #2563EB));color:#fff;border-color:transparent}
     .cat{font-size:11px;padding:1px 6px;border-radius:6px;border:1px solid var(--border);margin-left:6px;font-weight:500}
     .scroll{overflow-x:auto}
     .scroll table{min-width:860px;width:100%;font-size:13px}

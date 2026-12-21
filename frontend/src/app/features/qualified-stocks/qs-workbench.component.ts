@@ -64,12 +64,12 @@ const BASE = '/qualified-stocks/workbench';
     .slist{display:flex;flex-direction:column;gap:6px;max-height:420px;overflow:auto}
     .sitem{border:1px solid var(--border);border-radius:8px;padding:8px 10px;background:var(--surface-raised)}
     .sitem.on{border-color:var(--primary)}
-    .tg{background:#e8f1fb;color:#10202f;border-radius:12px;padding:10px 12px;white-space:pre-wrap;font-size:13px;line-height:1.45;max-width:440px;
+    .tg{background:var(--bg-e8f1fb, #e8f1fb);color:var(--tx-10202f, #10202f);border-radius:12px;padding:10px 12px;white-space:pre-wrap;font-size:13px;line-height:1.45;max-width:440px;
         font-family:system-ui,-apple-system,'Segoe UI',sans-serif;box-shadow:0 1px 2px rgba(0,0,0,.2)}
-    .tgwrap{background:#9bb7cf;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px;align-items:flex-start;max-height:420px;overflow:auto}
+    .tgwrap{background:var(--bg-9bb7cf, #9bb7cf);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px;align-items:flex-start;max-height:420px;overflow:auto}
     .layout{display:grid;grid-template-columns:260px minmax(0,1fr);gap:14px}
     @media (max-width: 900px){ .layout{grid-template-columns:1fr} }
-    .ok{color:var(--success-text)}.bad{color:var(--danger)}.warn{color:var(--warning-text,#b7791f)}
+    .ok{color:var(--success-text)}.bad{color:var(--danger)}.warn{color:var(--warning-text,var(--tx-b7791f, #b7791f))}
     .colmenu{position:relative;display:inline-block}
     .colpick{position:absolute;z-index:20;right:0;top:110%;background:var(--surface);border:1px solid var(--border-strong);border-radius:8px;padding:8px;
              max-height:280px;overflow:auto;min-width:200px;box-shadow:0 6px 18px rgba(0,0,0,.25)}

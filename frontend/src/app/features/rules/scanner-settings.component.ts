@@ -41,7 +41,7 @@ interface LimitRow {
     .tbl .n{text-align:right;font-variant-numeric:tabular-nums}
     .tbl input[type=number]{width:76px}
     .ok{color:var(--success-text,var(--success))}
-    .warn{color:var(--warning-text,#b45309)}
+    .warn{color:var(--warning-text,var(--tx-b45309, #b45309))}
     .err{color:var(--danger-text,var(--danger))}
     .card{border:1px solid var(--border);border-radius:10px;padding:10px;background:var(--surface)}
     .tabs button{min-height:36px;border:1px solid var(--border);border-radius:8px;padding:4px 12px;background:var(--surface);color:var(--text-2);font-size:13px}

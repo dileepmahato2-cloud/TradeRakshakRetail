@@ -39,7 +39,7 @@ import { CHIP_CSS, PRIORITY_LABEL, STATUS_LABEL, priorityTone, statusTone, timeL
   </div>
 
   @for (i of incidents(); track i.id) {
-    <div class="tcard p-3 flex flex-wrap gap-2 items-center" role="status" style="border-left:4px solid #D97706">
+    <div class="tcard p-3 flex flex-wrap gap-2 items-center" role="status" style="border-left:4px solid var(--bd-d97706, #D97706)">
       <span class="font-semibold">⚠ Known problem: {{ i.title }}</span>
       <span class="text-sm">{{ i.message }}</span>
       <span class="text-xs muted">{{ i.module ? i.module + ' · ' : '' }}since {{ i.created_at | date:'d MMM, HH:mm' }}{{ i.ticket_ref ? ' · ' + i.ticket_ref : '' }} · {{ i.followers }} affected</span>

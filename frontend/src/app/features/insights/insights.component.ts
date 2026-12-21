@@ -41,9 +41,9 @@ interface Panel { kind: 'list' | 'user' | 'thread' | 'demo'; crumbs: string[]; k
     th button{background:none;border:0;padding:0;font:inherit;font-weight:600;color:inherit;cursor:pointer}
     tbody tr.click{cursor:pointer}
     tbody tr.click:hover{background:rgb(37 99 235 / .07)}
-    .seg{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text-muted,#94a3b8);margin:14px 0 6px}
+    .seg{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text-muted,var(--tx-94a3b8, #94a3b8));margin:14px 0 6px}
     .panel-bg{position:fixed;inset:0;background:rgb(0 0 0 / .35);z-index:60}
-    .panel{position:fixed;top:0;right:0;bottom:0;width:min(1100px,100vw);z-index:61;overflow-y:auto;background:var(--surface,#0f172a);border-left:1px solid var(--border);padding:16px}
+    .panel{position:fixed;top:0;right:0;bottom:0;width:min(1100px,100vw);z-index:61;overflow-y:auto;background:var(--surface,var(--bg-0f172a, #0f172a));border-left:1px solid var(--border);padding:16px}
     .crumbs{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:13px}
     .heat{display:grid;grid-template-columns:42px repeat(24,minmax(22px,1fr));gap:2px;font-size:10px;min-width:640px}
     .heat button{border:1px solid var(--border);border-radius:3px;padding:3px 0;font-size:10px;cursor:pointer;color:inherit}
@@ -52,7 +52,7 @@ interface Panel { kind: 'list' | 'user' | 'thread' | 'demo'; crumbs: string[]; k
     .bars button:hover,.bars button:focus-visible{opacity:1}
     .msg{border:1px solid var(--border);border-radius:8px;padding:8px 10px}
     .msg.note{border-style:dashed}
-    .err{color:#DC2626}
+    .err{color:var(--tx-dc2626, #DC2626)}
     .chart text{font-size:10px;fill:currentColor;opacity:.7}
     .chart circle{cursor:pointer}
   `],

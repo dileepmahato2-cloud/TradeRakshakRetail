@@ -27,7 +27,7 @@ interface Row {
     .field{display:block;font-size:12px;color:var(--text-muted);margin-bottom:4px}
     .chips{display:flex;flex-wrap:wrap;gap:6px}
     .chips button{font-size:12px;padding:4px 10px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text)}
-    .chips button[aria-pressed=true]{border-color:var(--gold, #c9a227);font-weight:700}
+    .chips button[aria-pressed=true]{border-color:var(--gold, var(--bd-c9a227, #c9a227));font-weight:700}
     .dialog{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:60;padding:12px}
     .dialog > div{background:var(--surface);border:1px solid var(--border-strong);border-radius:12px;max-width:560px;width:100%;max-height:90vh;overflow:auto}
     .muted{color:var(--text-muted)}

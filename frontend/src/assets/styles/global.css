@@ -162,7 +162,7 @@
   --shadow-card: none;
   --primary-glow: none;
 }
-:root[data-theme="light"] .nav-link.active { color: #fff; }
+:root[data-theme="light"] .nav-link.active { color: var(--tx-ffffff, #fff); }
 :root[data-theme="light"] .text-gold { color: var(--tx-a86c00, #a86c00); }
 :root[data-theme="light"] .btn-green { background: linear-gradient(180deg, var(--bg-16a34a, #16a34a) 0%, var(--bg-15803d, #15803d) 100%); }
 :root[data-theme="light"] .app-sidebar { background: var(--bg-deep); box-shadow: none; }
@@ -355,7 +355,7 @@
   .nav-child { min-height: 32px; font-size: .8125rem; }
   .nav-parent-on { color: var(--text); }
   .nav-link .nav-ico { width: 1rem; height: 1rem; flex-shrink: 0; opacity: .8; }
-  .nav-link.active .nav-ico { opacity: 1; color: #fff; }
+  .nav-link.active .nav-ico { opacity: 1; color: var(--tx-ffffff, #fff); }
   .nav-group { padding: .875rem .625rem .375rem; font-size: .6875rem; font-weight: 600;
     letter-spacing: .06em; text-transform: uppercase; color: var(--text-faint); }
 

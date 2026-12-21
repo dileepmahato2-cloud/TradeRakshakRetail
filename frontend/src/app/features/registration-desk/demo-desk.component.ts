@@ -23,7 +23,7 @@ import { ApiService } from '../../core/services/api.service';
     th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--border)}
     tbody tr{cursor:pointer}
     tbody tr:hover,tbody tr.sel{background:rgb(37 99 235 / .07)}
-    .err{color:#DC2626}
+    .err{color:var(--tx-dc2626, #DC2626)}
   `],
   template: `
 <div class="p-4 sm:p-6 space-y-4">

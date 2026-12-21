@@ -20,10 +20,10 @@ type Step = 'kind' | 'details' | 'verify' | 'password' | 'done';
     .kind{display:block;border:1px solid var(--border-strong);border-radius:10px;padding:12px 14px;background:var(--surface-raised);cursor:pointer}
     .kind.on{border-color:var(--primary);background:var(--primary-soft)}
     .kind:focus-within{outline:2px solid var(--primary);outline-offset:2px}
-    .ferr{color:var(--danger,#f87171);font-size:12px;margin-top:4px}
+    .ferr{color:var(--danger,var(--tx-f87171, #f87171));font-size:12px;margin-top:4px}
     .bar{height:6px;border-radius:4px;background:var(--border-strong);overflow:hidden}
     .bar>span{display:block;height:100%;transition:width .2s}
-    .demo-note{border:1px dashed var(--warning,#f59e0b);border-radius:8px;padding:8px 10px;font-size:12px}
+    .demo-note{border:1px dashed var(--warning,var(--bd-f59e0b, #f59e0b));border-radius:8px;padding:8px 10px;font-size:12px}
     .steps{display:flex;gap:6px;margin-bottom:18px}
     .steps span{flex:1;height:4px;border-radius:3px;background:var(--border-strong)}
     .steps span.on{background:var(--primary)}
@@ -276,7 +276,7 @@ export class RegisterComponent implements OnDestroy {
 
   stepIndex() { return this.stepList.indexOf(this.step()); }
   strengthOf() { return strength(this.password); }
-  barColour() { return ['#ef4444', '#ef4444', '#f59e0b', '#22c55e', '#16a34a'][this.strengthOf().score]; }
+  barColour() { return ['var(--bg-ef4444, #ef4444)', 'var(--bg-ef4444, #ef4444)', 'var(--bg-f59e0b, #f59e0b)', 'var(--bg-22c55e, #22c55e)', 'var(--bg-16a34a, #16a34a)'][this.strengthOf().score]; }
 
   go(s: Step) { this.error.set(''); this.info.set(''); this.step.set(s); }
 

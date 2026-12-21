@@ -20,9 +20,9 @@ import { ApiService } from '../../core/services/api.service';
     @media (max-width:640px){.grid2,.grid3{grid-template-columns:1fr}}
     label.f{display:block;font-size:13px}
     label.f input,label.f select,label.f textarea{width:100%;margin-top:3px}
-    .err{color:#DC2626}
+    .err{color:var(--tx-dc2626, #DC2626)}
     .pill{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;border:1px solid var(--border)}
-    .pill.pub{background:#0F766E;color:#fff;border-color:#0F766E}
+    .pill.pub{background:var(--bg-0f766e, #0F766E);color:#fff;border-color:var(--bd-0f766e, #0F766E)}
   `],
   template: `
 <div class="p-4 sm:p-6 space-y-4">

@@ -17,7 +17,7 @@ import { ApiService } from '../../core/services/api.service';
     .tw{overflow-x:auto}
     table{width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap}
     th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--border)}
-    .err{color:#DC2626}
+    .err{color:var(--tx-dc2626, #DC2626)}
   `],
   template: `
 <div class="p-4 sm:p-6 space-y-4">

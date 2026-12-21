@@ -17,7 +17,7 @@ function localDay(): string { const d = new Date(); d.setMinutes(d.getMinutes() 
     .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
     @media (max-width:640px){.grid3{grid-template-columns:1fr}}
     label.f{display:block;font-size:13px} label.f input,label.f select{width:100%;margin-top:3px}
-    .err{color:#DC2626} .void{text-decoration:line-through;opacity:.7}
+    .err{color:var(--tx-dc2626, #DC2626)} .void{text-decoration:line-through;opacity:.7}
     .rc{max-width:560px;margin:0 auto;padding:28px;border:1px solid var(--border-strong)}
     @media print { .no-print{display:none !important} }
   `],

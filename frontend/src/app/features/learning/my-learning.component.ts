@@ -21,14 +21,14 @@ import { environment } from '../../../environments/environment';
     .les{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--border)}
     .les:last-child{border-bottom:0}
     .done{font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap;border:1px solid var(--border)}
-    .done.y{background:#0F766E;color:#fff;border-color:#0F766E}
-    .err{color:#DC2626}.okc{color:#0F766E}
+    .done.y{background:var(--bg-0f766e, #0F766E);color:#fff;border-color:var(--bd-0f766e, #0F766E)}
+    .err{color:var(--tx-dc2626, #DC2626)}.okc{color:var(--tx-0f766e, #0F766E)}
     .timer{font-variant-numeric:tabular-nums;font-weight:700}
     .q{padding:12px 0;border-bottom:1px solid var(--border)}
     .tw{overflow-x:auto} table{width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap}
     th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--border)}
     .cert{max-width:760px;margin:0 auto;padding:40px 32px;text-align:center;border:3px double var(--border-strong)}
-    @media print { .no-print{display:none !important} .cert{border-color:#000} }
+    @media print { .no-print{display:none !important} .cert{border-color:var(--bd-000000, #000)} }
   `],
   template: `
 <div class="p-4 sm:p-6 space-y-5">

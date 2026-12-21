@@ -27,7 +27,7 @@ interface Conn { id: number; broker: string; broker_name: string; adapter: boole
     .muted{color:var(--text-muted)}
     .pick{display:flex;flex-wrap:wrap;gap:8px}
     .pick button{padding:8px 14px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-weight:600;font-size:13px}
-    .pick button[aria-pressed=true]{border-color:var(--gold, #c9a227);box-shadow:inset 0 -3px 0 var(--gold, #c9a227)}
+    .pick button[aria-pressed=true]{border-color:var(--gold, var(--bd-c9a227, #c9a227));box-shadow:inset 0 -3px 0 var(--gold, #c9a227)}
     .dialog{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:60;padding:12px}
     .dialog > div{background:var(--surface);border:1px solid var(--border-strong);border-radius:12px;max-width:520px;width:100%;max-height:90vh;overflow:auto}
   `],

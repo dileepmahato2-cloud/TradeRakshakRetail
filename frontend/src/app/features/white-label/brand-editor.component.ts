@@ -23,7 +23,7 @@ import { BrandService } from '../../core/services/brand.service';
     .row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
     @media (max-width:520px){.row2{grid-template-columns:minmax(0,1fr)}}
     .sw{width:42px;height:34px;padding:0;border:1px solid var(--border);border-radius:8px;background:none}
-    .err{color:#DC2626}.ok{color:#0F766E}
+    .err{color:var(--tx-dc2626, #DC2626)}.ok{color:var(--tx-0f766e, #0F766E)}
     .pv{border:1px solid var(--border);border-radius:14px;overflow:hidden;background:var(--surface)}
     .pv-top{display:flex;align-items:center;gap:10px;padding:10px 12px;font-weight:700}
     .pv-body{display:grid;grid-template-columns:150px 1fr;min-height:260px}
@@ -33,7 +33,7 @@ import { BrandService } from '../../core/services/brand.service';
     .pv-nav .on{font-weight:700}
     .pv-main{padding:14px;font-size:13px}
     .chip{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:999px}
-    .up{background:#14B8A6;color:#04201d}.down{background:#DC2626;color:#fff}.warn{background:#F59E0B;color:#1f1300}
+    .up{background:var(--bg-14b8a6, #14B8A6);color:#04201d}.down{background:var(--bg-dc2626, #DC2626);color:#fff}.warn{background:var(--bg-f59e0b, #F59E0B);color:#1f1300}
     .tw{overflow-x:auto} table{width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap}
     th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--border)}
     code{font-size:12px;word-break:break-all}
@@ -245,11 +245,11 @@ export class BrandEditorComponent implements OnChanges {
   studentMenu() { return (this.d()?.menu || []).filter((m: any) => !this.hidden(m.route)).slice(0, 6); }
   /** The same rule as the server's contrast guard, for the preview only. */
   ink(hex: string): string {
-    if (!/^#[0-9a-fA-F]{6}$/.test(hex || '')) return '#FFFFFF';
+    if (!/^#[0-9a-fA-F]{6}$/.test(hex || '')) return 'var(--tx-ffffff, #FFFFFF)';
     const ch = (i: number) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
     const l = 0.2126 * ch(1) + 0.7152 * ch(3) + 0.0722 * ch(5);
     const white = 1.05 / (l + 0.05), dark = (l + 0.05) / (0.0129 + 0.05);
-    return white >= dark ? '#FFFFFF' : '#0F172A';
+    return white >= dark ? 'var(--tx-ffffff, #FFFFFF)' : 'var(--tx-0f172a, #0F172A)';
   }
   save() {
     this.busy.set(true);

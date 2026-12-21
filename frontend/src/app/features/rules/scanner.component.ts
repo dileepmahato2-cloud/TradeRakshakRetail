@@ -52,7 +52,7 @@ const OPT_COLS: Array<{ key: OptCol; label: string }> = [
     .title input{font-size:16px;font-weight:700;background:transparent;border:1px solid transparent;border-radius:8px;padding:4px 6px;color:var(--text);min-width:0;flex:1 1 220px}
     .title input:hover,.title input:focus{border-color:var(--border-strong)}
     .star{min-width:36px;min-height:36px;border:0;background:none;font-size:20px;color:var(--text-muted)}
-    .star.on{color:#f59e0b}
+    .star.on{color:var(--tx-f59e0b, #f59e0b)}
     .links a,.links button{font-size:12.5px;border:1px solid var(--border);border-radius:999px;padding:4px 10px;color:var(--text-2);background:var(--surface);min-height:32px}
     .note{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--text-2);border:1px solid var(--border);border-radius:10px;padding:7px 10px;background:var(--surface)}
     .tag{border:1px solid var(--border-strong);border-radius:5px;padding:0 6px}
@@ -71,11 +71,11 @@ const OPT_COLS: Array<{ key: OptCol; label: string }> = [
     .tbl .s2{position:sticky;left:44px;z-index:1;box-shadow:1px 0 0 var(--border)}
     .tbl th.s1,.tbl th.s2{z-index:3}
     .sym{font-weight:700;color:var(--primary);background:none;border:0;padding:0;min-height:28px}
-    .up{color:var(--success-text,#15803d);background:var(--success-soft,rgba(22,163,74,.1)) !important}
-    .down{color:var(--danger-text,#b91c1c);background:var(--danger-soft,rgba(220,38,38,.1)) !important}
+    .up{color:var(--success-text,var(--tx-15803d, #15803d));background:var(--success-soft,rgba(22,163,74,.1)) !important}
+    .down{color:var(--danger-text,var(--tx-b91c1c, #b91c1c));background:var(--danger-soft,rgba(220,38,38,.1)) !important}
     .why td{white-space:normal;background:var(--surface-sunken,var(--surface))}
     .whybox{position:sticky;left:9px;display:block;max-width:680px;white-space:normal}
-    .met{color:var(--success-text,#15803d);font-weight:600}
+    .met{color:var(--success-text,var(--tx-15803d, #15803d));font-weight:600}
     .notmet{color:var(--text-muted)}
     .skel{height:14px;border-radius:4px;background:linear-gradient(90deg,var(--surface-raised),var(--surface-hover),var(--surface-raised));background-size:200% 100%;animation:sh 1.2s infinite}
     @keyframes sh{0%{background-position:200% 0}100%{background-position:-200% 0}}
@@ -90,7 +90,7 @@ const OPT_COLS: Array<{ key: OptCol; label: string }> = [
     .menu button:hover,.menu button:focus{background:var(--surface-hover,rgba(127,127,127,.14))}
     .menu button:disabled{opacity:.4}
     .heart{min-height:32px;border:1px solid var(--border);border-radius:999px;padding:2px 10px;background:var(--surface);color:var(--text-2);font-size:13px}
-    .heart.on{color:#e11d48;border-color:#e11d48}
+    .heart.on{color:var(--tx-e11d48, #e11d48);border-color:var(--bd-e11d48, #e11d48)}
     .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px 12px}
     .lbl{display:block;font-size:12px;color:var(--text-muted);margin-bottom:3px}
     .chipx{display:inline-block;border:1px solid var(--border);border-radius:999px;padding:1px 8px;margin:2px 4px 2px 0;font-size:12px;background:var(--surface)}

@@ -61,7 +61,7 @@ const PALETTE = ['#2563eb', '#f59e0b', '#8b5cf6', '#14b8a6', '#ec4899', '#0ea5e9
     .sm{padding:3px 6px;font-size:12.5px}
     .colorin{width:30px;height:26px;padding:0;border:1px solid var(--border-strong);border-radius:6px;background:none}
     .err{color:var(--danger);font-size:12.5px;margin-top:4px}
-    .ok{color:var(--success-text,#15803d);font-size:12.5px}
+    .ok{color:var(--success-text,var(--tx-15803d, #15803d));font-size:12.5px}
     .chip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--border-strong);border-radius:999px;padding:2px 4px 2px 9px;font-size:12.5px}
     .x{border:0;background:none;color:var(--text-muted);font-size:15px;padding:2px 6px;border-radius:5px}
     .x:hover{background:var(--surface-sunken);color:var(--text)}
@@ -70,7 +70,7 @@ const PALETTE = ['#2563eb', '#f59e0b', '#8b5cf6', '#14b8a6', '#ec4899', '#0ea5e9
     .plot{height:340px;border:1px solid var(--border);border-radius:10px;overflow:hidden}
     .tbl{width:100%;border-collapse:collapse;font-size:12.5px}
     .tbl td,.tbl th{padding:4px 6px;border-top:1px solid var(--border);text-align:left;white-space:nowrap}
-    .met{color:#2563eb;font-weight:600} .notmet{color:var(--text-muted)}
+    .met{color:var(--tx-2563eb, #2563eb);font-weight:600} .notmet{color:var(--text-muted)}
     .tblwrap{overflow-x:auto}
   `],
   template: `
@@ -215,6 +215,7 @@ const PALETTE = ['#2563eb', '#f59e0b', '#8b5cf6', '#14b8a6', '#ec4899', '#0ea5e9
           </table>
         </div>
         <div class="muted mt-2">Empty values are candles where the indicator cannot be known yet (warm-up). Only closed candles are used. For education only. Not a buy or sell call.</div>
+        <div class="muted mt-1"><a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">Charts by TradingView Lightweight Charts™</a></div>
       </div>
     </div>
   </div>
@@ -260,7 +261,8 @@ export class ChartBuilderComponent implements AfterViewInit, OnDestroy {
 
   async ngAfterViewInit(): Promise<void> {
     this.chart = createChart(this.plotEl.nativeElement, {
-      autoSize: true, layout: { attributionLogo: true, fontSize: 11 },
+      // Off only because the notice and the link now sit in this screen's footer.
+      autoSize: true, layout: { attributionLogo: false, fontSize: 11 },
       timeScale: { rightOffset: 2 }, rightPriceScale: { scaleMargins: { top: 0.08, bottom: 0.08 } },
     });
     this.applyTheme();

@@ -25,7 +25,7 @@ import { ApiService } from '../../core/services/api.service';
     .bar{display:inline-block;height:8px;border-radius:2px;vertical-align:middle;margin-left:6px}
     .muted{color:var(--text-muted)}
     .seg button{font-size:12px;padding:4px 10px;border:1px solid var(--border);border-radius:999px;background:var(--surface);color:var(--text)}
-    .seg button[aria-pressed=true]{border-color:var(--gold, #c9a227);font-weight:700}
+    .seg button[aria-pressed=true]{border-color:var(--gold, var(--bd-c9a227, #c9a227));font-weight:700}
   `],
   template: `
 <div class="p-4 sm:p-6 space-y-4">
