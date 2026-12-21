@@ -21,6 +21,7 @@ public class AccessController {
     private final UserRepository users;
     private final com.traderakshak.security.AdminScreenFiles screenFiles;
     private final com.traderakshak.security.StrategyBuilderFlag strategyBuilder;
+    private final com.traderakshak.security.DeveloperPreviewFlag devPreview;
     private final com.traderakshak.service.brand.BrandService brand;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final com.traderakshak.service.AuditLog audit;
@@ -29,7 +30,9 @@ public class AccessController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> me(@AuthenticationPrincipal User user, jakarta.servlet.http.HttpServletRequest request,
             jakarta.servlet.http.HttpServletResponse response) {
         screenFiles.pass(user, permissions.holdsAdminFunction(user), request, response);
-        return ResponseEntity.ok(ApiResponse.ok(brand.applyTo(strategyBuilder.addTo(permissions.me(user)), user)));
+        // devPreview merges into the feature map strategyBuilder put there; it must run after it.
+        return ResponseEntity.ok(ApiResponse.ok(
+            brand.applyTo(devPreview.addTo(strategyBuilder.addTo(permissions.me(user)), user), user)));
     }
 
     @GetMapping("/catalogue")

@@ -58,7 +58,35 @@ Permission column: what the server itself demands, from `endpoints.txt`.
 | `/ml-engine` | `features/ml-engine/ml-engine.component.ts` | `GET /api/ml-engine` | **no rule — no controller** | needs your decision |
 | `/communication` | `features/communication/communication.component.ts` | `GET /api/communication` | **no rule — no controller** | needs your decision |
 
-## Assigned under step 2 — four routes
+## Step 2 collides with Item 2, and Item 2 wins
+
+Four routes qualify under step 2, each calling exactly one endpoint:
+
+| Route | Key the server already demands |
+|---|---|
+| `/stocks` | `stock_upload.view` |
+| `/checklist` | `trading.view` |
+| `/strategy` | `other_tools.view` |
+| `/agents` | `other_tools.view` |
+
+**All four are stub screens** — 15 lines each, rendering `{{ data | json }}`. That was not
+visible until the keys were applied and `AdminScreenFilesTest` failed on `/checklist`.
+
+The failure was correct and worth keeping. `trading.view` is held by RETAIL and STUDENT, so
+assigning it would have opened `/checklist` to them — and `/checklist` is a raw JSON dump.
+Item 2 step 2 says plainly: *no raw JSON is ever shown to non-admin users*. Step 2 of Item 1 and
+step 2 of Item 2 pull in opposite directions here, and the stricter one must win: a correct
+permission key on a screen that should not be open yet is still a screen that should not be open.
+
+So **the four assignments were reverted**. All ten stub screens, these four included, take
+`dev.stubScreens` instead, under Item 2. The keys above stand as the record of what each route
+should ask for once its screen is really built, which is what this document is for.
+
+The one claim in step 2 that does not hold here is "this only makes the screen guard match what
+the server already enforces". For `/stocks` and `/checklist` it would also have made a stub
+visible to ordinary logins, which is a second effect and not an approved one.
+
+## Assigned under step 2 — none, for the reason above
 
 Step 2 approves a key where every endpoint the screen calls needs the **same** permission. Four
 qualify, each calling exactly one endpoint:
