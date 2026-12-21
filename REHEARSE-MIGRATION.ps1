@@ -142,24 +142,26 @@ if ($jar.LastWriteTime -lt $newestMig) {
 $libs = Join-Path $env:TEMP 'tr-rehearsal-libs'
 if (Test-Path $libs) { Remove-Item $libs -Recurse -Force }
 New-Item -ItemType Directory $libs | Out-Null
-Step "Unpacking Flyway from $($jar.Name)"
+Step "Unpacking the libraries from $($jar.Name)"
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip = [System.IO.Compression.ZipFile]::OpenRead($jar.FullName)
 try {
-    $want = 'flyway-core', 'flyway-database-postgresql', 'postgresql-', 'slf4j-api', 'logback-classic', 'logback-core', 'gson-'
+    # Everything in BOOT-INF/lib, not a hand-picked list. The first version of this picked
+    # flyway-core, its PostgreSQL module, the driver and slf4j - which COMPILED fine and then died
+    # at run time on NoClassDefFoundError: jackson/databind/ObjectMapper, because Flyway 10 loads
+    # its configuration extensions reflectively. A compile cannot catch that, and the next missing
+    # transitive dependency would not be caught either. Unpacking the lot removes the guesswork;
+    # it is a temporary folder that this script deletes when it finishes.
     foreach ($e in $zip.Entries) {
-        if ($e.FullName -like 'BOOT-INF/lib/*') {
-            foreach ($w in $want) {
-                if ($e.Name -like "$w*") {
-                    [System.IO.Compression.ZipFileExtensions]::ExtractToFile($e, (Join-Path $libs $e.Name), $true)
-                    break
-                }
-            }
+        if ($e.FullName -like 'BOOT-INF/lib/*' -and $e.Name -like '*.jar') {
+            [System.IO.Compression.ZipFileExtensions]::ExtractToFile($e, (Join-Path $libs $e.Name), $true)
         }
     }
 } finally { $zip.Dispose() }
 $libCount = @(Get-ChildItem $libs -Filter *.jar).Count
-if ($libCount -lt 3) { Fail "Only $libCount library found in the jar; expected flyway-core, its PostgreSQL module and the driver." }
+foreach ($needed in 'flyway-core', 'flyway-database-postgresql', 'postgresql-') {
+    if (-not (Get-ChildItem $libs -Filter "$needed*.jar")) { Fail "$needed is not in $($jar.Name). Rebuild the jar." }
+}
 Ok "$libCount libraries unpacked."
 
 # ── 6. Java ────────────────────────────────────────────────────────────────────

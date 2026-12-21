@@ -80,12 +80,22 @@ newest engine source: indicators.ts  21/12/2026 01:52:21
 ## 3. What is still open, and what it blocks
 
 ### Blocking a clean first boot on the server
-1. **V101 – V138 have never been applied anywhere.** The local database is at V100; the server's Flyway state is unknown from here. On first boot after this release Flyway will apply 38 migrations in one go, with the pre-deploy dump in front of it. **This is the single largest risk in the release** and wants a rehearsal on a copy of the server database before the real one.
-2. **Nothing in this phase has been seen running.** The application cannot start in this shell — embedded Tomcat fails on a loopback socket — and the local database could not be reached. Every claim above about behaviour comes from the code and the tests; none comes from a screen. `docs/enhancement/07-regression.md` is written and unworked for exactly this reason.
+1. **The migration gap, measured rather than guessed.** An earlier draft of this page said "V101 – V138, 38 migrations", from the note that the local database sat at V100. Running the rehearsal on the 20 December dump read `START_VERSION=130`, so locally the gap is **V131 → V138, eight migrations**. The 38 was inferred from a stale note and was wrong.
+
+   **The server's Flyway version is still unknown from here**, and that is the number that matters. Read it before deploying, either from a fresh server dump through `REHEARSE-MIGRATION.bat`, or directly:
+
+   ```powershell
+   ssh ubuntu@13.201.233.79 "psql -U traderakshak -d traderakshak -tAc \"SELECT max(version::numeric) FROM flyway_schema_history WHERE success\""
+   ```
+
+   Until that is known, treat the first boot as the largest risk in the release: whatever the gap turns out to be, Flyway applies all of it at once with only the pre-deploy dump behind it. **Rehearse it on a copy of the SERVER database, not the local one** - this machine's history is not the server's.
+2. **Nothing in this phase has been seen running.** The application cannot start in this shell — embedded Tomcat fails on a loopback socket — so no screen was opened and no role was signed in as. Every claim above about behaviour comes from the code and the tests; none comes from a screen. `docs/enhancement/07-regression.md` is written and unworked for exactly this reason.
+
+   The **database** is reachable: the rehearsal restored a 100 MB dump into a scratch copy in 196 s and read its Flyway history, so the earlier note that it could not be reached no longer holds.
 
 ### Not blocking, but worth deciding
 3. **HTTPS for `13.201.233.79:8080`** — recommended in `08-release.md`, needs a domain name and your approval. Until then sessions and passwords cross the network in the clear.
-4. **16 commits are unpushed** — `git push` cannot authenticate from this shell and `gh` is not installed.
+4. **The branch is unpushed** — `git push` cannot authenticate from this shell and `gh` is not installed.
 5. **Three findings from phase 5 still await a written decision**: 12 stub routes with no controller behind them, routes with no permission key, and 49 screens with no `aria-` attribute.
 6. **Per-reader reads in the nightly job.** `heldAt` and `closedTrades` run one query a reader a rule. Bounded by the number of readers and they are reads, so it finishes well before the next session; worth revisiting only if reader counts reach the 10,000 the capacity test was sized for.
 
