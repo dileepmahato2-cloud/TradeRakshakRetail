@@ -197,4 +197,65 @@ class BrokerageCalculatorTest {
                              BrokerageCalculator.Side.BUY, "NSE", 200, 100, false);
         assertEquals(40.0, c.stt(), "0.2% of 20,000");
     }
+
+    // ----------------------------------------------------- futures (short study)
+
+    /**
+     * A short futures position pays STT when it is OPENED, because STT on futures is charged on the
+     * sell leg and the sell leg of a short IS the opening one. Treating a short as a mirror of a
+     * long puts STT on the closing leg instead, which moves the cost to the wrong trade and, in a
+     * study that closes some positions and not others, changes which combination looks best.
+     *
+     * <p>Turnover Rs 5,00,000 (price 500 x 1000). At the DEFAULTS rates:
+     * brokerage min(20, 500000 x 0.03%) = min(20, 150) = 20;
+     * transaction 500000 x 0.00173% = 8.65; SEBI 500000 x 0.0001% = 0.50;
+     * IPFT 500000 x 0.0000001% = 0.0005 -> 0.00; STT 500000 x 0.05% = 250 (sell leg);
+     * stamp duty 0 (buy leg only); GST 18% of (20 + 8.65 + 0.50 + 0.0005) = 5.25.
+     */
+    @Test
+    void futuresSellLegCarriesSttAndNoStampDuty() {
+        var c = calc.derivativeCharges(false, BrokerageCalculator.Side.SELL, 500, 1000);
+        assertEquals(500000.0, c.turnover(), 0.01);
+        assertEquals(20.0,     c.brokerage(), 0.01, "flat Rs 20, since the 0.03% cap is higher here");
+        assertEquals(8.65,     c.transactionCharges(), 0.01);
+        assertEquals(0.50,     c.sebiTurnoverFee(), 0.01);
+        assertEquals(250.0,    c.stt(), 0.01, "STT is on the sell leg - the OPENING leg of a short");
+        assertEquals(0.0,      c.stampDuty(), 0.001, "stamp duty is buy-leg only");
+        assertEquals(0.0,      c.dpCharges(), 0.001, "no depository charge on a derivative");
+        assertEquals(5.25,     c.gst(), 0.02, "GST on brokerage and fees, never on STT");
+        assertEquals(284.40,   c.total(), 0.05);
+    }
+
+    /** The closing leg of a short is a buy: stamp duty applies, STT does not. */
+    @Test
+    void futuresBuyLegCarriesStampDutyAndNoStt() {
+        var c = calc.derivativeCharges(false, BrokerageCalculator.Side.BUY, 500, 1000);
+        assertEquals(0.0,   c.stt(), 0.001, "STT is sell-leg only on futures");
+        assertEquals(10.0,  c.stampDuty(), 0.01, "500000 x 0.002%, rounded to the rupee");
+        assertEquals(44.40, c.total(), 0.05);
+    }
+
+    /**
+     * The charges a round trip of the study actually pays, and the reason the module cannot report
+     * a gross figure as though it were net. On Rs 5,00,000 a side the two legs cost about Rs 329 -
+     * 0.066% of turnover. A combination whose average gain is thinner than that is a loss, and
+     * would read as a win if costs were dropped.
+     */
+    @Test
+    void futuresRoundTripCostIsNotNegligible() {
+        var open  = calc.derivativeCharges(false, BrokerageCalculator.Side.SELL, 500, 1000);
+        var close = calc.derivativeCharges(false, BrokerageCalculator.Side.BUY, 500, 1000);
+        double total = open.total() + close.total();
+        assertEquals(328.80, total, 0.10);
+        assertTrue(total > 0.06 / 100 * 500000, "a round trip costs more than 0.06% of one side's turnover");
+    }
+
+    /** Options percentages are of premium turnover, and brokerage is flat - never the futures cap. */
+    @Test
+    void optionsLegUsesPremiumTurnoverAndFlatBrokerage() {
+        var c = calc.derivativeCharges(true, BrokerageCalculator.Side.SELL, 10, 1000);
+        assertEquals(10000.0, c.turnover(), 0.01, "premium x quantity, not strike x quantity");
+        assertEquals(20.0,    c.brokerage(), 0.01, "flat Rs 20 per order, uncapped");
+        assertEquals(15.0,    c.stt(), 0.01, "10000 x 0.15% on the sell leg");
+    }
 }

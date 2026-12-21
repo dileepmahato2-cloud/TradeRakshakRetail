@@ -65,33 +65,26 @@ section 10 forbids look-ahead bias and section 11 asks for honest ranking. I pro
 every result: *"Universe: the 234 stocks in F&O today, applied to past dates. Historical
 eligibility is not stored, so results include stocks not then in F&O."*
 
-### 0.3 F&O transaction charges currently compute as zero
+### 0.3 F&O charges are correct, but were untested — now pinned
 
-This one is a live bug, and it decides whether net P&L means anything.
+**Corrected.** An earlier draft of this document claimed every F&O charge computed as zero. That was
+wrong: `BrokerageCalculator.DEFAULTS` does carry all seven F&O rates
+(`charges.fno.futures.brokerage.pct` 0.03, `charges.txn.nse.futures.pct` 0.00173,
+`charges.stt.futures.sell.pct` 0.05, `charges.stampduty.futures.buy.pct` 0.002, and the three
+options rates), exactly as its javadoc promises — *"so a fresh database computes correct charges
+before anything has been seeded"*. The database genuinely holds no F&O `charges.%` rows, but that
+does not matter, because the defaults cover them.
 
-`BrokerageCalculator.derivativeCharges` reads `charges.fno.futures.brokerage.pct`,
-`charges.txn.nse.futures.pct`, `charges.stt.futures.sell.pct` and
-`charges.stampduty.futures.buy.pct`. Its own comment says *"The rates are configuration keys
-(charges.fno.*) like the equity ones, so a change in the statutory rate is a setting, not a
-release."* But unlike the equity ones:
+What was true is that **the futures and options leg had no test at all**. Given that every net
+figure in this module rests on it, phase 0 pins it instead of fixing it. A futures round trip on
+₹5,00,000 a side costs **₹328.80** — about 0.066% of one side's turnover — not the ₹0.12 the earlier
+draft asserted.
 
-- `application_settings` holds **13** `charges.%` rows, **none** of them F&O — measured, not assumed;
-- the in-code `DEFAULTS` map holds twelve entries, **none** of them F&O;
-- `pct()` is `appConfig.getDouble(key, DEFAULTS.getOrDefault(key, 0.0)) / 100.0`.
-
-Every F&O rate therefore resolves to **0.0**. Futures brokerage is
-`min(20, turnover × 0)` — which is **0**, not ₹20, because the cap is applied with `Math.min`.
-Transaction charges, STT and stamp duty are all 0. Only `charges.sebi.pct` and `charges.ipft.pct`
-have defaults and survive.
-
-On a ₹1,00,000 futures leg that is about **₹0.12** of charges where the real figure is **₹24–46**.
-Net P&L would be overstated by two to three orders of magnitude on costs, across every trade of
-every combination — precisely the "optimistic backtesting" section 6 and section 10 warn against.
-
-**This must be fixed before the module reports a net figure**, and it is a small fix: seed the seven
-missing `charges.fno.*` / `charges.txn.nse.*` / `charges.stt.*` / `charges.stampduty.*` keys with
-the current statutory rates and add them to `DEFAULTS` so a database without the rows is still
-right. It also silently affects the existing Journal, which shares this calculator.
+The detail that does matter, and is now a test: **STT on futures is charged on the sell leg, and the
+sell leg of a short position is the OPENING one.** Stamp duty is buy-leg only, so it lands on the
+close. Treating a short as a mirror of a long puts both on the wrong side; in a study that closes
+some positions and not others, that moves cost between trades and changes which combination ranks
+best.
 
 ---
 
@@ -383,7 +376,7 @@ go-ahead, as instructed.
 
 | phase | what | why first |
 |---|---|---|
-| **0** | Fix the F&O charges (0.3): seed the seven keys, add defaults, test a futures round trip against hand-computed rates | every net figure depends on it, and it is a live bug in the Journal too |
+| **0** | Pin the F&O charges (0.3) with hand-computed tests for both legs of a short | every net figure rests on it and it had no test; the rates themselves were already right |
 | **1** | Tables V140 + rollback, configuration save/duplicate/edit/delete, the `meta` endpoint reporting real data coverage | nothing can be run before it can be configured |
 | **2** | Screening and indicator over history, with the configurable operators; Daily only; verified against the live scan on a day both can see | correctness before breadth |
 | **3** | Rule builders, the single-combination engine, trade list, the 16 metrics, Excel and CSV | one combination correct before 36 |
@@ -428,5 +421,4 @@ real database with `REHEARSE-MIGRATION.ps1` before it is committed, as the last 
 7. **Trade retention.** Keep trade rows for the most recent N runs per user and metrics for all —
    what should N be? I suggest 10.
 
-Nothing has been coded. On your go-ahead I start with phase 0, the charges fix, since every net
-figure in the module rests on it.
+Phase 0 is done: the F&O charge legs are pinned by five hand-computed tests. Phases 1-6 follow.
