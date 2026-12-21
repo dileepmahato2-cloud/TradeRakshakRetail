@@ -139,6 +139,7 @@ POST    /api/auth/demo/manage/reschedule                   none
 POST    /api/auth/demo/manage/cancel                       none
 GET     /api/registration-desk/pending-count             none
 GET     /api/security/two-factor                           none
+PUT     /api/security/two-factor/mode                      none
 POST    /api/security/two-factor/setup                     none
 POST    /api/security/two-factor/confirm                   none
 POST    /api/security/two-factor/backup-codes              none
@@ -310,9 +311,9 @@ GET     /api/distribution/admin/statements/{id}              none
 GET     /api/chart/meta                                    none
 GET     /api/chart/symbols                                 none
 GET     /api/chart/bars                                    lagged chart
-GET     /api/chart/watchlist                               none
-POST    /api/chart/watchlist                               none
-DELETE  /api/chart/watchlist/{symbol}                      none
+GET     /api/chart/watchlist                               lagged chart
+POST    /api/chart/watchlist                               lagged chart
+DELETE  /api/chart/watchlist/{symbol}                      lagged chart
 GET     /api/chart/indicators                              lagged chart
 GET     /api/chart/layouts                                 none
 POST    /api/chart/layouts                                 none
@@ -339,6 +340,36 @@ POST    /api/chart/alerts                                  none
 DELETE  /api/chart/alerts/{id}                             none
 GET     /api/chart/alerts/{id}/preview                     lagged chart
 POST    /api/chart/alerts/{id}/check                       lagged chart
+# Condition markers and the Scanner (V126): prices only in the scan and the alert checks, read through ChartService (cut-off applies).
+GET     /api/rules/meta                                    none
+POST    /api/rules/check                                   none
+GET     /api/rules/timeframes                              none
+GET     /api/rules/strategies                              none
+POST    /api/rules/strategies                              none
+PUT     /api/rules/strategies/{id}                         none
+DELETE  /api/rules/strategies/{id}                         none
+PUT     /api/rules/strategies/{id}/share                   none
+POST    /api/rules/strategies/{id}/like                    none
+DELETE  /api/rules/strategies/{id}/like                    none
+POST    /api/rules/strategies/{id}/clone                   none
+GET     /api/rules/strategies/{id}/alert                   none
+PUT     /api/rules/strategies/{id}/alert                   none
+DELETE  /api/rules/strategies/{id}/alert                   none
+GET     /api/rules/strategies/{id}/alert/history           none
+POST    /api/rules/strategies/{id}/alert/check             lagged scanner
+GET     /api/rules/markers                                 none
+POST    /api/rules/markers                                 none
+PUT     /api/rules/markers/order                           none
+PUT     /api/rules/markers/{id}                            none
+DELETE  /api/rules/markers/{id}                            none
+POST    /api/rules/markers/{id}/copy                       none
+PUT     /api/rules/markers/{id}/share                      none
+PUT     /api/rules/markers/{id}/alert                      none
+GET     /api/rules/markers/{id}/alerts                     none
+GET     /api/rules/markers/{id}/alert/preview              lagged scanner
+POST    /api/rules/markers/{id}/alert/check                lagged scanner
+POST    /api/rules/scan                                    lagged scanner
+POST    /api/rules/backtest                                lagged scanner
 GET     /api/qualified-stocks/workbench/context             none
 GET     /api/qualified-stocks/workbench/template            none
 POST    /api/qualified-stocks/workbench/uploads/check       none
@@ -370,3 +401,13 @@ GET     /api/insights/export                               none
 GET     /api/insights/user/{id}                            none
 GET     /api/insights/thread/{kind}/{id}                   none
 POST    /api/insights/thread/{kind}/{id}/reply             none
+
+# Portfolio and Attention Alerts (phase 3C). Both read stored daily closes, so an institute login
+# sees them through the cut-off: PortfolioViewService prices holdings at the close of the session
+# the login may see rather than at their live price, and AttentionAlertService withholds a finding
+# whose session is past that cut-off until the cut-off reaches it.
+GET     /api/portfolio/allocation                          lagged portfolio-allocation
+GET     /api/portfolio/returns                             lagged stock-returns
+GET     /api/attention/mine                                lagged attention-alerts
+POST    /api/attention/mine/{id}/ack                       none
+POST    /api/attention/mine/snooze                         none

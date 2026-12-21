@@ -105,6 +105,13 @@ export const routes: Routes = [
       // ── Enterprise Modules ───────────────────────────────────────────────────
       { path: 'portfolio',           data: { perm: 'trading.view' }, loadComponent: () => import('./features/paper-trading/paper-trading.component').then(m => m.PortfolioComponent) },
 
+      // Portfolio allocation and stock-wise return (phase 3C). portfolio.view is granted to
+      // every role by V138, because the brief asks for these to be visible to all of them; both
+      // read the signed-in reader's OWN holdings - the service takes no parameter for whose
+      // portfolio to show - and both are held behind the 30-day cut-off for institute logins.
+      { path: 'portfolio/allocation', data: { perm: 'portfolio.view' }, loadComponent: () => import('./features/portfolio/portfolio-allocation.component').then(m => m.PortfolioAllocationComponent) },
+      { path: 'portfolio/returns',    data: { perm: 'portfolio.view' }, loadComponent: () => import('./features/portfolio/stock-returns.component').then(m => m.StockReturnsComponent) },
+
       // ── Stock Upload & Performance Tracker
       { path: 'stock-tracker', data: { perm: 'stock_upload.view' }, loadComponent: () => import('./features/stock-tracker/stock-tracker.component').then(m => m.StockTrackerComponent) },
 

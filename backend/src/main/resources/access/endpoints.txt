@@ -551,6 +551,25 @@ GET     /api/platform/markets                             system.view
 PUT     /api/platform/markets/{code}                      system.view
 PUT     /api/platform/markets/{exchange}/segments/{code}  system.view
 
+# ── Attention Alerts (V137) ────────────────────────────────────────────────────
+# /mine is every login and returns results only: stock, rule name, figure, date. The rules
+# themselves are Super Admin work, narrowed again in the controller, because a threshold is part
+# of the platform's own logic and a reader may use it without reading it.
+GET     /api/attention/mine                               signed_in
+POST    /api/attention/mine/{id}/ack                      signed_in
+POST    /api/attention/mine/snooze                        signed_in
+GET     /api/attention/rules                              system.view
+PUT     /api/attention/rules/{key}                        system.view
+GET     /api/attention/rules/{key}/history                system.view
+POST    /api/attention/rules/{key}/rollback               system.view
+POST    /api/attention/run                                system.view
+
+# ── Portfolio: allocation and stock-wise return (phase 3C) ─────────────────────
+# Both are the signed-in reader's OWN holdings. The service takes no parameter for whose
+# portfolio to read, so there is no address to change to reach somebody else's.
+GET     /api/portfolio/allocation                         signed_in
+GET     /api/portfolio/returns                            signed_in
+
 # ── Registrations and demos (V124) ─────────────────────────────────────────────
 GET     /api/registration-desk                          registrations.view
 GET     /api/registration-desk/pending-count            signed_in

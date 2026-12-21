@@ -71,6 +71,7 @@ interface AuditEntry {
     <button (click)="activeTab = 'settings'" [class.active-tab]="activeTab === 'settings'" class="tab-btn">Settings</button>
     <button (click)="activeTab = 'features'" [class.active-tab]="activeTab === 'features'" class="tab-btn">Feature Toggles</button>
     <button (click)="activeTab = 'markets'; loadMarkets()" [class.active-tab]="activeTab === 'markets'" class="tab-btn">Markets &amp; Segments</button>
+    <button (click)="activeTab = 'attention'; loadAlertRules()" [class.active-tab]="activeTab === 'attention'" class="tab-btn">Attention Alerts</button>
     <button (click)="activeTab = 'audit'; loadAuditLog()" [class.active-tab]="activeTab === 'audit'" class="tab-btn">Audit Logs</button>
   </div>
 
@@ -283,6 +284,128 @@ interface AuditEntry {
     </div>
   }
 
+  @if (activeTab === 'attention') {
+    <div class="space-y-4">
+      <p class="text-xs text-slate-400">
+        What the platform looks for in each reader's holdings, and tells them about after they sign
+        in. Readers are shown the finding only - the stock, the figure and the date. The thresholds
+        and look-backs on this page never reach a browser other than a Super Admin's.
+        @if (!auth.isSuperAdmin()) { <b>You can see these but not change them.</b> }
+      </p>
+
+      @if (alertRulesLoading) { <div class="text-xs text-slate-500">Loading…</div> }
+      @if (alertRulesError) { <div class="mk mk-down" role="alert" style="white-space:normal">{{ alertRulesError }}</div> }
+
+      @for (r of alertRules; track r.rule_key) {
+        <div class="panel">
+          <div class="panel-header flex items-center justify-between flex-wrap gap-2">
+            <span>{{ r.rule_name }}</span>
+            <span class="text-xs text-slate-400">version {{ r.version }} · changed {{ r.updated_at }}</span>
+          </div>
+          <div class="p-3 grid gap-3" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">
+            <label class="text-xs">
+              <span class="block text-slate-400 mb-1">Switched on</span>
+              <select class="input" [(ngModel)]="r.enabled" [disabled]="!auth.isSuperAdmin()">
+                <option [ngValue]="true">Yes</option><option [ngValue]="false">No</option>
+              </select>
+            </label>
+            <label class="text-xs">
+              <span class="block text-slate-400 mb-1">How it is shown</span>
+              <select class="input" [(ngModel)]="r.severity" [disabled]="!auth.isSuperAdmin()">
+                <option value="INFO">For information</option>
+                <option value="WARNING">Worth a look</option>
+                <option value="CRITICAL">Needs attention</option>
+              </select>
+            </label>
+            @if (r.rule_key !== 'CONSECUTIVE_LOSSES') {
+              <label class="text-xs">
+                <span class="block text-slate-400 mb-1">Threshold, per cent</span>
+                <input class="input" type="number" step="0.01" [(ngModel)]="r.threshold_pct" [disabled]="!auth.isSuperAdmin()">
+              </label>
+              <label class="text-xs">
+                <span class="block text-slate-400 mb-1">Trading sessions looked back</span>
+                <input class="input" type="number" step="1" min="1" [(ngModel)]="r.period_days" [disabled]="!auth.isSuperAdmin()">
+              </label>
+            } @else {
+              <label class="text-xs">
+                <span class="block text-slate-400 mb-1">How many in a row</span>
+                <input class="input" type="number" step="1" min="2" [(ngModel)]="r.loss_count" [disabled]="!auth.isSuperAdmin()">
+              </label>
+              <label class="text-xs">
+                <span class="block text-slate-400 mb-1">Counted from</span>
+                <select class="input" [(ngModel)]="r.basis" [disabled]="!auth.isSuperAdmin()">
+                  <option value="CLOSES">Lower closes</option>
+                  <option value="TRADES">Closed trades that lost</option>
+                </select>
+              </label>
+            }
+            <label class="text-xs">
+              <span class="block text-slate-400 mb-1">Which stocks</span>
+              <select class="input" [(ngModel)]="r.scope" [disabled]="!auth.isSuperAdmin()">
+                <option value="HOLDINGS">The reader's holdings</option>
+                <option value="WATCHLIST">The reader's watchlist</option>
+                <option value="LIST">A fixed list</option>
+              </select>
+            </label>
+            @if (r.scope === 'LIST') {
+              <label class="text-xs" style="grid-column:1/-1">
+                <span class="block text-slate-400 mb-1">The list, separated by commas</span>
+                <input class="input" [(ngModel)]="r.scope_list" [disabled]="!auth.isSuperAdmin()" placeholder="RELIANCE, TCS, INFY">
+              </label>
+            }
+            <label class="text-xs">
+              <span class="block text-slate-400 mb-1">Which roles are told</span>
+              <input class="input" [(ngModel)]="r.audience_roles" [disabled]="!auth.isSuperAdmin()" placeholder="* for every role">
+            </label>
+            <label class="text-xs">
+              <span class="block text-slate-400 mb-1">After the close</span>
+              <select class="input" [(ngModel)]="r.run_eod" [disabled]="!auth.isSuperAdmin()">
+                <option [ngValue]="true">Yes</option><option [ngValue]="false">No</option>
+              </select>
+            </label>
+            <label class="text-xs">
+              <span class="block text-slate-400 mb-1">Every hour while the market is open</span>
+              <select class="input" [(ngModel)]="r.run_hourly" [disabled]="!auth.isSuperAdmin()">
+                <option [ngValue]="true">Yes</option><option [ngValue]="false">No</option>
+              </select>
+            </label>
+            <label class="text-xs" style="grid-column:1/-1">
+              <span class="block text-slate-400 mb-1">What the reader is told, above the figure</span>
+              <input class="input" [(ngModel)]="r.message" [disabled]="!auth.isSuperAdmin()" maxlength="200">
+            </label>
+          </div>
+          @if (auth.isSuperAdmin()) {
+            <div class="p-3 pt-0 flex flex-wrap gap-2 items-center">
+              <button type="button" class="btn-primary" (click)="saveAlertRule(r)" [disabled]="alertSaving">Save</button>
+              <button type="button" class="btn-ghost" (click)="loadAlertHistory(r.rule_key)">Past versions</button>
+              <span class="text-xs text-slate-400">A change takes effect at the next run; nothing is redeployed.</span>
+            </div>
+            @if (alertHistoryFor === r.rule_key) {
+              <div class="p-3 pt-0">
+                @if (!alertHistory.length) { <p class="text-xs text-slate-500">No earlier version is kept yet.</p> }
+                @for (h of alertHistory; track h.version) {
+                  <div class="flex flex-wrap gap-2 items-center text-xs py-1" style="border-top:1px solid var(--border)">
+                    <span>version {{ h.version }}</span>
+                    <span class="text-slate-400">{{ h.changed_at }}</span>
+                    <span class="text-slate-400">by {{ h.changed_by_name || h.changed_by || 'unknown' }}</span>
+                    <button type="button" class="btn-ghost" (click)="rollbackAlertRule(r.rule_key, h.version)" [disabled]="alertSaving">Put this back</button>
+                  </div>
+                }
+              </div>
+            }
+          }
+        </div>
+      }
+
+      @if (auth.isSuperAdmin() && alertRules.length) {
+        <div class="flex flex-wrap gap-2 items-center">
+          <button type="button" class="btn-ghost" (click)="runAlertsNow()" [disabled]="alertSaving">Evaluate now</button>
+          @if (alertRunMessage) { <span class="text-xs text-slate-400">{{ alertRunMessage }}</span> }
+        </div>
+      }
+    </div>
+  }
+
   @if (activeTab === 'audit') {
     <div class="panel">
       <div class="panel-header flex items-center justify-between">
@@ -359,8 +482,95 @@ export class SystemSettingsComponent implements OnInit {
   marketsLoading = false;
   marketsSaving = false;
   marketsError = '';
+  // ── Attention Alerts (phase 3C) ────────────────────────────────────────────
+  alertRules: any[] = [];
+  alertRulesLoading = false;
+  alertRulesError = '';
+  alertSaving = false;
+  alertHistory: any[] = [];
+  alertHistoryFor = '';
+  alertRunMessage = '';
+
 
   constructor(private api: ApiService, public auth: AuthService) {}
+  loadAlertRules(): void {
+    this.alertRulesLoading = true;
+    this.alertRulesError = '';
+    this.alertHistoryFor = '';
+    this.api.get<any>('/attention/rules').subscribe({
+      next: r => {
+        this.alertRules = (r?.data ?? r ?? []) as any[];
+        this.alertRulesLoading = false;
+      },
+      error: e => {
+        this.alertRulesError = e?.error?.message
+          || 'The alert rules could not be read. The rule table may not have been created yet.';
+        this.alertRulesLoading = false;
+      },
+    });
+  }
+
+  saveAlertRule(r: any): void {
+    this.alertSaving = true;
+    this.alertRulesError = '';
+    this.alertRunMessage = '';
+    // Sent as written: the server validates each field and refuses the whole change if one is
+    // wrong, so a bad threshold cannot be half-saved.
+    this.api.put<any>(`/attention/rules/${r.rule_key}`, {
+      enabled: r.enabled, severity: r.severity,
+      thresholdPct: r.threshold_pct === null || r.threshold_pct === undefined ? null : String(r.threshold_pct),
+      periodDays: r.period_days === null || r.period_days === undefined ? null : String(r.period_days),
+      lossCount: r.loss_count === null || r.loss_count === undefined ? null : String(r.loss_count),
+      basis: r.basis, scope: r.scope, scopeList: r.scope_list,
+      audienceRoles: r.audience_roles, message: r.message,
+      showThreshold: r.show_threshold, runEod: r.run_eod, runHourly: r.run_hourly,
+    }).subscribe({
+      next: res => {
+        this.alertSaving = false;
+        const saved = res?.data;
+        if (saved) Object.assign(r, saved);
+        this.alertRunMessage = 'Saved. It applies from the next run.';
+      },
+      error: e => {
+        this.alertSaving = false;
+        this.alertRulesError = e?.error?.message || 'That change was refused. Check the figures and try again.';
+      },
+    });
+  }
+
+  loadAlertHistory(key: string): void {
+    if (this.alertHistoryFor === key) { this.alertHistoryFor = ''; return; }
+    this.alertHistoryFor = key;
+    this.alertHistory = [];
+    this.api.get<any>(`/attention/rules/${key}/history`).subscribe({
+      next: r => { this.alertHistory = (r?.data ?? r ?? []) as any[]; },
+      error: e => { this.alertRulesError = e?.error?.message || 'The past versions could not be read.'; },
+    });
+  }
+
+  rollbackAlertRule(key: string, version: number): void {
+    this.alertSaving = true;
+    this.api.post<any>(`/attention/rules/${key}/rollback`, { version }).subscribe({
+      next: () => { this.alertSaving = false; this.alertRunMessage = 'Put back. It applies from the next run.'; this.loadAlertRules(); },
+      error: e => { this.alertSaving = false; this.alertRulesError = e?.error?.message || 'That version could not be put back.'; },
+    });
+  }
+
+  runAlertsNow(): void {
+    this.alertSaving = true;
+    this.alertRunMessage = '';
+    this.api.post<any>('/attention/run', {}).subscribe({
+      next: r => {
+        this.alertSaving = false;
+        const n = r?.data ?? 0;
+        this.alertRunMessage = n === 0
+          ? 'Evaluated: nothing met any rule for the last completed session.'
+          : `Evaluated: ${n} finding${n === 1 ? '' : 's'} recorded.`;
+      },
+      error: e => { this.alertSaving = false; this.alertRulesError = e?.error?.message || 'That run could not be started.'; },
+    });
+  }
+
 
   loadMarkets(): void {
     this.marketsLoading = true;

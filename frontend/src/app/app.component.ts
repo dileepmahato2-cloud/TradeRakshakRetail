@@ -1,5 +1,6 @@
 import { BrandService } from './core/services/brand.service';
 import { NotificationBellComponent } from './features/notification-center/notification-bell.component';
+import { AttentionAlertsComponent } from './features/attention/attention-alerts.component';
 import { Component, OnDestroy, HostListener, signal, effect, inject, computed, ViewChild, ElementRef } from '@angular/core';
 import { ApiService } from './core/services/api.service';
 import { CommonModule } from '@angular/common';
@@ -16,7 +17,7 @@ import { ThemeService, ThemeChoice } from './core/services/theme.service';
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, RouterOutlet, RouterLink, RouterLinkActive, SyncBannerComponent, PopBoxComponent, NotificationBellComponent],
+  imports: [CommonModule, RouterOutlet, RouterLink, RouterLinkActive, SyncBannerComponent, PopBoxComponent, NotificationBellComponent, AttentionAlertsComponent],
   template: `
 <app-sync-banner />
 @if (!isAuthPage()) {
@@ -281,6 +282,10 @@ import { ThemeService, ThemeChoice } from './core/services/theme.service';
 
     <!-- Long jobs: floating, snaps to a corner; a bottom sheet on phones. Hidden while no job runs. -->
     @defer (on idle) { <app-pop-box /> }
+
+    <!-- What the platform's rules noticed about this reader's stocks: once a day, after signing in.
+         Results only - the rules behind them never reach the browser. -->
+    @defer (on idle) { <app-attention-alerts /> }
 
     <!-- Phones and tablets: the four most used pages plus the full menu. -->
     <nav class="bottomnav" aria-label="Quick navigation">
