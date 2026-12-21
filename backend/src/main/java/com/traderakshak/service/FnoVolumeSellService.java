@@ -503,7 +503,7 @@ public class FnoVolumeSellService {
 
     /** [underlying, FUTSTK|OPTSTK, last listed at] for every stock with a contract live on {@code day}. */
     @SuppressWarnings("unchecked")
-    static List<Object[]> contractRows(EntityManager em, LocalDate day) {
+    public static List<Object[]> contractRows(EntityManager em, LocalDate day) {
         List<Object[]> rows = em.createNativeQuery(
             "SELECT UPPER(TRIM(underlying_symbol)), instrument, MAX(updated_at) FROM dhan_instruments "
           + "WHERE exchange_segment = 'NSE_FNO' AND instrument IN ('FUTSTK','OPTSTK') AND expiry_date >= :day "
@@ -526,7 +526,7 @@ public class FnoVolumeSellService {
      * <p>If that last test would remove more than a tenth of the stocks, the refresh itself was cut
      * short, and it is not used: a half-read list must not shrink the scan.
      */
-    static List<String> eligible(List<Object[]> rows) {
+    public static List<String> eligible(List<Object[]> rows) {
         Map<String, LocalDate> fut = new HashMap<>(), opt = new HashMap<>();
         LocalDate newest = null;
         for (Object[] r : rows) {
