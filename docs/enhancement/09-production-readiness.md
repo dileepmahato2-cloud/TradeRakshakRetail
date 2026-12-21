@@ -95,7 +95,24 @@ newest engine source: indicators.ts  21/12/2026 01:52:21
 
 1. Push the branch from your own terminal:
    `git -C "E:\Stock Market\TradeRakshak" push origin revamp/11.5-2026-12-16`
-2. Restore a copy of the **server** database locally and run START.bat against it. Watch Flyway apply V101 – V138 and confirm it reaches V138 with no error. This is the rehearsal; do not skip it.
+2. **Rehearse the migrations on a copy.** Do not skip this.
+
+   ```powershell
+   .\COPY-SERVER-BACKUP.bat -User ubuntu -Key "C:\keys\server.pem"
+   ```
+
+   ```powershell
+   .\REHEARSE-MIGRATION.bat
+   ```
+
+   It restores that dump into a throwaway database, applies this build's migrations to it with
+   **production's** Flyway settings, and prints the version it started at, the version it ended at
+   and anything still outstanding. It never opens the real local database and never starts the
+   application, so no scheduled job, broker call or Telegram post can fire while a copy of real
+   data is open. Add `-Keep` to keep the copy and point the app at it afterwards.
+
+   Exit 0 means every migration applied. Exit 2 means it did not - the copy is left in place with
+   the failing row in `flyway_schema_history`, and the release should not go out.
 3. Work `07-regression.md` on that instance — every screen against every role, both themes, the four widths.
 4. Take a fresh dump of the live database, then deploy.
 5. After the first boot, confirm `flyway_schema_history` ends at V138 and that the two new menu rows appear for a non-admin login.
