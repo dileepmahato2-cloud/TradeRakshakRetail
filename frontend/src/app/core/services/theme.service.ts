@@ -5,7 +5,7 @@ export type AppliedTheme = 'light' | 'dark';
 
 /** localStorage key. index.html reads the same key before Angular starts, so keep them in step. */
 export const THEME_STORAGE_KEY = 'tr_theme';
-/** A fresh browser opens in the light theme. */
+/** A fresh browser opens in the dark theme; the re-skin made dark the default. */
 export const DEFAULT_THEME: ThemeChoice = 'dark';
 
 /**
@@ -16,6 +16,8 @@ export const DEFAULT_THEME: ThemeChoice = 'dark';
 @Injectable({ providedIn: 'root' })
 export class ThemeService {
   readonly choice = signal<ThemeChoice>(DEFAULT_THEME);
+  // Corrected by apply() in the constructor before anything reads it; a value is needed here
+  // because the signal is readonly.
   readonly applied = signal<AppliedTheme>('light');
 
   private readonly media = typeof window !== 'undefined' && window.matchMedia
