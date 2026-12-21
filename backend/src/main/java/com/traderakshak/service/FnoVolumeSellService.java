@@ -138,7 +138,7 @@ public class FnoVolumeSellService {
      * sessions, newest first; it needs {@value #LOOKBACK} of them. Returns null when the stock does
      * not qualify or cannot be judged.
      */
-    static Candidate evaluate(String symbol, String sector, double price, double volume,
+    public static Candidate evaluate(String symbol, String sector, double price, double volume,
                               List<double[]> pastNewestFirst, String quoteTime) {
         if (price <= 0 || volume <= 0 || pastNewestFirst == null || pastNewestFirst.size() < LOOKBACK) return null;
         double sum = 0;
