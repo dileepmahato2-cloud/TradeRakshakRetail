@@ -24,10 +24,11 @@ describe('a side on its own timeframe', () => {
     const c = newCondition('1W', {
       left: indicatorOperand('CLOSE'),
       cmp: 'crosses_above',
-      right: { ...indicatorOperand('MAX'), params: { period: 36 }, offset: 1 },
+      right: { ...indicatorOperand('DONCHIAN', 'upper'), params: { period: 36 }, offset: 1 },
     });
     const text = conditionText(c, '1D');
     expect(text).toContain('1 week ago');
+    expect(text).not.toContain('?');   // '?' is what an id the catalogue lacks renders as
   });
 
   it('counts a side\u2019s offset in that side\u2019s own candles, not the clause\u2019s', () => {
@@ -49,7 +50,7 @@ describe('a side on its own timeframe', () => {
   });
 
   it('never reports a buy or sell word', () => {
-    const c = newCondition('1W', { left: indicatorOperand('CLOSE'), cmp: 'crosses_above', right: { ...indicatorOperand('MAX'), offset: 1 } });
+    const c = newCondition('1W', { left: indicatorOperand('CLOSE'), cmp: 'crosses_above', right: { ...indicatorOperand('DONCHIAN', 'upper'), offset: 1 } });
     const banned = /\b(buy|sell|long|short|bullish|bearish|target|stop-loss|entry|exit|signal)\b/i;
     expect(conditionText(c, '1D')).not.toMatch(banned);
   });
