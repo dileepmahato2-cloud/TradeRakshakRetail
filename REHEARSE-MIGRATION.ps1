@@ -17,6 +17,15 @@
     .\REHEARSE-MIGRATION.ps1 -Keep                 leave the copy behind to look at
     .\REHEARSE-MIGRATION.ps1 -Yes                  do not ask before replacing the copy
 
+    .\REHEARSE-MIGRATION.ps1 -Server 13.201.233.79 -SshKey C:\keys\server.pem
+                                                   a TRUE server rehearsal: reads the server's own
+                                                   Flyway version first and refuses to go on unless
+                                                   the dump is at that same version
+
+  Without -Server this rehearses whatever the dump holds. A dump from THIS machine proves only
+  what this machine's migrations do, and this machine's history is not the server's - which is the
+  mistake -Server exists to make impossible.
+
   To fetch a fresh dump from the server first:  .\COPY-SERVER-BACKUP.bat -User ubuntu -Key <pem>
 
   Not the same job as VERIFY-BACKUP.ps1, which also restores into a scratch database. That one
@@ -34,7 +43,11 @@ param(
     [string] $PgHost    = 'localhost',
     [int]    $PgPort    = 5432,
     [switch] $Keep,
-    [switch] $Yes
+    [switch] $Yes,
+    [string] $Server,
+    [string] $SshUser   = 'ubuntu',
+    [string] $SshKey,
+    [string] $RemoteDir = '/opt/traderakshak'
 )
 
 # Not 'Stop'. Every native call below is checked through $LASTEXITCODE, and in Windows PowerShell
@@ -93,6 +106,37 @@ if (Test-Path $envFile) {
     }
 }
 $env:PGPASSWORD = $PgPassword
+
+# ── 2b. The server's own version, when one was named ───────────────────────────
+# Asked FIRST, before a 100 MB restore, so a mismatched dump costs a few seconds and not four
+# minutes. The number comes from PREDEPLOY-BACKUP.sh --print-version on the server, which is the
+# one place that knows how to read DATABASE_URL - this script does not parse it a second time.
+$serverVersion = $null
+if ($Server) {
+    foreach ($t in 'ssh') {
+        if (-not (Get-Command $t -ErrorAction SilentlyContinue)) { Fail "$t is not on this PC. Windows 10 and 11 ship OpenSSH; turn it on in Optional Features." }
+    }
+    $sshOpts = @('-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15')
+    if ($SshKey) {
+        if (-not (Test-Path $SshKey)) { Fail "-SshKey not found: $SshKey" }
+        $sshOpts = @('-i', $SshKey) + $sshOpts
+    }
+    $target = "$SshUser@$Server"
+    Step "Asking $Server which Flyway version it is on"
+    $remote = & ssh @sshOpts $target "cd '$RemoteDir' && ./PREDEPLOY-BACKUP.sh --print-version" 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        $why = ($remote | Select-Object -First 3) -join ' / '
+        Fail "Could not read the server's version: $why`n       Checked: ssh $target, and $RemoteDir/PREDEPLOY-BACKUP.sh on it."
+    }
+    # The script prints one number; anything else means it printed a message instead.
+    $serverVersion = ($remote | Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -First 1)
+    if (-not $serverVersion) {
+        $why = ($remote | Select-Object -First 3) -join ' / '
+        Fail "The server did not return a version number: $why"
+    }
+    $serverVersion = $serverVersion.Trim()
+    Ok "The server is on Flyway version $serverVersion."
+}
 
 # ── 3. The dump ────────────────────────────────────────────────────────────────
 if (-not $Dump) {
@@ -218,6 +262,38 @@ if ($restoreErrors -gt 0) {
     Warn "A dump taken with pg_dump -Fc usually restores with a few harmless ones (extensions, roles)."
 }
 
+# ── 8b. Is this copy actually the server's? ────────────────────────────────────
+# The dump's version can only be read once it is restored, so the comparison happens here. If it
+# disagrees with the server, the rehearsal stops BEFORE applying anything: a local dump rehearsed
+# under a -Server flag would be a false assurance, which is worse than no rehearsal at all.
+$copyVersion = (& $psql -h $PgHost -p $PgPort -U $PgUser -d $Database -tAc "SELECT COALESCE(MAX(version::int), 0) FROM flyway_schema_history WHERE success AND version ~ '^[0-9]+$'" 2>&1 |
+    Where-Object { $_ -match '^\s*\d+\s*$' } | Select-Object -First 1)
+if ($copyVersion) { $copyVersion = $copyVersion.Trim() } else { $copyVersion = '(unreadable)' }
+Ok "The copy is on Flyway version $copyVersion."
+
+if ($Server) {
+    if ($copyVersion -ne $serverVersion) {
+        Write-Host ""
+        Write-Host "  The dump is NOT this server's current state." -ForegroundColor Red
+        Write-Host "    server : $serverVersion"
+        Write-Host "    dump   : $copyVersion   ($($dumpFile.Name))"
+        Write-Host ""
+        Write-Host "  Rehearsing it would prove the wrong thing. Take a fresh dump from the server:" -ForegroundColor Red
+        Write-Host "    .\COPY-SERVER-BACKUP.bat -User $SshUser -Key <your .pem>"
+        if (-not $Keep) {
+            & $psql -h $PgHost -p $PgPort -U $PgUser -d postgres -q -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$Database' AND pid <> pg_backend_pid()" | Out-Null
+            & $psql -h $PgHost -p $PgPort -U $PgUser -d postgres -q -c "DROP DATABASE ""$Database""" | Out-Null
+        }
+        Remove-Item $libs -Recurse -Force -ErrorAction SilentlyContinue
+        Write-Host ""
+        exit 3
+    }
+    Ok "The dump matches the server exactly. This is a true server rehearsal."
+}
+else {
+    Warn "No -Server given, so this proves only what the dump holds - not what the server will do."
+}
+
 # ── 9. The rehearsal itself ────────────────────────────────────────────────────
 Write-Host ""
 Step "Applying this build's migrations to the copy"
@@ -263,7 +339,14 @@ if ($outstanding.Count -gt 0) {
     Write-Host ""
 }
 else {
-    Write-Host "  VERDICT: every migration applied cleanly. The same set will apply on the server." -ForegroundColor Green
+    if ($Server) {
+        Write-Host "  VERDICT: every migration applied cleanly, on a copy proven to match $Server" -ForegroundColor Green
+        Write-Host "  at version $serverVersion. The same set will apply there." -ForegroundColor Green
+    }
+    else {
+        Write-Host "  VERDICT: every migration applied cleanly on this dump." -ForegroundColor Green
+        Write-Host "  This says nothing about the server - re-run with -Server to check that." -ForegroundColor Yellow
+    }
     Write-Host ""
     Write-Host "  This proves the SCHEMA change works on this data. It does not prove the"
     Write-Host "  application behaves - for that, work docs\enhancement\07-regression.md."

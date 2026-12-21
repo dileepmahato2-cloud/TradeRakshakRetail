@@ -8,6 +8,9 @@
 #                                      "SAFE TO DEPLOY" (exit code 0).
 #    ./PREDEPLOY-BACKUP.sh --verify   after the deploy and restart: confirms every
 #                                      migration applied (exit code 0) or not (1).
+#    ./PREDEPLOY-BACKUP.sh --print-version
+#                                   prints the applied Flyway version and exits. Read over ssh by
+#                                   REHEARSE-MIGRATION.ps1 -Server, to prove a dump came from here.
 #    ./PREDEPLOY-BACKUP.sh --if-pending
 #                                      what start.sh runs before every start: backs up
 #                                      ONLY when the build carries a migration the
@@ -104,6 +107,16 @@ pending_list() {
 }
 history_exists() { [ "$(psql_q "SELECT to_regclass('public.flyway_schema_history') IS NOT NULL" | tr -d '\r')" = "t" ]; }
 
+# ── --print-version: just the applied version, for a caller over ssh ─────────
+# REHEARSE-MIGRATION.ps1 on a workstation reads this to check that the dump it is about to
+# rehearse really came from this server. One line, one number, nothing else - the parsing of
+# DATABASE_URL lives here and nowhere else, so the two cannot drift.
+if [ "$MODE" = "--print-version" ]; then
+  if ! history_exists; then echo "0"; exit 0; fi
+  applied_max | tr -d '\r'
+  exit 0
+fi
+
 # ── --if-pending: start.sh, before every start ───────────────────────────────
 if [ "$MODE" = "--if-pending" ]; then
   if ! history_exists; then
@@ -143,7 +156,7 @@ if [ "$MODE" = "--verify" ]; then
   exit 0
 fi
 
-[ "$MODE" = "backup" ] || { echo "Usage: $0 [--verify | --if-pending]" >&2; exit 2; }
+[ "$MODE" = "backup" ] || { echo "Usage: $0 [--verify | --if-pending | --print-version]" >&2; exit 2; }
 
 # ── 1. Dump ──────────────────────────────────────────────────────────────────
 mkdir -p "$DUMP_DIR"
