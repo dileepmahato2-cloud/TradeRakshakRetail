@@ -103,7 +103,19 @@ public class RuleScanService {
 
     private static void collectTf(JsonNode n, Set<String> out) {
         if (!n.path("enabled").asBoolean(true)) return;
-        if ("condition".equals(n.path("type").asText())) { if (n.hasNonNull("tf")) out.add(n.path("tf").asText()); return; }
+        if ("condition".equals(n.path("type").asText())) {
+            if (n.hasNonNull("tf")) out.add(n.path("tf").asText());
+            // A side may name its own timeframe, and that one counts too. This list is what decides
+            // whether the data exists and whether the reader's role is allowed the timeframe at all,
+            // so a side left out of it would be read anyway - on data nobody checked, past a limit
+            // nobody applied. Walked rather than assumed: "left", "right" and "right2" are the only
+            // operands a clause has, and each is a flat object.
+            for (String side : new String[] { "left", "right", "right2" }) {
+                JsonNode op = n.path(side);
+                if (op.isObject() && op.hasNonNull("tf")) out.add(op.path("tf").asText());
+            }
+            return;
+        }
         for (JsonNode c : n.path("items")) collectTf(c, out);
     }
 

@@ -5,7 +5,10 @@ export type Segment = 'NSE_EQ' | 'NSE_FO' | 'BSE_EQ' | 'MCX';
 export type TradingStyle = 'INTRADAY' | 'BTST' | 'SWING' | 'POSITIONAL' | 'LONG_TERM';
 export type Direction = 'LONG' | 'SHORT' | 'BOTH';
 export type UniverseId = 'NIFTY50' | 'NIFTY100' | 'NIFTY200' | 'NIFTY500' | 'FNO' | 'WATCHLIST' | 'SINGLE';
-export type Timeframe = '1m' | '3m' | '5m' | '15m' | '30m' | '1h' | '2h' | '4h' | '1D' | '1W' | '1M';
+/** The fixed list the strategy wizard offers. */
+export type KnownTimeframe = '1m' | '3m' | '5m' | '15m' | '30m' | '1h' | '2h' | '4h' | '1D' | '1W' | '1M';
+/** Any width of N minutes or N hours is allowed in rules: the Scanner offers whatever candles are stored. */
+export type Timeframe = KnownTimeframe | `${number}m` | `${number}h`;
 export type StrategyStatus = 'DRAFT' | 'SAVED' | 'BACKTESTED' | 'PAPER' | 'ARCHIVED';
 
 export type Comparator =
@@ -26,6 +29,19 @@ export interface Operand {
   output?: string;
   params?: Record<string, number>;
   value?: number;
+  /**
+   * The timeframe this side is read on, when it differs from the clause's. The specification writes
+   * a clause as "[timeframe] indicator [operator] [Number | another [timeframe] indicator]", so each
+   * side may name its own - "Weekly Close crossed above 1 week ago Max(36, Weekly High)" reads the
+   * right side on its own candles. Absent means "the clause's timeframe", so every scan saved before
+   * this existed behaves exactly as it did.
+   */
+  tf?: Timeframe;
+  /**
+   * Extra candles back for this side alone, in ITS OWN timeframe, added to the clause's offset.
+   * Absent or 0 means the clause's candle. This is what "1 week ago" is on a weekly side.
+   */
+  offset?: number;
 }
 
 export interface ConditionNode {
@@ -61,6 +77,11 @@ export interface GroupNode {
   joins?: Join[];
   items: Array<ConditionNode | GroupNode>;
   enabled: boolean;
+  /**
+   * "Any N of the below": with op OR, at least this many enabled items must be met (2 = any 2). The
+   * connectors are then ignored and the items count as one flat list. Missing or 1 = any one (plain OR).
+   */
+  atLeast?: number;
 }
 
 export type TreeNode = ConditionNode | GroupNode;

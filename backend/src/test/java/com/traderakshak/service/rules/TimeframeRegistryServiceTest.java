@@ -51,6 +51,28 @@ class TimeframeRegistryServiceTest {
     }
 
     @Test
+    void readsTheTimeframeASideNamesForItself() throws Exception {
+        // A clause may read its right side on its own timeframe. This list decides whether the data
+        // exists AND whether the reader's role is allowed that timeframe, so a side left out of it
+        // would be read anyway: on unchecked data, past an unapplied limit. The clause here is
+        // judged on daily candles but compares against a weekly high, which must appear.
+        var rule = new ObjectMapper().readTree("""
+            {"condition":{"type":"group","enabled":true,"items":[
+               {"type":"condition","enabled":true,"tf":"1D",
+                "left":{"kind":"indicator","id":"CLOSE"},
+                "right":{"kind":"indicator","id":"MAX","tf":"1W","offset":1}},
+               {"type":"condition","enabled":true,"tf":"1D",
+                "left":{"kind":"indicator","id":"CLOSE"},
+                "right":{"kind":"value","value":100},
+                "right2":{"kind":"indicator","id":"HIGH","tf":"1M"}},
+               {"type":"condition","enabled":false,"tf":"1D",
+                "right":{"kind":"indicator","id":"LOW","tf":"5m"}}]}}""");
+        assertThat(RuleScanService.clauseTimeframes(rule))
+            .containsExactlyInAnyOrder("1D", "1W", "1M")
+            .doesNotContain("5m");   // the switched-off clause is still skipped whole
+    }
+
+    @Test
     void mapsBetweenEngineAndChartCodes() {
         assertThat(RuleScanService.chartTf("1h")).isEqualTo("1H");
         assertThat(RuleScanService.chartTf("1D")).isEqualTo("1D");

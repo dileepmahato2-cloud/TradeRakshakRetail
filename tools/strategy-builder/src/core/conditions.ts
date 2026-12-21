@@ -331,6 +331,11 @@ export function operandLabel(op: Operand | undefined): string {
   return s;
 }
 
+/** The timeframe a side is read on: its own when it names one, else the clause's. */
+export function sideTf(c: ConditionNode, op: Operand | undefined): Timeframe {
+  return op?.tf ?? c.tf;
+}
+
 function refSuffix(c: ConditionNode, baseTf: Timeframe): string {
   const parts: string[] = [];
   if (c.tf !== baseTf) parts.push(c.tf);
@@ -339,12 +344,34 @@ function refSuffix(c: ConditionNode, baseTf: Timeframe): string {
   return parts.length ? ` [${parts.join(', ')}]` : '';
 }
 
+/**
+ * What a side adds on its own: its timeframe when it differs from the clause's, and its own candles
+ * back. Without this a clause would READ as though both sides shared one timeframe while being
+ * evaluated on two, which is worse than not supporting it at all.
+ */
+function sideSuffix(c: ConditionNode, op: Operand | undefined): string {
+  if (!op) return '';
+  const parts: string[] = [];
+  if (op.tf && op.tf !== c.tf) parts.push(op.tf);
+  if (op.offset && op.offset > 0) {
+    const unit = unitWord(sideTf(c, op));
+    parts.push(`${op.offset} ${unit}${op.offset > 1 ? 's' : ''} ago`);
+  }
+  return parts.length ? ` [${parts.join(', ')}]` : '';
+}
+
+/** "week" for 1W, "month" for 1M, else "bar" - so "1 week ago" reads as the specification writes it. */
+function unitWord(tf: Timeframe): string {
+  return tf === '1W' ? 'week' : tf === '1M' ? 'month' : tf === '1D' ? 'day' : 'bar';
+}
+
 export function conditionText(c: ConditionNode, baseTf: Timeframe): string {
   const m = comparatorMeta(c.cmp);
-  const left = operandLabel(c.left) + refSuffix(c, baseTf);
+  const left = operandLabel(c.left) + sideSuffix(c, c.left) + refSuffix(c, baseTf);
+  const right = (op: Operand | undefined) => operandLabel(op) + sideSuffix(c, op);
   if (m.needsN) return `${left} ${m.symbol} ${c.n ?? 3} bars`;
-  if (m.needsRight2) return `${left} between ${operandLabel(c.right)} and ${operandLabel(c.right2)}`;
-  return `${left} ${m.symbol} ${operandLabel(c.right)}`;
+  if (m.needsRight2) return `${left} between ${right(c.right)} and ${right(c.right2)}`;
+  return `${left} ${m.symbol} ${right(c.right)}`;
 }
 
 export function expressionText(g: GroupNode, baseTf: Timeframe, top = true): string {
@@ -488,8 +515,12 @@ export function compare(cmp: Comparator, a: number, b: number): boolean {
 
 export function evaluateCondition(c: ConditionNode, ctx: SymbolContext, i: number): EvalResult {
   const values: Record<string, number | null> = {};
-  const L = operandLabel(c.left) + (c.tf !== ctx.baseTf ? ` [${c.tf}]` : '');
-  const v = (op: Operand | undefined, off: number) => ctx.valueAt(op, c.tf, c.offset + off, i);
+  const L = operandLabel(c.left) + (sideTf(c, c.left) !== ctx.baseTf ? ` [${sideTf(c, c.left)}]` : '');
+  // Each side on its own timeframe and its own extra offset, as the clause shape allows. valueAt
+  // already took a timeframe per call, so a side on weekly candles resolves "1 ago" as one week -
+  // the only thing that used to force both sides together was this caller passing c.tf twice.
+  const v = (op: Operand | undefined, off: number) =>
+    ctx.valueAt(op, sideTf(c, op), c.offset + (op?.offset ?? 0) + off, i);
   const a0 = v(c.left, 0);
   values[L] = a0;
   const m = comparatorMeta(c.cmp);

@@ -1349,6 +1349,9 @@ function operandLabel(op) {
   if (d.outputs.length > 1) s += ` ${d.outputs.find((o) => o.key === op.output)?.label ?? ""}`.trimEnd();
   return s;
 }
+function sideTf(c, op) {
+  return op?.tf ?? c.tf;
+}
 function refSuffix(c, baseTf) {
   const parts = [];
   if (c.tf !== baseTf) parts.push(c.tf);
@@ -1356,12 +1359,26 @@ function refSuffix(c, baseTf) {
   if (c.candle === "current") parts.push("live");
   return parts.length ? ` [${parts.join(", ")}]` : "";
 }
+function sideSuffix(c, op) {
+  if (!op) return "";
+  const parts = [];
+  if (op.tf && op.tf !== c.tf) parts.push(op.tf);
+  if (op.offset && op.offset > 0) {
+    const unit = unitWord(sideTf(c, op));
+    parts.push(`${op.offset} ${unit}${op.offset > 1 ? "s" : ""} ago`);
+  }
+  return parts.length ? ` [${parts.join(", ")}]` : "";
+}
+function unitWord(tf) {
+  return tf === "1W" ? "week" : tf === "1M" ? "month" : tf === "1D" ? "day" : "bar";
+}
 function conditionText(c, baseTf) {
   const m = comparatorMeta(c.cmp);
-  const left = operandLabel(c.left) + refSuffix(c, baseTf);
+  const left = operandLabel(c.left) + sideSuffix(c, c.left) + refSuffix(c, baseTf);
+  const right = (op) => operandLabel(op) + sideSuffix(c, op);
   if (m.needsN) return `${left} ${m.symbol} ${c.n ?? 3} bars`;
-  if (m.needsRight2) return `${left} between ${operandLabel(c.right)} and ${operandLabel(c.right2)}`;
-  return `${left} ${m.symbol} ${operandLabel(c.right)}`;
+  if (m.needsRight2) return `${left} between ${right(c.right)} and ${right(c.right2)}`;
+  return `${left} ${m.symbol} ${right(c.right)}`;
 }
 function expressionText(g, baseTf, top = true) {
   const segs = segmentsOf(g);
@@ -1480,8 +1497,8 @@ function compare(cmp, a, b) {
 }
 function evaluateCondition(c, ctx, i) {
   const values = {};
-  const L = operandLabel(c.left) + (c.tf !== ctx.baseTf ? ` [${c.tf}]` : "");
-  const v = (op, off) => ctx.valueAt(op, c.tf, c.offset + off, i);
+  const L = operandLabel(c.left) + (sideTf(c, c.left) !== ctx.baseTf ? ` [${sideTf(c, c.left)}]` : "");
+  const v = (op, off) => ctx.valueAt(op, sideTf(c, op), c.offset + (op?.offset ?? 0) + off, i);
   const a0 = v(c.left, 0);
   values[L] = a0;
   const m = comparatorMeta(c.cmp);
@@ -2257,6 +2274,18 @@ function checkRule(def2, baseTf, limits = DEFAULT_LIMITS) {
       out.push({ level: "error", clauseId: c.id, message: `"${conditionText(c, baseTf)}" is on ${tfLabel(c.tf)} candles, which cannot be built from ${tfLabel(baseTf)} candles. Choose a width that is a whole number of ${tfLabel(baseTf)} candles.` });
     if (isTimeframe(c.tf) && tfRank(c.tf) < tfRank(baseTf))
       out.push({ level: "error", clauseId: c.id, message: `"${conditionText(c, baseTf)}" is on ${c.tf} candles, shorter than the ${baseTf} candles it is judged on. Use a ${c.tf} chart or change the clause's timeframe.` });
+    for (const [where, op] of [["left", c.left], ["right", c.right], ["upper bound", c.right2]]) {
+      if (!op?.tf) continue;
+      const q = `"${conditionText(c, baseTf)}"`;
+      if (!isTimeframe(op.tf)) {
+        out.push({ level: "error", clauseId: c.id, message: `${q} reads its ${where} side on a timeframe this platform does not know (${op.tf}).` });
+        continue;
+      }
+      if (tfMinutes(op.tf) > 0 && tfMinutes(baseTf) > 0 && tfMinutes(op.tf) % tfMinutes(baseTf) !== 0)
+        out.push({ level: "error", clauseId: c.id, message: `${q} reads its ${where} side on ${tfLabel(op.tf)} candles, which cannot be built from ${tfLabel(baseTf)} candles.` });
+      if (tfRank(op.tf) < tfRank(baseTf))
+        out.push({ level: "error", clauseId: c.id, message: `${q} reads its ${where} side on ${tfLabel(op.tf)} candles, shorter than the ${tfLabel(baseTf)} candles it is judged on.` });
+    }
     if (c.candle === "current")
       out.push({ level: "warning", clauseId: c.id, message: `"${conditionText(c, baseTf)}" asks for the live candle; markers and alerts use closed candles only.` });
   }

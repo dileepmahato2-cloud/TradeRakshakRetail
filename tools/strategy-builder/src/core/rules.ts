@@ -121,6 +121,22 @@ export function checkRule(def: RuleDefinition, baseTf: Timeframe, limits: RuleLi
       out.push({ level: 'error', clauseId: c.id, message: `"${conditionText(c, baseTf)}" is on ${tfLabel(c.tf)} candles, which cannot be built from ${tfLabel(baseTf)} candles. Choose a width that is a whole number of ${tfLabel(baseTf)} candles.` });
     if (isTimeframe(c.tf) && tfRank(c.tf) < tfRank(baseTf))
       out.push({ level: 'error', clauseId: c.id, message: `"${conditionText(c, baseTf)}" is on ${c.tf} candles, shorter than the ${baseTf} candles it is judged on. Use a ${c.tf} chart or change the clause's timeframe.` });
+    // A side may name its own timeframe, and it is held to exactly the same three rules as the
+    // clause's. Skipping this would be the worst kind of gap: the side would still be EVALUATED,
+    // on a timeframe nobody checked, and a missing series reads as "no value" rather than as an
+    // error anyone can see.
+    for (const [where, op] of [['left', c.left], ['right', c.right], ['upper bound', c.right2]] as const) {
+      if (!op?.tf) continue;
+      const q = `"${conditionText(c, baseTf)}"`;
+      if (!isTimeframe(op.tf)) {
+        out.push({ level: 'error', clauseId: c.id, message: `${q} reads its ${where} side on a timeframe this platform does not know (${op.tf}).` });
+        continue;
+      }
+      if (tfMinutes(op.tf) > 0 && tfMinutes(baseTf) > 0 && tfMinutes(op.tf) % tfMinutes(baseTf) !== 0)
+        out.push({ level: 'error', clauseId: c.id, message: `${q} reads its ${where} side on ${tfLabel(op.tf)} candles, which cannot be built from ${tfLabel(baseTf)} candles.` });
+      if (tfRank(op.tf) < tfRank(baseTf))
+        out.push({ level: 'error', clauseId: c.id, message: `${q} reads its ${where} side on ${tfLabel(op.tf)} candles, shorter than the ${tfLabel(baseTf)} candles it is judged on.` });
+    }
     if (c.candle === 'current')
       out.push({ level: 'warning', clauseId: c.id, message: `"${conditionText(c, baseTf)}" asks for the live candle; markers and alerts use closed candles only.` });
   }

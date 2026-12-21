@@ -210,6 +210,22 @@ export function formulaCheck(text: string): { ok: boolean; error?: string; text?
         </div>
       }
     }
+    @if (allowTimeframe && op?.kind !== 'value') {
+      <div class="row mt-2">
+        <label class="text-sm">Read on
+          <select class="input" style="width:auto" [ngModel]="op?.tf || ''" (ngModelChange)="setTf($event)" [attr.aria-label]="label + ': timeframe'">
+            <option value="">Same as the filter{{ clauseTfLabel ? ' (' + clauseTfLabel + ')' : '' }}</option>
+            @for (t of tfs; track t.code) { <option [value]="t.code" [disabled]="!t.usable">{{ t.label }}{{ t.usable ? '' : ' — ' + (t.note || 'No data loaded yet') }}</option> }
+          </select>
+        </label>
+        <label class="text-sm">Candle
+          <select class="input" style="width:auto" [ngModel]="op?.offset || 0" (ngModelChange)="setOffset($event)" [attr.aria-label]="label + ': candles ago'">
+            @for (n of sideOffsets; track n) { <option [value]="n">{{ n === 0 ? 'Same candle as the filter' : n + ' ' + unitWord() + (n > 1 ? 's' : '') + ' ago' }}</option> }
+          </select>
+        </label>
+      </div>
+      <div class="lbl mt-1">Leave both alone to read this side on the filter's own candle.</div>
+    }
   `,
 })
 export class OperandEditorComponent {
@@ -217,9 +233,41 @@ export class OperandEditorComponent {
   @Input() label = 'Value';
   @Input() catalog: Catalog = { indicators: [], comparators: [] };
   @Input() allowNumber = true;
+  /**
+   * Whether this side may name its own timeframe. The specification writes a clause as
+   * "[timeframe] indicator [operator] [Number | another [timeframe] indicator]", so the RIGHT sides
+   * carry their own. The left side's timeframe is the clause's own "When" chip, so it is not offered
+   * a second control for the same thing.
+   */
+  @Input() allowTimeframe = false;
+  @Input() tfs: Tf[] = [];
+  @Input() clauseTfLabel = '';
+  /** The clause's timeframe code, which decides whether "ago" reads as weeks, days or bars. */
+  @Input() clauseTf = '';
   @Output() opChange = new EventEmitter<any>();
   @Output() changed = new EventEmitter<void>();
   search = '';
+  readonly sideOffsets = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 30, 50, 100, 200];
+
+  /** Empty means "the clause's", and is stored as no field at all rather than as a copy of it. */
+  setTf(code: string): void {
+    if (!this.op) return;
+    if (code) this.op.tf = code; else delete this.op.tf;
+    this.changed.emit();
+  }
+
+  setOffset(n: any): void {
+    if (!this.op) return;
+    const v = Math.max(0, Math.min(200, Math.round(+n || 0)));
+    if (v) this.op.offset = v; else delete this.op.offset;
+    this.changed.emit();
+  }
+
+  /** The word for one candle of the timeframe this side is actually read on. */
+  unitWord(): string {
+    const tf = this.op?.tf || this.clauseTf;
+    return tf === '1W' ? 'week' : tf === '1M' ? 'month' : tf === '1D' ? 'day' : 'candle';
+  }
 
   current(): any { return this.op?.kind === 'indicator' ? this.catalog.indicators.find(x => x.id === this.op.id) : null; }
 
@@ -346,11 +394,17 @@ export class OperandEditorComponent {
                 @if (nBars(it.cmp)) {
                   <button type="button" class="chip c-val" (click)="edit(it)">{{ it.n ?? 3 }} candle{{ (it.n ?? 3) === 1 ? '' : 's' }} in a row</button>
                 } @else {
+                @if (sideWhen(it, it.right); as w) {
+                  <button type="button" class="chip c-tf" (click)="edit(it)" [attr.aria-label]="'Right side read on ' + w + '. Edit filter'"><small>When</small>{{ w }}</button>
+                }
                 <button type="button" class="chip" [class.c-val]="it.right?.kind === 'value'" [class.c-ind]="it.right?.kind !== 'value'" (click)="edit(it)">
                   @if (it.right?.kind === 'value') { <small>Number</small> } {{ opText(it.right) }}</button>
                 }
                 @if (it.cmp === 'between') {
                   <span class="text-sm">and</span>
+                  @if (sideWhen(it, it.right2); as w) {
+                    <button type="button" class="chip c-tf" (click)="edit(it)" [attr.aria-label]="'Upper bound read on ' + w + '. Edit filter'"><small>When</small>{{ w }}</button>
+                  }
                   <button type="button" class="chip" [class.c-val]="it.right2?.kind === 'value'" [class.c-ind]="it.right2?.kind !== 'value'" (click)="edit(it)">
                     @if (it.right2?.kind === 'value') { <small>Number</small> } {{ opText(it.right2) }}</button>
                 }
@@ -397,10 +451,12 @@ export class OperandEditorComponent {
                         <div class="lbl mt-1">1 means: higher (or lower) than one candle earlier.</div>
                       </div>
                     } @else {
-                    <app-operand-editor [label]="it.cmp === 'between' ? 'From' : 'Right side'" [op]="it.right" (opChange)="it.right = $event" [catalog]="ctx.catalog" (changed)="ctx.changed()"></app-operand-editor>
+                    <app-operand-editor [label]="it.cmp === 'between' ? 'From' : 'Right side'" [op]="it.right" (opChange)="it.right = $event" [catalog]="ctx.catalog"
+                      [allowTimeframe]="true" [tfs]="ctx.tfs" [clauseTf]="it.tf" [clauseTfLabel]="tfLabel(it.tf)" (changed)="ctx.changed()"></app-operand-editor>
                     }
                     @if (it.cmp === 'between') {
-                      <app-operand-editor label="To" [op]="it.right2" (opChange)="it.right2 = $event" [catalog]="ctx.catalog" (changed)="ctx.changed()"></app-operand-editor>
+                      <app-operand-editor label="To" [op]="it.right2" (opChange)="it.right2 = $event" [catalog]="ctx.catalog"
+                        [allowTimeframe]="true" [tfs]="ctx.tfs" [clauseTf]="it.tf" [clauseTfLabel]="tfLabel(it.tf)" (changed)="ctx.changed()"></app-operand-editor>
                     }
                   </div>
                   <div class="add"><button type="button" (click)="ctx.editing = null">Done</button></div>
@@ -431,6 +487,23 @@ export class RuleGroupComponent implements OnChanges {
 
   /** Publishes this group's depth, so a drop onto it can tell how deep its contents would sit. */
   ngOnChanges(): void { this.ctx.depths.set(this.group.id, this.depth); }
+
+  /**
+   * What a side adds on its own, as the chip shows it: its timeframe when it differs from the
+   * clause's, and its own candles back. Empty when the side just follows the clause, so the sentence
+   * stays short for the ordinary case and only grows where it is really reading something else.
+   */
+  sideWhen(it: any, op: any): string {
+    if (!op || op.kind === 'value') return '';
+    const parts: string[] = [];
+    if (op.tf && op.tf !== it.tf) parts.push(this.tfLabel(op.tf));
+    if (op.offset > 0) {
+      const tf = op.tf || it.tf;
+      const unit = tf === '1W' ? 'week' : tf === '1M' ? 'month' : tf === '1D' ? 'day' : 'candle';
+      parts.push(op.offset + ' ' + unit + (op.offset > 1 ? 's' : '') + ' ago');
+    }
+    return parts.join(' · ');
+  }
 
   /** The row the pointer is over, so it can show where the drop would land. */
   overAt: number | null = null;
