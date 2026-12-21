@@ -144,6 +144,41 @@ import { environment } from '../../../environments/environment';
               Free users have limited dashboard access, limited strategy view, limited data preview. No stock upload or advanced reports.
             </div>
           }
+          <!-- A password the server generated is shown ONCE and never again: an alert() box could be
+               dismissed before it was read and could not be copied. This panel stays until dismissed. -->
+          @if (notice(); as n) {
+            <div class="panel" role="status" style="border-color:var(--success,#16a34a);margin-bottom:12px">
+              <div style="font-weight:700;margin-bottom:6px">{{ n.title }}</div>
+              <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+                <code style="user-select:all;font-size:13px;padding:4px 8px;background:var(--surface-2,#111827);border-radius:4px">{{ n.text }}</code>
+                <button class="btn btn-secondary btn-sm" (click)="copyNotice(n.text)">Copy</button>
+                <button class="btn btn-secondary btn-sm" (click)="notice.set(null)">Done</button>
+              </div>
+              @if (n.once) { <div class="subtle" style="margin-top:6px">Shown once. The person must change it when they first sign in.</div> }
+            </div>
+          }
+
+          @if (pwFor(); as t) {
+            <div class="panel" style="margin-bottom:12px">
+              <div style="font-weight:700;margin-bottom:10px">Set a password for {{ t.name }} ({{ t.email }})</div>
+              <div class="form-grid">
+                <div>
+                  <label>New password</label>
+                  <input class="input" type="password" autocomplete="new-password" [(ngModel)]="pwNew" placeholder="Leave blank to generate one">
+                  <div class="subtle" style="margin-top:4px">{{ pwRule }}</div>
+                </div>
+                <div>
+                  <label>Confirm password</label>
+                  <input class="input" type="password" autocomplete="new-password" [(ngModel)]="pwNew2" placeholder="Type it again">
+                  @if (pwNew && pwNew2 && pwNew !== pwNew2) { <div class="subtle" style="margin-top:4px;color:var(--danger,#f87171)">The two passwords do not match.</div> }
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+                <button class="btn btn-secondary" (click)="pwFor.set(null)">Cancel</button>
+                <button class="btn btn-primary" [disabled]="pwBusy" (click)="savePassword()">{{ pwBusy ? 'Saving…' : 'Set password' }}</button>
+              </div>
+            </div>
+          }
           <div class="search-bar">
             <input class="input" placeholder="Search by name or email..." [(ngModel)]="userSearch" (keyup.enter)="loadPlanUsers()">
             <button class="btn btn-primary btn-sm" (click)="loadPlanUsers()">Search</button>
@@ -156,7 +191,18 @@ import { environment } from '../../../environments/environment';
                 <div><label>Name *</label><input class="input" [(ngModel)]="userForm.name"></div>
                 <div><label>Email *</label><input class="input" [(ngModel)]="userForm.email"></div>
                 <div><label>Mobile</label><input class="input" [(ngModel)]="userForm.mobile"></div>
-                <div><label>Password</label><input class="input" type="password" [(ngModel)]="userForm.password" placeholder="Keep blank when editing"></div>
+                <div>
+                  <label>Password</label>
+                  <input class="input" type="password" autocomplete="new-password" [(ngModel)]="userForm.password"
+                         [placeholder]="userForm.id ? 'Leave blank to keep the current one' : 'Leave blank to generate one'">
+                  <div class="subtle" style="margin-top:4px">{{ pwRule }}</div>
+                </div>
+                <div>
+                  <label>Confirm password</label>
+                  <input class="input" type="password" autocomplete="new-password" [(ngModel)]="userForm.password2"
+                         placeholder="Type it again">
+                  @if (pwMismatch()) { <div class="subtle" style="margin-top:4px;color:var(--danger,#f87171)">The two passwords do not match.</div> }
+                </div>
                 <div><label>Plan Expiry</label><input class="input" type="date" [(ngModel)]="userForm.planExpiry"></div>
                 <div><label>Status</label><select class="select" [(ngModel)]="userForm.status"><option>active</option><option>inactive</option><option>suspended</option></select></div>
               </div>
@@ -180,6 +226,7 @@ import { environment } from '../../../environments/environment';
                     <td><span [class]="statusBadge(u.status)">{{ u.status }}</span></td>
                     <td>
                       <button class="btn btn-secondary btn-sm" (click)="editUser(u)">Edit</button>
+                      <button class="btn btn-secondary btn-sm" style="margin-left:4px" (click)="openPassword(u)">Set password</button>
                       @if (u.status === 'active') {
                         <button class="btn btn-danger btn-sm" style="margin-left:4px" (click)="toggleStatus(u, 'inactive')">Deactivate</button>
                       } @else {
@@ -586,7 +633,7 @@ export class UsersComponent implements OnInit {
 
   // --- User Management by Plan ---
   resetUserForm() {
-    this.userForm = { name: '', email: '', mobile: '', password: '', role: 'user', plan: this.planForUser(), status: 'active', planExpiry: '', institutionId: 1 };
+    this.userForm = { name: '', email: '', mobile: '', password: '', password2: '', role: 'user', plan: this.planForUser(), status: 'active', planExpiry: '', institutionId: 1 };
   }
 
   loadPlanUsers() {
@@ -602,19 +649,83 @@ export class UsersComponent implements OnInit {
   }
 
   editUser(u: any) {
-    this.userForm = { ...u, password: '' };
+    this.userForm = { ...u, password: '', password2: '' };
     this.showUserForm = true;
   }
 
   saveUser() {
     if (!this.userForm.name?.trim() || !this.userForm.email?.trim()) { alert('Name and email are required.'); return; }
+    if (this.pwMismatch()) { alert('The two passwords do not match.'); return; }
     // Editing must not turn a trainer or an institute admin into an ordinary user.
     if (!this.userForm.id) this.userForm.role = 'user';
     this.userForm.plan = this.planForUser();
+    // The save endpoint reads a password only when it CREATES a user; its update statement has no
+    // password column, so a password typed while editing used to be swallowed without a word. On an
+    // edit it goes to the reset endpoint instead, which is the one that can actually change it - and
+    // which also clears the lockout and makes the person choose their own at next sign-in.
+    const editing = !!this.userForm.id;
+    const typed = (this.userForm.password || '').trim();
     this.api.post<any>('/admin/management/users', this.userForm).subscribe({
-      next: r => { alert(r.message || 'Saved.'); this.resetUserForm(); this.showUserForm = false; this.loadPlanUsers(); },
+      next: r => {
+        const after = () => { this.resetUserForm(); this.showUserForm = false; this.loadPlanUsers(); };
+        if (editing && typed) { this.sendPassword(this.userForm.id, typed, after); return; }
+        this.show(r.message || 'Saved.');
+        after();
+      },
       error: e => alert(e.error?.message || 'Could not save user.')
     });
+  }
+
+  /** The rule the server will apply, said before the admin types rather than after they press Save. */
+  readonly pwRule = 'At least 15 characters (8 once two-factor is on). Leave blank and one is generated.';
+
+  notice = signal<{ title: string; text: string; once: boolean } | null>(null);
+  pwFor = signal<any>(null);
+  pwNew = '';
+  pwNew2 = '';
+  pwBusy = false;
+
+  pwMismatch(): boolean {
+    const a = this.userForm?.password || '';
+    const b = this.userForm?.password2 || '';
+    return !!(a || b) && a !== b;
+  }
+
+  openPassword(u: any) {
+    this.pwNew = '';
+    this.pwNew2 = '';
+    this.pwFor.set(u);
+  }
+
+  savePassword() {
+    const t = this.pwFor();
+    if (!t) return;
+    if (this.pwNew !== this.pwNew2) { alert('The two passwords do not match.'); return; }
+    this.pwBusy = true;
+    this.sendPassword(t.id, this.pwNew.trim(), () => { this.pwBusy = false; this.pwFor.set(null); this.loadPlanUsers(); },
+                      () => { this.pwBusy = false; });
+  }
+
+  /** One way in to the reset endpoint, so the form and the row button cannot drift apart. */
+  private sendPassword(id: number, password: string, done: () => void, failed?: () => void) {
+    this.api.post<any>(`/admin/management/users/${id}/reset-password`, { password }).subscribe({
+      next: r => { this.show(r.message || 'Password set.'); done(); },
+      error: e => { alert(e.error?.message || 'Could not set the password.'); (failed || done)(); }
+    });
+  }
+
+  /**
+   * A generated password comes back inside the server's message and is never stored anywhere a
+   * person can read it again, so it must survive on screen rather than in an alert box.
+   */
+  private show(message: string) {
+    const once = /shown once/i.test(message);
+    this.notice.set({ title: once ? 'Write this down now' : 'Done', text: message, once });
+    if (!once) setTimeout(() => { if (this.notice()?.text === message) this.notice.set(null); }, 4000);
+  }
+
+  copyNotice(text: string) {
+    navigator.clipboard?.writeText(text).catch(() => {});
   }
 
   toggleStatus(u: any, status: string) {
