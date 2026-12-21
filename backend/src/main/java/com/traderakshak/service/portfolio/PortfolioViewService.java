@@ -92,8 +92,12 @@ public class PortfolioViewService {
         Set<String> syms = new LinkedHashSet<>();
         for (Holding h : held) syms.add(h.symbol());
         Map<String, Double> close = new HashMap<>();
-        jdbc.query("SELECT UPPER(symbol), close FROM broker_market_candles WHERE " + DAILY + " AND trade_date = ?",
-            r -> { if (syms.contains(r.getString(1))) close.put(r.getString(1), r.getDouble(2)); }, session.toString());
+        for (List<String> chunk : chunks(syms)) {
+            jdbc.query("SELECT UPPER(COALESCE(symbol,'')), close FROM broker_market_candles "
+                    + "WHERE " + DAILY + " AND trade_date = ? AND UPPER(COALESCE(symbol,'')) IN (" + marks(chunk.size()) + ")",
+                r -> { close.put(r.getString(1), r.getDouble(2)); },
+                args(session, chunk));
+        }
         List<Holding> out = new ArrayList<>(held.size());
         for (Holding h : held) {
             double last = close.getOrDefault(h.symbol(), 0.0);
@@ -375,14 +379,17 @@ public class PortfolioViewService {
         LocalDate byPeriod = nTradingDaysBefore(session, sessionsBack);
         LocalDate from = byPeriod.isBefore(ytdFrom) ? byPeriod : ytdFrom;
         Map<String, List<double[]>> out = new HashMap<>();
-        jdbc.query("SELECT UPPER(symbol) AS symbol, trade_date, close FROM broker_market_candles "
-                + "WHERE " + DAILY + " AND trade_date BETWEEN ? AND ? ORDER BY symbol, trade_date", r -> {
-            String s = r.getString(1);
-            if (!symbols.contains(s)) return;
-            LocalDate d;
-            try { d = LocalDate.parse(r.getString(2).substring(0, 10)); } catch (Exception e) { return; }
-            out.computeIfAbsent(s, k -> new ArrayList<>()).add(new double[]{ d.toEpochDay(), r.getDouble(3) });
-        }, from.toString(), session.toString());
+        for (List<String> chunk : chunks(symbols)) {
+            jdbc.query("SELECT UPPER(COALESCE(symbol,'')) AS symbol, trade_date, close FROM broker_market_candles "
+                    + "WHERE " + DAILY + " AND trade_date BETWEEN ? AND ? "
+                    + "  AND UPPER(COALESCE(symbol,'')) IN (" + marks(chunk.size()) + ") "
+                    + "ORDER BY symbol, trade_date",
+                r -> {
+                    LocalDate d;
+                    try { d = LocalDate.parse(r.getString(2).substring(0, 10)); } catch (Exception e) { return; }
+                    out.computeIfAbsent(r.getString(1), k -> new ArrayList<>()).add(new double[]{ d.toEpochDay(), r.getDouble(3) });
+                }, args(from, session, chunk));
+        }
         return out;
     }
 
@@ -397,6 +404,41 @@ public class PortfolioViewService {
         }
         return d;
     }
+
+    /**
+     * The symbol list in batches.
+     *
+     * <p>The filter has to be IN SQL. idx_bmc_daily_usym_date is a partial index on
+     * UPPER(COALESCE(symbol,'')) with trade_date second, so a query that names the symbols can use
+     * it while one that only names a date range cannot and scans the whole daily partition - about
+     * half a million rows for a year of the NSE list. V45 records what that cost the last time it
+     * happened: ranking went from 0.6 s to 16.7 s. The predicate is written exactly as the index
+     * is, for the same reason.
+     *
+     * <p>Batched because one IN list of two thousand values is its own problem; five hundred keeps
+     * each query small and the whole NSE list down to four of them.
+     */
+    private static List<List<String>> chunks(Collection<String> symbols) {
+        List<String> all = new ArrayList<>(symbols);
+        List<List<String>> out = new ArrayList<>();
+        for (int i = 0; i < all.size(); i += 500) out.add(all.subList(i, Math.min(all.size(), i + 500)));
+        return out;
+    }
+
+    private static String marks(int n) {
+        return String.join(",", Collections.nCopies(n, "?"));
+    }
+
+    /** The fixed arguments first, then one for each symbol in the batch. */
+    private static Object[] args(Object first, Object second, List<String> chunk) {
+        List<Object> a = new ArrayList<>();
+        a.add(first instanceof LocalDate d ? d.toString() : first);
+        if (second != null) a.add(second instanceof LocalDate d2 ? d2.toString() : second);
+        a.addAll(chunk);
+        return a.toArray();
+    }
+
+    private static Object[] args(Object first, List<String> chunk) { return args(first, null, chunk); }
 
     private static boolean blank(String s) { return s == null || s.isBlank(); }
     private static double dbl(Object o) { return o instanceof Number n ? n.doubleValue() : 0; }

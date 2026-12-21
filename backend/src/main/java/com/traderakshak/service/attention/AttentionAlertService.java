@@ -293,6 +293,14 @@ public class AttentionAlertService {
 
     // ── Where the stocks and the prices come from ────────────────────────────
 
+    /** The symbol list in batches: one IN list of two thousand values is its own problem. */
+    private static List<List<String>> chunks(Collection<String> symbols) {
+        List<String> all = new ArrayList<>(symbols);
+        List<List<String>> out = new ArrayList<>();
+        for (int i = 0; i < all.size(); i += 500) out.add(all.subList(i, Math.min(all.size(), i + 500)));
+        return out;
+    }
+
     /** Which stocks each reader in the rule's audience is judged on. */
     private Map<Long, Set<String>> scopeByUser(Map<String, Object> rule) {
         String scope = String.valueOf(rule.get("scope"));
@@ -327,13 +335,22 @@ public class AttentionAlertService {
     private Map<String, List<Double>> closes(Set<String> symbols, LocalDate session, int need) {
         LocalDate from = nTradingDaysBefore(session, need + 4);
         Map<String, List<Double>> out = new HashMap<>();
-        jdbc.query("SELECT UPPER(symbol) AS symbol, trade_date, close FROM broker_market_candles "
-                + "WHERE " + DAILY + " AND trade_date BETWEEN ? AND ? ORDER BY symbol, trade_date",
-            r -> {
-                String s = r.getString(1);
-                if (!symbols.contains(s)) return;
-                out.computeIfAbsent(s, k -> new ArrayList<>()).add(r.getDouble(3));
-            }, from.toString(), session.toString());
+        // The symbol filter has to be IN the query. idx_bmc_daily_usym_date is a partial index on
+        // UPPER(COALESCE(symbol,'')) with trade_date second: a query that names the symbols can use
+        // it, one that only names a date range scans the whole daily partition. V45 records what
+        // that cost the last time it happened. The predicate is written exactly as the index is.
+        for (List<String> chunk : chunks(symbols)) {
+            List<Object> a = new ArrayList<>();
+            a.add(from.toString());
+            a.add(session.toString());
+            a.addAll(chunk);
+            jdbc.query("SELECT UPPER(COALESCE(symbol,'')) AS symbol, trade_date, close FROM broker_market_candles "
+                    + "WHERE " + DAILY + " AND trade_date BETWEEN ? AND ? "
+                    + "  AND UPPER(COALESCE(symbol,'')) IN (" + String.join(",", Collections.nCopies(chunk.size(), "?")) + ") "
+                    + "ORDER BY symbol, trade_date",
+                r -> { out.computeIfAbsent(r.getString(1), k -> new ArrayList<>()).add(r.getDouble(3)); },
+                a.toArray());
+        }
         // Only the newest `need` matter, and a short list is left short: the rules refuse to judge
         // a window they do not have, rather than judging a shorter one.
         out.replaceAll((s, list) -> list.size() <= need ? list : new ArrayList<>(list.subList(list.size() - need, list.size())));
