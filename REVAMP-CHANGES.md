@@ -1316,6 +1316,17 @@ except one new audit row when a forbidden word is refused (below).
   Other refusals are unchanged. Test: `AccessDeniedCodeTest`. Tested in the browser: Super Admin without two-factor
   opening `/chart` lands on the set-up page.
 
+## Two-factor off for everyone, Super Admin switch (2026-12-18)
+
+- **Owner's decision:** "Disable two factor authentication for all user. provide option in Super admin login for enable this".
+- **Rule:** `security.mfa.admin_mode` OFF is now a master switch: nobody is asked for a code at sign-in, required to
+  set it up, or blocked, money logins included (this reopens SEBI-SECURITY-AUDIT.md B6 while it is off). Set-ups in
+  `mfa_settings` are kept. PROMPT and ENFORCE behave as before, money logins still forced while it is on.
+- **V125** switches it OFF; a missing setting also means OFF.
+- **Super Admin switch:** Settings › Two-factor shows "Two-factor for everyone" (Off / Ask / Required) to the Super Admin
+  only; `PUT /api/security/two-factor/mode`, refused for anyone else on the server, audited `MFA_MODE_CHANGED`.
+- **Tests:** `TwoFactorMoneyLoginTest` (off for everyone, missing = off, only Super Admin switches, bad value refused).
+
 ## Server-like check of the whole app (2026-12-18)
 
 - **How:** the built jar run with the production profile (`SPRING_PROFILE=prod`, HTTP as behind nginx) on port 8091 against the
@@ -1333,3 +1344,319 @@ except one new audit row when a forbidden word is refused (below).
   - Trading priced an empty order on opening; institute logins saw "Symbol is required." before typing. No price check
     is made until a stock is named.
 - **Tests:** 1120 backend, 20 front-end, production Angular build: all passed.
+
+## Search Stock finds every NSE stock by symbol or name; Record Trade exit date (2026-12-18)
+
+- **Search Stock (Stock Upload):** "PIDILITE" found nothing because NSE lists Pidilite Industries as PIDILITIND, and only the
+  exact symbol was looked up. Now:
+  - suggestions appear while typing, by symbol or company name, from all NSE equity shares in the instrument list
+    (3,222 locally; `GET /api/tracker/stock-search/suggest`, same permission as the search);
+  - a company name, or a symbol NSE does not list, that matches one stock is opened as that stock, with a line saying so
+    ("PIDILITE" is listed on NSE as PIDILITIND); several matches are offered as "Did you mean" buttons; words with a space
+    are always read as a name.
+  - Figures are still only what is stored (Health needs the Nifty 500 scan; Stoch RSI needs stored daily closes, held
+    locally for 3,143 of the 3,222). Nothing is filled in.
+  - Tested on the built jar (production profile, port 8091): PIDILITE, Pidilite Industries, Tata Motors, Reliance, zzqq.
+    Test: `StockSearchSuggestTest`.
+- **Record Trade exit date:** the exit date may now be a past date, today or a future date (the server refused future
+  dates). Still refused: an exit before the entry date, or after an F&O contract's expiry. Test:
+  `ManualTradeValidationTest.exitDateMayBePastTodayOrFuture`. The Close button on open positions in Trade Journal still
+  refuses a future date; unchanged.
+
+## Chart on stored market data; watchlist prices; Telegram test shows Telegram's answer (2026-12-18)
+
+- Why the Chart "did not work" on the server: its only price source was a demo with 20 hard-coded stocks and
+  generated prices. Any other stock was "not found", and the 20 showed invented prices.
+- New `StoredChartDataProvider` reads the broker candles the app already stores (`broker_market_candles`):
+  1D = stored daily bars (a session with only hourly bars is put together from them), 1W/1M grouped from days,
+  1H = stored hourly bars, 1m/5m/15m from stored 1-minute bars (few stocks have them; the screen says so).
+  Nothing is generated. Prices are rounded to paise (the columns are 4-byte reals). `DemoChartDataProvider`
+  stays only as a test fixture. Source label: "Stored market data".
+- Search: every stock with stored prices (NSE names from the instrument list); order is exact symbol, symbol
+  prefix, a word of the name ("motors"), then contains; each row shows "NSE · Stock"; no match says so.
+- Watchlist: last price, change and change % against the previous close with ▲/▼ plus colour, the date, "open"
+  while the session runs, volume in the tooltip; refreshed every minute. Missing figures show "—" (never filled in).
+  Uses the viewer's data-lag cut-off, so institute logins see the 30-day-old close: the three watchlist addresses
+  are now `lagged chart` in institute-data.txt.
+- Telegram "Send test message": it said "Posted" even when Telegram refused. It now shows Telegram's own reason,
+  and refuses at once when the saved chat ID is a bot's username (the server's is `@Investmentgurudmbot`).
+- Tests: StoredChartDataProviderTest (5). 1128 backend tests pass; production build passes. Checked on a
+  prod-profile copy: Reliance 1D/1H draw, 5m explains the missing 1-minute data, search and "no match", watchlist
+  at 375 px with no sideways scroll; an institute login gets bars as of the cut-off (17 Nov).
+
+## Many users at once: login deadlock, 200-connection cap, batched prices (2026-12-18)
+
+Load-tested on a local copy sized like the 2 GB server (report: CAPACITY-10000-USERS.md; script: tools/loadtest/load.mjs).
+- Login deadlock: a login held one database connection and asked for a second for its session row; 6 logins at
+  once (the pool size) hung every request for 30 s, and 6 wrong passwords could do it on purpose.
+  security/SessionService.java now writes the row in the login's own transaction. After: 25 logins at once all succeed.
+- Connection cap: Tomcat accepted 200 connections and every signed-in browser holds one for live updates, so
+  about the 200th person locked everyone out. application.yml default 10000, accept queue 200; start-server.sh
+  sizes it per server (3000 / 8000 / 12000 / 20000) and raises its open-file limit; deploy/traderakshak.service
+  LimitNOFILE=65536; deploy/nginx-traderakshak.conf says which nginx.conf lines to raise. After: 2,000 open
+  browsers, other requests 1-4 ms.
+- Live prices: each tick went to every browser from one thread. LivePriceBroadcaster now sends each stock's
+  latest price once a second as one "quotes" event (live-price.service.ts reads it); the subscriber list is a
+  concurrent set.
+- Notification bell: no requests from hidden tabs.
+- Tests: 1138 backend tests pass; production build passes. Not tested: the real server, 10,000 real
+  connections (2,000 tested), live prices in market hours.
+
+## Chart condition markers on the shared Strategy Builder; Scanner (2026-12-18)
+
+One rule builder and one rule engine (tools/strategy-builder) now serve the Chart's condition markers, the Scanner
+and condition alerts, so all three give the same answer for the same rule and candle.
+
+- **Chart → Markers panel**: "New marker rule" opens the shared builder (clauses, functions, operators, n candles ago,
+  brackets, Base Filter, higher timeframes on their last closed candle), or "Use a saved strategy" (my scans, shared,
+  library). Live preview ("21 times the condition became met in 417 closed candles"), plain-English text, style
+  (9 shapes, above/below/on, size, where-it-becomes-met or every candle, colours, label up to 12 characters).
+  Many rules with on/off, reorder, edit, copy, delete; "Save this marker rule as a strategy".
+  Legend, hover (date, rule, clause values), a movable "Latest closed candle" table (now starts bottom right, clear of
+  the price read-out) with "Condition met" / "Condition not met", and the markers list with jump and count in view.
+  Closed candles only, worked out in a Web Worker (5,000 candles × 10 rules in about 0.3 s). A column the data
+  cannot supply offers Ignore or Cancel. No profit, loss or win rate anywhere. At phone width the panel is a bottom sheet.
+- **Scanner** (`/scanner`, permission `scanner.view`): the same builder; timeframe, universe (Nifty 50 … 500,
+  F&O, watchlist, typed stocks), result table with Condition met, Newly met (★ Yes), candle, close and clause values;
+  save as a strategy. At most 500 stocks a run. Shows the source, the "data as of" date and, for institute logins,
+  the 30-day delay.
+- **Alerts**: a marker rule can send to Telegram and/or "Notify me" (the bell), once per stock per candle, every
+  5 minutes on the last closed candle, in the existing message format with "Rule: <name>". Preview, Check now and
+  a history with each send's status. Demo mode goes to the Outbox as before.
+- **Server**: V126 (tables `rule_strategy`, `chart_condition_marker`, `rule_role_limits`; condition alerts on
+  `chart_alert`; permissions `rule_builder.view`, `rule_strategy.edit`, `rule_share.assign`, `scanner.view`; menu
+  item Scanner). `/api/rules/*` (21 endpoints, all in endpoints.txt and institute-data.txt). Every save is checked on
+  the server: rule shape, clause limit per role, forbidden words ("This word is not allowed. This platform is for
+  education only."), owner. Sharing: facilitators to their own students, institute admins within the institute,
+  read-only. Audit lines for create, edit, delete, share, alert changes and sends.
+- **Tests**: RuleEngineTest (10, incl. Node engine runs and the alert text); engine vitest 68 (incl. the 20-stock
+  chart-vs-scan agreement and the speed test). 1138 backend tests pass; `ng build --configuration production` passes.
+  On a prod-profile copy: role and tampering checks (another user's ids → 404, missing permission → 403, limits,
+  shares, institute cut-off), 20 real stocks chart worker vs server scan agree 20/20, alert dedupe (second check sends
+  nothing). Screenshots: docs/screenshots/condition-markers/.
+- **Not tested**: a real Telegram delivery (the test institute's plan has no end date, so Telegram is refused with that
+  reason; the bell was sent); the real server.
+- **Scan gate (capacity)**: each scan is one Node process (up to sb.engine.memory_mb), so at most 2 run at once,
+  server-wide, in a fair queue (RuleEngine). A Scanner run waits up to 10 s for a place, then gets "The Scanner is busy,
+  try again in a moment." (HTTP 503). Condition alerts use the same gate but wait up to 2 minutes, and the 5-minute tick
+  still checks one rule at a time. Test: RuleEngineTest.scansAreGatedServerWide; 1139 backend tests pass.
+- Sign-in limit per internet address raised to 120 a minute, burst 100 (was 30/30), at the owner's request, so a
+  class of 60 on one school connection can sign in together (deploy/nginx-traderakshak.conf, DEPLOY.md). Takes
+  effect when the file is copied to the server and nginx is reloaded.
+- The live server runs as a bare `java -jar traderakshak.jar` (seen in `ps` on 2026-12-18): ~512 MB heap and
+  none of start-server.sh's sizing. New restart-server.sh restarts it the right way in one step: it reads the
+  running app's folder, settings and options, refuses before stopping anything if a setting is missing or an
+  option cannot be carried over, stops gracefully, backs up before migrations, starts start-server.sh detached
+  and checks `-Xmx` took. Added to the release package and DEPLOY.md. On Linux the start-up banner now prints
+  the heap and warns when the app was started without start-server.sh. Tested: parsing on sample command lines
+  and settings; not run on Linux here (no Linux on this PC). 1139 backend tests pass; no front-end change.
+
+## The bare address opens the website for anyone not really signed in (2026-12-18)
+
+- The server at 13.201.233.79:8080 already redirects / to /site (checked in its live main.js, and a fresh browser
+  lands on the website). But "signed in" meant "a token is stored", so any browser that had signed in before,
+  even days ago with long-expired tokens, skipped the website and opened the app.
+- websiteGuard (core/guards/auth.guard.ts) now opens the app only while the access token is unexpired; with it
+  expired but the refresh token live it renews quietly first. An expired, unreadable or refused sign-in is cleared
+  on this browser (forgetSession in auth.service.ts) and the website opens.
+- A refused renewal used to be caught by error.interceptor.ts, which signed out and opened /login, cancelling the
+  jump to /site. Requests marked QUIET_AUTH now leave their 401 to the caller; only this guard uses it.
+  This matters after a redeploy that changes the sign-in key, when every saved sign-in is refused.
+- Tested in a browser against the production build: never signed in, expired with no refresh, both expired,
+  refresh refused, garbage token -> website; refresh accepted -> renewed, opens /home; live token -> /home.
+  Production build passes. Takes effect on the server with the next jar.
+
+## System Settings gets a menu item (V127, 2026-12-18)
+
+- The System Settings screen (/system-settings, permission system.view) never had an acl_menu_items row, so it
+  could only be opened by typing its address. The owner could not find "Open self-registration" (USER_ACCESS),
+  which keeps Register closed until switched on. V127 adds it under Administration; rollback in
+  db/rollback/postgresql/V127__system_settings_menu_down.sql. Checked on the throwaway database; 1139 backend tests pass.
+- Note for opening registration: sign-up needs both email (SMTP) and SMS (msg91_api_key) configured, or it
+  answers "Codes cannot be sent right now".
+
+## Scanner rebuild, Phase 1: timeframe registry, rule tree, results table (V128, 2026-12-19)
+
+The Scanner (/scanner, permission scanner.view) is rebuilt as a screener with our own design. It still uses the
+shared rule engine (tools/strategy-builder), so a saved scan works unchanged as Chart condition markers and alerts.
+Phase 2 (more indicators, derived intraday widths, maths, debug, paste text, drag and drop) has not started.
+
+- **Timeframe registry (V128, rollback V128__timeframe_registry_down.sql).** Table timeframe_registry, one row per
+  segment (CASH / FUTURES) and timeframe. It is filled from broker_market_candles at startup, once a day at 07:30 IST,
+  and by Super Admin with POST /api/rules/timeframes/refresh (TimeframeRegistryService). Each row holds the kind
+  (STORED or DERIVED from a smaller one), first and last candle, stocks, candles and an on/off switch.
+  - The candle width is read from interval_key, falling back to interval_minutes.
+  - Weekly and monthly are built from daily. Real stored data turns a built row into a stored one.
+  - A row whose data disappears is marked "No data loaded yet".
+  - The screen offers only timeframes with data. Super Admin also sees the rest, greyed with the reason.
+  - PUT /api/rules/timeframes/{segment}/{code} switches one off or on. It is Super Admin only and audited
+    (TIMEFRAME_ENABLED / _DISABLED, TIMEFRAME_REGISTRY_REFRESH).
+  - GET /api/rules/timeframes lists them. /api/rules/meta now carries `timeframes` per segment instead of the fixed list.
+- **Server checks every scan.** RuleScanService refuses a rule if any switched-on clause uses a timeframe that is
+  unknown, empty or switched off. It answers with status NO_DATA and a message like "This rule needs 5-minute
+  data, which is not available. It was not run."
+  - A futures scan gets the same answer, because no futures candles are stored yet.
+  - An unknown timeframe code gets a 400.
+  - Rows now carry change_pct (last two closed candles), volume and not_enough_data; the answer carries data_as_of.
+- **"Any N of the below" in the shared engine.** GroupNode.atLeast (with op OR) means at least N switched-on items
+  must be met. It works in both evaluators, the plain-English text ("at least 2 of (...)") and checkRule, which
+  flags a group asking for more filters than it has switched on.
+  - Old saved rules (no atLeast) behave exactly as before. 8 new engine tests (tests/anyn.test.ts).
+  - Engine bundles rebuilt: assets/strategy-builder/*.js and resources/strategy-builder/engine.mjs.
+- **New screen** (features/rules/scanner.component.ts, rule tree in features/rules/rule-tree.ts):
+  - **Title bar:** editable name, owner, favourite star (this browser), Guide, Examples, Feedback.
+  - **Scan picker and stocks:** saved, shared and library scans (the existing endpoints), and the stock list.
+  - **Rule tree:** "Stock passes [all | any N] of the below filters in [cash | futures] segment:", groups nested up
+    to the limit, with collapse.
+  - **Filters as sentences of chips:** [When timeframe] [indicator] [operator] [Number or indicator].
+    Tapping one opens an inline editor: timeframe with its data dates, candles ago 0-365, indicator search by
+    category, parameters with ranges, line, operator, and between with a second value.
+  - **Icons** on each filter and group: edit, copy as text, duplicate, up, down, on/off, delete.
+  - **Undo and redo** (Ctrl+Z / Ctrl+Y).
+  - **Plain-English panel** with Copy as text.
+  - **Problems shown beside the filter:** missing number, parameter out of range, both sides the same (always met or
+    never met), timeframe with no data, and the engine's own checks.
+  - **Note bar:** price source, data as of, delay.
+  - **Results table:** Sr., Symbol, Stock Name, Close, %_Change (sign plus ▲/▼ and shading), Volume.
+    - Sort on every heading, search, 10/20/50 per page, Page # box, page numbers, "N stocks".
+    - Met only, with "Show stocks not met too".
+    - A "Why it matched" row lists every filter ✓ Condition met / ✗ Condition not met with its values.
+    - Symbol opens the Chart. Copy and CSV (formula-safe).
+    - Skeleton, empty, error and NO_DATA states, and counts of stocks with too few candles.
+  - **Phone:** large touch targets, sticky Sr. and Symbol in a sideways-scrolling table, sticky Run Scan bar.
+  - **Laptop (1280 px and wider):** tree left, results right.
+  - "For education only. Not a buy or sell call." on the screen and in the CSV. None of the banned words appear.
+- **Known Phase 1 limits:**
+  - A rule mixing hourly and daily reads hourly candles and builds daily from them. Stocks without hourly data
+    are then listed as "no stored prices". Loading each timeframe from its own source comes in Phase 2.
+  - Excel export, column customisation, drag and drop, paste scan text and debug are Phase 2-4.
+- **Tested:**
+  - Engine: 76/76 tests pass, tsc clean.
+  - Backend: 1143/1143 tests pass, plus TimeframeRegistryServiceTest after the wording change.
+  - Front end: `ng build --configuration production` passes.
+  - Server-like copy (prod profile, port 8092, throwaway database):
+    - The registry filled itself (1h and 1D stored, 1W and 1M built, futures empty).
+    - Scans ran on stored candles (15 of 21 stocks met a weekly-and-daily scan with two sub-groups under "any 1").
+    - 5-minute, futures and unknown-timeframe requests were refused.
+    - Switching weekly off blocked a weekly scan. Refresh without a login got 401. Audit rows were written.
+  - Laptop and phone screenshots taken.
+
+## Scanner rebuild, Phase 2: built timeframes, new indicators, maths, debug, scan text (2026-12-19)
+
+No new migration. Phase 1's `timeframe_registry` table (V128) holds the new rows.
+
+- **Timeframes built from stored candles.**
+  - On refresh, the registry adds 3, 5, 10, 15, 30, 75 minutes and 2, 3, 4 hours whenever a smaller stored width divides them. It uses the largest such width (15m and 30m from 5m; 2h from 1h). It also adds daily, built from intraday, when no daily candles are stored. A stored width always wins over a built one.
+  - When the stored source goes away, every width built from it goes back to "no data". The Super Admin sees those rows greyed; everyone else does not see them.
+  - Any engine code of N minutes or N hours up to one session (375 minutes) is accepted. A width that is not a whole number of the base candles is refused with a plain message.
+- **Each clause reads the right candles.** The scan traces every clause timeframe to the stored width it comes from. The shortest of those is the base; the longer stored widths are sent to the engine as their own series (`SYMBOL@1D`). A daily clause in a mixed 1h + daily scan now reads stored daily candles, not daily built from a few weeks of hourly data. Each series keeps its own "last candle still forming" flag, and every series is matched to the base without look-ahead. The data lag (`until`) applies to every series.
+- **New indicators:** Heikin-Ashi (open, high, low, close), Triangular moving average, Williams %R.
+- **Maths:** every side of a filter can be switched to Maths, for example `(Close - EMA(20)) / ATR(14)`. The text is checked as you type by the same safe parser the server uses, which never runs it as code. A function list sits under the box. MACD's second line is written `.average` in formulas.
+- **Increasing / decreasing for N candles in a row** now shows and edits its N. Before, it showed a meaningless right side.
+- **Debug** (🐞 on every filter and group): the server judges that filter or group alone on one stock and shows met / not met, the candle, and every value.
+- **Copy as text / Paste scan text.**
+  - Copy writes the whole scan with each filter's timeframe, "at least N of (…)" groups and the segment.
+  - Paste reads it back into filters; Undo restores the old ones. An error says what was wrong and where.
+  - Repeating the tag on the right side (`EMA(20) [1D]`) is accepted when it matches. `Close [1W] > Close [1W, 1 bars ago]` becomes "increasing 1 candle".
+- Server: `ChartDataProvider.storedBars`, `ChartService.loadStored`, `TimeframeRegistryService.derivedWidths / root / storedRoot`, `RuleEngine.knownTimeframe`, `RuleScanService.candlesFor`. The scan result adds `also_read`.
+- Engine bundles rebuilt: `strategy-builder.js`, `rule-worker.js` and `engine.mjs`. `global.d.ts` gains `scanText`, `clauseScanText`, `parseScanText` and `checkFormula`.
+- **Tests:**
+  - Engine: 96/96, including 21 new Phase 2 tests:
+    - a 40-filter daily scan over 500 demo stocks, under 5 s;
+    - a 30-minute futures scan from 5-minute data with three sub-groups under "any 1";
+    - a weekly scan with two sub-groups;
+    - a nested cash scan;
+    - scan text round trips.
+  - Backend: 1147/1147, with 4 new registry tests.
+  - `ng build --configuration production` passed.
+- **Throwaway database check (`traderakshak_regtest`):**
+  - 21,000 synthetic 5-minute candles were added for 20 stocks (marked `SYNTHETIC_TEST`), then Refresh was run:
+    - 10m, 15m, 30m and 75m appeared, built from 5m.
+    - A scan mixing 30m, 15m and daily read 5m plus stored daily, and judged 10 stocks.
+  - The synthetic rows were then deleted and Refresh was run again:
+    - The built widths went back to "no data".
+    - The same scan was refused with "needs 30-minute, 15-minute data".
+- Screenshots: `screenshots/scanner-phase2/`.
+
+## Scanner rebuild, Phase 3: save, share, hearts, clone, alerts, backtest by date (V129, 2026-12-19)
+
+**What the person sees (Scanner screen)**
+- Action row: Run Scan, 📅 Backtest Results, 🔔 Create Alert, Save scan, More ▾ (Copy scan as text, Paste scan text, Duplicate, Share, Export, Delete). Share and Delete are greyed out for a scan you do not own. Escape or a click outside closes the menu.
+- Save scan opens a small form: name, an optional description, and who can see it (only me / my students for a Facilitator / my institute). The description shows under the title.
+- Shared scans carry a heart count. People it is shared with can give or take back one heart; the owner sees the count only.
+- "Clone to My scans" on any shared or ready-made scan. A saved scan is copied on the server as "Name (copy)", "Name (copy 2)" and so on.
+- Ready-made library gains "Weekly trend conditions", "MACD and ADX conditions" and "Moving average cross".
+- Export downloads the scan as text (starts with the education-only line); Paste scan text reads it back.
+- Backtest by date: from/to dates, which stocks met the filters on each past closed candle, by date or by stock, CSV. No profit, loss or win rate anywhere. The dates start as the 30 days ending on the last day this login is shown prices for, so a lagged login is not offered dates it cannot see. Up to 60 days on intraday candles, 1,096 on daily.
+- Create Alert on any saved scan you can see (yours or shared with you): stocks, after each candle closes (with a 0–600 s delay, default 20 s) or once a day at a time, bell and/or Telegram (through the existing alert access and destinations), on/off, used-of-limit count, Check now, Delete, trigger history. A stock is reported once per candle, only when it newly meets the scan. Every message starts with "This is not a buy or sell call. It is only for education purpose."
+- Maths gains AGO(value, n): the value n candles ago. Pasted text such as `Close [1D] > Close [1D, 1 bars ago]` now becomes `Close > AGO(Close, 1)` instead of the "increasing" comparator, which the screen's operator list does not offer.
+
+**Server**
+- V129: `rule_strategy_like` (one heart per person per scan), `chart_alert` gains kind `scan` with universe, symbols, schedule (CANDLE/DAILY), run time, delay, last run and status; scan alerts may use any registry timeframe code. Rollback in db/rollback.
+- New endpoints (all in endpoints.txt and institute-data.txt): POST/DELETE `/rules/strategies/{id}/like`, POST `/rules/strategies/{id}/clone`, GET/PUT/DELETE `/rules/strategies/{id}/alert`, GET `/alert/history`, POST `/alert/check`, POST `/rules/backtest`.
+- ScanAlertService runs due scan alerts every minute, never faster than the scan's own candles plus the delay; a person who can no longer see the scan has the alert switched off. Deleting a scan deletes its alerts.
+- Backtest and alerts go through the same scan gate as the Scanner and respect the data lag (the backtest end date is cut to it and the answer says so).
+- The engine refuses a scan in the wrong form with a plain message instead of a program error.
+- Audit: RULE_STRATEGY_LIKE/UNLIKE, RULE_STRATEGY_CLONE, RULE_SCAN_ALERT_CREATE/UPDATE/DELETE/SENT, RULE_BACKTEST_RUN, plus the existing create/edit/share/delete/run entries.
+
+**Checked**
+- Engine tests 103/103 (backtest answers equal a scan on data cut at each candle, AGO at ties, text round trip, malformed scans). Backend 1155/1155 including ScannerPhase3Test. `ng build --configuration production` passes.
+- On the test copy (throwaway database): trainer shares with students; the mapped student sees it, hearts once (a second heart does not count twice), cannot edit or delete; an unmapped student and another institute's login get "Not found" for like, clone and alert; owner cannot heart own scan; clone naming; alert save, bad delay refused, Check now reported 1 stock to the bell, a second check reported nothing again; history; backtest by date with lag cut; too-long and reversed ranges refused; deleting the scan removed its alert; audit rows written.
+
+**Not checked**
+- Telegram delivery of a scan alert (the test institute has no plan end date, so Telegram is correctly refused; the demo Outbox path is the same code as chart alerts).
+- The every-minute timing on a real trading day; only the timing rules are unit-tested.
+- Email/SMS copies: they follow the bell through the existing notification settings, not tested here.
+
+**Open point**
+- The bell files chart and scan alerts under "Support requests", because the bell has no alerts category. Adding one changes the notification settings list, so it is left for a decision.
+
+Screenshots: screenshots/scanner-phase3.
+
+## F&O Volume gains a backtesting study (V140, 2026-12-22)
+
+**Why**
+- The F&O Volume screen shows which stocks meet its three volume conditions today. It cannot say how those conditions behaved before. The study answers that over stored history, for a grid of Stoch RSI opening and closing levels at once.
+- The live screen is untouched. The study is a second screen reached from it, so nothing that worked before behaves differently.
+
+**What the person sees (Future & Options → F&O Volume → Backtesting study)**
+- Universe: all F&O stocks, or a search-and-tick selection, with select and deselect all. Stocks with no stored history for the chosen period are listed as such rather than silently dropped.
+- Period, and a timeframe list. Widths with no stored candles are shown but disabled, each with the reason, so the screen never pretends to offer data the database does not hold.
+- Four boxes of settings - screening, indicator, capital and risk, execution - every one of them read from the server with its default and its bounds. Changing a default needs no screen change.
+- Opening and closing rule lists, each rule tickable, so a grid of any size can be narrowed before it runs.
+- Estimate before Run, which reports how many stock-and-rule units the grid comes to and refuses one past the ceiling. A run in progress shows its stocks done and can be stopped.
+- A heatmap of opening against closing level, switchable between win rate, net profit, profit factor and largest fall. A pair with too few trades to mean anything is left unshaded rather than coloured as if it were a result.
+- A ranked table of every pair with its figures, the trade-by-trade detail for any pair, an equity curve, and CSV export. The in-sample and out-of-sample columns sit beside each other, because a figure from one half of the period is not a finding.
+- Every screen and export carries the education-only line. No figure is described as a recommendation, and the vocabulary throughout is "condition met" / "condition not met".
+
+**Server**
+- V140 adds seven tables: `fno_bt_config`, `fno_bt_config_param`, `fno_bt_condition`, `fno_bt_run`, `fno_bt_universe_symbol`, `fno_bt_combination`, `fno_bt_trade`. No market data is copied - the study reads the existing candle table. Rollback in db/rollback.
+- The universe and the three volume conditions come from the live F&O Volume service itself, not a second copy, so the two screens cannot disagree about which stocks are in the F&O segment.
+- Indicator values come from ScanIndicators, the one shared formula module, not a private calculation.
+- Endpoints are all under `/api/fno/backtest/**` at `fno_signals.view` in endpoints.txt, so the server refuses them for a login that may not see the live screen either.
+- Charges use the derivative legs of BrokerageCalculator: STT on the opening sell leg, stamp duty on the closing buy leg only, no depository charge, GST never on STT. Cash-equity charges are not applied to a futures position.
+- Trades are written as each stock finishes and each pair's figures computed by reading its own trades back, so a large grid's memory depends on one pair rather than on the whole grid.
+- A finished run clears the trade detail of all but the newest runs (`fnobt.keepTradeDetailRuns`, default 10). The figures stay; only the row-by-row detail goes.
+- A study still running when the server stops is marked on the next start, with a message saying so, instead of leaving a progress bar that never moves.
+
+**Measured before building, against the real database**
+- Stored candles are daily and hourly only. Six of the brief's eight widths have no candles at all and cannot be derived from a wider one, so they are disabled with that reason rather than quietly filled in.
+- Hourly history comes in two stretches - 2025-04-01 to 2025-10-31 and 2026-10-30 to 2026-12-08 - with twelve months missing between them. A period spanning that hole is refused by the server, not only by the screen, because an indicator computed across it would be wrong without looking wrong.
+- Daily history is continuous across 416 sessions from April 2025.
+- Historical F&O eligibility does not exist in the data: contract records begin 2026-11-23. Today's universe is therefore used for past periods, which is survivorship bias. It is stated on the screen and in the export rather than left for the reader to discover.
+
+**Checked**
+- Backend 1252/1252. `ng build --configuration production` passes. The three access-rule tests pass, including the one that refused to let the new admin screen go unlisted.
+- Charges: five hand-computed tests pin a short futures round trip at Rs 328.80 on a Rs 5,00,000 turnover, with the sell and buy legs itemised.
+- Screening: 500 random series, the study's configurable screen and the live scan agreed on every one.
+- Indicators: value-for-value equality with ScanIndicators.
+- Engine: a position opens at the next bar's open, not the signal bar's close; a falling price is a gain; when both levels fall inside one bar the adverse one is taken, and reordering the priority list cannot change that; a position still open at the end is counted, not dropped.
+- On real candles: twelve names over 412 daily bars, and eight names over 1,012 hourly bars inside the intact stretch - 41 hourly positions, every one carrying an intraday time, none held overnight against the session-close rule, and none opening before its own signal bar.
+- Migrations rehearsed on a copy of the database: V132 to V140, eight migrations, no failed rows, and the rollback drops all seven tables cleanly. The restart sweep and the retention sweep were run against that copy as SQL.
+
+**Not checked**
+- The screens in a browser as each role: the application does not start in this working shell, so role behaviour rests on the access-rule tests and the server's own refusals rather than on a visit.
+- Any figure from a real broker feed: the study reads stored candles only.
+
+**Worth saying plainly**
+- At the brief's own default levels the grid does not describe a profitable method on the data available: 21 daily positions, 28.6% met their closing condition in profit, profit factor 0.46. Twenty-one is far too few to conclude anything either way, which is why the minimum-sample filter and the in/out-of-sample split are on the screen rather than buried.

@@ -8,6 +8,8 @@ import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -397,6 +399,31 @@ public class FnoBtRunService {
           + "    ORDER BY started_at DESC OFFSET :keep))")
             .setParameter("uid", ownerUserId).setParameter("keep", Math.max(0, keepRuns))
             .executeUpdate();
+    }
+
+    /**
+     * A study runs on a background thread, so one in flight when the server stops simply ends. Its
+     * row would otherwise stay RUNNING for good: the screen would show a progress bar that never
+     * moves, and the stop button, which only acts on a running study, would appear to do nothing.
+     * Marking those rows at startup is honest about what happened and lets the reader start again.
+     * Whatever the study had already written stays - its finished pairs keep their figures.
+     */
+    @EventListener(ApplicationReadyEvent.class)
+    @Transactional
+    public void failRunsLeftByARestart() {
+        try {
+            int touched = em.createNativeQuery(
+                "UPDATE fno_bt_run SET status='FAILED', finished_at=NOW(), "
+              + "message='The server restarted while this study was running. Its finished pairs "
+              + "keep their figures; start it again to complete the rest.' "
+              + "WHERE status IN ('RUNNING','QUEUED')")
+                .executeUpdate();
+            if (touched > 0)
+                log.warn("F&O backtest: {} study/studies were still running when the server last stopped", touched);
+        } catch (RuntimeException e) {
+            // Before V140 has been applied the table does not exist yet; that is not a startup failure.
+            log.debug("F&O backtest: could not check for interrupted studies ({})", e.toString());
+        }
     }
 
     // ──────────────────────────────────────────────────────────────────── reading
