@@ -13,5 +13,34 @@ interface Window {
       user?: string;
       onRouteChange?: (route: string, replace?: boolean) => void;
     }): { navigate(route: string): void; unmount(): void };
+    /** The shared rule builder (Scanner, Chart condition markers, alerts). A rule is a plain JSON object. */
+    mountRuleBuilder(target: HTMLElement, options: {
+      value?: any; baseTf: string; showUniverse?: boolean; theme?: 'light' | 'dark';
+      limits?: { maxClauses?: number; maxDepth?: number; maxCandles?: number; maxMillis?: number };
+      onChange: (rule: any) => void;
+    }): { update(patch: { value?: any; baseTf?: string; theme?: 'light' | 'dark'; showUniverse?: boolean; limits?: any }): void; unmount(): void };
+    ruleTools: {
+      emptyRule(tf?: string): any;
+      ruleText(rule: any, baseTf: string): string;
+      checkRule(rule: any, baseTf: string, limits?: any): Array<{ level: 'error' | 'warning'; message: string; clauseId?: string }>;
+      /** A copy with these clause ids switched off (the "ignore" choice). */
+      withoutClauses(rule: any, ids: string[]): any;
+      catalog(): { indicators: any[]; functions: Array<{ id: string; label: string; help: string }>; comparators: any[]; library: Array<{ key: string; name: string; description: string }> };
+      library(tf: string): Array<{ key: string; name: string; description: string; rule: any }>;
+      /** One clause in plain English. */
+      conditionText(clause: any, baseTf: string): string;
+      /** A group in plain English. */
+      expressionText(group: any, baseTf: string): string;
+      /** Scan text with the timeframe on every clause: pastes back to the same scan. */
+      scanText(rule: any): string;
+      clauseScanText(clause: any): string;
+      /** Checks maths typed in a filter with the safe formula parser (never run as code). */
+      checkFormula(text: string): { ok: true; text: string } | { ok: false; error: string; at: number };
+      /** Reads scan text; refused with where it stopped. */
+      quickFilter(text: string, tf: string): { clauses: any[]; parts: Array<{ text: string; clauses: any[]; problem?: string }>; problems: string[] };
+      quickExamples: string[];
+      quickHelp: string;
+      parseScanText(text: string, defaultTf?: string): { ok: true; condition: any; baseFilter: any; segment: 'CASH' | 'FUTURES' } | { ok: false; error: string; at: number };
+    };
   };
 }

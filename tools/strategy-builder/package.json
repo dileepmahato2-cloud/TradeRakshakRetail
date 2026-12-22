@@ -7,7 +7,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "build:embed": "tsc --noEmit && vite build -c vite.embed.config.ts --mode embed-react && vite build -c vite.embed.config.ts --mode embed-script",
+    "build:embed": "tsc --noEmit && vite build -c vite.embed.config.ts --mode embed-react && vite build -c vite.embed.config.ts --mode embed-script && vite build -c vite.embed.config.ts --mode embed-worker",
     "build:server": "tsc --noEmit && vite build -c vite.server.config.ts",
     "build:single": "SINGLE_FILE=1 vite build"
   },

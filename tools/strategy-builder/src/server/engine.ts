@@ -13,23 +13,37 @@ import { segmentAvailable, styleAvailable, timeframeAvailable } from '../core/av
 import { treeLookback } from '../core/conditions';
 import { catalogMeta } from '../core/indicators';
 import { computeMetrics } from '../core/metrics';
-import { isoToTs, TIMEFRAME_LABEL, type TradingCalendar } from '../core/timeframes';
+import { isoToTs, isTimeframe, TIMEFRAME_LABEL, type TradingCalendar } from '../core/timeframes';
 import { strategyCandles } from '../core/universe';
 import { validateDefinition, validateMeta, validateSettings } from '../core/validation';
 import { runBacktest } from '../engine/backtest';
+import { catalogForRules } from '../core/ruleCatalog';
+import { assertRuleShape, backtestSymbols, checkRule, closedCandles, DEFAULT_LIMITS, RuleError, ruleText, scanSymbols, withoutClauses, type RuleDefinition, type RuleLimits } from '../core/rules';
+import type { Timeframe } from '../types/strategy';
 import { applyValues, combinationCount, listTunables, runOptimization, validateConfig, type OptimizeConfig } from '../engine/optimize';
 import type { BacktestSettings, Candle, ValidationMessage } from '../types/backtest';
 import type { StrategyDefinition, StrategyMeta } from '../types/strategy';
 
 interface Request {
-  op: 'catalog' | 'check' | 'variant' | 'backtest' | 'optimize' | 'paper';
+  op: 'catalog' | 'check' | 'variant' | 'backtest' | 'optimize' | 'paper' | 'rule_catalog' | 'rule_check' | 'scan';
   definition: StrategyDefinition;
+  /** rule_check and scan: the rule, the candles' timeframe, and the limits the login's role allows. */
+  rule?: RuleDefinition;
+  baseTf?: Timeframe;
+  limits?: Partial<RuleLimits>;
+  /** scan: symbols whose last candle is still in progress (it is dropped, never judged). */
+  partial?: string[];
+  /** rule_check and scan: clause ids the person chose to ignore (a column the chart cannot work out). */
+  ignore?: string[];
   meta?: StrategyMeta;
   settings?: BacktestSettings;
   config?: OptimizeConfig;
   values?: Record<string, number>;
   versionNo?: number;
   from?: string;
+  /** backtest (rule): the range of candle start times judged, epoch ms of the IST wall clock written as UTC. */
+  fromMs?: number;
+  toMs?: number;
   to?: string;
   /** Trading days, past and near future, as ISO dates. The only calendar the engine has. */
   sessions?: string[];
@@ -97,8 +111,57 @@ async function main() {
     daily.set(symbol, candles);
   }
   if (!request) throw new Error('No request.');
+  const sessions = new Set((request.sessions ?? []).map(isoToTs));
+  const calendar: TradingCalendar = { name: 'Exchange sessions', isTradingDay: (t) => (sessions.size ? sessions.has(t) : ![0, 6].includes(new Date(t).getUTCDay())) };
+  const limits: RuleLimits = { ...DEFAULT_LIMITS, ...(request.limits ?? {}) };
   switch (request.op) {
     case 'catalog': return catalogMeta();
+    case 'rule_catalog': return catalogForRules();
+    case 'rule_check': {
+      assertRuleShape(request.rule);
+      const tf = request.baseTf ?? request.rule!.timeframe;
+      const rule = withoutClauses(request.rule!, request.ignore ?? []);
+      return { problems: checkRule(rule, tf, limits), text: ruleText(rule, tf) };
+    }
+    case 'scan': {
+      assertRuleShape(request.rule);
+      const tf = request.baseTf ?? request.rule!.timeframe;
+      const partial = new Set(request.partial ?? []);
+      // A line named "TCS@1D" carries TCS's stored candles of a longer timeframe (real data wins over built).
+      const data = new Map<string, Candle[]>();
+      const extras = new Map<string, Map<Timeframe, Candle[]>>();
+      for (const [name, c] of daily) {
+        const at = name.lastIndexOf('@');
+        const closed = closedCandles(c, partial.has(name));
+        if (at < 0) { data.set(name, closed); continue; }
+        const sym = name.slice(0, at), xtf = name.slice(at + 1);
+        if (!isTimeframe(xtf)) continue;
+        if (!extras.has(sym)) extras.set(sym, new Map());
+        extras.get(sym)!.set(xtf, closed);
+      }
+      const rule = withoutClauses(request.rule!, request.ignore ?? []);
+      return { rows: scanSymbols(rule, data, tf, calendar, limits, extras), text: ruleText(rule, tf) };
+    }
+    case 'backtest': {
+      assertRuleShape(request.rule);
+      const tf = request.baseTf ?? request.rule!.timeframe;
+      const partial = new Set(request.partial ?? []);
+      const data = new Map<string, Candle[]>();
+      const extras = new Map<string, Map<Timeframe, Candle[]>>();
+      for (const [name, c] of daily) {
+        const at = name.lastIndexOf('@');
+        const closed = closedCandles(c, partial.has(name));
+        if (at < 0) { data.set(name, closed); continue; }
+        const sym = name.slice(0, at), xtf = name.slice(at + 1);
+        if (!isTimeframe(xtf)) continue;
+        if (!extras.has(sym)) extras.set(sym, new Map());
+        extras.get(sym)!.set(xtf, closed);
+      }
+      const rule = withoutClauses(request.rule!, request.ignore ?? []);
+      const from = Number(request.fromMs), to = Number(request.toMs);
+      if (!Number.isFinite(from) || !Number.isFinite(to) || from > to) throw new RuleError('Choose a start date on or before the end date.');
+      return { rows: backtestSymbols(rule, data, tf, calendar, from, to, limits, extras), text: ruleText(rule, tf) };
+    }
     case 'check': return check(request);
     case 'variant': return applyValues(request.definition, request.values ?? {});
     default: {

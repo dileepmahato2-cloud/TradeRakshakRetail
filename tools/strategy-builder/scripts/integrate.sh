@@ -97,6 +97,8 @@ fi
 echo "• Copying files"
 run mkdir -p "$APP/$DEST"
 run cp "$here/dist-embed/$BUILD/strategy-builder.js" "$APP/$DEST/"
+# The rule engine worker (Chart condition markers) goes beside the script.
+[ -f "$here/dist-embed/worker/rule-worker.js" ] && run cp "$here/dist-embed/worker/rule-worker.js" "$APP/$DEST/"
 [ -f "$here/dist-embed/$BUILD/strategy-builder.js.map" ] && run cp "$here/dist-embed/$BUILD/strategy-builder.js.map" "$APP/$DEST/"
 if [ "$BUILD" = react ]; then
   run cp "$here/integration/strategy-builder.d.ts" "$APP/$DEST/strategy-builder.d.ts"
