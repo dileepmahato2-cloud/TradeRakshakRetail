@@ -42,6 +42,14 @@ Not deployed. Migrations V145_1 and V147–V150, each with a rollback file in `d
   install, including a new test server.
 - The name of an outside app was removed from screens, code comments and a feature name (V150).
 
+### Load (measured at 2 GB / 2 vCPU sizing, docs/test-server/LOAD-TEST-RESULTS.md)
+- Market breadth on Home is computed once a minute per data cut-off and shared (was 2.7 s on every Home view).
+- Live-price streams are capped at 90% of the server's connections; over the cap the stream is refused with
+  503 and pages keep working (before: at 3,000 people 99.9% of requests were refused). The browser backs off
+  3 s to 60 s between tries.
+- Result: 2,500 people at once pass; 3,000 work with 300 of them on pages without live prices.
+- Test-server guide: docs/test-server/TEST-SERVER-GUIDE.md.
+
 ### Not finished / needs data
 - Sector Strength, Stock Outlook ranks and Stock Picks need the NSE industry classification file (not stored).
 - The Health Score needs ~300 days of index closes, participant OI, F&O bhavcopies and delivery files; levels need
