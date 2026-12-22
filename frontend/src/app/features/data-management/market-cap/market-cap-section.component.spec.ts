@@ -1,5 +1,6 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
+import { provideRouter } from '@angular/router';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { MarketCapSectionComponent } from './market-cap-section.component';
 import { AuthService } from '../../../core/services/auth.service';
@@ -55,7 +56,7 @@ describe('MarketCapSectionComponent', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [MarketCapSectionComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting(),
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
         { provide: AuthService, useValue: { isSuperAdmin: () => true, isAdmin: () => true } }],
     });
     fixture = TestBed.createComponent(MarketCapSectionComponent);

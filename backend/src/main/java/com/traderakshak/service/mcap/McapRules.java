@@ -174,6 +174,17 @@ public final class McapRules {
 
     private static BigDecimal pos(BigDecimal v) { return v != null && v.signum() > 0 ? v : null; }
 
+    /**
+     * Whether a changed row count stops the run. NSE's file also carries bonds and other securities: on
+     * 17 Aug 2026 it grew 5.34% for good while the companies hardly changed. So a longer file passes when the
+     * company count is steady; a shorter one always stops, as it may be cut off.
+     */
+    static boolean rowCountStops(int rowsBefore, int rowsNow, int companiesBefore, int companiesNow, BigDecimal limitPct) {
+        if (rowsBefore == 0 || pct(BigDecimal.valueOf(rowsNow), BigDecimal.valueOf(rowsBefore)).compareTo(limitPct) <= 0) return false;
+        return rowsNow < rowsBefore || companiesBefore == 0
+            || pct(BigDecimal.valueOf(companiesNow), BigDecimal.valueOf(companiesBefore)).compareTo(limitPct) > 0;
+    }
+
     static BigDecimal pct(BigDecimal a, BigDecimal b) {
         return a.divide(b, MC).subtract(BigDecimal.ONE).abs().multiply(BigDecimal.valueOf(100));
     }

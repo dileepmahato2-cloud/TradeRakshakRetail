@@ -134,7 +134,8 @@ public class McapService {
             if (prev != null && prev.get("rows_in_file") != null) {
                 int before = ((Number) prev.get("rows_in_file")).intValue();
                 BigDecimal change = before == 0 ? BigDecimal.ZERO : McapRules.pct(BigDecimal.valueOf(day.rowsInFile()), BigDecimal.valueOf(before));
-                if (change.compareTo(decimal("mcap.row_change_pct", "5")) > 0) {
+                int companiesBefore = prev.get("rows_stored") == null ? 0 : ((Number) prev.get("rows_stored")).intValue();
+                if (McapRules.rowCountStops(before, day.rowsInFile(), companiesBefore, day.records().size(), decimal("mcap.row_change_pct", "5"))) {
                     error = "E103";
                     why = "Row count changed " + change.setScale(2, java.math.RoundingMode.HALF_UP) + "% from the previous released day ("
                         + before + " to " + day.rowsInFile() + ").";
@@ -359,7 +360,7 @@ public class McapService {
     }
 
     private Map<String, Object> previousReleased(String seg, LocalDate date) {
-        List<Map<String, Object>> r = jdbc.queryForList("SELECT id, rows_in_file FROM mcap_run WHERE segment_code = ? AND status = 'RELEASED'"
+        List<Map<String, Object>> r = jdbc.queryForList("SELECT id, rows_in_file, rows_stored FROM mcap_run WHERE segment_code = ? AND status = 'RELEASED'"
             + " AND trade_date < ? ORDER BY trade_date DESC LIMIT 1", seg, Date.valueOf(date));
         return r.isEmpty() ? null : r.get(0);
     }

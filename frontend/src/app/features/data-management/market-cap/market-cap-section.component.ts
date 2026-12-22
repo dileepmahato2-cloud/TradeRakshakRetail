@@ -1,6 +1,7 @@
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { ApiService } from '../../../core/services/api.service';
 import { AuthService } from '../../../core/services/auth.service';
 import {
@@ -16,7 +17,7 @@ type Tab = 'companies' | 'detail' | 'backfill' | 'segments';
 @Component({
   selector: 'app-market-cap-section',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   styles: [`
     :host { display:block; }
     .mc-tabs { display:flex; gap:4px; border-bottom:1px solid var(--border); margin:4px 0 12px; overflow-x:auto; }
@@ -244,6 +245,7 @@ type Tab = 'companies' | 'detail' | 'backfill' | 'segments';
             <div class="drop" [class.over]="dragOver" (dragover)="$event.preventDefault(); dragOver = true" (dragleave)="dragOver = false" (drop)="onDrop($event)">
               <b>Drop files here</b> or <label style="text-decoration:underline; cursor:pointer;">choose files<input type="file" multiple hidden accept=".zip,.csv" (change)="onPick($event)"></label><br>
               PRddmmyy.zip, or MCAPddmmyyyy.csv with sec_bhavdata_full_ddmmyyyy.csv. Many days at once is fine.</div>
+            <p class="mut" style="font-size:12.5px;">Market-cap files only. For industry data: <a routerLink="/data-warehouse/market-data" fragment="industry" style="text-decoration:underline; font-weight:600;">Upload industry data</a></p>
             <p class="mut" style="font-size:12.5px;">Or copy them to the server's drop folder <code>{{ bf.dropFolder }}</code>; the evening job reads it, or
               <button class="btn btn-secondary" [disabled]="busy" (click)="scanDrop()">Scan drop folder now</button></p>
           } @else { <div class="mut" style="font-size:12px;">Only administrators can load data.</div> }

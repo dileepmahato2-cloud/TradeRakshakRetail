@@ -373,6 +373,32 @@ class MarketHealthIT {
         } finally { jdbc.update("DELETE FROM industry_classification WHERE effective_from=?", from); }
     }
 
+    /** The downloaded format uploads back as Excel; another site's industry names are refused and change nothing. */
+    @Test
+    void theIndustryFormatUploadsBackAndForeignNamesAreRefused() throws Exception {
+        LocalDate from = LocalDate.of(2004, 2, 1);
+        try {
+            byte[] format = uploads.classificationFormat();
+            byte[] filled;
+            try (var wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(format)); var out = new java.io.ByteArrayOutputStream()) {
+                var s = wb.getSheet("Industries");
+                assertEquals("Industry", s.getRow(0).getCell(3).getStringCellValue());
+                assertEquals(1, s.getDataValidations().size());
+                assertEquals("Automobile and Auto Components", wb.getSheet("NSE industry names").getRow(1).getCell(0).getStringCellValue());
+                var r = s.createRow(s.getLastRowNum() + 1);
+                r.createCell(0).setCellValue("SIKA"); r.createCell(2).setCellValue("Sika Interplant, Systems"); r.createCell(3).setCellValue("capital goods");
+                wb.write(out);
+                filled = out.toByteArray();
+            }
+            uploads.classification("industry-format.xlsx", filled, from, superAdmin.getId());
+            byte[] foreign = "Symbol,Description,Sector,Industry\nSIKA,Sika,Electronic technology,Aerospace & defense\nHDFCBANK,HDFC Bank,Finance,Major banks\n".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            var e = assertThrows(IllegalArgumentException.class, () -> uploads.classification("All stocks.csv", foreign, from, superAdmin.getId()));
+            assertTrue(e.getMessage().contains("Major banks"), e.getMessage());
+            assertEquals(List.of("SIKA Capital Goods Sika Interplant, Systems"), jdbc.queryForList(
+                "SELECT symbol || ' ' || industry || ' ' || company_name FROM industry_classification WHERE effective_from=?", String.class, from));
+        } finally { jdbc.update("DELETE FROM industry_classification WHERE effective_from=?", from); }
+    }
+
     @Test
     void theDatabaseRefusesAWeakLevel() {
         jdbc.update("INSERT INTO index_registry(code,display_name) VALUES ('MHITW','W') ON CONFLICT DO NOTHING");

@@ -168,3 +168,5 @@
 
 /* Phones: the feed dot gives its place to the Attention count, so the top bar never overlaps. */
 @media (max-width: 639px) { .app-topbar .status-pill.yield { display: none; } }
+/* A long page title shortens; the badges beside it keep their width. */
+@media (max-width: 639px) { .app-topbar > .ml-auto { flex-shrink: 0; } }

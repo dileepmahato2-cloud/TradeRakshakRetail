@@ -235,4 +235,14 @@ class McapRulesTest {
             McapDayIsins.parse(csv, java.time.LocalDate.of(2026, 7, 1)));
         assertTrue(McapDayIsins.parse(csv, java.time.LocalDate.of(2026, 7, 2)).isEmpty());
     }
+
+    /** NSE's real counts for 14 and 17 Aug 2026: the file grew with other securities, not companies. */
+    @Test
+    void aLongerFilePassesOnlyWhenTheCompaniesAreSteady() {
+        BigDecimal five = new BigDecimal("5");
+        assertFalse(McapRules.rowCountStops(2998, 3158, 2297, 2312, five));
+        assertTrue(McapRules.rowCountStops(2998, 3158, 2297, 2450, five), "companies jumped too");
+        assertTrue(McapRules.rowCountStops(3158, 2900, 2312, 2300, five), "a shorter file may be cut off");
+        assertFalse(McapRules.rowCountStops(2998, 3010, 2297, 2305, five));
+    }
 }

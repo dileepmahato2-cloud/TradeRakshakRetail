@@ -293,6 +293,14 @@ public class MarketHealthController {
         catch (IllegalArgumentException | java.time.format.DateTimeParseException e) { return bad("BAD_FILE", e.getMessage()); }
     }
 
+    @GetMapping("/admin/uploads/industry-classification/format")
+    public ResponseEntity<byte[]> classificationFormat() throws Exception {
+        return ResponseEntity.ok()
+            .header("Content-Disposition", "attachment; filename=\"industry-format.xlsx\"")
+            .contentType(org.springframework.http.MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+            .body(uploads.classificationFormat());
+    }
+
     /** Fetches industries from NSE's public list in the background; onlyMissing keeps the stocks that already have one. */
     @PostMapping("/admin/uploads/industry-classification/fetch")
     public ResponseEntity<ApiResponse<Object>> fetchClassification(@AuthenticationPrincipal User u, @RequestParam(defaultValue = "true") boolean onlyMissing,

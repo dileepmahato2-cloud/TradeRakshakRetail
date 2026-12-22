@@ -64,7 +64,7 @@ public class MarketUploadService {
      * effective date; every other stock stays, so a short file of additions never wipes the full list. Returns the rows loaded and the traded symbols still without an Industry.
      */
     public Map<String, Object> classification(String fileName, byte[] bytes, LocalDate effectiveFrom, long userId) throws Exception {
-        String csv = NseFileParsers.unzipFirst(bytes).replace("\uFEFF", "");
+        String csv = (IndustryWorkbook.isExcel(bytes) ? IndustryWorkbook.toCsv(bytes) : NseFileParsers.unzipFirst(bytes)).replace("\uFEFF", "");
         NseFileParsers.requireNotHtml(csv);
         String[] lines = csv.split("\r?\n");
         Map<String, Integer> h = NseFileParsers.header(NseFileParsers.split(lines[0]));
@@ -75,14 +75,29 @@ public class MarketUploadService {
                 cBasic = pick(h, "BASICINDUSTRY");
         List<Object[]> rows = new ArrayList<>();
         int rejected = 0;
+        // NSE's detailed file names finer industries and says so with its other tiers. Any other file must use
+        // NSE's own group names: another site's names would split every sector and overwrite the right ones.
+        boolean detailed = cMacro != null || cBasic != null;
+        Set<String> notNse = new LinkedHashSet<>();
         Set<String> seen = new HashSet<>();
         for (int i = 1; i < lines.length; i++) {
             if (lines[i].isBlank()) continue;
             List<String> f = NseFileParsers.split(lines[i]);
             String sym = NseFileParsers.text(f, cSym), ind = NseFileParsers.text(f, cInd);
             if (sym == null || ind == null || !seen.add(sym.toUpperCase(Locale.ROOT))) { rejected++; continue; }
+            if (!detailed) {
+                String nse = IndustryWorkbook.nseName(ind);
+                if (nse == null) { notNse.add(ind); continue; }
+                ind = nse;
+            }
             rows.add(new Object[]{sym.toUpperCase(Locale.ROOT), effectiveFrom, NseFileParsers.text(f, cIsin), NseFileParsers.text(f, cCo),
                 NseFileParsers.text(f, cMacro), NseFileParsers.text(f, cSec), ind, NseFileParsers.text(f, cBasic), userId});
+        }
+        if (!notNse.isEmpty()) {
+            String why = "Nothing was saved. These are not NSE industry names: " + String.join(", ", notNse.stream().limit(5).toList())
+                + (notNse.size() > 5 ? " and " + (notNse.size() - 5) + " more" : "") + ". Download the Excel format to see the names to use.";
+            log(userId, fileName, "INDUSTRY_CLASSIFICATION", "FAILED", 0, 0, why);
+            throw new IllegalArgumentException(why);
         }
         if (rows.isEmpty()) throw new IllegalArgumentException("No row has both a Symbol and an Industry");
         tx.executeWithoutResult(s -> {
@@ -98,6 +113,18 @@ public class MarketUploadService {
             + "AND b.trade_date=(SELECT max(trade_date) FROM broker_delivery_volumes WHERE broker_name='nse') "
             + "AND NOT EXISTS (SELECT 1 FROM industry_classification c WHERE c.symbol=upper(b.symbol)) ORDER BY b.traded_value DESC NULLS LAST LIMIT 200", String.class));
         return out;
+    }
+
+    /** The Excel format to fill in, listing the companies of the latest session that have no industry, most traded first. */
+    public byte[] classificationFormat() throws Exception {
+        return IndustryWorkbook.format(jdbc.queryForList("SELECT b.symbol, max(m.isin) AS isin, max(m.company_name) AS name FROM broker_delivery_volumes b "
+            + "LEFT JOIN stock_master m ON m.exchange='NSE' AND m.symbol=b.symbol "
+            + "WHERE b.broker_name='nse' AND b.series IN ('EQ','BE','BZ') "
+            + "AND b.trade_date=(SELECT max(trade_date) FROM broker_delivery_volumes WHERE broker_name='nse') "
+            // The market-cap file lists companies only, which leaves out ETFs; without one every traded symbol is listed.
+            + "AND (NOT EXISTS (SELECT 1 FROM mcap_daily) OR b.symbol IN (SELECT symbol FROM mcap_daily)) "
+            + "AND NOT EXISTS (SELECT 1 FROM industry_classification c WHERE c.symbol=upper(b.symbol)) "
+            + "GROUP BY b.symbol ORDER BY max(b.traded_value) DESC NULLS LAST"));
     }
 
     private static Integer pick(Map<String, Integer> h, String... k) { for (String x : k) if (h.containsKey(x)) return h.get(x); return null; }

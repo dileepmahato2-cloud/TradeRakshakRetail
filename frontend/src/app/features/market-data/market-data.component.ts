@@ -79,11 +79,14 @@ import { ApiService } from '../../core/services/api.service';
         <input type="file" multiple accept=".csv,.zip" (change)="deliveryFiles = $any($event.target).files"></label>
       <button class="btn-secondary text-sm mt-2" (click)="uploadDelivery()" [disabled]="busy() || !deliveryFiles?.length">Upload delivery files</button>
       <hr style="border-color:var(--border);margin:14px 0">
-      <label class="f">NSE industry classification (CSV with Symbol and Industry; ISIN, company, macro sector, sector, basic industry optional)
-        <input type="file" accept=".csv,.zip" (change)="classFile = $any($event.target).files?.[0] || null"></label>
+      <div class="font-bold mb-1" id="industry" style="scroll-margin-top:80px">Industry data</div>
+      <p class="text-xs muted">1. Download the format: it lists the companies with no industry yet. 2. Pick an industry for each one you know. 3. Upload the file here.</p>
+      <button class="btn-secondary text-sm mt-2 mb-2" (click)="downloadFormat()" [disabled]="busy()">Download Excel format</button>
+      <label class="f">Industry file (Excel or CSV with Symbol and Industry; ISIN and company name optional)
+        <input type="file" accept=".xlsx,.csv,.zip" (change)="classFile = $any($event.target).files?.[0] || null"></label>
       <label class="f mt-2" style="max-width:200px">Effective from<input class="input" type="date" [ngModel]="effectiveFrom" (ngModelChange)="effectiveFrom = $event; effectiveTouched = true"></label>
       <p class="text-xs muted mt-1">Adds and updates the stocks in the file. Stocks not in the file keep their industry; rows with no industry are ignored.</p>
-      <button class="btn-secondary text-sm mt-2" (click)="uploadClassification()" [disabled]="busy() || !classFile || !effectiveFrom">Upload classification</button>
+      <button class="btn-secondary text-sm mt-2" (click)="uploadClassification()" [disabled]="busy() || !classFile || !effectiveFrom">Upload industry data</button>
       <div class="mt-3 text-sm">
         <div class="font-bold">Or fetch it from NSE</div>
         <p class="muted">Takes NSE's public Nifty Total Market list: about 750 larger companies in NSE's broad industry groups. It applies from the
@@ -193,7 +196,8 @@ export class MarketDataComponent implements OnInit, OnDestroy {
 
   constructor(private api: ApiService, private http: HttpClient) {}
 
-  ngOnInit(): void { this.refresh(); this.watchIndustries(); }
+  ngOnInit(): void {
+    this.showIndustry(); this.refresh(); this.watchIndustries(); }
   ngOnDestroy(): void { clearTimeout(this.timer); clearTimeout(this.indTimer); }
 
   fetchIndustries(): void {
@@ -282,6 +286,24 @@ export class MarketDataComponent implements OnInit, OnDestroy {
       const files = r.data?.files || [];
       const bad = files.filter((f: any) => f.status !== 'LOADED');
       return `${files.length - bad.length} of ${files.length} file(s) loaded.` + (bad.length ? ' Not loaded: ' + bad.map((f: any) => f.file + ' (' + f.message + ')').join('; ') : '');
+    });
+  }
+
+  /** Opened from the Data Warehouse link: go straight to the industry upload once the page has drawn. */
+  private showIndustry(): void {
+    if (location.hash === '#industry') setTimeout(() => document.getElementById('industry')?.scrollIntoView({ block: 'start' }), 600);
+  }
+
+  downloadFormat(): void {
+    this.busy.set(true); this.upMsg.set(''); this.upBad.set(false);
+    this.api.blob('/admin/uploads/industry-classification/format').subscribe({
+      next: b => {
+        this.busy.set(false);
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(b); a.download = 'industry-format.xlsx'; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      },
+      error: () => { this.busy.set(false); this.upBad.set(true); this.upMsg.set('The format could not be downloaded.'); },
     });
   }
 
