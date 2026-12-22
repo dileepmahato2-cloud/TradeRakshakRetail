@@ -36,6 +36,31 @@ public class FeatureConfigService {
 
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
 
+    /**
+     * The columns a feature check reads, in the order it reads them.
+     *
+     * <p>This used to be {@code SELECT *}, which made the code depend on the physical column order
+     * of the table. The order had moved - {@code feature_group} sits fourth - so the check read the
+     * group name where it wanted the on/off switch, and the description where it wanted the status
+     * code. Nothing had failed, because the table had never held a row: a missing row returns
+     * "allowed" long before the first of those reads. The first row ever stored broke every feature
+     * check, and with it the menu.
+     *
+     * <p>Naming the columns fixes the order here rather than in the table, so a column added,
+     * dropped or moved later cannot silently change what a check reads.
+     */
+    private static final String[] COLUMNS = {
+        "id", "feature_key", "feature_name", "is_enabled", "schedule_restricted",
+        "allowed_start_time", "allowed_end_time", "allowed_days", "timezone",
+        "blocked_message", "min_plan", "allowed_roles", "http_status" };
+
+    static final int C_KEY = 1, C_NAME = 2, C_ENABLED = 3, C_SCHEDULED = 4,
+                     C_START = 5, C_END = 6, C_DAYS = 7, C_TZ = 8,
+                     C_MESSAGE = 9, C_MIN_PLAN = 10, C_ROLES = 11, C_HTTP_STATUS = 12;
+
+    /** The column each index above must name. Checked by FeatureConfigColumnsTest. */
+    static String columnAt(int index) { return COLUMNS[index]; }
+
     // ── Check if a feature is allowed for the current user & time ─────────────
 
     public FeatureCheckResult checkFeature(String featureKey, User user) {
@@ -45,18 +70,18 @@ public class FeatureConfigService {
             return FeatureCheckResult.allowed();
         }
 
-        int isEnabled = config[3] != null ? ((Number) config[3]).intValue() : 1;
+        int isEnabled = config[C_ENABLED] != null ? ((Number) config[C_ENABLED]).intValue() : 1;
 
         // 1. Master ON/OFF
         if (isEnabled == 0) {
-            String msg = config[10] != null ? config[10].toString()
-                : "Feature '" + config[1] + "' is currently disabled by administrator.";
-            int code = config[14] != null ? ((Number) config[14]).intValue() : 403;
+            String msg = config[C_MESSAGE] != null ? config[C_MESSAGE].toString()
+                : "Feature '" + name(config) + "' is currently disabled by administrator.";
+            int code = config[C_HTTP_STATUS] != null ? ((Number) config[C_HTTP_STATUS]).intValue() : 403;
             return FeatureCheckResult.blocked(msg, code);
         }
 
         // 2. Role check
-        String allowedRoles = config[12] != null ? config[12].toString() : "ALL";
+        String allowedRoles = config[C_ROLES] != null ? config[C_ROLES].toString() : "ALL";
         if (!"ALL".equals(allowedRoles) && user != null) {
             String userType = user.getUserType() != null ? user.getUserType() : "";
             boolean roleAllowed = Arrays.stream(allowedRoles.split(","))
@@ -64,25 +89,25 @@ public class FeatureConfigService {
                 .anyMatch(r -> r.equalsIgnoreCase(userType) || userType.contains("admin") || user.isSuperAdmin());
             if (!roleAllowed) {
                 return FeatureCheckResult.blocked(
-                    "You do not have the required role to use '" + config[1] + "'.", 403);
+                    "You do not have the required role to use '" + name(config) + "'.", 403);
             }
         }
 
         // 3. Plan check
-        String minPlan = config[11] != null ? config[11].toString() : "Free Trial";
+        String minPlan = config[C_MIN_PLAN] != null ? config[C_MIN_PLAN].toString() : "Free Trial";
         if (user != null && !planSufficient(user.getPlan(), minPlan)) {
             return FeatureCheckResult.blocked(
-                "'" + config[1] + "' requires " + minPlan + " plan or higher. " +
+                "'" + name(config) + "' requires " + minPlan + " plan or higher. " +
                 "Your current plan: " + user.getPlan() + ".", 403);
         }
 
         // 4. Schedule check
-        int scheduleRestricted = config[4] != null ? ((Number) config[4]).intValue() : 0;
+        int scheduleRestricted = config[C_SCHEDULED] != null ? ((Number) config[C_SCHEDULED]).intValue() : 0;
         if (scheduleRestricted == 1) {
-            String startTime  = config[5] != null ? config[5].toString() : "16:01";
-            String endTime    = config[6] != null ? config[6].toString() : "08:59";
-            String allowedDays = config[7] != null ? config[7].toString() : "Mon,Tue,Wed,Thu,Fri,Sat,Sun";
-            String tz         = config[8] != null ? config[8].toString() : "Asia/Kolkata";
+            String startTime  = config[C_START] != null ? config[C_START].toString() : "16:01";
+            String endTime    = config[C_END] != null ? config[C_END].toString() : "08:59";
+            String allowedDays = config[C_DAYS] != null ? config[C_DAYS].toString() : "Mon,Tue,Wed,Thu,Fri,Sat,Sun";
+            String tz         = config[C_TZ] != null ? config[C_TZ].toString() : "Asia/Kolkata";
 
             ZonedDateTime nowZoned = ZonedDateTime.now(ZoneId.of(tz));
             String todayRaw = nowZoned.getDayOfWeek().toString().substring(0, 3);
@@ -111,8 +136,8 @@ public class FeatureConfigService {
             boolean currentlyBlocked = dayAllowed && !timeAllowed;
 
             if (currentlyBlocked) {
-                String blockedMsg = config[10] != null ? config[10].toString()
-                    : "'" + config[1] + "' is not available at this time.";
+                String blockedMsg = config[C_MESSAGE] != null ? config[C_MESSAGE].toString()
+                    : "'" + name(config) + "' is not available at this time.";
 
                 // Calculate next available time
                 LocalTime blockedUntil = tEnd.isAfter(nowTime) ? tEnd : tStart;
@@ -247,9 +272,16 @@ public class FeatureConfigService {
 
     private Object[] getConfig(String featureKey) {
         try {
-            return (Object[]) em.createNativeQuery("SELECT * FROM feature_configs WHERE feature_key=:k")
+            return (Object[]) em.createNativeQuery(
+                "SELECT " + String.join(", ", COLUMNS) + " FROM feature_configs WHERE feature_key=:k")
                 .setParameter("k", featureKey).getSingleResult();
         } catch (Exception e) { return null; }
+    }
+
+    /** The name to show a person: the readable one, falling back to the key. */
+    private static String name(Object[] config) {
+        Object n = config[C_NAME] != null ? config[C_NAME] : config[C_KEY];
+        return n == null ? "this feature" : n.toString();
     }
 
     private boolean planSufficient(String userPlan, String minPlan) {
