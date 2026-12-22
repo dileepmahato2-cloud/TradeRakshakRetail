@@ -55,13 +55,15 @@ function useMenu(route: Route): Section[] {
   };
 
   return [
-    {
-      key: 'create', label: 'Create Strategy', icon: 'plus', href: '#create', active: onCreate,
+    // No Create Strategy tab: strategies are made on the one-page Build and Run screen. The wizard's tab
+    // shows only while the wizard is open (editing a saved strategy, or an old link), so its steps stay reachable.
+    ...(onCreate ? [{
+      key: 'create', label: ed.strategyId ? 'Edit strategy' : 'Strategy', icon: 'plus', href: '#create', active: true,
       items: STEPS.map((label, i) => ({
-        key: `step-${i}`, label: `${i + 1}. ${label}`, onSelect: () => openStep(i), active: onCreate && ed.step === i,
+        key: `step-${i}`, label: `${i + 1}. ${label}`, onSelect: () => openStep(i), active: ed.step === i,
         hint: i === 0 && editingName ? `Editing: ${editingName}` : undefined,
       })),
-    },
+    }] : []),
     {
       key: 'strategies', label: 'My Strategies', icon: 'layers', href: '#strategies', active: route.name === 'strategies',
       items: [
