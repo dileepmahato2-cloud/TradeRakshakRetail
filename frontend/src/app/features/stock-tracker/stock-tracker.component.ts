@@ -1018,9 +1018,13 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
     <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px;">
       <span class="section-title">Search Stock</span>
       <form (ngSubmit)="searchStock()" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-        <label for="stock-search" class="sr-only">Stock symbol</label>
-        <input id="stock-search" name="searchSymbol" class="select-sm" [(ngModel)]="searchSymbol" placeholder="Stock symbol, e.g. TCS"
-               autocomplete="off" maxlength="30" style="width:200px; font-size:11px; padding:4px 8px; text-transform:uppercase;">
+        <label for="stock-search" class="sr-only">Stock symbol or company name</label>
+        <input id="stock-search" name="searchSymbol" class="select-sm" [(ngModel)]="searchSymbol" (ngModelChange)="suggestStocks($event)"
+               placeholder="Symbol or company name, e.g. Pidilite" list="stock-suggest"
+               autocomplete="off" maxlength="40" style="width:240px; font-size:11px; padding:4px 8px;">
+        <datalist id="stock-suggest">
+          @for (o of stockSuggestions; track o.symbol) { <option [value]="o.symbol">{{ o.name }}</option> }
+        </datalist>
         <button type="submit" class="btn-blue" style="font-size:10px; padding:4px 14px;"
                 [disabled]="searching || !searchSymbol.trim()">{{ searching ? 'Searching...' : 'Search' }}</button>
         @if (searchResult || searchError) {
@@ -1032,9 +1036,21 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
       <div class="note note-warn" style="font-size:11px;" role="alert">&#10005; {{ searchError }}</div>
     }
     @if (searchResult; as s) {
-      @if (!s.found) {
-        <div class="note note-warn" style="font-size:11px; margin-bottom:6px;">&#9888; Nothing is stored for {{ s.symbol }}. Check the symbol.</div>
+      @if (s.resolved_from) {
+        <div class="note" style="font-size:11px; margin-bottom:6px; color:var(--text-2);">&#9432; "{{ s.resolved_from }}" is listed on NSE as <strong>{{ s.symbol }}</strong>{{ s.company_name ? ' (' + s.company_name + ')' : '' }}. Showing {{ s.symbol }}.</div>
       }
+      @if (!s.found) {
+        <div class="note note-warn" style="font-size:11px; margin-bottom:6px;">
+          &#9888; Nothing is stored for {{ s.symbol }}.
+          @if (s.suggestions?.length) {
+            Did you mean:
+            @for (o of s.suggestions; track o.symbol) {
+              <button type="button" class="btn-outline" style="font-size:10px; padding:2px 8px; margin:2px 4px 2px 0;" (click)="pickStock(o.symbol)">{{ o.symbol }} &middot; {{ o.name }}</button>
+            }
+          } @else { Check the symbol. }
+        </div>
+      }
+      @if (s.found || !s.suggestions?.length) {
       <div class="rwd-scroll">
         <table style="width:100%; border-collapse:collapse; min-width:1100px;">
           <thead><tr>
@@ -1071,6 +1087,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
           </tr></tbody>
         </table>
       </div>
+      }
       <div style="font-size:10px; color:var(--text-faint); margin-top:6px; line-height:1.6;">
         @if (s.status_note) { <div>Status{{ s.status_date ? ' (' + s.status_date + ')' : '' }}: {{ s.status_note }}</div> }
         @if (failedRules(s).length) { <div>Not met: {{ failedRules(s).join('; ') }}</div> }
@@ -5244,6 +5261,26 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
   searching = false;
   searchResult: any = null;
   searchError = '';
+  /** NSE stocks matching what is typed (symbol or company name), from the server's instrument list. */
+  stockSuggestions: { symbol: string; name: string }[] = [];
+  private suggestTimer: any;
+
+  suggestStocks(v: string): void {
+    clearTimeout(this.suggestTimer);
+    const q = (v || '').trim();
+    if (q.length < 2) { this.stockSuggestions = []; return; }
+    this.suggestTimer = setTimeout(() => {
+      this.api.get<any>('/tracker/stock-search/suggest', { q }).pipe(takeUntil(this.pageGone$)).subscribe({
+        next: r => { this.stockSuggestions = Array.isArray(r?.data) ? r.data : []; },
+        error: () => { this.stockSuggestions = []; }
+      });
+    }, 250);
+  }
+
+  pickStock(symbol: string): void {
+    this.searchSymbol = symbol;
+    this.searchStock();
+  }
 
   /** Search Stock: one symbol's figures, all decided on the server. */
   searchStock(): void {

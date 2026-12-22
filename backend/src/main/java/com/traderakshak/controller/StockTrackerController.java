@@ -300,6 +300,13 @@ public class StockTrackerController {
         return ResponseEntity.ok(ApiResponse.ok(stockSearch.search(user, symbol)));
     }
 
+    /** Search Stock suggestions: NSE equity shares whose symbol or company name matches what is typed (at most 10). */
+    @GetMapping("/stock-search/suggest")
+    @Operation(summary = "Suggest NSE stocks by symbol or company name for Search Stock")
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> stockSearchSuggest(@RequestParam String q) {
+        return ResponseEntity.ok(ApiResponse.ok(stockSearch.suggest(q)));
+    }
+
     /** Why one stock is, or is not, in a session's list: each rule with its figure. */
     @GetMapping("/eligible/check")
     @Operation(summary = "Check one stock against the Eligible Stocks 0-5% rules for a session")

@@ -30,6 +30,11 @@ import java.util.regex.Pattern;
 public class StockSearchService {
 
     private static final Pattern SYMBOL = Pattern.compile("[A-Z0-9&_.-]{1,30}");
+    /** What may be typed to look a stock up by symbol or company name. No % or _, so nothing typed acts as a LIKE wildcard. */
+    private static final Pattern LOOKUP = Pattern.compile("[A-Z0-9&.\\- ]{2,40}");
+    /** NSE equity shares in the instrument list (instrument type ES; bonds, ETFs and the like are left out). */
+    private static final String NSE_SHARES = "FROM dhan_instruments WHERE UPPER(COALESCE(exchange_segment,'')) = 'NSE_EQ' "
+        + "AND UPPER(COALESCE(instrument,'')) = 'EQUITY' AND UPPER(COALESCE(instrument_type,'')) = 'ES' ";
     /** The scan reads every Nifty 500 history (about 2 s); a search reuses it for this long. */
     private static final long SCAN_TTL_MS = 5 * 60_000L;
 
@@ -47,12 +52,33 @@ public class StockSearchService {
         "BEARISH_CONFIRMATION", "Bearish", "NEUTRAL", "Neutral", "LAGGING", "Lagging", "WEAKENING", "Weakening");
 
     public Map<String, Object> search(User user, String raw) {
-        String key = tracker.normalizeSymbol(raw == null ? "" : raw);
-        if (!SYMBOL.matcher(key).matches())
-            throw new com.traderakshak.exception.TradeRakshakException("TRK-400", "Enter a stock symbol: letters, digits, & or -, up to 30 characters.");
+        String typed = raw == null ? "" : raw.trim().replaceAll("\\s+", " ");
+        String key = tracker.normalizeSymbol(typed);
+        // Words with a space are a company name ("Tata Motors"), never a symbol run together.
+        boolean symbolLike = !typed.contains(" ") && SYMBOL.matcher(key).matches();
+        String resolvedFrom = null;
+        List<Map<String, Object>> choices = List.of();
+        // A company name, or a symbol NSE does not list (PIDILITE for PIDILITIND): look it up in the NSE list.
+        if (!symbolLike || !isNseShare(key)) {
+            choices = suggest(typed);
+            if (choices.size() == 1 || (!choices.isEmpty() && Boolean.TRUE.equals(choices.get(0).get("exact")))) {
+                resolvedFrom = typed;
+                key = String.valueOf(choices.get(0).get("symbol"));
+            } else if (!symbolLike) {
+                if (choices.isEmpty())
+                    throw new com.traderakshak.exception.TradeRakshakException("TRK-400", "No NSE stock matches \"" + typed + "\". Type a symbol or part of the company name.");
+                Map<String, Object> pick = new LinkedHashMap<>();
+                pick.put("symbol", typed);
+                pick.put("found", false);
+                pick.put("suggestions", choices);
+                pick.put("disclaimer", "This is not a buy or sell call. It is only for education purpose.");
+                return pick;
+            }
+        }
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("symbol", key);
+        if (resolvedFrom != null && !resolvedFrom.equalsIgnoreCase(key)) out.put("resolved_from", resolvedFrom);
 
         // Market Intelligence scan: name, sector, the stock's health, the sector's phase.
         Map<String, Object> sc = scan();
@@ -109,8 +135,40 @@ public class StockSearchService {
         boolean found = row != null || name != null || !rules.isEmpty() || out.get("stoch_as_of") != null;
         out.put("found", found);
         if (!found) out.put("type", null);   // nothing is known of it, so neither type is claimed
+        if (!found && !choices.isEmpty()) out.put("suggestions", choices);
         out.put("disclaimer", "This is not a buy or sell call. It is only for education purpose.");
         return out;
+    }
+
+    /**
+     * NSE equity shares whose symbol or company name matches what was typed, best first: the exact symbol, symbols
+     * that start with it, names that start with it, then names that contain it. At most 10.
+     */
+    public List<Map<String, Object>> suggest(String raw) {
+        String q = raw == null ? "" : raw.trim().replaceAll("\\s+", " ").toUpperCase(Locale.ROOT);
+        if (!LOOKUP.matcher(q).matches()) return List.of();
+        String compact = q.replace(" ", "");
+        List<Map<String, Object>> rows = jdbc.queryForList(
+            "SELECT s.symbol, s.name FROM (SELECT UPPER(TRIM(underlying_symbol)) AS symbol, "
+          + "MAX(COALESCE(NULLIF(TRIM(display_name),''), NULLIF(TRIM(symbol_name),''))) AS name " + NSE_SHARES
+          + "AND underlying_symbol IS NOT NULL GROUP BY 1) s "
+          + "WHERE s.symbol LIKE ? OR UPPER(s.name) LIKE ? "
+          + "ORDER BY CASE WHEN s.symbol = ? THEN 0 WHEN s.symbol LIKE ? THEN 1 WHEN UPPER(s.name) LIKE ? THEN 2 ELSE 3 END, s.symbol LIMIT 10",
+            "%" + compact + "%", "%" + q + "%", compact, compact + "%", q + "%");
+        List<Map<String, Object>> out = new java.util.ArrayList<>();
+        for (Map<String, Object> r : rows) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("symbol", r.get("symbol"));
+            m.put("name", r.get("name"));
+            m.put("exact", compact.equals(r.get("symbol")));
+            out.add(m);
+        }
+        return out;
+    }
+
+    private boolean isNseShare(String key) {
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) " + NSE_SHARES + "AND UPPER(TRIM(underlying_symbol)) = ?", Integer.class, key);
+        return n != null && n > 0;
     }
 
     private Map<String, Object> scan() {
