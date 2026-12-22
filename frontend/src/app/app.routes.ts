@@ -122,6 +122,7 @@ export const routes: Routes = [
       { path: 'option-strikes', data: { perm: 'option_strikes.view' }, loadComponent: () => import('./features/futures-options/option-strikes.component').then(m => m.OptionStrikesComponent) },
       { path: 'futures-options', data: { perm: 'fno_signals.view' }, loadComponent: () => import('./features/futures-options/fno-volume-sell.component').then(m => m.FnoVolumeSellComponent) },
       { path: 'futures-options/backtest', data: { perm: 'fno_signals.view' }, loadComponent: () => import('./features/futures-options/backtest-study.component').then(m => m.BacktestStudyComponent) },
+      { path: 'futures-options/short-selling-backtest', data: { perm: 'fno_signals.view' }, loadComponent: () => import('./features/futures-options/fno-short-backtest.component').then(m => m.FnoShortBacktestComponent) },
 
       // ── Market Breadth Dashboard
       { path: 'market-breadth', data: { perm: 'tracker.view' }, loadComponent: () => import('./features/market-intel/market-intel.component').then(m => m.MarketIntelComponent) },

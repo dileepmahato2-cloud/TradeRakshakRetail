@@ -1,6 +1,6 @@
 /* Short Selling Strategy Backtesting - calculation engine.
-   Copied WORD FOR WORD from the owner's prototype (TradeRakshak_FnO_Short_Selling_Backtest.html, lines 84-331 and 333-377).
-   Do not edit the logic here: the browser and the server job both load this one file. */
+   Copied WORD FOR WORD from the owner's prototype (docs/design/fno-short-selling-backtest-prototype.html, lines 84-331 and 333-377)
+   by tools/fno-short-backtest/make-app.js. Do not edit: the screen and the server job both load this one file. */
 /* ===== ENGINE: pure functions, no DOM. Every rule comes from cfg; nothing is hardcoded here. ===== */
 const DAYMS=864e5, TF_ALL=[1,3,5,10,15,30,60,1440];
 const tfName=t=>t===1440?'Daily':t+' min';
