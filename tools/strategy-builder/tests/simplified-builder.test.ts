@@ -152,3 +152,30 @@ describe('ALL of / ANY of picker reads what the group does', () => {
     expect(matchCount(setMatch(g, g.id, 2))).toBe(2);
   });
 });
+
+describe('moving average "of" another price', () => {
+  const candles: Candle[] = [10, 20, 30, 40].map((c, i) => ({ t: T0 + i * DAY, o: c - 5, h: c + 2, l: c - 3, c, v: 100 * (i + 1) }));
+  const ctx = new SymbolContext('X', candles, '1D', DEMO_CALENDAR);
+  const sma = (output: string) => ({ kind: 'indicator' as const, id: 'SMA', output, params: { period: 2 } });
+  it('reads the chosen price; a saved SMA (no output, or "value") is still the close', () => {
+    const v = (output: string) => ctx.valueAt(sma(output), '1D', 0, 3);
+    expect(v('value')).toBe(35);
+    expect(v('high')).toBe(37);
+    expect(v('open')).toBe(30);
+    expect(v('low')).toBe(32);
+    expect(v('volume')).toBe(350);
+    const saved = { kind: 'indicator' as const, id: 'SMA', params: { period: 2 } };
+    expect(ctx.valueAt(saved, '1D', 0, 3)).toBe(35);
+  });
+  it('a saved close average reads as before; another price says which', () => {
+    expect(conditionText(newCondition('1D', { left: sma('value'), cmp: 'gt', right: valueOperand(1) }), '1D')).toBe('SMA(2) > 1');
+    expect(conditionText(newCondition('1D', { left: sma('volume'), cmp: 'gt', right: valueOperand(1) }), '1D')).toBe('SMA(2) of Volume > 1');
+  });
+  it('the text form reads back to the same choice', () => {
+    const r = rule(newCondition('1D', { left: { ...sma('high'), id: 'EMA' }, cmp: 'lt', right: close() }));
+    const back = parseScanText(scanText(r));
+    if (!back.ok) throw new Error(back.error);
+    const c = back.condition.items[0] as ConditionNode;
+    expect(c.left).toMatchObject({ id: 'EMA', output: 'high', params: { period: 2 } });
+  });
+});

@@ -5,7 +5,7 @@
 import { useMemo, useState } from 'react';
 import type { Timeframe, TreeNode } from '../../types/strategy';
 import {
-  BuilderMode, ConditionBuilder, CopyTextCtx, DebugCtx, SegmentsCtx, TimeframesCtx,
+  BuilderMode, ConditionBuilder, CopyTextCtx, DebugCtx, SegmentsCtx, SimpleCtx, TimeframesCtx,
   type RuleSegment, type SegmentChoice, type TimeframeChoice,
 } from '../wizard/ConditionBuilder';
 import { checkRule, ruleText, type RuleDefinition, type RuleLimits, DEFAULT_LIMITS } from '../../core/rules';
@@ -42,7 +42,8 @@ export function RuleBuilder({ value, baseTf, onChange, showUniverse = false, lim
     <CopyTextCtx.Provider value={onCopyText ?? null}>
     <TimeframesCtx.Provider value={timeframes ?? null}>
     <SegmentsCtx.Provider value={segments ?? null}>
-      <div className="stack rule-builder">
+    <SimpleCtx.Provider value={simple}>
+      <div className={`stack rule-builder${simple ? ' simple' : ''}`}>
         <ConditionBuilder root={value.condition} baseTf={baseTf} messages={[]} pathPrefix="condition" verb="Condition met"
           segment={(value.segment as RuleSegment) ?? 'CASH'} onSegment={simple ? undefined : (s) => onChange({ ...value, segment: s })}
           title="When my condition is met"
@@ -79,6 +80,7 @@ export function RuleBuilder({ value, baseTf, onChange, showUniverse = false, lim
           )}
         </div>
       </div>
+    </SimpleCtx.Provider>
     </SegmentsCtx.Provider>
     </TimeframesCtx.Provider>
     </CopyTextCtx.Provider>

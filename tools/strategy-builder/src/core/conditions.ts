@@ -342,7 +342,7 @@ export function operandLabel(op: Operand | undefined): string {
   if (!d) return '?';
   const params = d.params.map((p) => fmtNum(op.params?.[p.key] ?? p.default));
   let s = d.short + (params.length ? `(${params.join(',')})` : '');
-  if (d.outputs.length > 1) s += ` ${d.outputs.find((o) => o.key === op.output)?.label ?? ''}`.trimEnd();
+  if (d.outputs.length > 1 && !(d.sourceOutputs && (op.output ?? d.outputs[0].key) === d.outputs[0].key)) s += ` ${d.outputs.find((o) => o.key === op.output)?.label ?? ''}`.trimEnd();
   return s;
 }
 

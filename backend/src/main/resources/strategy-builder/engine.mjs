@@ -165,6 +165,9 @@ function def(id, name, short, category, description, outputs, params, lookback, 
   return { id, name, short, category, description, outputs, params, lookback, compute, intradayOnly };
 }
 const V = [O("value", "Value")];
+const SRC = [O("value", "of Close"), O("open", "of Open"), O("high", "of High"), O("low", "of Low"), O("volume", "of Volume")];
+const bySource = (f) => (s, p) => ({ value: f(s.c, p.period), open: f(s.o, p.period), high: f(s.h, p.period), low: f(s.l, p.period), volume: f(s.v, p.period) });
+const sourced = (d) => ({ ...d, sourceOutputs: true });
 const INDICATORS = [
   // ---- Price & candle fields
   def("OPEN", "Open", "Open", "Price & candle", "Candle open price.", V, [], () => 0, (s) => ({ value: s.o })),
@@ -264,39 +267,39 @@ const INDICATORS = [
     }
   ),
   // ---- Moving averages
-  def(
+  sourced(def(
     "SMA",
     "Simple moving average",
     "SMA",
     "Moving averages",
-    "Average close over the period.",
-    V,
+    "Average over the period, of the close unless another price is chosen.",
+    SRC,
     [PERIOD(20)],
     (p) => p.period,
-    (s, p) => ({ value: sma(s.c, p.period) })
-  ),
-  def(
+    bySource(sma)
+  )),
+  sourced(def(
     "EMA",
     "Exponential moving average",
     "EMA",
     "Moving averages",
-    "Weighted toward recent closes.",
-    V,
+    "Weighted toward recent values; of the close unless another price is chosen.",
+    SRC,
     [PERIOD(20)],
     (p) => p.period,
-    (s, p) => ({ value: ema(s.c, p.period) })
-  ),
-  def(
+    bySource(ema)
+  )),
+  sourced(def(
     "WMA",
     "Weighted moving average",
     "WMA",
     "Moving averages",
-    "Linearly weighted average close.",
-    V,
+    "Linearly weighted average; of the close unless another price is chosen.",
+    SRC,
     [PERIOD(20)],
     (p) => p.period,
-    (s, p) => ({ value: wma(s.c, p.period) })
-  ),
+    bySource(wma)
+  )),
   def(
     "VWMA",
     "Volume-weighted moving average",
@@ -327,17 +330,17 @@ const INDICATORS = [
       return { value: wma(zip(half, full, (a, b) => 2 * a - b), Math.max(1, Math.floor(Math.sqrt(p.period)))) };
     }
   ),
-  def(
+  sourced(def(
     "TMA",
     "Triangular moving average",
     "TMA",
     "Moving averages",
-    "An average of an average: SMA(SMA(close, ⌈n/2⌉), ⌊n/2⌋+1).",
-    V,
+    "An average of an average: SMA(SMA(price, ⌈n/2⌉), ⌊n/2⌋+1), of the close unless another price is chosen.",
+    SRC,
     [PERIOD(20, 2)],
     (p) => p.period + 1,
-    (s, p) => ({ value: sma(sma(s.c, Math.ceil(p.period / 2)), Math.floor(p.period / 2) + 1) })
-  ),
+    bySource((x, n) => sma(sma(x, Math.ceil(n / 2)), Math.floor(n / 2) + 1))
+  )),
   // ---- Momentum
   def(
     "WILLR",
@@ -1078,7 +1081,7 @@ function parseUncached(src) {
       const op = { kind: "indicator", id: d.id, output, params };
       refs.push(op);
       const pText = d.params.length ? `(${d.params.map((pd) => params[pd.key]).join(",")})` : "";
-      return { t: "ref", op, text: `${d.short.replace(/\s+/g, "")}${pText}${d.outputs.length > 1 ? `.${output === "signal" ? "average" : output}` : ""}` };
+      return { t: "ref", op, text: `${d.short.replace(/\s+/g, "")}${pText}${d.outputs.length > 1 && !(d.sourceOutputs && output === d.outputs[0].key) ? `.${output === "signal" ? "average" : output}` : ""}` };
     }
     return fail(`Unexpected "${tk.v}"`);
   };
@@ -1399,7 +1402,7 @@ function operandLabel(op) {
   if (!d) return "?";
   const params = d.params.map((p) => fmtNum(op.params?.[p.key] ?? p.default));
   let s = d.short + (params.length ? `(${params.join(",")})` : "");
-  if (d.outputs.length > 1) s += ` ${d.outputs.find((o) => o.key === op.output)?.label ?? ""}`.trimEnd();
+  if (d.outputs.length > 1 && !(d.sourceOutputs && (op.output ?? d.outputs[0].key) === d.outputs[0].key)) s += ` ${d.outputs.find((o) => o.key === op.output)?.label ?? ""}`.trimEnd();
   return s;
 }
 function sideTf(c, op) {

@@ -23,6 +23,7 @@ import { LIMITS } from '../../core/validation';
 import { useApp } from '../../store/app';
 import { anchoredPosition } from '../components/common';
 import { Icon } from '../components/Icon';
+import { SimpleConditionRow } from './SimpleRow';
 
 /** Which screen is using the builder: the backtest wizard, or a Scanner / Chart / alert rule. */
 export type BuilderModeName = 'strategy' | 'rule';
@@ -43,6 +44,9 @@ export const CopyTextCtx = createContext<((text: string) => void) | null>(null);
 
 /** Asks the host to judge one filter or bracket on a single stock and show the two sides. */
 export const DebugCtx = createContext<((node: TreeNode) => void) | null>(null);
+
+/** The simplified Strategy Builder page: each condition is one line with icon buttons, as its design draws it. */
+export const SimpleCtx = createContext(false);
 
 /**
  * The widths this login may use, as the host read them from the timeframe registry.
@@ -230,7 +234,7 @@ function IndicatorPicker({ operand, onPick, baseTf, label }: { operand: Operand;
 
 // ------------------------------------------------------------------ operand editor
 
-function FormulaInput({ operand, onChange, label }: { operand: Operand; onChange: (o: Operand) => void; label: string }) {
+export function FormulaInput({ operand, onChange, label }: { operand: Operand; onChange: (o: Operand) => void; label: string }) {
   const f = parseFormula(operand.formula ?? '');
   return (
     <span className="formula">
@@ -616,6 +620,7 @@ interface GroupProps {
 
 function GroupEditor({ group, root, depth, baseTf, messagesFor, setRoot, index = 0, siblings = 1, parentId, segment, onSegment }: GroupProps) {
   const mode = useContext(BuilderMode);
+  const simple = useContext(SimpleCtx);
   const segments = useContext(SegmentsCtx) ?? DEFAULT_SEGMENTS;
   const nested = depth > 1;
   const [open, setOpen] = useState(true);
@@ -634,6 +639,7 @@ function GroupEditor({ group, root, depth, baseTf, messagesFor, setRoot, index =
   const full = group.items.length >= LIMITS.maxConditionsPerGroup;
   const hidden = countConditions(group);
   const head = nested || group.items.length > 1 || !!onSegment;
+  if (simple) return <SimpleGroup {...{ group, root, depth, baseTf, messagesFor, setRoot, index, siblings, commit, action, full, hidden, open, setOpen, nested, ownErrors }} />;
   return (
     <div className={`group${nested ? ' nested bracket' : ''}${group.enabled ? '' : ' disabled'}`} role="group"
       aria-label={nested ? 'Bracket group' : 'Conditions'} {...(nested ? dragProps : {})}>
@@ -726,6 +732,86 @@ function GroupEditor({ group, root, depth, baseTf, messagesFor, setRoot, index =
       )}
     </div>
   );
+}
+
+// ------------------------------------------------------------------ simplified page group
+
+/**
+ * A group on the simplified page: a collapse arrow, an "ALL of" / "ANY of" pill and the sentence under it,
+ * then its rows indented behind a coloured edge. The rows are one line each (SimpleRow.tsx).
+ */
+function SimpleGroup({ group, root, depth, baseTf, messagesFor, setRoot, index, siblings, commit, action, full, hidden, open, setOpen, nested, ownErrors }: {
+  group: GroupNode; root: GroupNode; depth: number; baseTf: Timeframe; messagesFor: (id: string) => ValidationMessage[]; setRoot: (g: GroupNode) => void;
+  index: number; siblings: number; commit: (g: GroupNode) => void; action: (id: string, a: 'up' | 'down' | 'dup' | 'del') => void;
+  full: boolean; hidden: number; open: boolean; setOpen: (b: boolean) => void; nested: boolean; ownErrors: ValidationMessage[];
+}) {
+  const need = matchCount(group);
+  const enabled = group.items.filter((x) => x.enabled).length;
+  const hint = need === 0 ? 'every condition below must be true'
+    : need === 1 ? 'at least one condition below must be true' : `at least ${need} conditions below must be true`;
+  const mixed = isMixed(group) && !anyN(group);
+  const body = (
+    <>
+      {mixed && (
+        <div className="mixed-note">
+          <Icon name="info" size={14} />
+          <span>This group mixes AND and OR from an older version: <code>{expressionText(group, baseTf, true)}</code>. Pick ALL of or ANY of to make it one or the other.</span>
+        </div>
+      )}
+      {group.items.length === 0 && <div className="small muted" style={{ padding: '4px 2px' }}>No conditions yet. Add one below.</div>}
+      {group.items.map((it: TreeNode, i) => it.type === 'group' ? (
+        <GroupEditor key={it.id} group={it} root={root} depth={depth + 1} baseTf={baseTf} messagesFor={messagesFor} setRoot={setRoot}
+          index={i} siblings={group.items.length} parentId={group.id} />
+      ) : (
+        <SimpleConditionRow key={it.id} node={it} depthTone="" messages={messagesFor(it.id)}
+          onChange={(n) => commit(updateNode(root, it.id, () => n))} onAction={(a) => action(it.id, a)} />
+      ))}
+      {ownErrors.length > 0 && <div className="cond-errors">{ownErrors.map((e) => <span key={e.message}>{e.message}</span>)}</div>}
+      <div className="sr-add">
+        <button type="button" className="btn btn-sm" disabled={full} onClick={() => setRoot(addChild(root, group.id, newCondition(baseTf)))}>
+          <Icon name="plus" size={14} />Condition</button>
+        {depth < LIMITS.maxDepth && (
+          <button type="button" className="btn btn-sm" disabled={full} title="Add a group: ALL of or ANY of its own conditions"
+            onClick={() => setRoot(addChild(root, group.id, newGroup('AND', [newCondition(baseTf)])))}>
+            <Icon name="plus" size={14} />Group</button>
+        )}
+      </div>
+    </>
+  );
+  if (!nested) return <div className="sr-root" role="group" aria-label="Conditions">{body}</div>;
+  return (
+    <div className={`sr-group${group.enabled ? '' : ' off'}`} role="group" aria-label="Group">
+      <div className="sr-ghead">
+        <button type="button" className="sr-ic" aria-expanded={open} aria-label={open ? 'Collapse this group' : 'Expand this group'}
+          onClick={() => setOpen(!open)}>{open ? '▾' : '▸'}</button>
+        <select className={`sr-pill${need === 0 ? '' : ' any'}`} aria-label="How many conditions must be true" value={need}
+          onChange={(e) => setRoot(setMatch(root, group.id, Number(e.target.value)))}>
+          <option value={0}>ALL of</option>
+          {Array.from({ length: Math.max(0, enabled - 1) }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n === 1 ? 'ANY of' : `ANY ${n} of`}</option>)}
+        </select>
+        <span className="sr-ghint">group · {open ? hint : `${hidden} condition${hidden === 1 ? '' : 's'} hidden`}</span>
+        <span className="sr-actions">
+          <label className="sr-switch" title={group.enabled ? 'On: this group is used' : 'Off: kept but not used'}>
+            <input type="checkbox" role="switch" checked={group.enabled} aria-label={group.enabled ? 'Switch this group off' : 'Switch this group on'}
+              onChange={() => setRoot(updateNode(root, group.id, (n) => ({ ...n, enabled: !n.enabled })))} />
+            <span aria-hidden />
+          </label>
+          <SimpleTest node={group} />
+          <button type="button" className="sr-ic" disabled={index === 0} onClick={() => action(group.id, 'up')} title="Move up" aria-label="Move this group up"><Icon name="up" size={15} /></button>
+          <button type="button" className="sr-ic" disabled={index === siblings - 1} onClick={() => action(group.id, 'down')} title="Move down" aria-label="Move this group down"><Icon name="down" size={15} /></button>
+          <button type="button" className="sr-ic" onClick={() => action(group.id, 'dup')} title="Duplicate" aria-label="Duplicate this group"><Icon name="copy" size={15} /></button>
+          <button type="button" className="sr-ic danger" onClick={() => action(group.id, 'del')} title="Delete" aria-label="Delete this group"><Icon name="trash" size={15} /></button>
+        </span>
+      </div>
+      {open && <div className="sr-gbody">{body}</div>}
+    </div>
+  );
+}
+
+function SimpleTest({ node }: { node: TreeNode }) {
+  const onDebug = useContext(DebugCtx);
+  if (!onDebug) return null;
+  return <button type="button" className="sr-test" title="Test this group on one stock" onClick={() => onDebug(node)}>Test</button>;
 }
 
 // ------------------------------------------------------------------ logic preview
@@ -828,6 +914,14 @@ export function ConditionBuilder({ root, onChange, baseTf, messages, pathPrefix,
       onChange(updateNode(moved, groupId, (n) => trimAtLeast(n as GroupNode)));
     },
   };
+  if (useContext(SimpleCtx)) {
+    return (
+      <DragCtx.Provider value={dragState}>
+        {rootErrors.length > 0 && <div className="cond-errors" style={{ fontSize: 13 }}>{rootErrors.map((e) => <span key={e.message}>{e.message}</span>)}</div>}
+        <GroupEditor group={root} root={root} depth={1} baseTf={baseTf} messagesFor={messagesFor} setRoot={onChange} />
+      </DragCtx.Provider>
+    );
+  }
   return (
     <DragCtx.Provider value={dragState}>
       <div className="stack">

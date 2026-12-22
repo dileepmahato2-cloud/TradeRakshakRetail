@@ -28,6 +28,12 @@ export interface IndicatorMeta {
   outputs: OutputDef[];
   params: ParamDef[];
   intradayOnly: boolean;
+  /**
+   * The outputs are the same average read on another price ("EMA of High"). The first output is the
+   * close, the reading every rule saved before had, so it is written without its label: "EMA(20)",
+   * never "EMA(20) of Close".
+   */
+  sourceOutputs?: boolean;
 }
 
 export interface ComparatorMeta {

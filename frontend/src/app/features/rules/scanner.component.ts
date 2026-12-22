@@ -48,20 +48,43 @@ const OPT_COLS: Array<{ key: OptCol; label: string; title: string }> = [
     .ib:disabled{opacity:.4}
     .ib.primary{background:var(--primary);border-color:var(--primary);color:#fff;font-weight:700}
     .ib.sm{min-height:30px;padding:2px 9px;font-size:12.5px}
-    .panel{border:1px solid var(--border);border-radius:12px;padding:12px 14px;background:var(--surface-raised);min-width:0}
+    .panel{border:1px solid var(--border);border-radius:14px;padding:16px 18px;background:var(--surface-raised);min-width:0}
     .sec-h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
     .sec-h h2{margin:0;font-size:15px;font-weight:700;color:var(--text)}
     /* the top bar: name, saved state, More, Save and run - always in view */
-    .top{position:sticky;top:0;z-index:25;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;margin-bottom:10px;background:var(--bg)}
-    .top .name{font-size:16px;font-weight:700;background:transparent;border:1px solid transparent;border-radius:8px;padding:4px 6px;color:var(--text);min-width:0;flex:1 1 200px}
-    .top .name:hover,.top .name:focus{border-color:var(--border-strong)}
-    .top .go{min-height:40px;padding:6px 16px;font-size:14px}
-    .state{font-size:12px;border-radius:999px;padding:2px 9px;border:1px solid var(--border);color:var(--text-muted);white-space:nowrap}
-    .state.dirty{color:var(--tx-b45309, #b45309);border-color:var(--bd-b45309, #b45309)}
-    @media (max-width:640px){.top .go{flex:1 1 100%;order:9}}
+    .top{position:sticky;top:0;z-index:25;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;padding:8px 0;margin-bottom:6px;background:var(--bg);border-bottom:1px solid var(--border)}
+    .top .open{width:auto;max-width:240px;margin-right:auto}
+    .top .go{min-height:40px;padding:6px 18px;font-size:14px}
+    .ib.ghost{background:transparent;border-color:transparent;font-weight:600;color:var(--text)}
+    .ib.ghost:hover:not(:disabled){background:var(--surface-hover,rgba(127,127,127,.14))}
+    .state{font-size:12.5px;color:var(--text-muted);white-space:nowrap}
+    .state.dirty{color:var(--tx-b45309, #b45309)}
+    /* the title: the strategy's name, and what Save and run does */
+    .title{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px;margin:10px 0 12px}
+    .title .name{font-size:22px;font-weight:800;letter-spacing:.2px;background:transparent;border:1px solid transparent;border-radius:8px;padding:2px 6px;margin-left:-6px;color:var(--text);min-width:0;flex:1 1 260px}
+    .title .name:hover,.title .name:focus{border-color:var(--border-strong)}
+    @media (max-width:640px){.top .go{flex:1 1 100%;order:9}.top .open{max-width:none;flex:1 1 0;min-width:0}.title .name{font-size:18px}}
     /* the setup sentence */
-    .setup{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:14px;color:var(--text-2)}
-    .setup select,.setup input{width:auto;max-width:100%}
+    .setup{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:15px;color:var(--text)}
+    .setup select,.setup input{width:auto;max-width:100%;font-weight:600}
+    .setup .undo{margin-left:auto;gap:2px}
+    /* quick add: one bar, the label inside it, Convert on the right */
+    .quick{display:flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:5px 5px 5px 12px}
+    .quick label{font-size:11.5px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--primary);white-space:nowrap}
+    .quick input{flex:1 1 auto;min-width:0;background:transparent;border:0;outline:0;color:var(--text);font-size:14px;min-height:34px}
+    .quick:focus-within{border-color:var(--primary)}
+    .sec-h .h{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+    .sec-h h2{font-size:17px}
+    /* alert */
+    .grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 14px}
+    @media (max-width:900px){.grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media (max-width:520px){.grid4{grid-template-columns:1fr}}
+    .sendrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+    .sendrow .hours{margin-left:auto}
+    .pill{min-height:34px;border:1px solid var(--border-strong);border-radius:999px;padding:4px 13px;background:transparent;color:var(--text-2);font-size:13px;font-weight:600}
+    .pill.on{background:color-mix(in srgb,var(--primary) 18%,transparent);border-color:color-mix(in srgb,var(--primary) 55%,var(--border));color:var(--text)}
+    .pill:disabled{opacity:.45}
+    @media (max-width:640px){.panel{padding:12px}.sendrow .hours{margin-left:0}}
     .plain{font-size:13px;line-height:1.5;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:8px 10px;white-space:pre-wrap}
     .err{color:var(--danger-text,var(--danger))}
     .ok{color:var(--success-text,var(--success))}
@@ -96,7 +119,8 @@ const OPT_COLS: Array<{ key: OptCol; label: string; title: string }> = [
     .cap{display:inline-block;border-radius:999px;padding:1px 8px;font-size:12px;border:1px solid var(--border)}
     .skel{height:14px;border-radius:4px;background:linear-gradient(90deg,var(--surface-raised),var(--surface-hover),var(--surface-raised));background-size:200% 100%;animation:sh 1.2s infinite}
     @keyframes sh{0%{background-position:200% 0}100%{background-position:-200% 0}}
-    .empty{padding:22px 12px;text-align:center;border:1px dashed var(--border-strong);border-radius:10px;color:var(--text-2);font-size:13.5px}
+    .empty{padding:30px 12px;text-align:center;border:0;border-radius:10px;color:var(--text-2);font-size:13.5px}
+    .empty svg{display:block;margin:0 auto 8px;color:var(--text-muted)}
     .empty b{display:block;font-size:15px;color:var(--text);margin-bottom:4px}
     .pager{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between;margin-top:8px}
     .pager .pg{min-width:36px;min-height:36px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text-2)}
@@ -117,16 +141,15 @@ const OPT_COLS: Array<{ key: OptCol; label: string; title: string }> = [
     <div class="p-3 md:p-5" style="min-width:0">
       <!-- Top bar: always in view while the page scrolls. One main button. -->
       <div class="top" role="toolbar" aria-label="Strategy">
-        <input #nameBox class="name" [(ngModel)]="name" (ngModelChange)="markDirty()" maxlength="60" aria-label="Strategy name" (blur)="checkName()">
-        <span class="state" [class.dirty]="dirty()" role="status">{{ dirty() ? 'Not saved' : (mineId() ? 'Saved' : 'New') }}</span>
-        <select class="input" style="width:auto;max-width:220px" [ngModel]="pick()" (ngModelChange)="pickStrategy($event)" aria-label="Open a strategy" id="scan-pick">
+        <select class="input open" [ngModel]="pick()" (ngModelChange)="pickStrategy($event)" aria-label="Open a strategy" id="scan-pick">
           <option value="">New strategy</option>
           @if (saved()?.mine?.length) { <optgroup label="My strategies">@for (s of saved()!.mine; track s.id) { <option [value]="'s:' + s.id">{{ s.name }}</option> }</optgroup> }
           @if (saved()?.shared?.length) { <optgroup label="Shared with me (read-only)">@for (s of saved()!.shared; track s.id) { <option [value]="'s:' + s.id">{{ s.name }} · {{ s.owner_name }}</option> }</optgroup> }
           @if (library().length) { <optgroup label="Ready-made library">@for (l of library(); track l.key) { <option [value]="'l:' + l.key">{{ l.name }}</option> }</optgroup> }
         </select>
+        <span class="state" [class.dirty]="dirty()" role="status">{{ dirty() ? 'Not saved' : (mineId() ? 'Saved' : 'Draft') }}</span>
         <span class="more" data-menu="more">
-          <button type="button" class="ib" (click)="toggleMenu('more')" aria-haspopup="menu" [attr.aria-expanded]="menu() === 'more'">More ▾</button>
+          <button type="button" class="ib ghost" (click)="toggleMenu('more')" aria-haspopup="menu" [attr.aria-expanded]="menu() === 'more'">More ▾</button>
           @if (menu() === 'more') {
             <div class="menu" role="menu" (click)="menu.set(null)">
               <button type="button" role="menuitem" (click)="rename()">Rename</button>
@@ -149,6 +172,12 @@ const OPT_COLS: Array<{ key: OptCol; label: string; title: string }> = [
         <button type="button" class="ib primary go" (click)="saveAndRun()" [disabled]="busy() || saving() || !meta()">{{ saving() ? 'Saving…' : busy() ? 'Running…' : 'Save and run' }}</button>
       </div>
 
+      <!-- Title: the strategy's name, renamed in place or from More -->
+      <div class="title">
+        <input #nameBox class="name" [(ngModel)]="name" (ngModelChange)="markDirty()" maxlength="60" aria-label="Strategy name" (blur)="checkName()">
+        <span class="muted">Save and run shows matching stocks{{ alert.active ? ' and turns on your alert' : '' }}.</span>
+      </div>
+
       @if (msg()) { <div class="text-sm mb-2" [class.err]="msg()!.startsWith('⚠')" [class.ok]="msg()!.startsWith('✓')" role="status">{{ msg() }}</div> }
       @if (current(); as c) {
         @if (c.shared && c.shared !== 'none') {
@@ -159,7 +188,8 @@ const OPT_COLS: Array<{ key: OptCol; label: string; title: string }> = [
         }
       }
 
-      <!-- Setup, one line -->
+      <!-- Conditions, with the setup sentence on top -->
+      <section class="panel mb-3" aria-label="Conditions">
       <div class="setup mb-3">
         <span>Find</span>
         <select class="input" [(ngModel)]="universe" (ngModelChange)="markDirty()" aria-label="Stock list">
@@ -172,27 +202,19 @@ const OPT_COLS: Array<{ key: OptCol; label: string; title: string }> = [
         <select class="input" [ngModel]="rule.segment || 'CASH'" (ngModelChange)="setSegment($event)" aria-label="Segment">
           @for (s of segmentChoices(); track s.code) { <option [value]="s.code" [disabled]="s.usable === false">{{ s.label }}{{ s.usable === false ? ' (no data)' : '' }}</option> }
         </select>
-        <span>where {{ topWord() }} of these are true</span>
+        <span>where {{ topWord() }} of these are true:</span>
+        <span class="bar undo">
+          <button type="button" class="ib sm ghost" (click)="undo()" [disabled]="!past.length" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
+          <button type="button" class="ib sm ghost" (click)="redo()" [disabled]="!future.length" title="Redo (Ctrl+Y)" aria-label="Redo">↷</button>
+        </span>
       </div>
-
-      <!-- 1) Conditions -->
-      <section class="panel mb-3" aria-labelledby="h-cond">
-        <div class="sec-h">
-          <h2 id="h-cond">Conditions</h2>
-          <span class="bar">
-            <button type="button" class="ib sm" (click)="undo()" [disabled]="!past.length" title="Undo (Ctrl+Z)">↶ Undo</button>
-            <button type="button" class="ib sm" (click)="redo()" [disabled]="!future.length" title="Redo (Ctrl+Y)">↷ Redo</button>
-          </span>
-        </div>
-        <form class="bar mb-2" (submit)="$event.preventDefault(); quick(false)" role="search" aria-label="Quick add">
-          <label class="lbl" for="qf" style="margin:0;font-weight:700;color:var(--text-2)">Quick add</label>
-          <input id="qf" class="input" style="flex:1 1 240px;min-width:0" [(ngModel)]="quickText" name="qf" maxlength="300" autocomplete="off"
-                 placeholder="Type it in words, for example: up 4% + high volume">
-          <button type="submit" class="ib" title="Turn the words into conditions below">Convert</button>
+        <form class="quick mb-2" (submit)="$event.preventDefault(); quick(false)" role="search" aria-label="Quick add">
+          <label for="qf">Quick add</label>
+          <input id="qf" [(ngModel)]="quickText" name="qf" maxlength="300" autocomplete="off" list="qf-examples"
+                 placeholder="Type in words, e.g. up 4% with high volume on daily">
+          <datalist id="qf-examples">@for (ex of quickChips(); track ex) { <option [value]="ex"></option> }</datalist>
+          <button type="submit" class="ib primary" title="Turn the words into conditions below">Convert</button>
         </form>
-        <div class="bar mb-2">
-          @for (ex of quickChips(); track ex) { <button type="button" class="heart" (click)="quickText = ex; quick(false)">＋ {{ ex }}</button> }
-        </div>
         @if (quickParts().length) {
           <ul class="text-sm mb-2" style="list-style:none;padding:0;margin:0" aria-live="polite">
             @for (p of quickParts(); track $index) {
@@ -294,42 +316,47 @@ const OPT_COLS: Array<{ key: OptCol; label: string; title: string }> = [
       <!-- 2) Alert -->
       <section class="panel mb-3" aria-labelledby="h-alert">
         <div class="sec-h">
-          <h2 id="h-alert">Alert</h2>
+          <span class="h"><h2 id="h-alert">Alert</h2><span class="muted">{{ alertInfo()?.alert?.active ? 'Active' : alert.active ? 'Starts when you save and run' : 'Off' }}</span></span>
           <label class="switch"><input type="checkbox" role="switch" [(ngModel)]="alert.active" (ngModelChange)="markDirty()" [attr.aria-checked]="alert.active" aria-label="Alert on or off" [disabled]="alertInfo() && !alertInfo().can_alert"> {{ alert.active ? 'On' : 'Off' }}</label>
         </div>
         @if (alertInfo() && !alertInfo().can_alert) {
           <div class="text-sm">ⓘ Your role cannot create alerts. Ask your administrator.</div>
         } @else {
-          <div class="grid2" [style.opacity]="alert.active ? 1 : .6">
+          <div [style.opacity]="alert.active ? 1 : .6">
+          <div class="grid4">
             <div><label class="lbl" for="al-name">Alert name</label>
               <input id="al-name" class="input" style="width:100%" [(ngModel)]="alert.name" (ngModelChange)="markDirty()" maxlength="60" [placeholder]="name"></div>
             <div><label class="lbl" for="al-notify">Notify when</label>
               <select id="al-notify" class="input" style="width:100%" [(ngModel)]="alert.notify_when" (ngModelChange)="markDirty()">
-                <option value="NEW">A stock newly meets the conditions</option>
-                <option value="EVERY">Every candle a stock meets them</option>
+                <option value="NEW">A new stock enters the results</option>
+                <option value="EVERY">Every check, for each matching stock</option>
               </select></div>
             <div><label class="lbl" for="al-when">Check</label>
               <select id="al-when" class="input" style="width:100%" [(ngModel)]="alert.schedule" (ngModelChange)="markDirty()">
-                <option value="CANDLE">After each candle closes</option><option value="DAILY">Once a day at</option>
+                <option value="CANDLE">After each {{ tfName(rule.timeframe) }} candle close</option><option value="DAILY">Once a day at a set time</option>
               </select>
               @if (alert.schedule === 'DAILY') { <input type="time" class="input mt-1" [(ngModel)]="alert.run_at" (ngModelChange)="markDirty()" aria-label="Time of day, IST"> <span class="muted">IST</span> }
             </div>
             <div><label class="lbl" for="al-until">Active until</label>
-              <input id="al-until" type="date" class="input" style="width:100%" [(ngModel)]="alert.active_until" (ngModelChange)="markDirty()" [min]="today">
-              <div class="muted">{{ alert.active_until ? 'Switches itself off after this day.' : 'Empty: runs until you switch it off.' }}</div></div>
-            <div><span class="lbl">Send to</span>
-              <label class="chk"><input type="checkbox" [(ngModel)]="alert.notify" (ngModelChange)="markDirty()"> In-app</label>
-              <label class="chk"><input type="checkbox" [(ngModel)]="alert.telegram" (ngModelChange)="markDirty()" [disabled]="alertInfo() && !alertInfo().telegram_access?.allowed"> Telegram
-                @if (alertInfo()?.channel) { <span class="muted">· {{ alertInfo().channel }}{{ alertInfo().demo ? ' (demo: goes to the Outbox)' : '' }}</span> }</label>
-              @if (alertInfo() && !alertInfo().telegram_access?.allowed) { <div class="muted">{{ alertInfo().telegram_access?.message }}</div> }
-              <label class="chk"><input type="checkbox" [(ngModel)]="alert.email" (ngModelChange)="markDirty()" [disabled]="alertInfo()?.email_ready === false"> Email</label>
-              @if (alertInfo()?.email_ready === false) { <div class="muted">Email is not set up on the platform yet.</div> }
-              <label class="chk" title="Not available yet"><input type="checkbox" disabled> Mobile push <span class="muted">· not available yet</span></label>
-            </div>
-            <div><span class="lbl">Hours</span>
-              <label class="chk"><input type="checkbox" [(ngModel)]="alert.market_hours_only" (ngModelChange)="markDirty()"> Market hours only (09:15–15:30 IST)</label>
-              @if (alert.market_hours_only && alert.schedule === 'CANDLE' && dailyOnly()) { <div class="muted err">Daily candles are judged after the close, so this alert would never run. Choose "Once a day at" a time between 09:15 and 15:30.</div> }
-            </div>
+              <input id="al-until" type="date" class="input" style="width:100%" [(ngModel)]="alert.active_until" (ngModelChange)="markDirty()" [min]="today"
+                [title]="alert.active_until ? 'Switches itself off after this day' : 'Empty: runs until you switch it off'"></div>
+          </div>
+          <div class="sendrow mt-3">
+            <span class="lbl" style="margin:0">Send to</span>
+            <span class="bar" role="group" aria-label="Send to">
+              <button type="button" class="pill" [class.on]="alert.notify" [attr.aria-pressed]="!!alert.notify" (click)="alert.notify = !alert.notify; markDirty()">{{ alert.notify ? '✓' : '+' }} In-app</button>
+              <button type="button" class="pill" [class.on]="alert.telegram" [attr.aria-pressed]="!!alert.telegram" (click)="alert.telegram = !alert.telegram; markDirty()"
+                [disabled]="alertInfo() && !alertInfo().telegram_access?.allowed" [title]="alertInfo()?.channel ? 'To ' + alertInfo().channel + (alertInfo().demo ? ' (demo: goes to the Outbox)' : '') : ''">{{ alert.telegram ? '✓' : '+' }} Telegram</button>
+              <button type="button" class="pill" [class.on]="alert.email" [attr.aria-pressed]="!!alert.email" (click)="alert.email = !alert.email; markDirty()"
+                [disabled]="alertInfo()?.email_ready === false" [title]="alertInfo()?.email_ready === false ? 'Email is not set up on the platform yet' : ''">{{ alert.email ? '✓' : '+' }} Email</button>
+              <button type="button" class="pill" disabled title="Not available yet: the app has no push service">+ Mobile push</button>
+            </span>
+            <label class="chk hours"><input type="checkbox" [(ngModel)]="alert.market_hours_only" (ngModelChange)="markDirty()"> Market hours only (09:15–15:30 IST)</label>
+          </div>
+          @if (alertInfo() && !alertInfo().telegram_access?.allowed) { <div class="muted mt-1">Telegram: {{ alertInfo().telegram_access?.message }}</div> }
+          @if (alertInfo()?.email_ready === false) { <div class="muted mt-1">Email is not set up on the platform yet.</div> }
+          <div class="muted mt-1">Mobile push is not available yet.</div>
+          @if (alert.market_hours_only && alert.schedule === 'CANDLE' && dailyOnly()) { <div class="muted err mt-1">Daily candles are judged after the close, so this alert would never run. Choose "Once a day at a set time" between 09:15 and 15:30.</div> }
           </div>
           <div class="muted mt-2">Each message starts with: "This is not a buy or sell call. It is only for education purpose." Save and run {{ alert.active ? 'turns this alert on' : 'keeps it off' }}.</div>
           @if (alertInfo()?.alert; as a) {
@@ -358,7 +385,7 @@ const OPT_COLS: Array<{ key: OptCol; label: string; title: string }> = [
       <!-- 3) Results -->
       <section #results class="panel mb-3" aria-labelledby="h-res" aria-live="polite" style="scroll-margin-top:70px">
         <div class="sec-h">
-          <h2 id="h-res">Results</h2>
+          <span class="h"><h2 id="h-res">Results</h2><span class="muted">Matching stocks · {{ busy() ? 'running…' : !res() ? 'not run yet' : res().status === 'NO_DATA' ? 'could not run' : res().met + ' of ' + res().checked + (res().run_date ? ' · run ' + fmtDay(res().run_date) : '') }}</span></span>
           <span class="bar">
             @if (res()?.rows?.length) { <input class="input" style="width:140px" [(ngModel)]="search" (ngModelChange)="page.set(1)" placeholder="Search" aria-label="Search results"> }
             <span class="more" data-menu="cols">
@@ -396,7 +423,9 @@ const OPT_COLS: Array<{ key: OptCol; label: string; title: string }> = [
         } @else if (error()) {
           <div class="empty err" role="alert"><b>Could not run</b>{{ error() }}</div>
         } @else if (!res()) {
-          <div class="empty"><b>No results yet</b>Press Save and run. The stocks that meet every condition on their latest closed candle are listed here.</div>
+          <div class="empty">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-7"/></svg>
+            <b>No results yet</b>Save and run to list stocks that pass every condition.</div>
         } @else if (!res().met && !debugMode()) {
           <div class="empty" role="status"><b>No stocks match</b>None of the {{ res().checked }} stocks checked meets these conditions on its latest closed candle{{ res().data_as_of ? ' (' + fmtCandle(res().data_as_of) + ')' : '' }}. Try loosening a condition, or turn on Debug mode under More to see why each stock missed.</div>
         } @else {

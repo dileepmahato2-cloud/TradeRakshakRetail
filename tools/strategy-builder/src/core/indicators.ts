@@ -77,6 +77,12 @@ function def(
 
 const V = [O('value', 'Value')];
 
+/** "of Close" first, as every saved rule reads it; then the other prices the same average can be read on. */
+const SRC = [O('value', 'of Close'), O('open', 'of Open'), O('high', 'of High'), O('low', 'of Low'), O('volume', 'of Volume')];
+const bySource = (f: (x: Series, n: number) => Series) => (s: OHLCV, p: Params): Outputs =>
+  ({ value: f(s.c, p.period), open: f(s.o, p.period), high: f(s.h, p.period), low: f(s.l, p.period), volume: f(s.v, p.period) });
+const sourced = (d: IndicatorDef): IndicatorDef => ({ ...d, sourceOutputs: true });
+
 export const INDICATORS: IndicatorDef[] = [
   // ---- Price & candle fields
   def('OPEN', 'Open', 'Open', 'Price & candle', 'Candle open price.', V, [], () => 0, (s) => ({ value: s.o })),
@@ -106,12 +112,12 @@ export const INDICATORS: IndicatorDef[] = [
     }),
 
   // ---- Moving averages
-  def('SMA', 'Simple moving average', 'SMA', 'Moving averages', 'Average close over the period.', V, [PERIOD(20)],
-    (p) => p.period, (s, p) => ({ value: sma(s.c, p.period) })),
-  def('EMA', 'Exponential moving average', 'EMA', 'Moving averages', 'Weighted toward recent closes.', V, [PERIOD(20)],
-    (p) => p.period, (s, p) => ({ value: ema(s.c, p.period) })),
-  def('WMA', 'Weighted moving average', 'WMA', 'Moving averages', 'Linearly weighted average close.', V, [PERIOD(20)],
-    (p) => p.period, (s, p) => ({ value: wma(s.c, p.period) })),
+  sourced(def('SMA', 'Simple moving average', 'SMA', 'Moving averages', 'Average over the period, of the close unless another price is chosen.', SRC, [PERIOD(20)],
+    (p) => p.period, bySource(sma))),
+  sourced(def('EMA', 'Exponential moving average', 'EMA', 'Moving averages', 'Weighted toward recent values; of the close unless another price is chosen.', SRC, [PERIOD(20)],
+    (p) => p.period, bySource(ema))),
+  sourced(def('WMA', 'Weighted moving average', 'WMA', 'Moving averages', 'Linearly weighted average; of the close unless another price is chosen.', SRC, [PERIOD(20)],
+    (p) => p.period, bySource(wma))),
   def('VWMA', 'Volume-weighted moving average', 'VWMA', 'Moving averages', 'Average close weighted by volume.', V, [PERIOD(20)],
     (p) => p.period, (s, p) => {
       const pv = rollingSum(zip(s.c, s.v, (c, v) => c * v), p.period);
@@ -125,8 +131,8 @@ export const INDICATORS: IndicatorDef[] = [
       return { value: wma(zip(half, full, (a, b) => 2 * a - b), Math.max(1, Math.floor(Math.sqrt(p.period)))) };
     }),
 
-  def('TMA', 'Triangular moving average', 'TMA', 'Moving averages', 'An average of an average: SMA(SMA(close, ⌈n/2⌉), ⌊n/2⌋+1).', V, [PERIOD(20, 2)],
-    (p) => p.period + 1, (s, p) => ({ value: sma(sma(s.c, Math.ceil(p.period / 2)), Math.floor(p.period / 2) + 1) })),
+  sourced(def('TMA', 'Triangular moving average', 'TMA', 'Moving averages', 'An average of an average: SMA(SMA(price, ⌈n/2⌉), ⌊n/2⌋+1), of the close unless another price is chosen.', SRC, [PERIOD(20, 2)],
+    (p) => p.period + 1, bySource((x, n) => sma(sma(x, Math.ceil(n / 2)), Math.floor(n / 2) + 1)))),
 
   // ---- Momentum
   def('WILLR', 'Williams %R', 'Williams %R', 'Momentum', 'Close against the highest high and lowest low of the period, from -100 to 0.', V, [PERIOD(14, 2, 200)],

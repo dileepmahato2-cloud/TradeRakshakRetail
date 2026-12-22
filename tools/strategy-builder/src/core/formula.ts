@@ -226,7 +226,7 @@ function parseUncached(src: string): ParsedFormula | FormulaError {
       refs.push(op);
       const pText = d.params.length ? `(${d.params.map((pd) => params[pd.key]).join(',')})` : '';
       // MACD's average line is stored as "signal" but always written as .average (education wording).
-      return { t: 'ref', op, text: `${d.short.replace(/\s+/g, '')}${pText}${d.outputs.length > 1 ? `.${output === 'signal' ? 'average' : output}` : ''}` };
+      return { t: 'ref', op, text: `${d.short.replace(/\s+/g, '')}${pText}${d.outputs.length > 1 && !(d.sourceOutputs && output === d.outputs[0].key) ? `.${output === 'signal' ? 'average' : output}` : ''}` };
     }
     return fail(`Unexpected "${tk.v}"`);
   };
