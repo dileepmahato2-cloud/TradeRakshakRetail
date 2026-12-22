@@ -194,11 +194,23 @@ public class TelegramAlertService {
 
     public Map<String, Object> sendTest(User actor, boolean simulateFailure) {
         Map<String, Object> s = requireConnected();
+        String chat = str(s.get("chat_id"));
+        // A chat ID saved before the bot-name check existed: Telegram refuses every post to a bot's own username.
+        if (chat.startsWith("@") && chat.toLowerCase(java.util.Locale.ROOT).endsWith("bot"))
+            throw new IllegalArgumentException("The saved chat ID " + chat + " is a bot's username, and a bot cannot post to a bot. "
+                + "Put the channel's @name from its t.me link (or its -100 number) in Chat ID, make the bot an admin of the channel, Save, then test again.");
         Long id = post(actor, "TELEGRAM_TEST", "Test message", TelegramMessages.test(str(s.get("opening_note"))), null, simulateFailure);
         audit.record(actor, "TELEGRAM_TEST_SENT", "telegram_alerts", id, "Telegram test message", null,
             Map.of("simulated_failure", simulateFailure));
-        return result(id == null ? 0 : 1, 0, id == null ? "Not posted." : simulateFailure
-            ? "Test message stored; it will fail as asked and be retried " + RETRIES + " times." : sentWord() + " the test message.");
+        if (id == null) return result(0, 0, "Not posted.");
+        if (simulateFailure) return result(1, 0, "Test message stored; it will fail as asked and be retried " + RETRIES + " times.");
+        // The first try has already run: report what Telegram answered, not only that the post was queued.
+        Map<String, Object> row = jdbc.queryForList("SELECT status, error_message FROM notification_delivery_log WHERE id = ?", id)
+            .stream().findFirst().orElse(Map.of());
+        if (!"SENT".equals(row.get("status")))
+            throw new IllegalStateException("Telegram did not accept the test message: " + str(row.get("error_message"))
+                + ". Check the chat ID (the channel's @name or -100 number, never the bot) and that the bot is an admin of the channel.");
+        return result(1, 0, sentWord() + " the test message.");
     }
 
     /** @param actor null when the schedule runs it. */
