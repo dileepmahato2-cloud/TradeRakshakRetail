@@ -82,6 +82,7 @@ class MarketHealthIT {
     @Autowired MarketDataLoader loader;
     @Autowired IndexRegistryService registry;
     @Autowired LevelsService levels;
+    @Autowired MarketUploadService uploads;
     @Autowired IndustryFetchService industryFetch;
 
     User superAdmin, admin, retail, student;
@@ -307,6 +308,69 @@ class MarketHealthIT {
         assertEquals(30, l.get("bars"), "the day with no high or low is skipped");
         assertEquals("TOO_FEW_BARS", l.get("status"), "under 60 days: no levels");
         jdbc.update("DELETE FROM index_data WHERE source='MHIT'");
+    }
+
+    /** No index had 250 days, so the pool stayed empty and every index said "not worked out yet" for ever. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void indicesUnderAYearArePooledAndLoadedHistoryIsCounted() {
+        jdbc.update("DELETE FROM sr_levels"); jdbc.update("DELETE FROM sr_calibration"); jdbc.update("DELETE FROM index_registry");
+        List<Map<String, Object>> kept = jdbc.queryForList("SELECT count(*) AS n FROM index_data WHERE source='MHIP'");
+        assertEquals(0L, kept.get(0).get("n"));
+        try {
+            swing(0, 62);
+            registry.sync();
+            levels.runAll(true);
+            assertEquals("TOO_LITTLE_HISTORY", levels.levels("MHIP0").get("status"), "62 days cannot test a level 30 times");
+            swing(62, 200);
+            levels.runAll(false);
+            levels.runAll(true);   // what a backfill does
+            Integer most = jdbc.queryForObject("SELECT max(tests) FROM sr_calibration WHERE scope='NSE_INDEX'", Integer.class);
+            assertTrue(most != null && most >= 30, "six indices of 200 days fill the pool, was " + most);
+            String st = (String) levels.levels("MHIP0").get("status");
+            assertTrue(List.of("OK", "BELOW_STANDARD").contains(st), st);
+            // When nothing reaches 70% the nearest levels are shown with their real rate, and none is stored.
+            jdbc.update("DELETE FROM sr_levels");
+            jdbc.update("UPDATE sr_calibration SET holds = tests / 2");
+            Map<String, Object> weak = levels.levels("MHIP0");
+            assertEquals("BELOW_STANDARD", weak.get("status"));
+            List<Map<String, Object>> all = new ArrayList<>((List<Map<String, Object>>) weak.get("support"));
+            all.addAll((List<Map<String, Object>>) weak.get("resistance"));
+            assertFalse(all.isEmpty());
+            for (Map<String, Object> x : all) {
+                assertTrue(((Number) x.get("holdRate")).doubleValue() <= 0.5, "its real rate, not 70%");
+                assertTrue(((Number) x.get("tests")).intValue() >= 30);
+            }
+            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM sr_levels", Integer.class));
+        } finally {
+            jdbc.update("DELETE FROM sr_levels"); jdbc.update("DELETE FROM sr_calibration");
+            jdbc.update("DELETE FROM index_data WHERE source='MHIP'"); jdbc.update("DELETE FROM index_registry WHERE code LIKE 'MHIP%'");
+        }
+    }
+
+    /** Six indices moving between a floor and a ceiling, each on its own cycle. */
+    private void swing(int from, int to) {
+        LocalDate d = LocalDate.of(2026, 1, 1);
+        for (int k = 0; k < 6; k++)
+            for (int i = from; i < to; i++) {
+                double c = 1000 + 50 * Math.sin(i * 2 * Math.PI / (22 + k));
+                jdbc.update("INSERT INTO index_data(index_name,symbol,trade_date,open,high,low,close,source) VALUES (?,?,?,?,?,?,?,'MHIP')",
+                    "Nifty Pool Test " + k, "MHIP" + k, d.plusDays(i).toString(), c, c + 5, c - 5, c);
+            }
+    }
+
+    /** SIKA is not in NSE's list; adding it from a small file must not remove the companies already stored. */
+    @Test
+    void aSmallClassificationFileAddsAndNeverWipes() throws Exception {
+        LocalDate from = LocalDate.of(2004, 1, 1);
+        java.util.function.Function<String, byte[]> csv = x -> ("Symbol,ISIN,Company Name,Industry\n" + x).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try {
+            uploads.classification("nse.csv", csv.apply("RELIANCE,INE002A01018,Reliance Industries,Services\n"), from, superAdmin.getId());
+            uploads.classification("more.csv", csv.apply("SIKA,INE438E01032,Sika Interplant Systems,Capital Goods\nPRISMOYO,INE561T01021,Oravel Stays,\n"), from, superAdmin.getId());
+            uploads.classification("fix.csv", csv.apply("RELIANCE,INE002A01018,Reliance Industries,Oil Gas & Consumable Fuels\n"), from, superAdmin.getId());
+            assertEquals(List.of("RELIANCE Oil Gas & Consumable Fuels", "SIKA Capital Goods"), jdbc.queryForList(
+                "SELECT symbol || ' ' || industry FROM industry_classification WHERE effective_from=? ORDER BY 1", String.class, from));
+        } finally { jdbc.update("DELETE FROM industry_classification WHERE effective_from=?", from); }
     }
 
     @Test

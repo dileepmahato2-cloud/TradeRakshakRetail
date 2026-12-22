@@ -1,0 +1,579 @@
+diff --git a/frontend/angular.json b/frontend/angular.json
+index 56155e1..393f39e 100644
+--- a/frontend/angular.json
++++ b/frontend/angular.json
+@@ -34,7 +34,9 @@
+               "src/assets/styles/terminal.css",
+               "src/assets/styles/theme-light-map.css",
+               "src/assets/styles/theme-dark-map.css",
+-              "src/assets/strategy-builder/theme-bridge.css"
++              "src/assets/strategy-builder/theme-bridge.css",
++              "src/assets/styles/theme-sections.css",
++              "src/assets/styles/theme-terminal.css"
+             ],
+             "scripts": []
+           },
+diff --git a/frontend/src/app/app.component.ts b/frontend/src/app/app.component.ts
+index 5407948..9c8603f 100644
+--- a/frontend/src/app/app.component.ts
++++ b/frontend/src/app/app.component.ts
+@@ -13,6 +13,7 @@ import { DataLagService } from './core/services/data-lag.service';
+ import { SyncBannerComponent } from './shared/sync-banner.component';
+ import { PopBoxComponent } from './shared/pop-box.component';
+ import { ThemeService, ThemeChoice } from './core/services/theme.service';
++import { Section, sectionFor } from './core/services/section';
+ 
+ @Component({
+   selector: 'app-root',
+@@ -88,7 +89,7 @@ import { ThemeService, ThemeChoice } from './core/services/theme.service';
+           <div class="nav-group">Recently visited</div>
+           <div class="space-y-0.5">
+             @for (r of recent(); track r.route) {
+-              <a [routerLink]="r.route" routerLinkActive="active" class="nav-link">
++              <a [routerLink]="r.route" routerLinkActive="active" class="nav-link" [attr.data-sec]="sec(r.route)">
+                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                      stroke-linecap="round" stroke-linejoin="round" class="nav-ico" aria-hidden="true">
+                   <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+@@ -99,11 +100,11 @@ import { ThemeService, ThemeChoice } from './core/services/theme.service';
+           </div>
+         }
+         @for (group of visibleGroups(); track group.label) {
+-            <div class="nav-group">{{ group.label }}</div>
++            <div class="nav-group" [attr.data-sec]="sec(group.items[0]?.route)">{{ group.label }}</div>
+             <div class="space-y-0.5">
+               @for (item of group.items; track item.route) {
+                 @if (item.children; as children) {
+-                  <button type="button" class="nav-link w-full" [class.nav-parent-on]="inSection(item)"
++                  <button type="button" class="nav-link w-full" [attr.data-sec]="sec(item.route)" [class.nav-parent-on]="inSection(item)"
+                           (click)="toggleMenu(item.route)" [attr.aria-expanded]="openMenus.has(item.route)"
+                           [attr.aria-controls]="'nav-sub' + item.route">
+                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+@@ -118,14 +119,14 @@ import { ThemeService, ThemeChoice } from './core/services/theme.service';
+                   @if (openMenus.has(item.route)) {
+                     <div class="nav-sub space-y-0.5" [id]="'nav-sub' + item.route">
+                       @for (child of children; track child.route) {
+-                        <a [routerLink]="child.route" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: child.route === item.route }" class="nav-link nav-child">
++                        <a [routerLink]="child.route" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: child.route === item.route }" class="nav-link nav-child" [attr.data-sec]="sec(child.route)">
+                           <span class="truncate">{{ child.label }}</span>
+                         </a>
+                       }
+                     </div>
+                   }
+                 } @else {
+-                  <a [routerLink]="item.route" routerLinkActive="active" class="nav-link">
++                  <a [routerLink]="item.route" routerLinkActive="active" class="nav-link" [attr.data-sec]="sec(item.route)">
+                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                          stroke-linecap="round" stroke-linejoin="round" class="nav-ico" aria-hidden="true">
+                       <path [attr.d]="item.icon"/>
+@@ -191,7 +192,7 @@ import { ThemeService, ThemeChoice } from './core/services/theme.service';
+           <h1 class="text-[15px] lg:text-[16px] font-semibold tracking-[-0.01em] text-[color:var(--text)] truncate min-w-0">{{ pageTitle }}</h1>
+         }
+         <div class="ml-auto flex items-center gap-2 sm:gap-3 pl-2">
+-          <!-- Theme: Light / Dark / System, remembered in this browser. -->
++          <!-- Theme: Terminal / Light / Dark / System, remembered in this browser. -->
+           <div class="relative" (click)="$event.stopPropagation()">
+             <button type="button" class="theme-btn" (click)="themeMenuOpen = !themeMenuOpen"
+                     [attr.aria-expanded]="themeMenuOpen" aria-haspopup="menu"
+@@ -290,7 +291,7 @@ import { ThemeService, ThemeChoice } from './core/services/theme.service';
+     <!-- Phones and tablets: the four most used pages plus the full menu. -->
+     <nav class="bottomnav" aria-label="Quick navigation">
+       @for (item of bottomItems(); track item.route) {
+-        <a [routerLink]="item.route" routerLinkActive="active" [attr.aria-label]="item.label">
++        <a [routerLink]="item.route" routerLinkActive="active" [attr.data-sec]="sec(item.route)" [attr.aria-label]="item.label">
+           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path [attr.d]="item.icon"/></svg>
+           <span>{{ item.label }}</span>
+         </a>
+@@ -419,6 +420,7 @@ export class AppComponent implements OnDestroy {
+   private routerSub: Subscription;
+ 
+   readonly themeOptions: { value: ThemeChoice; label: string; hint: string }[] = [
++    { value: 'terminal', label: 'Terminal', hint: 'Black, a colour for each area' },
+     { value: 'light',  label: 'Light',  hint: 'Soft white, for daytime' },
+     { value: 'dark',   label: 'Dark',   hint: 'The original dark navy' },
+     { value: 'system', label: 'System', hint: 'Follow this device' },
+@@ -446,6 +448,8 @@ export class AppComponent implements OnDestroy {
+               public theme: ThemeService, public dataLag: DataLagService, public brands: BrandService) {
+     // The brand comes with the access info; signing out returns to the platform's look.
+     effect(() => { const info: any = this.access.info(); this.brands.set(this.auth.currentUser() ? info?.brand : null); }, { allowSignalWrites: true });
++    // The open page wears its area's colour. An institute's own brand colours come first.
++    effect(() => this.theme.setSection(this.instBrand() ? null : sectionFor(this.url())));
+     effect(() => { this.access.info(); this.loadRegPending(); }, { allowSignalWrites: true });
+     // Ask the server for this login's data scope whenever the login changes.
+     effect(() => { if (this.auth.currentUser()) this.dataLag.load(); else this.dataLag.load(true); }, { allowSignalWrites: true });
+@@ -462,6 +466,7 @@ export class AppComponent implements OnDestroy {
+       .subscribe(() => {
+         this.navOpen = false;
+         this.pageTitle = this.titleFor(this.router.url);
++        this.url.set(this.router.url);
+         this.navQuery = '';
+         this.rememberVisit(this.routeFor(this.router.url));
+         // Arriving on a page under a parent entry opens that entry, however the page was reached.
+@@ -469,6 +474,11 @@ export class AppComponent implements OnDestroy {
+       });
+   }
+ 
++  private url = signal('');
++
++  /** The area colour of a menu entry; none while an institute's brand is showing. */
++  sec(route?: string): Section | null { return route && !this.instBrand() ? sectionFor(route) : null; }
++
+   /** A published institute brand, or null for the platform's own look. */
+   instBrand() { const b = this.brands.brand(); return b && b.institute ? b : null; }
+ 
+diff --git a/frontend/src/app/core/services/section.ts b/frontend/src/app/core/services/section.ts
+new file mode 100644
+index 0000000..b5c441b
+--- /dev/null
++++ b/frontend/src/app/core/services/section.ts
+@@ -0,0 +1,27 @@
++/** The areas of the application. Each has one colour, set in tools/theme-sections.js. */
++export type Section = 'home' | 'market' | 'strategy' | 'fno' | 'trading' | 'learning' | 'business' | 'admin';
++
++/** Route prefix to area, following the sidebar groups. The longest matching prefix wins. */
++const ROUTES: Record<Section, string[]> = {
++  home:     ['/home'],
++  market:   ['/market-breadth', '/chart', '/fii-dii', '/events', '/data', '/sector-intelligence', '/stock-ranking', '/stocks'],
++  strategy: ['/strategy-builder', '/strategy-tester', '/strategy', '/scanner', '/screener', '/qualified-stocks', '/stock-tracker',
++             '/tracker-dashboard', '/backtesting', '/ml-engine', '/agents'],
++  fno:      ['/futures-options', '/option-strikes', '/options'],
++  trading:  ['/trading', '/paper', '/auto-trade', '/journal', '/pnl', '/portfolio', '/watchlist', '/broker', '/checklist'],
++  learning: ['/learning', '/students', '/my-students', '/facilitators', '/mapping', '/competitions'],
++  business: ['/reports', '/distributor', '/subscription', '/pricing', '/billing'],
++  admin:    ['/admin', '/users', '/user-hierarchy', '/institutes', '/institute', '/permissions', '/scanner-settings', '/system-settings',
++             '/project-health', '/insights', '/login-activity', '/audit-log', '/indicator-settings', '/notification-center',
++             '/notifications', '/support', '/profile', '/two-factor', '/change-password', '/issues', '/feedback', '/communication'],
++};
++
++const PREFIXES = (Object.entries(ROUTES) as [Section, string[]][])
++  .flatMap(([section, routes]) => routes.map(route => ({ section, route })))
++  .sort((a, b) => b.route.length - a.route.length);
++
++/** The area a URL belongs to, or null (sign-in and public pages keep the platform's own blue). */
++export function sectionFor(url: string): Section | null {
++  const path = url.split(/[?#]/)[0];
++  return PREFIXES.find(p => path === p.route || path.startsWith(p.route + '/'))?.section ?? null;
++}
+diff --git a/frontend/src/app/core/services/theme.service.ts b/frontend/src/app/core/services/theme.service.ts
+index aa7975f..a4589b1 100644
+--- a/frontend/src/app/core/services/theme.service.ts
++++ b/frontend/src/app/core/services/theme.service.ts
+@@ -1,12 +1,14 @@
+ import { Injectable, signal } from '@angular/core';
++import { Section } from './section';
+ 
+-export type ThemeChoice = 'light' | 'dark' | 'system';
++/** 'terminal' is the dark theme with its own palette, so everything that asks for light or dark still gets an answer. */
++export type ThemeChoice = 'terminal' | 'light' | 'dark' | 'system';
+ export type AppliedTheme = 'light' | 'dark';
+ 
+ /** localStorage key. index.html reads the same key before Angular starts, so keep them in step. */
+ export const THEME_STORAGE_KEY = 'tr_theme';
+-/** A fresh browser opens in the dark theme; the re-skin made dark the default. */
+-export const DEFAULT_THEME: ThemeChoice = 'dark';
++/** A fresh browser opens in the terminal theme; a choice made earlier is kept. */
++export const DEFAULT_THEME: ThemeChoice = 'terminal';
+ 
+ /**
+  * The colour theme. The choice is per browser (localStorage), applied as data-theme on <html>;
+@@ -35,6 +37,13 @@ export class ThemeService {
+     this.apply();
+   }
+ 
++  /** The area whose colour the page wears; null = the platform's own blue, or an institute's brand. */
++  setSection(section: Section | null): void {
++    if (typeof document === 'undefined') return;
++    if (section) document.documentElement.setAttribute('data-section', section);
++    else document.documentElement.removeAttribute('data-section');
++  }
++
+   /** Resolved value of a CSS token for code that cannot use var() (chart.js draws on a canvas). */
+   cssVar(name: string, fallback = ''): string {
+     if (typeof document === 'undefined') return fallback;
+@@ -45,18 +54,20 @@ export class ThemeService {
+   private read(): ThemeChoice {
+     try {
+       const v = localStorage.getItem(THEME_STORAGE_KEY);
+-      if (v === 'light' || v === 'dark' || v === 'system') return v;
++      if (v === 'terminal' || v === 'light' || v === 'dark' || v === 'system') return v;
+     } catch { /* ignore */ }
+     return DEFAULT_THEME;
+   }
+ 
+   private apply(): void {
+     const c = this.choice();
+-    const t: AppliedTheme = c === 'system' ? (this.media?.matches ? 'dark' : 'light') : c;
++    const t: AppliedTheme = c === 'system' ? (this.media?.matches ? 'dark' : 'light') : c === 'light' ? 'light' : 'dark';
+     this.applied.set(t);
+     if (typeof document !== 'undefined') {
+       document.documentElement.setAttribute('data-theme', t);
+-      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'light' ? '#ffffff' : '#05080f');
++      if (c === 'terminal') document.documentElement.setAttribute('data-palette', 'terminal');
++      else document.documentElement.removeAttribute('data-palette');
++      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'light' ? '#ffffff' : c === 'terminal' ? '#07090c' : '#05080f');
+     }
+   }
+ }
+diff --git a/frontend/src/app/features/chart/chart-builder.component.ts b/frontend/src/app/features/chart/chart-builder.component.ts
+index 56631b3..dc933a6 100644
+--- a/frontend/src/app/features/chart/chart-builder.component.ts
++++ b/frontend/src/app/features/chart/chart-builder.component.ts
+@@ -256,7 +256,7 @@ export class ChartBuilderComponent implements AfterViewInit, OnDestroy {
+   private seq = 1;
+ 
+   constructor() {
+-    effect(() => { this.theme.applied(); if (this.chart) this.applyTheme(); });
++    effect(() => { this.theme.applied(); this.theme.choice(); if (this.chart) this.applyTheme(); });
+   }
+ 
+   async ngAfterViewInit(): Promise<void> {
+@@ -545,7 +545,7 @@ export class ChartBuilderComponent implements AfterViewInit, OnDestroy {
+   private applyTheme(): void {
+     const dark = this.theme.applied() === 'dark';
+     this.chart?.applyOptions({
+-      layout: { background: { type: ColorType.Solid, color: dark ? '#0f172a' : '#ffffff' }, textColor: dark ? '#cbd5e1' : '#334155' },
++      layout: { background: { type: ColorType.Solid, color: dark ? this.theme.cssVar('--chart-bg', '#0f172a') : '#ffffff' }, textColor: dark ? '#cbd5e1' : '#334155' },
+       grid: { vertLines: { color: dark ? 'rgba(148,163,184,.10)' : 'rgba(100,116,139,.12)' }, horzLines: { color: dark ? 'rgba(148,163,184,.10)' : 'rgba(100,116,139,.12)' } },
+     });
+   }
+diff --git a/frontend/src/app/features/chart/chart.component.ts b/frontend/src/app/features/chart/chart.component.ts
+index 636ac28..fbc222e 100644
+--- a/frontend/src/app/features/chart/chart.component.ts
++++ b/frontend/src/app/features/chart/chart.component.ts
+@@ -835,7 +835,7 @@ export class ChartComponent implements AfterViewInit, OnDestroy {
+   private clock = signal(0);
+ 
+   constructor() {
+-    effect(() => { const t = this.theme.applied(); if (this.chart) this.applyTheme(t); });
++    effect(() => { const t = this.theme.applied(); this.theme.choice(); if (this.chart) this.applyTheme(t); });
+   }
+ 
+   ngAfterViewInit(): void {
+@@ -1051,7 +1051,7 @@ export class ChartComponent implements AfterViewInit, OnDestroy {
+   private colors() {
+     const dark = this.theme.applied() === 'dark';
+     return dark
+-      ? { bg: '#0f172a', text: '#cbd5e1', grid: 'rgba(148,163,184,.10)', border: 'rgba(148,163,184,.25)', up: '#22c55e', down: '#ef4444', line: '#60a5fa',
++      ? { bg: this.theme.cssVar('--chart-bg', '#0f172a'), text: '#cbd5e1', grid: 'rgba(148,163,184,.10)', border: 'rgba(148,163,184,.25)', up: '#22c55e', down: '#ef4444', line: '#60a5fa',
+           areaTop: 'rgba(96,165,250,.35)', areaBottom: 'rgba(96,165,250,0)', volUp: 'rgba(34,197,94,.35)', volDown: 'rgba(239,68,68,.35)', cross: '#94a3b8' }
+       : { bg: '#ffffff', text: '#334155', grid: 'rgba(100,116,139,.12)', border: 'rgba(100,116,139,.3)', up: '#16a34a', down: '#dc2626', line: '#2563eb',
+           areaTop: 'rgba(37,99,235,.28)', areaBottom: 'rgba(37,99,235,0)', volUp: 'rgba(22,163,74,.35)', volDown: 'rgba(220,38,38,.35)', cross: '#64748b' };
+diff --git a/frontend/src/app/features/home/home.component.ts b/frontend/src/app/features/home/home.component.ts
+index 77d74ef..b7dc64f 100644
+--- a/frontend/src/app/features/home/home.component.ts
++++ b/frontend/src/app/features/home/home.component.ts
+@@ -4,6 +4,8 @@ import { RouterLink } from '@angular/router';
+ import { ApiService } from '../../core/services/api.service';
+ import { AccessService } from '../../core/services/access.service';
+ import { AuthService } from '../../core/services/auth.service';
++import { BrandService } from '../../core/services/brand.service';
++import { sectionFor } from '../../core/services/section';
+ 
+ /**
+  * Home: the first page for every login (revamp, UI prototype "role dashboard"). Each block shows
+@@ -171,7 +173,7 @@ import { AuthService } from '../../core/services/auth.service';
+   @if (links().length) {
+     <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+       @for (l of links(); track l.route) {
+-        <a class="card go" [routerLink]="l.route">
++        <a class="card go" [routerLink]="l.route" [attr.data-sec]="sec(l.route)">
+           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 flex-shrink-0" aria-hidden="true"><path [attr.d]="l.icon"/></svg>
+           {{ l.label }}</a>
+       }
+@@ -204,7 +206,10 @@ export class HomeComponent implements OnInit {
+     return rows && rows.every(r => r.currentPrice > 0) ? rows.reduce((s, r) => s + Number(r.unrealizedPnl || 0), 0) : null;
+   });
+ 
+-  constructor(private api: ApiService, public access: AccessService, public auth: AuthService) {}
++  constructor(private api: ApiService, public access: AccessService, public auth: AuthService, private brands: BrandService) {}
++
++  /** The colour of the area a link opens; none while an institute's brand is showing. */
++  sec(route: string) { return this.brands.brand()?.institute ? null : sectionFor(route); }
+ 
+   ngOnInit() {
+     const quiet = () => {};
+diff --git a/frontend/src/assets/js/theme-init.js b/frontend/src/assets/js/theme-init.js
+index fc8b8b4..abbb8a6 100644
+--- a/frontend/src/assets/js/theme-init.js
++++ b/frontend/src/assets/js/theme-init.js
+@@ -1,12 +1,13 @@
+ // Applies the saved theme before anything draws. A file, not an inline script, so the
+ // Content-Security-Policy can allow scripts from this site only (script-src 'self').
+ (function () {
+-  var t = 'light';
++  var t = 'light', c = 'terminal';
+   try {
+-    var c = localStorage.getItem('tr_theme') || 'dark';
++    c = localStorage.getItem('tr_theme') || 'terminal';
+     t = c === 'system'
+       ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+-      : (c === 'dark' ? 'dark' : 'light');
++      : (c === 'light' ? 'light' : 'dark');
+   } catch (e) {}
+   document.documentElement.setAttribute('data-theme', t);
++  if (c === 'terminal') document.documentElement.setAttribute('data-palette', 'terminal');
+ })();
+diff --git a/frontend/src/assets/styles/theme-sections.css b/frontend/src/assets/styles/theme-sections.css
+new file mode 100644
+index 0000000..cef8db4
+--- /dev/null
++++ b/frontend/src/assets/styles/theme-sections.css
+@@ -0,0 +1,113 @@
++/* GENERATED by tools/theme-sections.js - do not edit by hand. One colour per area of the application. */
++
++/* Dashboard: gold */
++:root[data-section="home"] {
++  --primary: #a16207; --primary-rgb: 161 98 7; --primary-hover: #875206;
++  --primary-text: #fbbf24; --primary-soft: #362917; --primary-soft-border: #6a450f;
++  --bg-2563eb: #a16207; --bd-2563eb: #a16207; --bd-3b82f6: #a16207;
++}
++:root[data-theme="light"][data-section="home"] {
++  --primary: #a16207; --primary-rgb: 161 98 7; --primary-hover: #875206;
++  --primary-text: #8f5a00; --primary-soft: #f7f1e9; --primary-soft-border: #dfcaab;
++  --bg-2563eb: #a16207; --bd-2563eb: #a16207; --bd-3b82f6: #a16207;
++}
++[data-sec="home"] { --sec: #fbbf24; --sec-soft: #362917; }
++:root[data-theme="light"] [data-sec="home"] { --sec: #8f5a00; --sec-soft: #f7f1e9; }
++
++/* Market Intelligence: cyan */
++:root[data-section="market"] {
++  --primary: #0e7490; --primary-rgb: 14 116 144; --primary-hover: #0c6179;
++  --primary-text: #22d3ee; --primary-soft: #102e3a; --primary-soft-border: #0f5064;
++  --bg-2563eb: #0e7490; --bd-2563eb: #0e7490; --bd-3b82f6: #0e7490;
++}
++:root[data-theme="light"][data-section="market"] {
++  --primary: #0e7490; --primary-rgb: 14 116 144; --primary-hover: #0c6179;
++  --primary-text: #0b6b84; --primary-soft: #e9f2f5; --primary-soft-border: #add0d9;
++  --bg-2563eb: #0e7490; --bd-2563eb: #0e7490; --bd-3b82f6: #0e7490;
++}
++[data-sec="market"] { --sec: #22d3ee; --sec-soft: #102e3a; }
++:root[data-theme="light"] [data-sec="market"] { --sec: #0b6b84; --sec-soft: #e9f2f5; }
++
++/* Screening & Strategy: violet */
++:root[data-section="strategy"] {
++  --primary: #7c3aed; --primary-rgb: 124 58 237; --primary-hover: #6831c7;
++  --primary-text: #b79bff; --primary-soft: #2d1f52; --primary-soft-border: #532c9e;
++  --bg-2563eb: #7c3aed; --bd-2563eb: #7c3aed; --bd-3b82f6: #7c3aed;
++}
++:root[data-theme="light"][data-section="strategy"] {
++  --primary: #7c3aed; --primary-rgb: 124 58 237; --primary-hover: #6831c7;
++  --primary-text: #6d28d9; --primary-soft: #f3edfd; --primary-soft-border: #d2bcf9;
++  --bg-2563eb: #7c3aed; --bd-2563eb: #7c3aed; --bd-3b82f6: #7c3aed;
++}
++[data-sec="strategy"] { --sec: #b79bff; --sec-soft: #2d1f52; }
++:root[data-theme="light"] [data-sec="strategy"] { --sec: #6d28d9; --sec-soft: #f3edfd; }
++
++/* Derivatives (F&O): magenta */
++:root[data-section="fno"] {
++  --primary: #a21caf; --primary-rgb: 162 28 175; --primary-hover: #881893;
++  --primary-text: #f07bfb; --primary-soft: #371742; --primary-soft-border: #6b1977;
++  --bg-2563eb: #a21caf; --bd-2563eb: #a21caf; --bd-3b82f6: #a21caf;
++}
++:root[data-theme="light"][data-section="fno"] {
++  --primary: #a21caf; --primary-rgb: 162 28 175; --primary-hover: #881893;
++  --primary-text: #97189f; --primary-soft: #f7ebf8; --primary-soft-border: #dfb2e4;
++  --bg-2563eb: #a21caf; --bd-2563eb: #a21caf; --bd-3b82f6: #a21caf;
++}
++[data-sec="fno"] { --sec: #f07bfb; --sec-soft: #371742; }
++:root[data-theme="light"] [data-sec="fno"] { --sec: #97189f; --sec-soft: #f7ebf8; }
++
++/* My Trading: blue */
++:root[data-section="trading"] {
++  --primary: #2563eb; --primary-rgb: 37 99 235; --primary-hover: #1f53c5;
++  --primary-text: #5cabff; --primary-soft: #162952; --primary-soft-border: #1d459c;
++  --bg-2563eb: #2563eb; --bd-2563eb: #2563eb; --bd-3b82f6: #2563eb;
++}
++:root[data-theme="light"][data-section="trading"] {
++  --primary: #2563eb; --primary-rgb: 37 99 235; --primary-hover: #1f53c5;
++  --primary-text: #1a5fd0; --primary-soft: #ebf1fd; --primary-soft-border: #b5caf8;
++  --bg-2563eb: #2563eb; --bd-2563eb: #2563eb; --bd-3b82f6: #2563eb;
++}
++[data-sec="trading"] { --sec: #5cabff; --sec-soft: #162952; }
++:root[data-theme="light"] [data-sec="trading"] { --sec: #1a5fd0; --sec-soft: #ebf1fd; }
++
++/* Learning: orange */
++:root[data-section="learning"] {
++  --primary: #c2410c; --primary-rgb: 194 65 12; --primary-hover: #a3370a;
++  --primary-text: #fb923c; --primary-soft: #3f2018; --primary-soft-border: #7f3012;
++  --bg-2563eb: #c2410c; --bd-2563eb: #c2410c; --bd-3b82f6: #c2410c;
++}
++:root[data-theme="light"][data-section="learning"] {
++  --primary: #c2410c; --primary-rgb: 194 65 12; --primary-hover: #a3370a;
++  --primary-text: #b23a0a; --primary-soft: #faeee9; --primary-soft-border: #eabeac;
++  --bg-2563eb: #c2410c; --bd-2563eb: #c2410c; --bd-3b82f6: #c2410c;
++}
++[data-sec="learning"] { --sec: #fb923c; --sec-soft: #3f2018; }
++:root[data-theme="light"] [data-sec="learning"] { --sec: #b23a0a; --sec-soft: #faeee9; }
++
++/* Reports and Business: lime */
++:root[data-section="business"] {
++  --primary: #4d7c0f; --primary-rgb: 77 124 15; --primary-hover: #41680d;
++  --primary-text: #bef264; --primary-soft: #213019; --primary-soft-border: #365514;
++  --bg-2563eb: #4d7c0f; --bd-2563eb: #4d7c0f; --bd-3b82f6: #4d7c0f;
++}
++:root[data-theme="light"][data-section="business"] {
++  --primary: #4d7c0f; --primary-rgb: 77 124 15; --primary-hover: #41680d;
++  --primary-text: #44700c; --primary-soft: #eff3e9; --primary-soft-border: #c2d2ad;
++  --bg-2563eb: #4d7c0f; --bd-2563eb: #4d7c0f; --bd-3b82f6: #4d7c0f;
++}
++[data-sec="business"] { --sec: #bef264; --sec-soft: #213019; }
++:root[data-theme="light"] [data-sec="business"] { --sec: #44700c; --sec-soft: #eff3e9; }
++
++/* Administration and Settings: steel */
++:root[data-section="admin"] {
++  --primary: #52637d; --primary-rgb: 82 99 125; --primary-hover: #455369;
++  --primary-text: #b3c4de; --primary-soft: #222935; --primary-soft-border: #394558;
++  --bg-2563eb: #52637d; --bd-2563eb: #52637d; --bd-3b82f6: #52637d;
++}
++:root[data-theme="light"][data-section="admin"] {
++  --primary: #52637d; --primary-rgb: 82 99 125; --primary-hover: #455369;
++  --primary-text: #475a76; --primary-soft: #eff1f3; --primary-soft-border: #c4cad3;
++  --bg-2563eb: #52637d; --bd-2563eb: #52637d; --bd-3b82f6: #52637d;
++}
++[data-sec="admin"] { --sec: #b3c4de; --sec-soft: #222935; }
++:root[data-theme="light"] [data-sec="admin"] { --sec: #475a76; --sec-soft: #eff1f3; }
+diff --git a/frontend/src/assets/styles/theme-terminal.css b/frontend/src/assets/styles/theme-terminal.css
+new file mode 100644
+index 0000000..bb1e924
+--- /dev/null
++++ b/frontend/src/assets/styles/theme-terminal.css
+@@ -0,0 +1,72 @@
++/* ============================================================================
++   Terminal theme: a neutral near-black palette, and the places where the area
++   colours of theme-sections.css show. Loaded last.
++
++   Part 1 is the palette and applies only to data-palette="terminal".
++   Part 2 draws the area colours and applies to every theme.
++   Up, down and warning colours are never changed by an area.
++   ========================================================================== */
++
++:root { --chart-bg: #0f172a; --sec: var(--primary-text); --sec-soft: var(--primary-soft); }
++
++/* ── 1. Palette ─────────────────────────────────────────────────────────── */
++:root[data-palette="terminal"] {
++  --bg-deep:        #07090c;  --bg-deep-rgb: 7 9 12;
++  --bg:             #07090c;  --bg-rgb: 7 9 12;
++  --surface-sunken: #0a0d11;  --surface-sunken-rgb: 10 13 17;
++  --surface:        #0f1319;  --surface-rgb: 15 19 25;
++  --surface-raised: #171c25;  --surface-raised-rgb: 23 28 37;
++  --surface-hover:  #202733;  --surface-hover-rgb: 32 39 51;
++  --table-head:     #171c25;
++  --border:         #252c38;  --border-rgb: 37 44 56;
++  --border-strong:  #465163;  --border-strong-rgb: 70 81 99;
++  --text:           #f1f4f8;
++  --text-2:         #cbd3de;
++  --text-muted:     #9aa6b6;
++  --text-faint:     #7c8899;
++  --mk-flat-soft:   #171c25;  --mk-flat-line: #353f4e;
++  --chart-bg:       #0f1319;
++  --radius-sm: 3px;  --radius: 4px;  --radius-lg: 5px;
++}
++:root[data-palette="terminal"] .kpi-value { font-family: var(--font-mono); font-size: 1.4rem; }
++:root[data-palette="terminal"] .table-base tbody td { font-variant-numeric: tabular-nums; }
++.theme-swatch.sw-terminal { background: linear-gradient(90deg, #22d3ee 0 25%, #b79bff 25% 50%, #f07bfb 50% 75%, #fbbf24 75%); border-color: #07090c; }
++
++/* ── 2. Area colours ────────────────────────────────────────────────────── */
++
++/* Menu: every icon in its area's colour; the open page has a tint and a bar instead of a solid fill. */
++.nav-link[data-sec] .nav-ico { color: var(--sec); opacity: 1; }
++.nav-group[data-sec] { display: flex; align-items: center; gap: .45rem; }
++.nav-group[data-sec]::before { content: ''; width: 6px; height: 6px; border-radius: 1px; background: var(--sec); flex-shrink: 0; }
++.nav-link[data-sec].active,
++:root[data-theme="light"] .nav-link[data-sec].active {
++  color: var(--text); background: var(--sec-soft); border-color: transparent; box-shadow: inset 3px 0 0 var(--sec);
++}
++.nav-link[data-sec].active .nav-ico { color: var(--sec); }
++.bottomnav a[data-sec].active { color: var(--sec); }
++
++/* Top bar: the area's line under it and its mark beside the page title. */
++:root[data-section] .app-topbar { border-bottom-color: var(--primary-soft-border); box-shadow: inset 0 -1px 0 var(--primary-soft-border); }
++:root[data-section] .app-topbar h1::before {
++  content: ''; display: inline-block; width: 4px; height: .95em; margin-right: .5rem; border-radius: 1px;
++  background: var(--primary-text); vertical-align: -.12em;
++}
++
++/* Panels, tables and fields. */
++:root[data-section] main .card-header, :root[data-section] main .tcard-title { color: var(--primary-text); }
++:root[data-section] main .table-base thead th,
++:root[data-section] main .tbl-hdr, :root[data-section] main .tbl-hdr-sort { border-bottom-color: var(--primary-soft-border); }
++:root[data-section] main .bg-blue-600 { background-color: rgb(var(--primary-rgb) / var(--tw-bg-opacity, 1)); }
++:root[data-section] main .hover\:bg-blue-700:hover, :root[data-section] main .hover\:bg-blue-500:hover { background-color: var(--primary-hover); }
++
++/* Figure tiles with no market state take turns through four colours, so a row is easy to scan.
++   A tile that states up, down or warning keeps only that colour. */
++:root[data-section] main .kpi:not(.kpi-up):not(.kpi-down):not(.kpi-warn) { border-left: 3px solid var(--tile, var(--primary-text)); }
++:root[data-section] main .kpi:nth-child(4n+1) { --tile: #22a7c4; }
++:root[data-section] main .kpi:nth-child(4n+2) { --tile: #8b6cf0; }
++:root[data-section] main .kpi:nth-child(4n+3) { --tile: #3f86ea; }
++:root[data-section] main .kpi:nth-child(4n)   { --tile: #c352cf; }
++
++/* Home "Go to" links carry the colour of the area they open. */
++main .go[data-sec] svg { color: var(--sec); }
++main .go[data-sec]:hover { border-color: var(--sec); }
+diff --git a/frontend/tools/theme-sections.js b/frontend/tools/theme-sections.js
+new file mode 100644
+index 0000000..ee69a52
+--- /dev/null
++++ b/frontend/tools/theme-sections.js
+@@ -0,0 +1,62 @@
++#!/usr/bin/env node
++/*
++ * Generates src/assets/styles/theme-sections.css: one colour per area of the application.
++ *
++ * <html data-section="market"> gives the open page its area's colour by re-pointing the --primary
++ * family, which buttons, tabs, links and focus states already read. [data-sec="market"] gives one
++ * element (a menu row, a Home link) that colour without changing the page around it.
++ *
++ * Every pair is measured against WCAG AA before anything is written; a failing colour stops the
++ * run. To change a colour, edit SECTIONS and run:  node tools/theme-sections.js
++ * The route list is in src/app/core/services/section.ts.
++ */
++const fs = require('fs');
++const path = require('path');
++const out = path.join(__dirname, '..', 'src', 'assets', 'styles', 'theme-sections.css');
++
++// fill: button colour, white text on it, both themes. dark / light: links, icons and marks.
++// Never the market green or red: those two always mean up and down.
++const SECTIONS = {
++  home:     { fill: '#a16207', dark: '#fbbf24', light: '#8f5a00', name: 'Dashboard: gold' },
++  market:   { fill: '#0e7490', dark: '#22d3ee', light: '#0b6b84', name: 'Market Intelligence: cyan' },
++  strategy: { fill: '#7c3aed', dark: '#b79bff', light: '#6d28d9', name: 'Screening & Strategy: violet' },
++  fno:      { fill: '#a21caf', dark: '#f07bfb', light: '#97189f', name: 'Derivatives (F&O): magenta' },
++  trading:  { fill: '#2563eb', dark: '#5cabff', light: '#1a5fd0', name: 'My Trading: blue' },
++  learning: { fill: '#c2410c', dark: '#fb923c', light: '#b23a0a', name: 'Learning: orange' },
++  business: { fill: '#4d7c0f', dark: '#bef264', light: '#44700c', name: 'Reports and Business: lime' },
++  admin:    { fill: '#52637d', dark: '#b3c4de', light: '#475a76', name: 'Administration and Settings: steel' },
++};
++// The surfaces the colours must read on: terminal and navy cards and raised panels, light cards and page.
++const ON_DARK = ['#0f1319', '#171c25', '#111d30', '#17253a'];
++const ON_LIGHT = ['#ffffff', '#f0f5fb', '#f4f8ff'];
++
++const ch = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
++const hex = c => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
++const mix = (a, b, t) => hex(ch(a).map((v, i) => v * t + ch(b)[i] * (1 - t)));
++const lum = h => { const [r, g, b] = ch(h).map(v => v / 255).map(c => c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
++const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
++
++let failed = 0, low = 99;
++const need = (what, a, b, min) => { const r = ratio(a, b); low = Math.min(low, r); if (r < min) { failed++; console.error(`FAIL ${what}: ${a} on ${b} = ${r.toFixed(2)}, needs ${min}`); } };
++
++const css = [`/* GENERATED by tools/theme-sections.js - do not edit by hand. One colour per area of the application. */`];
++for (const [key, s] of Object.entries(SECTIONS)) {
++  const d = { soft: mix(s.fill, '#11151c', .26), line: mix(s.fill, '#11151c', .62) };
++  const l = { soft: mix(s.fill, '#ffffff', .09), line: mix(s.fill, '#ffffff', .34) };
++  need(`${key} white on fill`, '#ffffff', s.fill, 4.5);
++  for (const b of [...ON_DARK, d.soft]) need(`${key} dark text`, s.dark, b, 4.5);
++  for (const b of [...ON_LIGHT, l.soft]) need(`${key} light text`, s.light, b, 4.5);
++  need(`${key} strong text on dark soft`, '#ebf3ff', d.soft, 4.5);
++  need(`${key} strong text on light soft`, '#14253c', l.soft, 4.5);
++  const page = (text, v) => `  --primary: ${s.fill}; --primary-rgb: ${ch(s.fill).join(' ')}; --primary-hover: ${mix(s.fill, '#000000', .84)};
++  --primary-text: ${text}; --primary-soft: ${v.soft}; --primary-soft-border: ${v.line};
++  --bg-2563eb: ${s.fill}; --bd-2563eb: ${s.fill}; --bd-3b82f6: ${s.fill};`;
++  css.push(`\n/* ${s.name} */
++:root[data-section="${key}"] {\n${page(s.dark, d)}\n}
++:root[data-theme="light"][data-section="${key}"] {\n${page(s.light, l)}\n}
++[data-sec="${key}"] { --sec: ${s.dark}; --sec-soft: ${d.soft}; }
++:root[data-theme="light"] [data-sec="${key}"] { --sec: ${s.light}; --sec-soft: ${l.soft}; }`);
++}
++if (failed) process.exit(1);
++fs.writeFileSync(out, css.join('\n') + '\n');
++console.log(`${Object.keys(SECTIONS).length} sections written; lowest contrast ${low.toFixed(2)}:1`);

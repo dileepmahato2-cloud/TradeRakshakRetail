@@ -1,21 +1,11 @@
-import { Component, ElementRef, HostListener, OnInit, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, HostListener, OnDestroy, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
+import { AttentionAlert as Alert, AttentionService } from '../../core/services/attention.service';
+import { AuthService } from '../../core/services/auth.service';
 
-interface Alert {
-  id: number;
-  symbol: string;
-  name: string;
-  rule_key: string;
-  rule_name: string;
-  value_text: string;
-  session_date: string;
-  severity: 'INFO' | 'WARNING' | 'CRITICAL';
-  basis: string;
-}
-
-const SHOWN_KEY = 'tr.attention.shown';
+const REFRESH_MS = 10 * 60_000;
 
 /**
  * The Attention pop-up: what the platform's own rules noticed about the stocks this reader holds or
@@ -25,8 +15,9 @@ const SHOWN_KEY = 'tr.attention.shown';
  * basis - are the platform's own logic, and /api/attention/mine does not return them, so there is
  * nothing here to reveal even to someone reading the network tab.
  *
- * <p>Shown once a day per browser. Appearing at every navigation would train the reader to dismiss
- * it unread, which is the same as not showing it. "Remind me later" puts it aside for eight hours
+ * <p>Opens once a day for each login, and again when a finding arrives that this login has not been shown;
+ * the count in the top bar opens it at any time. Appearing at every navigation would train the reader to
+ * dismiss it unread, which is the same as not showing it. "Remind me later" puts it aside for eight hours
  * without marking anything seen; Acknowledge is the reader saying they have taken it in.
  */
 @Component({
@@ -126,47 +117,40 @@ const SHOWN_KEY = 'tr.attention.shown';
     }
   `],
 })
-export class AttentionAlertsComponent implements OnInit {
+export class AttentionAlertsComponent implements OnDestroy {
   private api = inject(ApiService);
-  private router = inject(Router);
+  private attention = inject(AttentionService);
+  private auth = inject(AuthService);
   private box = viewChild<ElementRef<HTMLElement>>('box');
 
-  items = signal<Alert[]>([]);
-  sessionDate = signal('');
-  open = signal(false);
+  items = this.attention.items;
+  open = this.attention.open;
+  sessionDate = computed(() => this.fmt(this.items()[0]?.session_date || ''));
   busy = signal(false);
   error = signal<string | null>(null);
   private restoreFocusTo: HTMLElement | null = null;
+  private timer = setInterval(() => { if (!document.hidden) this.attention.load(this.userId()); }, REFRESH_MS);
 
-  ngOnInit(): void {
-    // Once a day per browser. A reader who signs in four times in a morning has already read it.
-    const today = new Date().toISOString().slice(0, 10);
-    let shown = '';
-    try { shown = localStorage.getItem(SHOWN_KEY) || ''; } catch { shown = ''; }
-    if (shown === today) return;
-    this.api.get<any>('/attention/mine').subscribe({
-      next: r => {
-        const list: Alert[] = (r.data?.items || []).filter((a: any) => a && a.symbol);
-        if (!list.length) return;
-        this.items.set(list);
-        this.sessionDate.set(this.fmt(list[0].session_date));
-        this.restoreFocusTo = document.activeElement as HTMLElement;
-        this.open.set(true);
-        try { localStorage.setItem(SHOWN_KEY, today); } catch { /* storage blocked */ }
-        // The dialog takes focus, so a keyboard reader lands inside it rather than behind it.
-        setTimeout(() => this.box()?.nativeElement.focus(), 0);
-      },
-      // A reader who cannot be told has to be able to carry on working: the notification centre
-      // carries the same alerts, so nothing is lost by staying quiet here.
-      error: () => {},
+  constructor() {
+    // Read for whoever is signed in, and again when another login takes over this browser.
+    effect(() => { const id = this.userId(); untracked(() => this.attention.load(id)); });
+    // The dialog takes focus, so a keyboard reader lands inside it rather than behind it.
+    effect(() => {
+      if (!this.open()) return;
+      this.restoreFocusTo = document.activeElement as HTMLElement;
+      setTimeout(() => this.box()?.nativeElement.focus(), 0);
     });
   }
+
+  ngOnDestroy(): void { clearInterval(this.timer); }
+
+  private userId(): number | string | null { return this.auth.currentUser()?.trUserId ?? null; }
 
   /** Esc closes it, as a dialog must, without counting as having read it. */
   @HostListener('document:keydown.escape')
   onEsc(): void { if (this.open()) this.dismiss(); }
 
-  /** Closes it for now. Nothing is marked seen or snoozed; it opens again on the next day's first visit. */
+  /** Closes it for now. Nothing is marked seen or snoozed; the top bar keeps the count. */
   dismiss(): void { this.close(); }
 
   /** Keeps the tab ring inside the dialog while it is open. */
@@ -215,7 +199,7 @@ export class AttentionAlertsComponent implements OnInit {
 
   /** Out of the way for eight hours. Nothing is marked seen, so it comes back. */
   later(): void {
-    this.api.post<any>('/attention/mine/snooze', { hours: 8 }).subscribe({ next: () => {}, error: () => {} });
+    this.api.post<any>('/attention/mine/snooze', { hours: 8 }).subscribe({ next: () => this.items.set([]), error: () => {} });
     this.close();
   }
 

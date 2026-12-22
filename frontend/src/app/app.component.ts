@@ -1,6 +1,7 @@
 import { BrandService } from './core/services/brand.service';
 import { NotificationBellComponent } from './features/notification-center/notification-bell.component';
 import { AttentionAlertsComponent } from './features/attention/attention-alerts.component';
+import { AttentionService } from './core/services/attention.service';
 import { Component, OnDestroy, HostListener, signal, effect, inject, computed, ViewChild, ElementRef } from '@angular/core';
 import { ApiService } from './core/services/api.service';
 import { CommonModule } from '@angular/common';
@@ -236,7 +237,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
           }
           <!-- Live price feed state, straight from LivePriceService - not a decoration. Institute logins get no feed. -->
           @if (!dataLag.isInstitute()) {
-          <span class="status-pill" [ngClass]="'is-' + livePrices.connectionState()"
+          <span class="status-pill" [class.yield]="attention.items().length > 0" [ngClass]="'is-' + livePrices.connectionState()"
                 [title]="'Live price feed: ' + feedLabel()">
             <span class="status-dot"></span>
             <span class="hidden sm:inline">{{ feedLabel() }}</span>
@@ -258,6 +259,13 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
               </div>
             }
           </div>
+        }
+        @if (auth.currentUser() && attention.items().length; as n) {
+          <!-- Open Attention findings: the pop-up can be closed, this stays until they are acknowledged. -->
+          <button type="button" class="theme-btn flex-shrink-0" (click)="attention.show()" [title]="n + (n === 1 ? ' stock needs' : ' stocks need') + ' a look'"
+                  [attr.aria-label]="'Attention: ' + n + (n === 1 ? ' stock needs' : ' stocks need') + ' a look'">
+            <span aria-hidden="true" style="color:var(--mk-warn-text)">▲</span><span class="hidden xl:inline">Attention</span><b class="tabular">{{ n }}</b>
+          </button>
         }
         @if (auth.currentUser()) { <app-notification-bell class="ml-1 flex-shrink-0" /> }
         @if (auth.currentUser(); as u) {
@@ -314,6 +322,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
   `
 })
 export class AppComponent implements OnDestroy {
+  readonly attention = inject(AttentionService);
   /** The sidebar: the server sends the entries this login may open, in display order. */
   navGroups(): NavGroup[] { return this.access.info()?.menu || []; }
 

@@ -47,6 +47,10 @@ const PHASE: Record<string, string> = {
     .ladder{display:grid;grid-template-columns:4.5rem 1fr 3.4rem 3.6rem;gap:8px 10px;align-items:center;font-size:13px}
     .kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
     @media (max-width:640px){.kpis{grid-template-columns:1fr 1fr}}
+    /* Home: the five summary boxes, then the four detail cards, each in one row on a desktop. */
+    .row4{margin-top:14px}
+    @media (min-width:1100px){.kpis.five{grid-template-columns:repeat(5,minmax(0,1fr))} .row4{grid-template-columns:repeat(4,minmax(0,1fr))}}
+    .row4 .tcard{min-width:0}
     .bd{display:grid;grid-template-columns:minmax(8rem,11rem) 1fr 5.2rem;gap:8px 10px;align-items:center;font-size:13px}
     .conflict{border:1px solid var(--mk-warn-line);background:var(--mk-warn-soft);border-radius:12px;padding:12px 14px;font-size:13px;color:var(--text)}
     .nodata{display:inline-flex;align-items:center;gap:6px;color:var(--text-muted);font-size:13px;font-weight:600}
@@ -184,7 +188,7 @@ const PHASE: Record<string, string> = {
           </section>
         </div>
 
-        <div class="kpi-grid kpis">
+        <div class="kpi-grid kpis" [class.five]="embedded">
           @for (k of shownKpis(); track k.key) {
             <div class="kpi" [ngClass]="'kpi-' + k.tone">
               <button type="button" (click)="toggleRule(k.key)" [attr.aria-expanded]="rule() === k.key">
@@ -241,7 +245,7 @@ const PHASE: Record<string, string> = {
 
     <!-- ═════════ BREADTH ═════════ -->
     @if (show('breadth') && o(); as ov) {
-      <div class="grid g2">
+      <div class="grid g2 row4">
         <section class="tcard">
           <div class="tcard-head"><span class="tcard-title">Advance / decline</span>
             @if (ov.breadth.advance_decline_ratio != null) { <span class="text-xs num">Ratio {{ ov.breadth.advance_decline_ratio }}</span> }</div>

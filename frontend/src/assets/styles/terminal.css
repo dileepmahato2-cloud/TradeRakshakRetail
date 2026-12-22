@@ -165,3 +165,6 @@
   .mk-flat  { background: var(--mk-flat-soft);  color: var(--mk-flat-text);  border-color: var(--mk-flat-line); }
   .mk-live::before  { content: '●'; }
   .data-chip { cursor: help; }
+
+/* Phones: the feed dot gives its place to the Attention count, so the top bar never overlaps. */
+@media (max-width: 639px) { .app-topbar .status-pill.yield { display: none; } }

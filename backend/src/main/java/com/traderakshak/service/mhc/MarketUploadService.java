@@ -60,8 +60,8 @@ public class MarketUploadService {
 
     /**
      * The NSE industry classification: Symbol and Industry are required; ISIN, Company name, Macro sector,
-     * Sector and Basic industry are kept when present. Rows replace those of the same effective date;
-     * earlier versions stay. Returns the rows loaded and the traded symbols still without an Industry.
+     * Sector and Basic industry are kept when present. A row replaces the same stock's row of the same
+     * effective date; every other stock stays, so a short file of additions never wipes the full list. Returns the rows loaded and the traded symbols still without an Industry.
      */
     public Map<String, Object> classification(String fileName, byte[] bytes, LocalDate effectiveFrom, long userId) throws Exception {
         String csv = NseFileParsers.unzipFirst(bytes).replace("\uFEFF", "");
@@ -86,9 +86,9 @@ public class MarketUploadService {
         }
         if (rows.isEmpty()) throw new IllegalArgumentException("No row has both a Symbol and an Industry");
         tx.executeWithoutResult(s -> {
-            jdbc.update("DELETE FROM industry_classification WHERE effective_from=?", effectiveFrom);
             jdbc.batchUpdate("INSERT INTO industry_classification(symbol,effective_from,isin,company_name,macro_sector,sector,industry,basic_industry,uploaded_by) "
-                + "VALUES (?,?,?,?,?,?,?,?,?)", rows);
+                + "VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT (symbol,effective_from) DO UPDATE SET isin=EXCLUDED.isin, company_name=EXCLUDED.company_name, "
+                + "macro_sector=EXCLUDED.macro_sector, sector=EXCLUDED.sector, industry=EXCLUDED.industry, basic_industry=EXCLUDED.basic_industry, uploaded_by=EXCLUDED.uploaded_by", rows);
         });
         log(userId, fileName, "INDUSTRY_CLASSIFICATION", "COMPLETED", rows.size() + rejected, rows.size(), null);
         Map<String, Object> out = new LinkedHashMap<>();

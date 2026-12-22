@@ -16,8 +16,12 @@ import java.util.*;
  *   <li>Days without a high or a low are skipped; such an index simply has fewer bars.</li>
  *   <li>Fewer than 60 bars: no levels. 60-249 bars: the pooled hold rates of all NSE indices.
  *       250 bars or more: the index's own rates, with the pool for buckets it has tested under 30 times.</li>
- *   <li>Calibration is redone once a calendar month (version = yyyy-MM of the last bar).</li>
- *   <li>Only levels whose bucket held at least 70% in at least 30 tests are stored or shown.</li>
+ *   <li>The pool is every NSE index's own replay added together, whatever its length.</li>
+ *   <li>Calibration is redone once a calendar month (version = yyyy-MM of the last bar), and whenever history
+ *       was loaded or a person asked: a table kept from before a backfill knows nothing of the days it added.</li>
+ *   <li>Only levels whose bucket held at least 70% in at least 30 tests are stored. When none does, the
+ *       nearest measured ones are given with status BELOW_STANDARD and their real rate, never as if they passed.
+ *       (15 months of real NSE closes, Sep 2025 - Dec 2026: the best bucket held 64.8%, so this is the usual case.)</li>
  * </ul>
  */
 @Slf4j
@@ -38,27 +42,34 @@ public class LevelsService {
                 rs.getDouble(3), rs.getDouble(4), rs.getDouble(5)), code);
     }
 
-    /** Recomputes every visible NSE index. Returns {indices, with_levels}. */
-    public Map<String, Object> runAll() {
+    /** Recomputes every visible NSE index with the month's calibration. Returns {indices, with_levels}. */
+    public Map<String, Object> runAll() { return runAll(false); }
+
+    /** @param recalibrate replay the stored history again instead of using the month's saved hold rates. */
+    public Map<String, Object> runAll(boolean recalibrate) {
         List<String> codes = jdbc.queryForList("SELECT code FROM index_registry WHERE grp='NSE' AND active AND NOT hidden ORDER BY code", String.class);
         Map<String, List<LevelsEngine.Bar>> all = new LinkedHashMap<>();
         for (String c : codes) all.put(c, bars(c));
         String version = all.values().stream().filter(b -> !b.isEmpty()).map(b -> b.get(b.size() - 1).date())
-            .max(Comparator.naturalOrder()).map(d -> d.toString().substring(0, 7)).orElse(null);
+            .max(Comparator.naturalOrder()).map(LevelsService::version).orElse(null);
         if (version == null) return Map.of("indices", codes.size(), "with_levels", 0);
-        // Own tallies for indices with a full year; the pool is their sum.
-        LevelsEngine.Tally pool = loadTally(version, POOL);
+        // Every index is replayed for the pool; only one with a full year is judged by its own tally.
+        LevelsEngine.Tally pool = recalibrate ? null : loadTally(version, POOL);
         boolean poolFresh = pool == null;
         if (poolFresh) pool = new LevelsEngine.Tally();
         Map<String, LevelsEngine.Tally> own = new HashMap<>();
         for (var e : all.entrySet()) {
-            if (e.getValue().size() < LevelsEngine.FULL_BARS) continue;
-            LevelsEngine.Tally t = loadTally(version, e.getKey());
-            if (t == null) { t = LevelsEngine.calibrate(e.getValue()); saveTally(version, e.getKey(), t); }
-            own.put(e.getKey(), t);
+            boolean full = e.getValue().size() >= LevelsEngine.FULL_BARS;
+            if (e.getValue().size() < LevelsEngine.MIN_BARS || (!full && !poolFresh)) continue;
+            LevelsEngine.Tally t = poolFresh ? null : loadTally(version, e.getKey());
+            if (t == null) {
+                t = LevelsEngine.calibrate(e.getValue());
+                if (full) saveTally(version, e.getKey(), t);
+            }
+            if (full) own.put(e.getKey(), t);
             if (poolFresh) pool.addAll(t);
         }
-        if (poolFresh && !own.isEmpty()) saveTally(version, POOL, pool);
+        if (poolFresh) saveTally(version, POOL, pool);
         int with = 0;
         for (var e : all.entrySet()) {
             List<LevelsEngine.Bar> b = e.getValue();
@@ -67,6 +78,8 @@ public class LevelsService {
         }
         return Map.of("indices", codes.size(), "with_levels", with, "calibration_version", version);
     }
+
+    static String version(LocalDate day) { return day.toString().substring(0, 7); }
 
     int store(String code, List<LevelsEngine.Bar> b, LevelsEngine.Tally own, LevelsEngine.Tally pool, String version) {
         int end = b.size() - 1;
@@ -145,23 +158,40 @@ public class LevelsService {
         List<Map<String, Object>> sup = new ArrayList<>(), res = new ArrayList<>();
         String ver = null;
         for (Map<String, Object> r : rows) {
-            double p = ((Number) r.get("price")).doubleValue();
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("rank", r.get("rank"));
-            m.put("price", round(Math.round(p / 0.05) * 0.05, 2));
-            m.put("distancePct", round(LevelsEngine.distancePct(p, b.get(end).close()), 2));
-            m.put("holdRate", round(((Number) r.get("hold_rate")).doubleValue(), 2));
-            m.put("tests", r.get("tests"));
-            m.put("kind", r.get("kind"));
-            m.put("touches", r.get("touches"));
-            m.put("scope", r.get("scope"));
+            Map<String, Object> m = shown(r.get("rank"), ((Number) r.get("price")).doubleValue(), b.get(end).close(), ((Number) r.get("hold_rate")).doubleValue(),
+                r.get("tests"), r.get("kind"), r.get("touches"), r.get("scope"));
             ver = (String) r.get("calibration_version");
             ("SUPPORT".equals(r.get("side")) ? sup : res).add(m);
         }
         if (rows.isEmpty()) {
-            out.put("status", "NOT_STORED");
-            out.put("message", "Levels for " + b.get(end).date() + " have not been worked out yet. The closes are stored; the calculation runs each weekday evening after 20:50 IST.");
+            // No rows has three meanings, and saying "not worked out" for all of them hid the real one.
             out.put("support", List.of()); out.put("resistance", List.of());
+            // The newest calibration up to that month: early in a month its own is not made yet.
+            String v = jdbc.queryForObject("SELECT max(version) FROM sr_calibration WHERE scope=? AND version<=?", String.class, POOL, version(b.get(end).date()));
+            if (v == null) {
+                // An empty replay is never saved, so no calibration can also mean that no level has been tested yet.
+                boolean tooLittle = LevelsEngine.calibrate(b).counts.isEmpty();
+                out.put("status", tooLittle ? "TOO_LITTLE_HISTORY" : "NOT_STORED");
+                out.put("message", tooLittle ? tooLittle(b.size())
+                    : "Levels for " + b.get(end).date() + " have not been worked out yet. The closes are stored; the calculation runs each weekday evening after 20:50 IST.");
+                return out;
+            }
+            var near = atr == null || atr <= 0 ? List.<List<LevelsEngine.Shown>>of(List.of(), List.of())
+                : LevelsEngine.nearest(LevelsEngine.candidates(b, end, atr), b.size() < LevelsEngine.FULL_BARS ? null : loadTally(v, code), loadTally(v, POOL), b.get(end).close(), atr);
+            if (near.get(0).isEmpty() && near.get(1).isEmpty()) {
+                out.put("status", "TOO_LITTLE_HISTORY");
+                out.put("message", tooLittle(b.size()));
+                return out;
+            }
+            out.put("status", "BELOW_STANDARD");
+            out.put("calibrationVersion", v);
+            out.put("message", "No level reaches the 70% standard right now. These are the nearest ones, with how often similar levels held in the past. Treat them as weak.");
+            for (int side = 0; side < 2; side++) {
+                List<Map<String, Object>> list = new ArrayList<>();
+                for (var x : near.get(side))
+                    list.add(shown(list.size() + 1, x.level().price(), b.get(end).close(), x.holdRate(), x.tests(), x.level().kind(), x.level().touches(), x.scope()));
+                out.put(side == 0 ? "support" : "resistance", list);
+            }
             return out;
         }
         out.put("calibrationVersion", ver);
@@ -172,6 +202,24 @@ public class LevelsService {
         if (res.size() < 2) notes.put("resistanceShortfall", res.isEmpty() ? "No resistance clears 70% right now." : "Only one resistance clears 70% right now.");
         out.put("notes", notes);
         return out;
+    }
+
+    private static String tooLittle(int days) {
+        return days + " trading days are stored, too few to measure how often a level holds. Load about 15 months of index closes ("
+            + LevelsEngine.FULL_BARS + " trading days or more).";
+    }
+
+    private static Map<String, Object> shown(Object rank, double price, double close, double rate, Object tests, Object kind, Object touches, Object scope) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("rank", rank);
+        m.put("price", round(Math.round(price / 0.05) * 0.05, 2));
+        m.put("distancePct", round(LevelsEngine.distancePct(price, close), 2));
+        m.put("holdRate", round(rate, 2));
+        m.put("tests", tests);
+        m.put("kind", kind);
+        m.put("touches", touches);
+        m.put("scope", scope);
+        return m;
     }
 
     static double round(double v, int dp) { return java.math.BigDecimal.valueOf(v).setScale(dp, java.math.RoundingMode.HALF_UP).doubleValue(); }

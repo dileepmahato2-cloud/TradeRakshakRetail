@@ -82,6 +82,7 @@ import { ApiService } from '../../core/services/api.service';
       <label class="f">NSE industry classification (CSV with Symbol and Industry; ISIN, company, macro sector, sector, basic industry optional)
         <input type="file" accept=".csv,.zip" (change)="classFile = $any($event.target).files?.[0] || null"></label>
       <label class="f mt-2" style="max-width:200px">Effective from<input class="input" type="date" [ngModel]="effectiveFrom" (ngModelChange)="effectiveFrom = $event; effectiveTouched = true"></label>
+      <p class="text-xs muted mt-1">Adds and updates the stocks in the file. Stocks not in the file keep their industry; rows with no industry are ignored.</p>
       <button class="btn-secondary text-sm mt-2" (click)="uploadClassification()" [disabled]="busy() || !classFile || !effectiveFrom">Upload classification</button>
       <div class="mt-3 text-sm">
         <div class="font-bold">Or fetch it from NSE</div>

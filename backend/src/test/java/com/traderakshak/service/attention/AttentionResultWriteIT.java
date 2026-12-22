@@ -60,4 +60,23 @@ class AttentionResultWriteIT {
         assertEquals("-10.00% over 22 sessions", stored.get(0).get("value_text"));
         assertEquals("2026-12-21", stored.get(0).get("d"));
     }
+
+    /** A stock below target on two days was listed twice; acknowledging the newer must not bring the older back. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void aReaderSeesOnlyTheNewestFindingOfAStock() {
+        com.traderakshak.entity.User u = new com.traderakshak.entity.User();
+        u.setId(jdbc.queryForObject("SELECT min(id) FROM users", Long.class));
+        u.setRole(jdbc.queryForObject("SELECT role FROM users WHERE id=?", String.class, u.getId()));
+        jdbc.update("DELETE FROM attention_alert_result WHERE user_id=?", u.getId());
+        for (int day : new int[]{21, 22})
+            alerts.write(List.<Object[]>of(new Object[]{ u.getId(), "FRACTAL", "RETURN_TARGET_MISSED", 1, -1.0 * day, "day " + day,
+                java.sql.Date.valueOf(LocalDate.of(2026, 12, day)), "WARNING", "CLEAN" }));
+        List<Map<String, Object>> items = (List<Map<String, Object>>) alerts.mine(u).get("items");
+        assertEquals(1, items.size());
+        assertEquals("day 22", items.get(0).get("value_text"));
+        alerts.acknowledge(u, ((Number) items.get(0).get("id")).longValue());
+        assertTrue(((List<?>) alerts.mine(u).get("items")).isEmpty());
+        jdbc.update("DELETE FROM attention_alert_result WHERE user_id=?", u.getId());
+    }
 }

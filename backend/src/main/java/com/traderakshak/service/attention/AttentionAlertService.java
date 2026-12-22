@@ -152,25 +152,20 @@ public class AttentionAlertService {
             log.warn("The data-lag cut-off could not be read; showing nothing rather than too much: {}", e.toString());
             return Map.of("items", List.of(), "note", "This is not a buy or sell call. It is only for education purpose.");
         }
-        List<Map<String, Object>> items = cutOff == null ? jdbc.queryForList(
+        // One line a stock and rule: its newest finding. Each session writes its own row, so a stock that stays
+        // below target was listed again for every day. The newest is picked before the seen ones are left out,
+        // or acknowledging today's would bring yesterday's back.
+        List<Object> args = new ArrayList<>(List.of(u.getId()));
+        if (cutOff != null) args.add(cutOff);
+        List<Map<String, Object>> items = jdbc.queryForList(
             "SELECT r.id, r.symbol, r.rule_key, r.value_text, r.session_date::text AS session_date, r.severity, r.basis, "
                 + "       COALESCE(m.company_name, r.symbol) AS name "
-                + "FROM attention_alert_result r "
+                + "FROM (SELECT DISTINCT ON (symbol, rule_key) * FROM attention_alert_result WHERE user_id = ? "
+                + (cutOff == null ? "" : "AND session_date <= ? ") + "ORDER BY symbol, rule_key, session_date DESC) r "
                 + "LEFT JOIN stock_master m ON m.exchange='NSE' AND m.symbol = r.symbol "
-                + "WHERE r.user_id = ? AND r.acknowledged_at IS NULL "
-                + "  AND (r.snoozed_until IS NULL OR r.snoozed_until < CURRENT_TIMESTAMP) "
-                + "ORDER BY CASE r.severity WHEN 'CRITICAL' THEN 0 WHEN 'WARNING' THEN 1 ELSE 2 END, r.symbol "
-                + "LIMIT " + MAX_PER_USER, u.getId())
-            : jdbc.queryForList(
-                "SELECT r.id, r.symbol, r.rule_key, r.value_text, r.session_date::text AS session_date, r.severity, r.basis, "
-                    + "       COALESCE(m.company_name, r.symbol) AS name "
-                    + "FROM attention_alert_result r "
-                    + "LEFT JOIN stock_master m ON m.exchange='NSE' AND m.symbol = r.symbol "
-                    + "WHERE r.user_id = ? AND r.acknowledged_at IS NULL "
-                    + "  AND (r.snoozed_until IS NULL OR r.snoozed_until < CURRENT_TIMESTAMP) "
-                    + "  AND r.session_date <= ? "
-                    + "ORDER BY CASE r.severity WHEN 'CRITICAL' THEN 0 WHEN 'WARNING' THEN 1 ELSE 2 END, r.symbol "
-                    + "LIMIT " + MAX_PER_USER, u.getId(), cutOff);
+                + "WHERE r.acknowledged_at IS NULL AND (r.snoozed_until IS NULL OR r.snoozed_until < CURRENT_TIMESTAMP) "
+                + "ORDER BY CASE r.severity WHEN 'CRITICAL' THEN 0 WHEN 'WARNING' THEN 1 ELSE 2 END, r.session_date DESC, r.symbol "
+                + "LIMIT " + MAX_PER_USER, args.toArray());
         for (Map<String, Object> it : items) it.put("rule_name", ruleName(String.valueOf(it.get("rule_key"))));
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("items", items);
@@ -205,9 +200,16 @@ public class AttentionAlertService {
 
     // ── Evaluation ───────────────────────────────────────────────────────────
 
-    /** After the close, once the session's daily bars are in. */
-    @Scheduled(cron = "0 45 16 * * MON-FRI", zone = "Asia/Kolkata")
+    /**
+     * Before the open, after the close and again in the evening. The daily bars of a session arrive after it is
+     * over, so one run at 16:45 reported each session a day late. A re-run corrects a finding, never repeats it.
+     */
+    @Scheduled(cron = "0 45 8,16,20 * * MON-FRI", zone = "Asia/Kolkata")
     public void runAfterClose() { runNow(false); }
+
+    /** Once, shortly after a start: a run missed while the application was down or being updated is made up. */
+    @Scheduled(initialDelayString = "${attention.startup-delay-ms:120000}", fixedDelay = Long.MAX_VALUE / 2_000_000L)
+    public void runAfterStart() { runNow(false); }
 
     /** Through the session, for rules a Super Admin has asked to run hourly. */
     @Scheduled(cron = "0 20 10-15 * * MON-FRI", zone = "Asia/Kolkata")

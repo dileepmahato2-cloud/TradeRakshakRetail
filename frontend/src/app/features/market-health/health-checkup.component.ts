@@ -157,10 +157,14 @@ const CATEGORY: Record<string, string> = { BROAD: 'Broad market', SECTORAL: 'Sec
         @else {
         @if (lv(); as l) {
           <div class="text-xs muted mt-2">{{ l.instrument?.name }}@if (l.asOf) { · close {{ l.close | number:'1.2-2' }} on {{ l.asOf }} }</div>
-          @if (l.status !== 'OK') {
+          @if (l.status !== 'OK' && l.status !== 'BELOW_STANDARD') {
             <p class="note mt-2">{{ l.message }}</p>
             @if (l.status === 'NOT_STORED') { <ng-container *ngTemplateOutlet="calcNow" /> }
+            @if ((l.status === 'TOO_FEW_BARS' || l.status === 'TOO_LITTLE_HISTORY') && canLoad()) {
+              <a routerLink="/data-warehouse/market-data" class="text-xs underline mt-2 inline-block">Load index closes in Data Warehouse</a>
+            }
           } @else {
+            @if (l.status === 'BELOW_STANDARD') { <p class="note mt-1 warn">▲ {{ l.message }}</p> }
             @if (l.pooled) { <p class="note mt-1">Fewer than 250 days stored: hold rates come from all NSE indices together.</p> }
             <div class="text-xs font-bold mt-2 down">Resistance</div>
             @for (x of reversed(l.resistance); track x.rank) {
@@ -174,7 +178,8 @@ const CATEGORY: Record<string, string> = { BROAD: 'Broad market', SECTORAL: 'Sec
                 <span class="muted num" [title]="x.kind + ' · ' + x.touches + ' touches'">held {{ pct(x.holdRate) }} of {{ x.tests }} tests</span></div>
             }
             @if (l.notes?.supportShortfall) { <p class="note">{{ l.notes.supportShortfall }}</p> }
-            <p class="note mt-2">Only levels that held at least 70% of at least 30 past tests are shown. Past holds do not promise future ones.</p>
+            @if (l.status === 'OK') { <p class="note mt-2">Only levels that held at least 70% of at least 30 past tests are shown. Past holds do not promise future ones.</p> }
+            @else { <p class="note mt-2">Each rate comes from at least 30 past tests. Past holds do not promise future ones.</p> }
           }
         } @else if (!instruments().length && instLoaded()) {
           <p class="note mt-2">No NSE index history is stored yet. An administrator can load it from Data Warehouse → Market Data Upload &amp; Backfill.</p>

@@ -37,8 +37,8 @@ public class MarketHealthPipeline {
         Map<String, Object> out = new LinkedHashMap<>();
         List<String> failed = new ArrayList<>();
         step(out, failed, "indices_added", registry::sync);
-        step(out, failed, "levels", levels::runAll);
         boolean live = reason != null && reason.startsWith("daily");
+        step(out, failed, "levels", () -> levels.runAll(!live));
         step(out, failed, "sectors", () -> sectors.run(false, live));
         step(out, failed, "health", () -> health.run(id));
         step(out, failed, "picks_closed", picks::updateOpen);

@@ -213,6 +213,18 @@ public final class LevelsEngine {
      * index 0 = supports (nearest first), index 1 = resistances.
      */
     public static List<List<Shown>> select(List<Level> cands, Tally own, Tally pool, double close, double atr) {
+        return select(cands, own, pool, close, atr, MIN_HOLD_RATE);
+    }
+
+    /**
+     * The nearest measured levels whatever their hold rate, for a day on which nothing reaches 70%. They still
+     * need 30 past tests. They are never stored, and the screen must say that they are below the standard.
+     */
+    public static List<List<Shown>> nearest(List<Level> cands, Tally own, Tally pool, double close, double atr) {
+        return select(cands, own, pool, close, atr, 0);
+    }
+
+    private static List<List<Shown>> select(List<Level> cands, Tally own, Tally pool, double close, double atr, double minRate) {
         List<Shown> keep = new ArrayList<>();
         for (Level lv : cands) {
             int[] c = own == null ? null : own.get(lv.side(), lv.bucket());
@@ -220,7 +232,7 @@ public final class LevelsEngine {
             if (c == null || c[0] < MIN_TESTS) { c = pool == null ? null : pool.get(lv.side(), lv.bucket()); scope = "POOL"; }
             if (c == null || c[0] < MIN_TESTS) continue;
             double rate = (double) c[1] / c[0];
-            if (rate < MIN_HOLD_RATE) continue;
+            if (rate < minRate) continue;
             keep.add(new Shown(lv, rate, c[0], scope));
         }
         keep.sort(Comparator.comparingDouble(s -> s.level().price()));

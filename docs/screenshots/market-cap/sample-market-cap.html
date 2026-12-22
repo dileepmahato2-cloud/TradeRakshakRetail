@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Market Capitalisation — sample screen</title>
+<style>
+:root{--bg:#080f1d;--surface:#111d30;--raised:#17253a;--hover:#1e3048;--border:#26364e;--border2:#51698f;--text:#ebf3ff;--text2:#c9d4e6;--muted:#96a9c2;--faint:#6f81a0;--primary:#2563eb;--ptext:#4ba8ff;--psoft:#16274a;--pborder:#2a4a8a;--ok:#5ee0ab;--oksoft:#0f2b2a;--okb:#1b6f61;--bad:#fd94a3;--badsoft:#2e1519;--badb:#8a2a30;--warn:#fcd34d;--warnsoft:#2e2410;--warnb:#8a6416}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 Inter,"Segoe UI",system-ui,sans-serif}
+.app{display:grid;grid-template-columns:230px 1fr;min-height:100vh}
+.side{background:#0b1526;border-right:1px solid var(--border);padding:14px 12px}
+.brand{font-weight:700;font-size:16px;margin-bottom:16px}.brand small{display:block;color:var(--faint);font-weight:400;font-size:11px}
+.grp{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);margin:14px 6px 6px}
+.it{padding:7px 10px;border-radius:8px;color:var(--text2)}.it.on{background:var(--primary);color:#fff}
+main{padding:16px 22px 40px;min-width:0}
+.crumb{font-size:12px;color:var(--muted)}h1{font-size:20px;margin:2px 0 4px}h2{font-size:16px;margin:0 0 8px}
+.note{background:var(--warnsoft);border:1px solid var(--warnb);color:var(--warn);border-radius:8px;padding:8px 12px;font-size:12.5px;margin:10px 0 14px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:14px;overflow-x:auto}
+.tabs a{padding:9px 12px;color:var(--text2);text-decoration:none;white-space:nowrap;border-bottom:2px solid transparent;cursor:pointer}.tabs a.on{color:var(--ptext);border-color:var(--ptext)}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:14px}
+.seg{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.chip{border:1px solid var(--border);background:var(--raised);color:var(--text2);border-radius:999px;padding:6px 12px;font-size:13px;display:inline-flex;gap:6px;align-items:center}
+.chip.on{background:var(--psoft);border-color:var(--pborder);color:var(--ptext);font-weight:600}
+.chip.off{opacity:.45;cursor:not-allowed}.chip .tag{font-size:10.5px;border:1px solid var(--border2);border-radius:4px;padding:0 4px;color:var(--muted)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+input,select{background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:7px 10px;font:inherit}
+input[type=search]{min-width:240px;flex:1;max-width:340px}
+.btn{background:var(--raised);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:7px 12px;font:inherit;font-weight:600}.btn.p{background:var(--primary);border-color:var(--primary)}
+.meta{font-size:12.5px;color:var(--muted);margin-left:auto}
+.tw{overflow:auto;border:1px solid var(--border);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:8px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--border)}
+th{background:var(--raised);color:var(--text2);font-weight:600;position:sticky;top:0}
+th.l,td.l{text-align:left}tbody tr:hover td{background:var(--hover);cursor:pointer}
+.sort::after{content:" ▾";color:var(--ptext)}
+.ph{color:var(--text2);border-bottom:1px dotted var(--faint)}
+.cat{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:600;border:1px solid}
+.L{color:#93c5fd;border-color:#2a4a8a;background:#16274a}.M{color:#fcd34d;border-color:#8a6416;background:#2e2410}.S{color:#5ee0ab;border-color:#1b6f61;background:#0f2b2a}
+.diff{color:var(--bad);font-size:11px;margin-left:4px}
+.pg{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:10px;font-size:13px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.kv{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px}.kv b{display:block;font-size:17px;margin-top:2px}.kv span{font-size:12px;color:var(--muted)}
+.okb{color:var(--ok)}.badb{color:var(--bad)}
+.pill{font-size:12px;border-radius:6px;padding:2px 8px;border:1px solid var(--okb);background:var(--oksoft);color:var(--ok)}
+.pill.b{border-color:var(--badb);background:var(--badsoft);color:var(--bad)}.pill.w{border-color:var(--warnb);background:var(--warnsoft);color:var(--warn)}
+.sw{width:38px;height:22px;border-radius:999px;background:#334155;position:relative;display:inline-block;vertical-align:middle}.sw::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#cbd5e1}
+.sw.on{background:var(--primary)}.sw.on::after{left:19px;background:#fff}
+.err{background:var(--badsoft);border:1px solid var(--badb);color:var(--bad);border-radius:8px;padding:10px 12px;font-size:13px;margin-top:10px}
+.states{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.state{border:1px dashed var(--border2);border-radius:8px;padding:18px;text-align:center;color:var(--muted);font-size:13px}
+.state b{display:block;color:var(--text);margin-bottom:4px}
+.sk{height:10px;border-radius:4px;background:linear-gradient(90deg,#17253a,#1e3048,#17253a);margin:8px auto}
+.days{display:grid;grid-template-columns:repeat(auto-fill,minmax(34px,1fr));gap:4px}.d{height:30px;border-radius:5px;font-size:10.5px;display:flex;align-items:center;justify-content:center;border:1px solid}.d.ok{background:var(--oksoft);border-color:var(--okb);color:var(--ok)}.d.mi{background:var(--raised);border-color:var(--border2);color:var(--muted);border-style:dashed}.d.fa{background:var(--badsoft);border-color:var(--badb);color:var(--bad)}.mon{font-size:12px;color:var(--muted);margin:10px 0 4px}
+.drop{border:2px dashed var(--border2);border-radius:10px;padding:18px;text-align:center;color:var(--muted)}.drop b{color:var(--text)}
+.prog{height:8px;border-radius:999px;background:var(--raised);overflow:hidden;margin:8px 0}.prog i{display:block;height:100%;width:38%;background:var(--primary)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media (max-width:900px){.two{grid-template-columns:1fr}}
+.step{display:flex;gap:10px;margin:6px 0;font-size:13px}.step em{font-style:normal;background:var(--psoft);border:1px solid var(--pborder);color:var(--ptext);border-radius:50%;width:22px;height:22px;flex:none;display:flex;align-items:center;justify-content:center;font-size:12px}
+.pane{display:none}.pane.on{display:block}
+textarea{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:8px;font:inherit;min-height:56px}
+@media (max-width:900px){.app{grid-template-columns:1fr}.side{display:none}main{padding:12px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.states{grid-template-columns:1fr}input[type=search]{min-width:0;max-width:none;flex:1 1 100%}.bar select,.bar input[type=date]{flex:1 1 40%;min-width:0}.meta{margin-left:0}}
+</style></head><body>
+<div class="app">
+<aside class="side"><div class="brand">TradeRakshak™<small>v11.5</small></div>
+<div class="grp">Market Intelligence</div><div class="it">Market Health Checkup</div><div class="it">Sector Performance</div><div class="it on">Data Warehouse</div>
+<div class="grp">Administration</div><div class="it">System Settings</div></aside>
+<main>
+<div class="crumb">Market Intelligence › Data Warehouse › 11 Market Capitalisation</div>
+<h1>Data Warehouse</h1>
+<div class="seg" style="margin:8px 0 4px"><span class="chip">1 Data Overview</span><span class="chip">2 Technical Data Center</span><span class="chip">3 Fundamental Data Center</span><span class="chip">4 Data Ingestion Center</span><span class="chip">5 Backfill Center</span><span class="chip">6 Data Quality Center</span><span class="chip">7 Database Maintenance</span><span class="chip">8 Backup & Restore Center</span><span class="chip">9 Broker Data Management</span><span class="chip">10 Audit & History Center</span><span class="chip on">11 Market Capitalisation</span></div>
+<p style="font-size:13px;color:var(--muted);margin:4px 0 0">Market Capitalisation is a new section of Data Warehouse (11). The ten existing sections are unchanged.</p>
+<div class="note"><b>Sample screen.</b> Symbols, company names and close prices are real (NSE close, 4 Dec 2026, from our database). Issued shares, market cap, averages, ranks and categories are <u>placeholders</u> to show the layout — the real figures come from NSE's and AMFI's files once the feature is built.</div>
+<div class="tabs"><a class="on" data-p="list">Companies</a><a data-p="detail">Company detail</a><a data-p="backfill">Backfill</a><a data-p="admin">Segments</a><a data-p="states">Loading, empty and error</a></div>
+
+<section class="pane on" id="list">
+<div class="card">
+<div class="seg"><span class="chip on">NSE · Cash</span><span class="chip off" title="Disabled: No BSE feed is connected yet.">BSE · Cash <span class="tag">Disabled</span></span><span class="chip off" title="Disabled: No commodity feed is connected yet.">MCX · Commodity <span class="tag">Disabled</span></span></div>
+<div class="bar"><input type="search" placeholder="Search symbol or company"><select><option>All categories</option><option>Large cap</option><option>Mid cap</option><option>Small cap</option></select><select><option>Official (AMFI) category</option><option>Indicative category</option></select><input type="date" value="2026-12-04"><button class="btn">Export</button>
+<span class="meta">Trade date 04-12-2026 · released 19:42 IST · validation passed</span></div>
+<div class="tw"><table><thead><tr><th class="l">Symbol</th><th class="l">Company</th><th>Close (₹)</th><th class="sort">Market cap (₹ cr)</th><th class="l">Official (AMFI)</th><th class="l">Indicative</th><th>Trade date</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="pg"><span>1–12 of 2,148 companies</span><button class="btn">Previous</button><button class="btn">Next</button></div>
+</div></section>
+
+<section class="pane" id="detail">
+<div class="card"><div class="bar"><h2 style="margin:0">RELIANCE · Reliance Industries</h2><span class="pill">Validated</span><span class="meta">NSE · Cash · ISIN INE002A01018</span></div>
+<div class="grid">
+<div class="kv"><span>Close (₹), 04-12-2026</span><b>1,341.60</b></div>
+<div class="kv"><span>Issued shares</span><b class="ph">13,53,22,00,000</b></div>
+<div class="kv"><span>Market cap (₹ cr)</span><b class="ph">18,15,479.55</b></div>
+<div class="kv"><span>Six-month average (₹ cr), Jul–Dec 2026</span><b class="ph">17,92,310.44</b></div>
+<div class="kv"><span>Rank (our indicative)</span><b class="ph">1</b></div>
+<div class="kv"><span>Indicative category</span><b><span class="cat L">Large cap</span></b></div>
+<div class="kv"><span>Official AMFI category (Jan–Jun 2026 list)</span><b><span class="cat L">Large cap</span></b></div>
+<div class="kv"><span>Basis</span><b style="font-size:14px">NSE close × issued shares</b></div>
+</div>
+<h2 style="margin-top:16px">Validation for 04-12-2026</h2>
+<div class="tw"><table><thead><tr><th class="l">Check</th><th>Ours</th><th>Published</th><th>Difference</th><th class="l">Source</th><th class="l">Result</th></tr></thead><tbody>
+<tr><td class="l">Market cap vs NSE's market-cap file</td><td class="ph">18,15,479.55</td><td class="ph">18,15,479.10</td><td>0.00002%</td><td class="l">MCAP04122026.csv</td><td class="l okb">Within 0.01%</td></tr>
+<tr><td class="l">Issued shares vs NSE equity list</td><td class="ph">13,53,22,00,000</td><td class="ph">13,53,22,00,000</td><td>0</td><td class="l">EQUITY_L.csv</td><td class="l okb">Match</td></tr>
+<tr><td class="l">Official category vs AMFI list</td><td>Large cap</td><td>Large cap</td><td>—</td><td class="l">AMFI Jan–Jun 2026</td><td class="l okb">Match</td></tr>
+</tbody></table></div>
+<p style="color:var(--muted);font-size:12.5px;margin:10px 0 0">Market cap (₹ cr) = NSE close × issued shares ÷ 1,00,00,000. Rank uses the unrounded six-month average: 1–100 Large, 101–250 Mid, 251+ Small.</p>
+</div></section>
+
+<section class="pane" id="backfill">
+
+<div class="card"><div class="bar"><h2 style="margin:0">Backfill · NSE · Cash · Jul–Dec 2026</h2><span class="meta">Admin only · each file is checked before it is stored</span></div>
+<div class="grid" style="margin-bottom:10px">
+<div class="kv"><span>Trading days in the period so far</span><b id="kT">—</b></div>
+<div class="kv"><span>Loaded and validated</span><b class="okb" id="kO">—</b></div>
+<div class="kv"><span>Missing</span><b id="kM">—</b></div>
+<div class="kv"><span>Failed validation</span><b class="badb" id="kF">—</b></div></div>
+<div style="font-size:12.5px;color:var(--muted)"><span class="d ok" style="display:inline-flex;width:30px;height:18px">12</span> Loaded &nbsp; <span class="d mi" style="display:inline-flex;width:30px;height:18px">12</span> Missing &nbsp; <span class="d fa" style="display:inline-flex;width:30px;height:18px">12</span> Failed validation &nbsp;·&nbsp; Weekends and NSE holidays (from our holiday calendar) are left out. Click a day to see its files.</div>
+<div id="cal"></div></div>
+
+<div class="two">
+<div class="card"><h2>1. Fetch missing days from NSE</h2>
+<p style="font-size:13px;color:var(--muted);margin:0 0 8px">Asks NSE's public archive for the missing dates only, one file at a time with a pause between. If NSE refuses a file, that day stays Missing and is listed below — no workarounds.</p>
+<div class="bar"><label style="font-size:13px">From <input type="date" value="2026-07-01"></label><label style="font-size:13px">To <input type="date" value="2026-12-22"></label></div>
+<div class="bar"><button class="btn p">Fetch 23 missing days</button><button class="btn">Re-check 3 failed days</button></div>
+<div style="font-size:13px;margin-top:6px"><b>Running:</b> 9 of 23 days · now 14-08-2026</div><div class="prog"><i></i></div>
+<div class="bar"><button class="btn" style="border-color:var(--badb);color:var(--bad)">Stop</button><span class="meta">Started 20:05 IST by Super Admin · days already stored are kept if you stop</span></div>
+</div>
+<div class="card"><h2>2. Upload NSE files by hand</h2>
+<div class="drop"><b>Drop files here</b> or <u>choose files</u><br><span style="font-size:12.5px">PRddmmyy.zip (NSE's daily report pack), or MCAPddmmyyyy.csv with sec_bhavdata_full_ddmmyyyy.csv. Many days at once is fine.</span></div>
+<p style="font-size:13px;color:var(--muted);margin:10px 0 0">Or copy them to the server's drop folder <code>/opt/traderakshak/mcap-drop/NSE_CASH</code>; the job picks them up at its next run (or press <b>Scan drop folder now</b>).</p>
+<div class="bar" style="margin-top:8px"><button class="btn">Scan drop folder now</button></div>
+<div style="margin-top:6px"><div class="step"><em>1</em><span>Reads the date from the file name and its contents; refuses a mismatch</span></div><div class="step"><em>2</em><span>Skips a file already loaded (same fingerprint)</span></div><div class="step"><em>3</em><span>Calculates close × issued shares ÷ 1,00,00,000 per company</span></div><div class="step"><em>4</em><span>Checks every value is within 0.01% of NSE’s own figure in the file; coverage ≥ 99.5%</span></div><div class="step"><em>5</em><span>Stores the day as Loaded, or marks it Failed with the reason — a failed day is never used in the average</span></div></div>
+</div></div>
+
+<div class="card"><h2>Files received</h2><div class="tw"><table><thead><tr><th class="l">Received</th><th class="l">File</th><th class="l">How</th><th class="l">Trade date</th><th>Companies</th><th>Coverage</th><th>Largest difference</th><th class="l">Result</th></tr></thead><tbody>
+<tr><td class="l">22-12 20:07</td><td class="l">PR130826.zip</td><td class="l">Fetched</td><td class="l">13-08-2026</td><td class="ph">2,141</td><td class="ph">99.9%</td><td class="ph">0.004%</td><td class="l okb">Loaded</td></tr>
+<tr><td class="l">22-12 20:06</td><td class="l">PR120826.zip</td><td class="l">Fetched</td><td class="l">12-08-2026</td><td class="l" colspan="3" style="color:var(--muted)">—</td><td class="l badb">NSE refused (HTTP 403) · try upload</td></tr>
+<tr><td class="l">22-12 19:58</td><td class="l">MCAP28072026.csv + sec_bhavdata_full_28072026.csv</td><td class="l">Uploaded</td><td class="l">28-07-2026</td><td class="ph">2,138</td><td class="ph">99.8%</td><td class="ph">0.31%</td><td class="l badb">Failed: 4 companies outside 0.01%</td></tr>
+<tr><td class="l">22-12 19:57</td><td class="l">PR250726.zip</td><td class="l">Drop folder</td><td class="l">25-07-2026</td><td class="l" colspan="3" style="color:var(--muted)">—</td><td class="l" style="color:var(--muted)">Skipped: already loaded</td></tr>
+</tbody></table></div>
+<div class="bar" style="margin-top:12px"><button class="btn p" disabled style="opacity:.5">Recompute six-month averages and ranks</button><span class="meta">Available when no day is Missing or Failed (26 to go). Until then the screen shows the average as incomplete.</span></div>
+</div></section>
+<section class="pane" id="admin">
+<div class="card"><h2>Markets and segments</h2><p style="color:var(--muted);margin:0 0 10px;font-size:13px">One switch per segment — the same switch the scanner already uses, also shown in System Settings (changing it in either place changes the same setting). Only the Super Admin can change it; every change needs a reason and is written to the audit log.</p>
+<div class="tw"><table><thead><tr><th class="l">Segment</th><th class="l">On</th><th class="l">File reader</th><th class="l">Checked against</th><th class="l">Last test run</th><th class="l">Market cap today</th></tr></thead><tbody>
+<tr><td class="l">NSE · Cash</td><td class="l"><span class="sw on"></span></td><td class="l">NSE market-cap + price files</td><td class="l">NSE MCAP file, AMFI list</td><td class="l okb">Passed 22-12 19:41</td><td class="l"><span class="pill">Released 19:42</span></td></tr>
+<tr><td class="l">NSE · Futures</td><td class="l"><span class="sw on"></span></td><td class="l" style="color:var(--faint)">None</td><td class="l" style="color:var(--faint)">—</td><td class="l" style="color:var(--faint)">—</td><td class="l"><span class="pill w">Skipped: no reader</span></td></tr>
+<tr><td class="l">BSE · Cash</td><td class="l"><span class="sw"></span></td><td class="l" style="color:var(--faint)">None</td><td class="l" style="color:var(--faint)">—</td><td class="l" style="color:var(--faint)">—</td><td class="l" style="color:var(--faint)">Disabled — nothing runs</td></tr>
+<tr><td class="l">MCX · Commodity</td><td class="l"><span class="sw"></span></td><td class="l" style="color:var(--faint)">None</td><td class="l" style="color:var(--faint)">—</td><td class="l" style="color:var(--faint)">—</td><td class="l" style="color:var(--faint)">Disabled — nothing runs</td></tr>
+</tbody></table></div>
+<div class="card" style="margin:14px 0 0;background:var(--bg)"><b>Switch on MCX · Commodity</b>
+<p style="font-size:13px;color:var(--muted);margin:6px 0">Reason (required)</p><textarea>Trying commodity data</textarea>
+<div style="margin-top:8px;display:flex;gap:8px"><button class="btn p">Switch on</button><button class="btn">Cancel</button></div>
+<div class="err"><b>Refused by the server (E401):</b> MCX · Commodity cannot be switched on: it has no file reader, no validation source and no passed test run. Nothing was changed.</div></div>
+</div></section>
+
+<section class="pane" id="states">
+<div class="states">
+<div class="state"><b>Loading</b>Fetching market caps…<div class="sk" style="width:80%"></div><div class="sk" style="width:65%"></div><div class="sk" style="width:72%"></div></div>
+<div class="state"><b>No companies match</b>No Mid cap company matches “XYZ”. Clear the search or pick another category.</div>
+<div class="state" style="border-color:var(--badb);color:var(--bad)"><b style="color:var(--bad)">Could not load market caps</b>The server did not answer. Showing nothing rather than old figures. <br><button class="btn" style="margin-top:8px">Try again</button></div>
+<div class="state"><b>Validation failed today</b>Showing the last good release: 03-12-2026. Today's run (04-12) failed coverage: 98.9% (needs 99.5%).</div>
+<div class="state"><b>Not ready yet</b>The six-month average is incomplete: 86 of 109 trading days have files. Indicative categories appear once every day is in.</div>
+<div class="state" style="opacity:.6"><b>MCX · Commodity — Disabled</b>This segment is switched off. No data is requested.</div>
+</div></section>
+</main></div>
+<script>
+const R=[["RELIANCE","Reliance Industries",1341.6,"1815479.55","L","L"],["HDFCBANK","HDFC Bank",862.1,"1318720.40","L","L"],["TCS","Tata Consultancy Services",2546,"921450.10","L","L"],["ICICIBANK","ICICI Bank",1663,"1186930.75","L","L"],["INFY","Infosys",1171.3,"486120.30","L","L"],["ITC","ITC",302.15,"378040.95","L","L"],["TRENT","Trent",3354.3,"119240.65","L","L"],["DIXON","Dixon Technologies",12785,"77310.20","M","M"],["POLYCAB","Polycab",7349,"110540.85","M","L"],["BOSCHLTD","Bosch",53995,"159250.45","M","L"],["KPITTECH","KPIT Technologies",511.4,"14020.60","M","S"],["NAVINFLUOR","Navin Fluorine International",10699,"53060.15","S","M"]];
+const N={L:"Large cap",M:"Mid cap",S:"Small cap"};const f=(v,d=2)=>Number(v).toLocaleString('en-IN',{minimumFractionDigits:d,maximumFractionDigits:d});
+document.getElementById('rows').innerHTML=R.map(r=>`<tr><td class="l"><b>${r[0]}</b></td><td class="l">${r[1]}</td><td>${f(r[2])}</td><td class="ph">${f(r[3])}</td><td class="l"><span class="cat ${r[4]}">${N[r[4]]}</span></td><td class="l"><span class="cat ${r[5]}">${N[r[5]]}</span>${r[4]!==r[5]?'<span class="diff">differs</span>':''}</td><td>04-12-2026</td></tr>`).join('');
+(()=>{const H=new Set(['2026-08-26','2026-09-14','2026-10-02','2026-10-20','2026-11-10','2026-11-24','2026-12-25']);const MI=new Set(['2026-08-12','2026-08-14','2026-08-17','2026-08-18','2026-08-19','2026-08-20','2026-08-21','2026-09-03','2026-09-04','2026-10-07','2026-10-08','2026-10-09','2026-10-12','2026-10-13','2026-11-02','2026-11-03','2026-11-04','2026-11-05','2026-11-06','2026-12-15','2026-12-16','2026-12-17','2026-12-18']),FA=new Set(['2026-07-28','2026-09-22','2026-11-17']);
+const M=['Jul','Aug','Sep','Oct','Nov','Dec'];let h='',t=0,o=0,m=0,fa=0;for(let mo=6;mo<12;mo++){h+='<div class="mon">'+M[mo-6]+' 2026</div><div class="days">';for(let d=1;d<=31;d++){const x=new Date(Date.UTC(2026,mo,d));if(x.getUTCMonth()!==mo)break;const k=x.toISOString().slice(0,10);const w=x.getUTCDay();if(w===0||w===6||H.has(k)||k>'2026-12-22')continue;t++;const c=FA.has(k)?'fa':MI.has(k)?'mi':'ok';c==='ok'?o++:c==='mi'?m++:fa++;h+='<div class="d '+c+'" title="'+k+'">'+d+'</div>'}h+='</div>'}document.getElementById('cal').innerHTML=h;kT.textContent=t;kO.textContent=o;kM.textContent=m;kF.textContent=fa;})();
+document.querySelectorAll('.tabs:not(.sub) a').forEach(a=>a.onclick=()=>{document.querySelectorAll('.tabs:not(.sub) a,.pane').forEach(x=>x.classList.remove('on'));a.classList.add('on');document.getElementById(a.dataset.p).classList.add('on')});
+const hp=new URLSearchParams(location.search).get('p');if(hp)document.querySelector('.tabs a[data-p='+hp+']')?.click();
+</script></body></html>
