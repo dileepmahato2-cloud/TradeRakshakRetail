@@ -57,7 +57,11 @@ public class McapIntake {
 
     public record NamedFile(String name, byte[] bytes) {}
 
-    public record FileOutcome(String file, LocalDate tradeDate, String result, String message, Long runId) {}
+    public record FileOutcome(String file, String tradeDate, String result, String message, Long runId) {
+        FileOutcome(String file, LocalDate d, String result, String message, Long runId) {
+            this(file, d == null ? null : d.toString(), result, message, runId);
+        }
+    }
 
     /**
      * Reads any mix of PRddmmyy.zip, MCAPddmmyyyy.csv and sec_bhavdata_full_ddmmyyyy.csv, groups them by
@@ -78,7 +82,9 @@ public class McapIntake {
                 byte[] mcapCsv = null, bhavCsv = null;
                 LocalDate date;
                 switch (kind) {
-                    case PR_ZIP -> { mcapCsv = McapFiles.mcapFromPrZip(f.bytes()); date = McapFiles.parseMcap(mcapCsv, null).tradeDate(); }
+                    case PR_ZIP -> { mcapCsv = McapFiles.mcapFromPrZip(f.bytes()); date = McapFiles.parseMcap(mcapCsv, null).tradeDate();
+                                     byte[] pd = McapFiles.pricesFromPrZip(f.bytes());
+                                     if (pd != null) bhavByDay.putIfAbsent(date, pd); }
                     case MCAP_CSV -> { mcapCsv = f.bytes(); date = McapFiles.parseMcap(mcapCsv, null).tradeDate(); }
                     case BHAV_CSV -> { bhavCsv = f.bytes(); date = McapFiles.parseBhav(bhavCsv, null).tradeDate(); }
                     default -> throw new McapFiles.FileError("E102",
@@ -98,7 +104,7 @@ public class McapIntake {
             } catch (McapFiles.FileError e) {
                 McapService.FileRow row = mcap.recordFile(segmentCode, kind.name(), f.name(), f.bytes(), null, via, userId);
                 if (!row.alreadyLoaded()) mcap.markFile(row.id(), "REFUSED", e.code + ": " + e.getMessage(), null, null);
-                out.add(new FileOutcome(f.name(), null, "REFUSED", e.code + ": " + e.getMessage(), null));
+                out.add(new FileOutcome(f.name(), (LocalDate) null, "REFUSED", e.code + ": " + e.getMessage(), null));
             }
         }
         for (Map.Entry<LocalDate, List<Long>> e : fileIdsByDay.entrySet()) {

@@ -63,14 +63,14 @@ public class MarketCapController {
     }
 
     @Data
-    public static class Range { private String segment = "NSE_CASH"; private LocalDate from; private LocalDate to; }
+    public static class Range { private String segment = "NSE_CASH"; private String from; private String to; }   // yyyy-MM-dd
 
     @PostMapping("/backfill/fetch")
     @PreAuthorize(ADMIN)
     @Operation(summary = "Fetch the missing days in a range from NSE's public archive, as a background job")
     public ResponseEntity<ApiResponse<Map<String, Object>>> fetch(@RequestBody Range r, @AuthenticationPrincipal User user) {
         if (r.getFrom() == null || r.getTo() == null) throw new McapService.Refused("E400", "Give both dates.");
-        return ResponseEntity.ok(ApiResponse.ok("Started.", intake.startBackfill(r.getSegment(), r.getFrom(), r.getTo(), id(user))));
+        return ResponseEntity.ok(ApiResponse.ok("Started.", intake.startBackfill(r.getSegment(), isoDate(r.getFrom()), isoDate(r.getTo()), id(user))));
     }
 
     @PostMapping("/backfill/stop")
@@ -123,6 +123,12 @@ public class MarketCapController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> detail(@PathVariable String symbol,
                                                                   @RequestParam(defaultValue = "NSE_CASH") String segment) {
         return ResponseEntity.ok(ApiResponse.ok(query.detail(segment, symbol)));
+    }
+
+    /** Dates in request bodies arrive as yyyy-MM-dd text (this app's JSON mapper has no java.time support). */
+    static LocalDate isoDate(String s) {
+        try { return LocalDate.parse(s.trim()); }
+        catch (RuntimeException e) { throw new McapService.Refused("E400", "Dates are written yyyy-MM-dd, not '" + s + "'."); }
     }
 
     @ExceptionHandler(McapService.Refused.class)

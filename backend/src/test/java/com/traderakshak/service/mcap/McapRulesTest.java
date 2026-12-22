@@ -164,14 +164,44 @@ class McapRulesTest {
         assertEquals(D, McapFiles.dateFromName("sec_bhavdata_full_04122026.csv"));
     }
 
+    /**
+     * Rows copied from NSE's real files for 4 Dec 2026 (PR041226.zip). The market-cap file prints close 47.45 for
+     * 21STCENMGM, but NSE's market cap (49,80,15,000) is 10,500,000 x 47.43, the official close in the zip's pd file.
+     */
     @Test
-    void t13_independentCloseFromBhavcopyIsComparedAndDifferencesFlagged() {
-        byte[] bhav = (" SYMBOL, SERIES, DATE1, PREV_CLOSE, CLOSE_PRICE\nAAA, EQ, 04-Dec-2026, 9.5, 10.5\n").getBytes(StandardCharsets.UTF_8);
-        McapFiles.BhavFile b = McapFiles.parseBhav(bhav, D);
-        McapRules.Day d = McapRules.build(McapFiles.parseMcap(csv("04 Dec 2026,AAA,EQ,A,Listed,04 Dec 2026,1,1000,10,10000"), D),
-            Map.of("AAA", "INE000A01011"), b, SERIES, TOL, MOVE, Map.of());
-        assertEquals(0, new BigDecimal("10.5").compareTo(d.records().get(0).bhavClose()));
-        assertTrue(d.issues().stream().anyMatch(i -> i.code().equals("W402")));
+    void t13_officialCloseFromThePricesFileIsTheOneNseUses() {
+        byte[] pd = ("MKT,SERIES,SYMBOL,SECURITY,PREV_CL_PR,OPEN_PRICE,HIGH_PRICE,LOW_PRICE,CLOSE_PRICE,NET_TRDVAL\n"
+            + "Y, , ,Nifty 50,     25648.50,     25677.65,     25802.65,     25457.15,     25698.90,1151788487189.08\n"
+            + "N,BE,21STCENMGM,21ST CENTURY MGMT SERVICE,        47.53,        47.01,        48.00,        47.00,        47.43,  108141.54\n")
+            .getBytes(StandardCharsets.UTF_8);
+        McapFiles.BhavFile b = McapFiles.parseBhav(pd, D);
+        String row = "04 DEC 2026,21STCENMGM,BE,21ST CENTURY MGMT SERVICE,Listed    ,04 DEC 2026,10.00,10500000,47.45,498015000.00";
+        McapRules.Day withOfficial = McapRules.build(McapFiles.parseMcap(csv(row), D), Map.of("21STCENMGM", "INE253B01015"), b, SERIES, TOL, MOVE, Map.of());
+        assertEquals(0, new BigDecimal("47.43").compareTo(withOfficial.records().get(0).close()));
+        assertEquals(0, withOfficial.sourceFailures());
+        McapRules.Day printedOnly = McapRules.build(McapFiles.parseMcap(csv(row), D), Map.of("21STCENMGM", "INE253B01015"), null, SERIES, TOL, MOVE, Map.of());
+        assertEquals(1, printedOnly.sourceFailures(), "the printed close is 0.042% off NSE's figure");
+    }
+
+    /** CURAA (real row, 4 Dec 2026) last traded on 3 Dec, so it is not in that day's prices file. */
+    @Test
+    void t14_untradedSecurityUsesOurEarlierCloseOrIsOnlyAWarning() {
+        byte[] pd = "MKT,SERIES,SYMBOL,SECURITY,CLOSE_PRICE\nN,EQ,OTHER,OTHER LTD,1.00\n".getBytes(StandardCharsets.UTF_8);
+        McapFiles.BhavFile b = McapFiles.parseBhav(pd, D);
+        McapFiles.McapFile f = McapFiles.parseMcap(csv(curaaRow()), D);
+        McapRules.Day warned = McapRules.build(f, Map.of("CURAA", "INE000C01010"), b, SERIES, TOL, MOVE, Map.of(), (i, d) -> null);
+        assertEquals(0, warned.sourceFailures());
+        assertTrue(warned.issues().stream().anyMatch(i -> i.code().equals("W403")));
+        BigDecimal implied = f.rows().get(0).marketCapRs().divide(f.rows().get(0).issueSize(), McapRules.MC);
+        McapRules.Day fixed = McapRules.build(f, Map.of("CURAA", "INE000C01010"), b, SERIES, TOL, MOVE, Map.of(),
+            (i, d) -> d.equals(java.time.LocalDate.of(2026, 12, 3)) ? implied : null);
+        assertTrue(fixed.issues().stream().noneMatch(i -> i.code().equals("W403")));
+        assertEquals(0, fixed.sourceFailures());
+    }
+
+    /** Real row from NSE's market-cap file for 4 Dec 2026. */
+    private static String curaaRow() {
+        return "04 DEC 2026,CURAA,EQ,CURA TECHNOLOGIES LIMITED,Listed    ,03 DEC 2026,10.00,9900000,61.50,609048000.00";
     }
 
     @Test

@@ -106,6 +106,14 @@ public class McapService {
      * Processes NSE's market-cap file (and optionally sec_bhavdata_full) for {@code date}.
      * A test run is checked exactly like a real one but is never released.
      */
+    /** Our released close for a company on an earlier trade date; null when that day is not released here. */
+    BigDecimal earlierClose(String segmentCode, String isin, LocalDate tradeDate) {
+        List<BigDecimal> c = jdbc.queryForList("SELECT d.close_price FROM mcap_daily d JOIN mcap_run r ON r.id = d.run_id"
+            + " WHERE r.segment_code = ? AND r.trade_date = ? AND r.status = 'RELEASED' AND d.isin = ?",
+            BigDecimal.class, segmentCode, Date.valueOf(tradeDate), isin);
+        return c.isEmpty() ? null : c.get(0);
+    }
+
     public Result process(String segmentCode, LocalDate date, byte[] mcapCsv, byte[] bhavCsv, boolean test, Long userId) {
         requireActive(segmentCode, test);
         long runId = jdbc.queryForObject(
@@ -118,7 +126,7 @@ public class McapService {
             Map<String, BigDecimal> prevRs = prev == null ? Map.of() : mcapByIsin(((Number) prev.get("id")).longValue());
 
             McapRules.Day day = McapRules.build(file, isinBySymbol(), bhav, allowedSeries(), tolerance(),
-                decimal("mcap.daily_move_pct", "25"), prevRs);
+                decimal("mcap.daily_move_pct", "25"), prevRs, (isin, last) -> earlierClose(segmentCode, isin, last));
 
             List<McapRules.Issue> issues = new ArrayList<>(day.issues());
             String error = null, why = null;

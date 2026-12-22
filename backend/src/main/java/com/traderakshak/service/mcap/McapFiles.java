@@ -86,11 +86,27 @@ public final class McapFiles {
 
     /** The market-cap CSV inside NSE's PRddmmyy.zip. E102 when the zip has none. */
     public static byte[] mcapFromPrZip(byte[] zip) {
+        byte[] b = entryFromPrZip(zip, "mcap");
+        if (b == null) throw new FileError("E102", "The zip has no MCAPddmmyyyy.csv inside it.");
+        return b;
+    }
+
+    /**
+     * The prices file (pdddmmyyyy.csv) inside the PR zip: NSE's official close for every security that traded.
+     * NSE's own market cap is this close x issue size (checked on 4 Dec 2026: all 3,099 traded rows agree to
+     * 0.0000002%), whereas the close printed in the market-cap file can differ. Null when the zip has none.
+     */
+    public static byte[] pricesFromPrZip(byte[] zip) {
+        return entryFromPrZip(zip, "pd");
+    }
+
+    private static byte[] entryFromPrZip(byte[] zip, String prefix) {
         try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(zip))) {
             ZipEntry e;
             while ((e = in.getNextEntry()) != null) {
                 String n = baseName(e.getName());
-                if (!e.isDirectory() && n.toLowerCase(Locale.ROOT).startsWith("mcap") && n.toLowerCase(Locale.ROOT).endsWith(".csv")) {
+                String low = n.toLowerCase(Locale.ROOT);
+                if (!e.isDirectory() && low.startsWith(prefix) && low.substring(prefix.length()).matches("_?\\d{6,8}\\.csv")) {
                     ByteArrayOutputStream out = new ByteArrayOutputStream();
                     in.transferTo(out);
                     return out.toByteArray();
@@ -99,7 +115,7 @@ public final class McapFiles {
         } catch (IOException ex) {
             throw new FileError("E102", "The zip could not be opened: " + ex.getMessage());
         }
-        throw new FileError("E102", "The zip has no MCAPddmmyyyy.csv inside it.");
+        return null;
     }
 
     // ---------------------------------------------------------------- the market-cap file
@@ -144,11 +160,17 @@ public final class McapFiles {
 
     // ---------------------------------------------------------------- sec_bhavdata_full
 
+    /**
+     * Reads the official close from sec_bhavdata_full (has a DATE1 column) or from the PR zip's pd file (no date
+     * column: it takes {@code expected}, the zip's own trade date). Index rows (no series) are skipped.
+     */
     public static BhavFile parseBhav(byte[] bytes, LocalDate expected) {
         List<List<String>> rows = csv(bytes);
         if (rows.isEmpty()) throw new FileError("E102", "The price file is empty.");
         Map<String, Integer> col = header(rows.get(0));
-        for (String need : new String[]{"symbol", "series", "date1", "closeprice"})
+        boolean dated = col.containsKey("date1");
+        if (!dated && expected == null) throw new FileError("E102", "The price file has no date; it is read only with its PR zip.");
+        for (String need : new String[]{"symbol", "series", "closeprice"})
             if (!col.containsKey(need))
                 throw new FileError("E102", "The price file has no '" + need + "' column.");
         LocalDate fileDate = null;
@@ -156,10 +178,11 @@ public final class McapFiles {
         for (int i = 1; i < rows.size(); i++) {
             List<String> r = rows.get(i);
             if (r.stream().allMatch(String::isBlank)) continue;
-            LocalDate d = date(cell(r, col.get("date1")));
+            LocalDate d = dated ? date(cell(r, col.get("date1"))) : expected;
             if (d == null) continue;
-            if (fileDate == null) fileDate = d;
             String sym = cell(r, col.get("symbol")).toUpperCase(Locale.ROOT), ser = cell(r, col.get("series")).toUpperCase(Locale.ROOT);
+            if (sym.isBlank() || ser.isBlank()) continue;
+            if (fileDate == null) fileDate = d;
             out.put(sym + "|" + ser, new BhavRow(sym, ser, number(cell(r, col.get("closeprice")))));
         }
         if (fileDate == null) throw new FileError("E102", "The price file has no dated rows.");

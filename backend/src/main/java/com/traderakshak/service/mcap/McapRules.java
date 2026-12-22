@@ -17,6 +17,11 @@ import java.util.Map;
  * is unit-tested on its own.
  *
  * <ul>
+ *   <li>The close is NSE's official close from its prices file (the PR zip's pd file, or sec_bhavdata_full).
+ *       That is the close NSE's own market cap uses; the close printed in the market-cap file is not
+ *       (on 4 Dec 2026 it differed for 831 of 3,252 rows). A security that did not trade that day takes its
+ *       close from our released day for its last trade date; failing that, the printed close, and a
+ *       difference from NSE is a warning (W403), because NSE's earlier close is in neither file.</li>
  *   <li>Market cap (Rs) = close x issued shares; shown in crore (/ 1,00,00,000), rounded only for display.</li>
  *   <li>One figure per company (ISIN). Series are never added together; when a company appears in two
  *       series the first in the allowed list is kept.</li>
@@ -48,12 +53,21 @@ public final class McapRules {
      * Turns NSE's file into stored records and checks.
      *
      * @param isinBySymbol NSE symbol to ISIN (from stock_master)
-     * @param bhav         the independent close; may be null
+     * @param bhav         NSE's official close for securities that traded; may be null
      * @param previousRs   the previous released day's market cap per ISIN, for the one-day-move review
      */
     public static Day build(McapFiles.McapFile file, Map<String, String> isinBySymbol, McapFiles.BhavFile bhav,
                             List<String> allowedSeries, BigDecimal tolerancePct, BigDecimal dailyMovePct,
                             Map<String, BigDecimal> previousRs) {
+        return build(file, isinBySymbol, bhav, allowedSeries, tolerancePct, dailyMovePct, previousRs, null);
+    }
+
+    /** As above; {@code earlierClose(isin, lastTradeDate)} gives our released close for a security that did not trade. */
+    public static Day build(McapFiles.McapFile file, Map<String, String> isinBySymbol, McapFiles.BhavFile bhav,
+                            List<String> allowedSeries, BigDecimal tolerancePct, BigDecimal dailyMovePct,
+                            Map<String, BigDecimal> previousRs,
+                            java.util.function.BiFunction<String, LocalDate, BigDecimal> earlierClose) {
+        java.util.Set<String> notTraded = new java.util.HashSet<>();
         List<Issue> issues = new ArrayList<>();
         Map<String, Record> byIsin = new LinkedHashMap<>();
         Map<String, Integer> seriesRank = new HashMap<>();
@@ -84,26 +98,32 @@ public final class McapRules {
                         + (keepNew ? r.series() : existing.series()) + " (series are never added together)."));
                 if (!keepNew) continue;
             }
-            BigDecimal ours = r.close().multiply(r.issueSize());
-            BigDecimal diff = ours.divide(r.marketCapRs(), MC).subtract(BigDecimal.ONE).abs().multiply(BigDecimal.valueOf(100));
-            if (diff.compareTo(maxDiff) > 0) maxDiff = diff;
-            BigDecimal bhavClose = null;
+            BigDecimal official = null;
             if (bhav != null) {
                 McapFiles.BhavRow b = bhav.bySymbolSeries().get(r.symbol() + "|" + r.series());
-                if (b != null && b.close() != null) {
-                    bhavClose = b.close();
-                    if (bhavClose.compareTo(r.close()) != 0)
-                        issues.add(new Issue("W402", isin, r.symbol(), r.close(), bhavClose, pct(r.close(), bhavClose), true,
-                            "Close " + r.close().toPlainString() + " in the market-cap file differs from " + bhavClose.toPlainString()
-                                + " in sec_bhavdata_full (often a security that did not trade)."));
-                }
+                if (b != null && pos(b.close()) != null) official = b.close();
             }
-            byIsin.put(isin, new Record(isin, r.symbol(), r.series(), r.close(), r.lastTradeDate(), r.issueSize(),
-                r.faceValue(), r.marketCapRs(), bhavClose, diff));
+            BigDecimal close = official;
+            if (close == null && earlierClose != null && r.lastTradeDate() != null && r.lastTradeDate().isBefore(file.tradeDate()))
+                close = pos(earlierClose.apply(isin, r.lastTradeDate()));
+            if (close == null) {
+                close = r.close();
+                if (bhav != null) notTraded.add(isin);   // no official close today and none of ours to fall back on
+            }
+            BigDecimal ours = close.multiply(r.issueSize());
+            BigDecimal diff = ours.divide(r.marketCapRs(), MC).subtract(BigDecimal.ONE).abs().multiply(BigDecimal.valueOf(100));
+            if (!notTraded.contains(isin) && diff.compareTo(maxDiff) > 0) maxDiff = diff;
+            byIsin.put(isin, new Record(isin, r.symbol(), r.series(), close, r.lastTradeDate(), r.issueSize(),
+                r.faceValue(), r.marketCapRs(), official, diff));
         }
 
         for (Record rec : byIsin.values()) {
-            if (rec.diffPct().compareTo(tolerancePct) > 0) {
+            if (rec.diffPct().compareTo(tolerancePct) > 0 && notTraded.contains(rec.isin())) {
+                issues.add(new Issue("W403", rec.isin(), rec.symbol(), rec.mcapRs(), rec.publishedRs(), rec.diffPct(), true,
+                    rec.symbol() + " did not trade on " + file.tradeDate() + " (last trade " + rec.lastTradeDate() + "); NSE's figure uses an earlier close"
+                        + " that neither file gives, so ours (printed close " + rec.close().toPlainString() + ") differs by "
+                        + rec.diffPct().setScale(4, RoundingMode.HALF_UP).toPlainString() + "%. Loading that earlier day fixes it."));
+            } else if (rec.diffPct().compareTo(tolerancePct) > 0) {
                 failures++;
                 issues.add(new Issue("E301", rec.isin(), rec.symbol(), rec.mcapRs(), rec.publishedRs(), rec.diffPct(), false,
                     rec.symbol() + ": close x issue size differs from NSE's market cap by " + rec.diffPct().setScale(6, RoundingMode.HALF_UP).toPlainString()

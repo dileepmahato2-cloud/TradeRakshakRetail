@@ -56,7 +56,7 @@ public class SegmentController {
     }
 
     @Data
-    public static class TestRun { private LocalDate date; private List<MarketCapController.FileBody> files; }
+    public static class TestRun { private String date; private List<MarketCapController.FileBody> files; }
 
     @PostMapping("/{code}/test-run")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
@@ -69,14 +69,14 @@ public class SegmentController {
         for (MarketCapController.FileBody f : body.getFiles()) {
             byte[] b = Base64.getDecoder().decode(f.getBase64() == null ? "" : f.getBase64());
             switch (McapFiles.kindOf(f.getName())) {
-                case PR_ZIP -> mcapCsv = McapFiles.mcapFromPrZip(b);
+                case PR_ZIP -> { mcapCsv = McapFiles.mcapFromPrZip(b); if (bhav == null) bhav = McapFiles.pricesFromPrZip(b); }
                 case MCAP_CSV -> mcapCsv = b;
                 case BHAV_CSV -> bhav = b;
                 default -> throw new McapService.Refused("E102", f.getName() + " is not an NSE file this reads.");
             }
         }
         if (mcapCsv == null) throw new McapService.Refused("E400", "The test run needs the market-cap file (or PR zip).");
-        LocalDate date = body.getDate() != null ? body.getDate() : McapFiles.parseMcap(mcapCsv, null).tradeDate();
+        LocalDate date = body.getDate() != null ? MarketCapController.isoDate(body.getDate()) : McapFiles.parseMcap(mcapCsv, null).tradeDate();
         return ResponseEntity.ok(ApiResponse.ok(mcap.process(code.toUpperCase(Locale.ROOT), date, mcapCsv, bhav, true, MarketCapController.id(actor))));
     }
 
