@@ -509,6 +509,7 @@ GET     /api/institutes                                   users.view
 POST    /api/institutes                                   users.edit
 PUT     /api/institutes/{id}                              users.edit
 POST    /api/institutes/{id}/managers                     users.edit
+POST    /api/institutes/{id}/managers/{userId}/password   users.edit
 GET     /api/audit-log                                    audit_log.view
 GET     /api/access/**                                    permissions.view
 *       /api/access/**                                    permissions.edit

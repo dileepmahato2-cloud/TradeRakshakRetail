@@ -406,17 +406,51 @@ public class InstitutePeopleService {
             + "COALESCE(i.contact_mobile,'') AS contact_mobile,COALESCE(i.city,'') AS city,i.max_facilitators,COALESCE(i.max_students,0) AS max_students,i.can_create_users,"
             + "COALESCE(lower(i.status),'active')='active' AS active,i.id=" + PLATFORM + " AS platform,"
             + "COALESCE((SELECT string_agg(u.name||' ('||u.email||')',', ' ORDER BY u.id) FROM users u WHERE u.institution_id=i.id AND u.role_code='INSTITUTE' AND lower(u.status)='active'),'') AS managers,"
+            // One entry per manager login, so the screen can offer Set password on each (2026-12-22).
+            + "COALESCE((SELECT json_agg(json_build_object('id',u.id,'name',u.name,'email',u.email) ORDER BY u.id)::text FROM users u WHERE u.institution_id=i.id AND u.role_code='INSTITUTE' AND lower(u.status)='active'),'[]') AS manager_list,"
             + "(SELECT COUNT(*) FROM users u WHERE u.institution_id=i.id AND u.role_code='FACILITATOR' AND lower(u.status)='active') AS facilitators,"
             + "(SELECT COUNT(*) FROM users u WHERE u.institution_id=i.id AND u.role_code='STUDENT' AND lower(u.status)='active') AS students FROM institutions i ORDER BY i.id");
     }
 
     /** The login with which an institute manages itself. */
     public Map<String, Object> addManager(User actor, long institute, Person p) {
+        return addManager(actor, institute, p, null);
+    }
+
+    /**
+     * As above, with the password the administrator chose (2026-12-22); blank makes one. Either way the
+     * manager is asked to change it at the first sign-in, as with every password an administrator hands out.
+     */
+    public Map<String, Object> addManager(User actor, long institute, Person p, String chosen) {
         AccessGuard.requireOperator(actor);
         if (institute == PLATFORM || jdbc.queryForObject("SELECT COUNT(*) FROM institutions WHERE id=?", Integer.class, institute) == 0)
             throw no("INS-002", "That choice does not exist.");
-        String password = UserAccessService.temporaryPassword();
-        return credentials(tx.execute(t -> save(actor, institute, "institution_admin", "institute manager", p, password)), password);
+        boolean typed = chosen != null && !chosen.isBlank();
+        String password = typed ? UserAccessService.checkPassword(chosen) : UserAccessService.temporaryPassword();
+        Map<String, Object> out = credentials(tx.execute(t -> save(actor, institute, "institution_admin", "institute manager", p, password)), password);
+        out.put("chosen", typed);
+        return out;
+    }
+
+    /**
+     * Set the password of one of an institute's manager logins: the one typed, or a new random one when
+     * blank. Only operators, only a manager of that institute. The manager must change it at the next
+     * sign-in; a lock-out from failed attempts is lifted.
+     */
+    @Transactional
+    public Map<String, Object> setManagerPassword(User actor, long institute, Long userId, String chosen) {
+        AccessGuard.requireOperator(actor);
+        User u = (userId == null ? Optional.<User>empty() : users.findById(userId))
+            .filter(x -> Objects.equals(x.getInstitutionId(), institute) && "INSTITUTE".equals(x.getRoleCode()))
+            .orElseThrow(() -> no("USR-404", "That manager login does not belong to this institute."));
+        boolean typed = chosen != null && !chosen.isBlank();
+        String password = typed ? UserAccessService.checkPassword(chosen) : UserAccessService.temporaryPassword();
+        jdbc.update("UPDATE users SET password=?,must_change_password=TRUE,failed_login_count=0,lockout_until=NULL,updated_at=? WHERE id=?",
+            encoder.encode(password), DateUtil.now(), u.getId());
+        audit.user(actor, "PASSWORD_RESET", u, Map.of("type", "institute manager", "chosen", typed));
+        Map<String, Object> out = credentials(u, password);
+        out.put("chosen", typed);
+        return out;
     }
 
     @Transactional

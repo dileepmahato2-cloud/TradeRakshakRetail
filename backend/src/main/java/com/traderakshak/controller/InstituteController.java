@@ -138,8 +138,20 @@ public class InstituteController {
     @PostMapping("/institutes")
     public ResponseEntity<ApiResponse<Long>> addInstitute(@AuthenticationPrincipal User actor, @RequestBody Institute i) { return ok(people.saveInstitute(actor, null, i)); }
 
+    /** A manager login; password optional (blank: one is made and shown once). */
+    public record NewManager(String name, String email, String mobile, String password) {}
+    public record NewPassword(String password) {}
+
     @PostMapping("/institutes/{id}/managers")
-    public ResponseEntity<ApiResponse<Map<String, Object>>> addManager(@AuthenticationPrincipal User actor, @PathVariable long id, @RequestBody Person p) { return ok(people.addManager(actor, id, p)); }
+    public ResponseEntity<ApiResponse<Map<String, Object>>> addManager(@AuthenticationPrincipal User actor, @PathVariable long id, @RequestBody NewManager m) {
+        return ok(people.addManager(actor, id, new Person(m.name(), m.email(), m.mobile(), null, null), m.password()));
+    }
+
+    @PostMapping("/institutes/{id}/managers/{userId}/password")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> setManagerPassword(@AuthenticationPrincipal User actor, @PathVariable long id, @PathVariable Long userId,
+            @RequestBody(required = false) NewPassword p) {
+        return ok(people.setManagerPassword(actor, id, userId, p == null ? null : p.password()));
+    }
 
     @PutMapping("/institutes/{id}")
     public ResponseEntity<ApiResponse<Long>> editInstitute(@AuthenticationPrincipal User actor, @PathVariable Long id, @RequestBody Institute i) { return ok(people.saveInstitute(actor, id, i)); }
