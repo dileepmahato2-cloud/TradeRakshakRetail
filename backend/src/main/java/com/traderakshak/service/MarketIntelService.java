@@ -58,8 +58,34 @@ public class MarketIntelService {
         this.jdbc = jdbc;
     }
 
+    /**
+     * Since the market breadth blocks moved onto Home, every Home view asks for this. One
+     * computation takes about 2.7 s (measured 2026-12-22 at 2 GB sizing) and depends only on the
+     * caller's cut-off, so the result is shared for {@link #INTEL_TTL_MS} by everyone on the same
+     * cut-off, and only one request computes it while the others wait for that result.
+     */
+    static final long INTEL_TTL_MS = 60_000L;
+    private record Cached(long at, Map<String, Object> value) {}
+    private final java.util.concurrent.ConcurrentHashMap<String, Cached> intelCache = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.ConcurrentHashMap<String, Object> intelLocks = new java.util.concurrent.ConcurrentHashMap<>();
+
     public Map<String, Object> intel(User user) {
         DataLagService.Cutoff c = dataLag.cutoffFor(user);
+        String key = c.toMap().toString();
+        Cached hit = intelCache.get(key);
+        if (hit != null && System.currentTimeMillis() - hit.at() < INTEL_TTL_MS) return hit.value();
+        synchronized (intelLocks.computeIfAbsent(key, k -> new Object())) {
+            hit = intelCache.get(key);
+            if (hit != null && System.currentTimeMillis() - hit.at() < INTEL_TTL_MS) return hit.value();
+            Map<String, Object> value = Collections.unmodifiableMap(compute(c));
+            long now = System.currentTimeMillis();
+            intelCache.values().removeIf(e -> now - e.at() >= INTEL_TTL_MS);
+            intelCache.put(key, new Cached(now, value));
+            return value;
+        }
+    }
+
+    private Map<String, Object> compute(DataLagService.Cutoff c) {
         boolean institute = c.scope() == DataLagService.Scope.INSTITUTE;
         String bound = institute ? c.cutOff().toString() : null;
         List<Map<String, Object>> history = regime.history(HISTORY_SESSIONS, bound);   // newest first

@@ -42,6 +42,28 @@ class MarketIntelServiceTest {
     }
 
     @Test
+    void oneComputationIsSharedByLoginsOnTheSameCutOffButNotAcrossCutOffs() throws Exception {
+        scope(DataLagService.Scope.INSTITUTE);
+        when(regime.history(anyInt(), anyString())).thenReturn(List.of(stored("2026-11-14", "NO TRADE MARKET", 44.0)));
+
+        // 20 Home pages at once: one computation, the same answer for all.
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(20);
+        List<java.util.concurrent.Future<Map<String, Object>>> all = new ArrayList<>();
+        for (int i = 0; i < 20; i++) all.add(pool.submit(() -> svc.intel(user)));
+        Map<String, Object> first = all.get(0).get();
+        for (var f : all) assertSame(first, f.get());
+        pool.shutdown();
+        verify(regime, times(1)).history(anyInt(), anyString());
+
+        // A login on another cut-off gets its own computation.
+        User other = mock(User.class);
+        when(lag.cutoffFor(other)).thenReturn(new DataLagService.Cutoff(DataLagService.Scope.INSTITUTE, 30, TODAY,
+            CUT.minusDays(1), CUT.minusDays(1), DataLagService.Mode.DELAYED));
+        svc.intel(other);
+        verify(regime, times(2)).history(anyInt(), anyString());
+    }
+
+    @Test
     void instituteReadsTheStoredRowOnOrBeforeTheCutOffAndNeverTheLiveEngine() {
         scope(DataLagService.Scope.INSTITUTE);
         when(regime.history(anyInt(), eq(CUT.toString()))).thenReturn(List.of(

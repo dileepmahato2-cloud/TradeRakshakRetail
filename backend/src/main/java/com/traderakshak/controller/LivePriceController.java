@@ -42,6 +42,21 @@ public class LivePriceController {
     private final com.traderakshak.security.SessionService sessions;
     private final UserDetailsService userDetailsService;
 
+    /**
+     * Live streams may use at most 90% of the server's connections (at least 100 kept back), so
+     * ordinary requests always find room. Measured 2026-12-22 at 2 GB sizing (3,000 connections):
+     * with no cap, person 3,000's stream took the last connection and 99.9% of everyone's page
+     * requests were refused. Over the cap the stream is refused with 503; the page works without
+     * live prices and the browser tries again later.
+     */
+    @org.springframework.beans.factory.annotation.Value("${server.tomcat.max-connections:10000}")
+    private int maxConnections = 10000;
+    private volatile long lastBusyLog;
+
+    static int streamCap(int maxConnections) {
+        return Math.max(1, maxConnections - Math.max(100, maxConnections / 10));
+    }
+
     @GetMapping("/status")
     public ResponseEntity<ApiResponse<Map<String, Object>>> status(@AuthenticationPrincipal User user) {
         DataLagService.requireLive(user);
@@ -72,6 +87,16 @@ public class LivePriceController {
         if (!(viewer instanceof User u) || DataLagService.scopeOf(u) == DataLagService.Scope.INSTITUTE) {
             // Bare 403 for the same reason. The browser does not open the stream for these logins.
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+        int cap = streamCap(maxConnections);
+        if (broadcaster.clientCount() >= cap) {
+            long now = System.currentTimeMillis();
+            if (now - lastBusyLog > 60_000) {
+                lastBusyLog = now;
+                log.warn("[LivePrices] {} live streams open, the limit for {} connections. New viewers get pages without "
+                    + "live prices until one closes; a bigger server raises the limit.", cap, maxConnections);
+            }
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).header("Retry-After", "60").build();
         }
         return ResponseEntity.ok(broadcaster.register());
     }

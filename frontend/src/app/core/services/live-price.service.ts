@@ -49,6 +49,7 @@ export class LivePriceService {
     this.source = new EventSource(url);
 
     this.source.addEventListener('connected', () => {
+      this.reconnectDelayMs = 3000;
       this.zone.run(() => this.connectionState.set('connected'));
     });
     this.source.addEventListener('quote', (event: MessageEvent) => {
@@ -79,6 +80,8 @@ export class LivePriceService {
         this.disconnect(false);
         if (this.refCount > 0) {
           this.reconnectTimer = setTimeout(() => this.connect(), this.reconnectDelayMs);
+          // A busy server refuses the stream (503): wait longer each time, up to a minute.
+          this.reconnectDelayMs = Math.min(60000, this.reconnectDelayMs * 2);
           this.refCount--;
         }
       });
