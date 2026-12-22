@@ -365,19 +365,26 @@ public class DataImportService {
         return result("broker_delivery_volumes", count);
     }
 
+    /** NSE equity series (main board, trade-for-trade, SME). Anything else in NSE's corporate-action file is debt. */
+    private static final java.util.Set<String> EQUITY_SERIES = java.util.Set.of("EQ", "BE", "BZ", "BL", "SM", "ST", "SZ", "IV", "RR");
+
     private Map<String, Object> importCorporateActions(String csvText, String source) {
         int count = 0;
         for (CSVRecord row : records(csvText)) {
             try {
                 String symbol = InrUtil.normaliseSymbol(first(row, "symbol", "SYMBOL"));
-                String action = first(row, "action_type", "action");
+                // NSE's bcddmmyyyy.csv (in the daily PR zip) names its columns PURPOSE, EX_DT and RECORD_DT.
+                String action = first(row, "action_type", "action", "purpose");
                 if (symbol.isBlank() || action.isBlank()) continue;
+                // That file also lists bonds and NCDs (interest payments, redemptions); keep equity series only.
+                String series = first(row, "series");
+                if (!series.isBlank() && !EQUITY_SERIES.contains(series.toUpperCase(Locale.ROOT))) continue;
                 em.createNativeQuery(
                     "INSERT INTO broker_corporate_actions(broker_name,exchange,symbol,action_type,ex_date,record_date,ratio_text,description,raw_json,created_at) " +
                     "VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT (broker_name, symbol, action_type, ex_date, record_date) DO UPDATE SET ratio_text=EXCLUDED.ratio_text,description=EXCLUDED.description,raw_json=EXCLUDED.raw_json")
                     .setParameter(1, source.toLowerCase(Locale.ROOT)).setParameter(2, firstOr(row, "exchange", "NSE")).setParameter(3, symbol)
-                    .setParameter(4, action).setParameter(5, first(row, "ex_date")).setParameter(6, first(row, "record_date"))
-                    .setParameter(7, first(row, "ratio", "ratio_text")).setParameter(8, first(row, "remarks", "description"))
+                    .setParameter(4, action).setParameter(5, first(row, "ex_date", "ex_dt")).setParameter(6, first(row, "record_date", "record_dt"))
+                    .setParameter(7, first(row, "ratio", "ratio_text")).setParameter(8, first(row, "remarks", "description", "security"))
                     .setParameter(9, row.toMap().toString()).setParameter(10, DateUtil.now()).executeUpdate();
                 count++;
             } catch (Exception e) { log.debug("Corporate action row skipped: {}", e.getMessage()); }

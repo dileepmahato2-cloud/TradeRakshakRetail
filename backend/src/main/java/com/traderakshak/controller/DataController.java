@@ -110,6 +110,11 @@ public class DataController {
         return ResponseEntity.ok(ApiResponse.ok(activityFor(u)));
     }
 
+    private static boolean isFiiDii(String dataType) {
+        String t = dataType == null ? "" : dataType.toLowerCase(java.util.Locale.ROOT);
+        return t.contains("fii") || t.contains("dii");
+    }
+
     @PostMapping("/activity/fetch")
     public ResponseEntity<ApiResponse<Map<String,Object>>> fetchData(
             @RequestBody Map<String, Object> req,
@@ -214,6 +219,35 @@ public class DataController {
                 activity.put("message", UserMessage.of(e));
                 activity.put("targetTable", targetTableForDataType(dataType));
             }
+        } else if ("NSE".equals(source) && isFiiDii(dataType)) {
+            // NSE publishes FII/DII flows through its fiidiiTradeReact service, not as a daily archive
+            // file. The general engine below downloaded the equity bhavcopy for this row, which the
+            // FII/DII reader cannot read, so nothing was ever saved. That service gives the latest
+            // trading day only; other dates come by Manual upload.
+            try {
+                Map<String, Object> result = nseExchangeFetchService.fetch(dataType, source, fromDate, toDate);
+                activity.put("status", "completed");
+                activity.put("completedAt", DateUtil.now());
+                activity.put("message", result.getOrDefault("message", "FII/DII fetched from NSE.")
+                    + " NSE gives only its latest trading day; for other dates choose Manual and upload the file.");
+                activity.put("rowsImported", result.getOrDefault("rowsImported", 0));
+                activity.put("targetTable", "fii_dii_data");
+                activity.put("details", result);
+            } catch (Exception e) {
+                activity.put("status", "failed");
+                activity.put("completedAt", DateUtil.now());
+                activity.put("message", UserMessage.of(e));
+                activity.put("targetTable", "fii_dii_data");
+            }
+        } else if ("NSE".equals(source) && dataType.toLowerCase(java.util.Locale.ROOT).contains("fundamental")) {
+            // NSE has no bulk fundamentals file. Fetch used to download the equity bhavcopy here and
+            // report it; say plainly instead what does work.
+            activity.put("status", "failed");
+            activity.put("completedAt", DateUtil.now());
+            activity.put("errorCode", "DATA-NO-SOURCE");
+            activity.put("message", "NSE publishes no bulk file of company fundamentals, so there is nothing to fetch from NSE."
+                + " Choose Broker (a connected broker that supplies fundamentals) or Manual to upload a file in the downloadable format.");
+            activity.put("targetTable", targetTableForDataType(dataType));
         } else {
             try {
                 Map<String, Object> result = dataFetchEngine.smartFetch(dataType, source, fromDate, toDate);
