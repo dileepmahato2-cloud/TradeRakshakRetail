@@ -139,8 +139,8 @@
 .trsb .cond { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
 .trsb .cond.invalid { border-color: color-mix(in srgb, var(--neg) 55%, var(--line)); box-shadow: inset 3px 0 0 var(--neg); }
 .trsb .cond.disabled { opacity: .55; }
-.trsb .cond-main { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
-.trsb .cond-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+.trsb .cond-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.trsb .cond-main { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; margin-top: 6px; }
 .trsb .cond-actions { display: flex; gap: 2px; align-items: flex-start; }
 .trsb .cond-errors { grid-column: 1 / -1; display: grid; gap: 2px; font-size: 12px; color: var(--neg); }
 .trsb .cond-warn { grid-column: 1 / -1; font-size: 12px; color: var(--warn); }

@@ -244,6 +244,37 @@ function FormulaInput({ operand, onChange, label }: { operand: Operand; onChange
   );
 }
 
+/**
+ * The timeframe one side of a clause is read on.
+ *
+ * <p>The specification writes a clause as
+ * "[timeframe] indicator [operator] [Number | another [timeframe] indicator]", so the width comes
+ * first - before the indicator, not after it. The model and the engine have read a side's own
+ * timeframe since each side was allowed to name one; this is the control that was missing, which is
+ * why a clause still appeared to carry a single width.
+ *
+ * <p>Left on "Same as clause" the side follows the clause's timeframe, so every scan saved before
+ * this control existed reads exactly as it did.
+ */
+function SideTimeframe({ label, baseTf, value, onChange }: {
+  label: string; baseTf: Timeframe; value?: Timeframe; onChange: (tf: Timeframe | undefined) => void;
+}) {
+  const timeframes = useTimeframeChoices(baseTf);
+  return (
+    <select className="select select-sm side-tf" style={{ width: 'auto' }}
+      aria-label={`${label} timeframe`} value={value ?? ''}
+      onChange={(e) => onChange(e.target.value === '' ? undefined : (e.target.value as Timeframe))}>
+      <option value="">Same as clause</option>
+      {/* Only widths the registry reports; one with no candles is greyed and says so. */}
+      {timeframes.map((t) => (
+        <option key={t.tf} value={t.tf} disabled={!t.usable}>
+          {t.label}{t.usable ? '' : ` – ${t.note ?? 'No data loaded yet'}`}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 function OperandEditor({ operand, onChange, baseTf, allowValue, label, suggested }: {
   operand: Operand; onChange: (o: Operand) => void; baseTf: Timeframe; allowValue: boolean; label: string; suggested?: Operand | null;
 }) {
@@ -255,6 +286,10 @@ function OperandEditor({ operand, onChange, baseTf, allowValue, label, suggested
   };
   return (
     <span className="row" style={{ gap: 6 }}>
+      {operand.kind !== 'value' && (
+        <SideTimeframe label={label} baseTf={baseTf} value={operand.tf}
+          onChange={(tf) => onChange({ ...operand, tf })} />
+      )}
       <span className="operand">
         <select className="operand-kind" aria-label={`${label} type`} value={operand.kind} onChange={(e) => switchKind(e.target.value)}>
           <option value="indicator">Indicator</option>
@@ -364,28 +399,6 @@ function ConditionRow({ node, baseTf, groupId, index, siblings, messages, onChan
       aria-label={`Condition: ${conditionText(node, baseTf)}`} {...dragProps}>
       <div>
         {chips && <ChipSentence node={node} onOpen={() => setEditing(true)} />}
-        <div className="cond-main" hidden={chips}>
-          <OperandEditor label="Left operand" operand={node.left} baseTf={baseTf} allowValue={false}
-            onChange={(left) => set({ left, right: suggestRight(left, node.right, node.cmp) ?? node.right })} />
-          <select className="cmp-select" aria-label="Operator" value={node.cmp}
-            onChange={(e) => {
-              const cmp = e.target.value as ConditionNode['cmp'];
-              const meta = comparatorMeta(cmp);
-              set({
-                cmp, right: suggestRight(node.left, node.right, cmp) ?? node.right,
-                right2: meta.needsRight2 ? node.right2 ?? valueOperand(70) : undefined, n: meta.needsN ? node.n ?? 3 : undefined,
-              });
-            }}>
-            {comparators.map((c) => <option key={c.id} value={c.id}>{c.symbol.length <= 2 ? `${c.symbol}  ${c.label}` : c.label}</option>)}
-          </select>
-          {m.needsRight && <OperandEditor label="Right operand" operand={node.right} baseTf={baseTf} allowValue suggested={crossPartner(node.left)} onChange={(right) => set({ right })} />}
-          {m.needsRight2 && <><span className="muted">and</span><OperandEditor label="Upper bound" operand={node.right2 ?? valueOperand(70)} baseTf={baseTf} allowValue onChange={(right2) => set({ right2 })} /></>}
-          {m.needsN && (
-            <label className="param">for
-              <input type="number" min={1} max={50} value={node.n ?? 3} aria-label="Number of bars" onChange={(e) => set({ n: Number(e.target.value) })} /> bars
-            </label>
-          )}
-        </div>
         <div className="cond-meta" hidden={chips}>
           <select className="select select-sm" style={{ width: 'auto' }} aria-label="Condition timeframe" value={node.tf}
             onChange={(e) => { const tf = e.target.value as Timeframe; set({ tf, candle: tf === baseTf ? node.candle : 'completed' }); }}>
@@ -425,6 +438,28 @@ function ConditionRow({ node, baseTf, groupId, index, siblings, messages, onChan
                   onChange={(e) => set({ offset: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} /> bars back
               </label>
             </>
+          )}
+        </div>
+        <div className="cond-main" hidden={chips}>
+          <OperandEditor label="Left operand" operand={node.left} baseTf={baseTf} allowValue={false}
+            onChange={(left) => set({ left, right: suggestRight(left, node.right, node.cmp) ?? node.right })} />
+          <select className="cmp-select" aria-label="Operator" value={node.cmp}
+            onChange={(e) => {
+              const cmp = e.target.value as ConditionNode['cmp'];
+              const meta = comparatorMeta(cmp);
+              set({
+                cmp, right: suggestRight(node.left, node.right, cmp) ?? node.right,
+                right2: meta.needsRight2 ? node.right2 ?? valueOperand(70) : undefined, n: meta.needsN ? node.n ?? 3 : undefined,
+              });
+            }}>
+            {comparators.map((c) => <option key={c.id} value={c.id}>{c.symbol.length <= 2 ? `${c.symbol}  ${c.label}` : c.label}</option>)}
+          </select>
+          {m.needsRight && <OperandEditor label="Right operand" operand={node.right} baseTf={baseTf} allowValue suggested={crossPartner(node.left)} onChange={(right) => set({ right })} />}
+          {m.needsRight2 && <><span className="muted">and</span><OperandEditor label="Upper bound" operand={node.right2 ?? valueOperand(70)} baseTf={baseTf} allowValue onChange={(right2) => set({ right2 })} /></>}
+          {m.needsN && (
+            <label className="param">for
+              <input type="number" min={1} max={50} value={node.n ?? 3} aria-label="Number of bars" onChange={(e) => set({ n: Number(e.target.value) })} /> bars
+            </label>
           )}
         </div>
       </div>

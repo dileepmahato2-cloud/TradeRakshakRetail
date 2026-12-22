@@ -94,7 +94,8 @@ const OPT_COLS: Array<{ key: OptCol; label: string }> = [
     .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px 12px}
     .lbl{display:block;font-size:12px;color:var(--text-muted);margin-bottom:3px}
     .chipx{display:inline-block;border:1px solid var(--border);border-radius:999px;padding:1px 8px;margin:2px 4px 2px 0;font-size:12px;background:var(--surface)}
-    @media (min-width:1280px){.two{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:16px;align-items:start}.right{position:sticky;top:8px}}
+    .two{display:block}
+    .right{margin-top:16px}
   `],
   template: `
     <div class="p-3 md:p-5" style="min-width:0">
