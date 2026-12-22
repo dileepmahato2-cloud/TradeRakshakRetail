@@ -149,6 +149,33 @@ if errorlevel 1 (
 set "JAR_FILE="
 for /f "delims=" %%f in ('powershell -NoProfile -Command "$j=$null; foreach($f in @(Get-ChildItem -Path '%APP_DIR%backend\target' -Filter 'traderakshak-backend-*.jar' -ErrorAction SilentlyContinue)){ if($f.Name -notlike '*.original' -and $f.Length -gt 1MB -and (-not $j -or $f.LastWriteTime -gt $j.LastWriteTime)){$j=$f} }; if($j){$j.FullName}" 2^>nul') do set "JAR_FILE=%%f"
 
+:: A jar over 1 MB is not necessarily one that can run. When Maven's repackage step fails -
+:: most often because the application was still running and held the file - it leaves the PLAIN
+:: jar behind: several megabytes, right name, no Spring Boot launcher inside. Starting that prints
+:: only "no main manifest attribute", which says nothing about what to do next.
+::
+:: A repackaged jar stores its classes under BOOT-INF/, and a zip keeps its file names as plain
+:: text, so findstr settles it in about 50 ms without unpacking anything. This was written with
+:: PowerShell first; the quoting inside a for /f swallowed the result and the check passed the very
+:: jar it exists to stop, which is why it is a single command now.
+if defined JAR_FILE (
+    findstr /m /c:"BOOT-INF/" "%JAR_FILE%" >nul 2>&1
+    if errorlevel 1 (
+        echo.
+        echo  [ERROR] The build in backend\target cannot be started.
+        echo       It is the plain jar Maven leaves behind when its repackage step fails, which
+        echo       usually means the application was still running and held the file.
+        echo.
+        echo       Stop the application and build it again:
+        echo           STOP.bat
+        echo           cd backend ^&^& mvnw.cmd package -DskipTests
+        echo.
+        rmdir /s /q "%START_LOCK%" 2>nul
+        pause
+        exit /b 1
+    )
+)
+
 if not defined JAR_FILE (
     echo  [!!] Application not built yet. Please run INSTALL.bat first.
     :: Release the start lock on the way out. A failed start used to keep it, so the very
