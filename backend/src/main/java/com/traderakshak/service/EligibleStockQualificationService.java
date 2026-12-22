@@ -741,7 +741,7 @@ public class EligibleStockQualificationService {
         out.put("rules", rules);
         out.put("eligible", all);
         out.put("message", all ? key + " meets all eight conditions on " + at.date() + "." : key + " is not in the list of " + at.date() + ": "
-            + rules.stream().filter(r -> !"PASS".equals(r.get("result"))).count() + " of 7 conditions not met.");
+            + rules.stream().filter(r -> !"PASS".equals(r.get("result"))).count() + " of " + rules.size() + " conditions not met.");
         return out;
     }
 
@@ -991,8 +991,8 @@ public class EligibleStockQualificationService {
                   + " daily_rsi14, prev_month_end_close, current_month_return_pct,"
                   + " existing_conditions_status, rsi_condition_status,"
                   + " month_return_condition_status, final_eligibility_status,"
-                  + " qualification_reason, created_at, updated_at)"
-                  + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)"
+                  + " qualification_reason, sma_50, price_vs_sma50_pct, sma50_condition_status, created_at, updated_at)"
+                  + " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)"
                   + " ON CONFLICT (COALESCE(user_id,-1), COALESCE(institution_id,-1), symbol,"
                   + "              qualification_date) DO UPDATE SET"
                   + " stock_name=EXCLUDED.stock_name, sector=EXCLUDED.sector,"
@@ -1007,6 +1007,8 @@ public class EligibleStockQualificationService {
                   + " month_return_condition_status=EXCLUDED.month_return_condition_status,"
                   + " final_eligibility_status=EXCLUDED.final_eligibility_status,"
                   + " qualification_reason=EXCLUDED.qualification_reason,"
+                  + " sma_50=EXCLUDED.sma_50, price_vs_sma50_pct=EXCLUDED.price_vs_sma50_pct,"
+                  + " sma50_condition_status=EXCLUDED.sma50_condition_status,"
                   + " updated_at=CURRENT_TIMESTAMP")
                     .setParameter(1, userId)
                     .setParameter(2, institutionId)
@@ -1026,6 +1028,9 @@ public class EligibleStockQualificationService {
                     .setParameter(16, str(m.get("month_return_condition_status")))
                     .setParameter(17, str(m.get("final_eligibility_status")))
                     .setParameter(18, str(m.get("qualification_reason")))
+                    .setParameter(19, num(m.get("sma_50")))
+                    .setParameter(20, num(m.get("price_vs_sma50_pct")))
+                    .setParameter(21, str(m.get("sma50_condition_status")))
                     .executeUpdate();
                 written++;
             } catch (Exception e) {
@@ -1052,7 +1057,7 @@ public class EligibleStockQualificationService {
               + " eligibility_return_pct, daily_rsi14, prev_month_end_close,"
               + " current_month_return_pct, existing_conditions_status, rsi_condition_status,"
               + " month_return_condition_status, final_eligibility_status, qualification_reason,"
-              + " qualification_date"
+              + " qualification_date, sma_50, price_vs_sma50_pct, sma50_condition_status"
               + " FROM eligible_stock_qualification"
               + " WHERE COALESCE(user_id,-1) = COALESCE(?,-1)"
               + "   AND COALESCE(institution_id,-1) = COALESCE(?,-1)"
@@ -1080,6 +1085,10 @@ public class EligibleStockQualificationService {
                 m.put("final_eligibility_status", r[13]);
                 m.put("qualification_reason", r[14]);
                 m.put("qualification_date", r[15]);
+                // Null on a day recorded before SMA 50 was a rule (2026-12-22): not measured then.
+                m.put("sma_50", r[16]);
+                m.put("price_vs_sma50_pct", r[17]);
+                m.put("sma50_condition_status", r[18]);
                 out.add(m);
             }
             markStockType(em, out);
