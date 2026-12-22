@@ -14,7 +14,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-/** SEBI-SECURITY-AUDIT.md B6: a company login that can move real money must use two-factor, whatever the mode. */
+/** SEBI-SECURITY-AUDIT.md B6, as changed by the owner on 18 Dec 2026: while two-factor is switched on, a money login must use it;
+ *  the Super Admin's OFF switch turns it off for everyone. */
 class TwoFactorMoneyLoginTest {
 
     private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
@@ -51,11 +52,31 @@ class TwoFactorMoneyLoginTest {
     }
 
     @Test
-    void aMoneyLoginIsBlockedEvenWhenTheModeIsOff() {
+    void offIsAMasterSwitchEvenForMoneyLogins() {
         mode("OFF");
         User admin = login(2, "ADMIN", true);
-        assertTrue(tf.required(admin));
-        assertTrue(tf.blocking(admin));
+        assertFalse(tf.required(admin));
+        assertFalse(tf.setupRequired(admin));
+        assertFalse(tf.blocking(admin));
+        assertFalse(tf.asks(2L), "nobody is asked for a code while it is off");
+    }
+
+    @Test
+    void noSettingMeansOff() {
+        assertEquals("OFF", tf.mode());
+        assertFalse(tf.blocking(login(6, "SUPER_ADMIN", true)));
+    }
+
+    @Test
+    void onlyTheSuperAdminSwitchesIt() {
+        User admin = login(7, "ADMIN", true);
+        admin.setUserType("admin");
+        assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> tf.setMode(admin, "ENFORCE"));
+        User superAdmin = login(8, "SUPER_ADMIN", true);
+        superAdmin.setUserType("super_admin");
+        assertEquals("PROMPT", tf.setMode(superAdmin, "prompt"));
+        verify(config).setValue(eq(TwoFactorService.MODE_KEY), eq("PROMPT"), eq("SECURITY"), eq("STRING"), eq(8L));
+        assertThrows(com.traderakshak.exception.TradeRakshakException.class, () -> tf.setMode(superAdmin, "MAYBE"));
     }
 
     @Test

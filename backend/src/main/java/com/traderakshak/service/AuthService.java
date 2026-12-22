@@ -162,7 +162,7 @@ public class AuthService {
         if (!props.isSeedDemoUsers() && DataInitializer.isPublished(req.getPassword())) user.setMustChangePassword(true);
 
         // Two-factor on: the password alone opens nothing; the second step finishes the sign-in.
-        if (twoFactor.enabled(user.getId())) {
+        if (twoFactor.asks(user.getId())) {
             user.setFailedLoginCount(0); user.setLockoutUntil(null);
             userRepo.save(user);
             return AuthResponse.builder().mfaRequired(true).mfaTicket(twoFactor.openChallenge(user, typed, type, ip, device))

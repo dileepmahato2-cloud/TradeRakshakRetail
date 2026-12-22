@@ -37,6 +37,13 @@ public class SecurityAccessController {
         return ResponseEntity.ok(ApiResponse.ok(out));
     }
 
+    /** Super Admin only: switch two-factor for the company. OFF = nobody is asked; PROMPT asks; ENFORCE requires. */
+    @PutMapping("/security/two-factor/mode")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> mode(@RequestBody Map<String, String> body, @AuthenticationPrincipal User me) {
+        String m = twoFactor.setMode(me, body.get("mode"));
+        return ResponseEntity.ok(ApiResponse.ok("Two-factor is now: " + switch (m) { case "OFF" -> "Off"; case "PROMPT" -> "Ask"; default -> "Required"; } + ".", Map.of("mode", m)));
+    }
+
     @PostMapping("/security/two-factor/setup")
     public ResponseEntity<ApiResponse<Map<String, Object>>> setup(@AuthenticationPrincipal User me) {
         return ResponseEntity.ok(ApiResponse.ok(twoFactor.begin(me)));

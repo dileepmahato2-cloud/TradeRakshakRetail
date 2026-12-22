@@ -24,7 +24,9 @@ import java.util.*;
  * The secret is shown once, during set-up, to its own owner; no API returns it afterwards.
  *
  * <p>{@code security.mfa.admin_mode}: OFF, PROMPT (admins and employees are asked to set it up at each sign-in) or
- * ENFORCE (until they do, nothing but the set-up screen answers). A login with two-factor on is always asked.
+ * ENFORCE (until they do, nothing but the set-up screen answers). OFF is the master switch (owner, 18 Dec 2026):
+ * nobody is asked for a code, required or blocked, and set-ups are kept for when it is switched on again. Only the
+ * Super Admin changes it ({@link #setMode}). While it is on, a login with two-factor on is always asked.
  */
 @Slf4j
 @Service
@@ -62,16 +64,35 @@ public class TwoFactorService {
     // ── Questions ────────────────────────────────────────────────────────────
 
     public String mode() {
-        String m = config.getString(MODE_KEY, "PROMPT");
-        m = m == null ? "PROMPT" : m.trim().toUpperCase(Locale.ROOT);
-        return Set.of("OFF", "PROMPT", "ENFORCE").contains(m) ? m : "PROMPT";
+        String m = config.getString(MODE_KEY, "OFF");
+        m = m == null ? "OFF" : m.trim().toUpperCase(Locale.ROOT);
+        return MODES.contains(m) ? m : "OFF";
     }
+
+    public static final List<String> MODES = List.of("OFF", "PROMPT", "ENFORCE");
+
+    /** Two-factor is switched on for the company (PROMPT or ENFORCE). */
+    public boolean on() { return !"OFF".equals(mode()); }
+
+    /** The Super Admin switches two-factor for the company. Audited. */
+    public String setMode(User actor, String wanted) {
+        if (actor == null || !actor.isSuperAdmin()) throw new org.springframework.security.access.AccessDeniedException("Super Admin only.");
+        String m = wanted == null ? "" : wanted.trim().toUpperCase(Locale.ROOT);
+        if (!MODES.contains(m)) throw new TradeRakshakException("MFA-005", "Choose OFF, PROMPT or ENFORCE.");
+        String before = mode();
+        config.setValue(MODE_KEY, m, "SECURITY", "STRING", actor.getId());
+        audit.user(actor, "MFA_MODE_CHANGED", actor, Map.of("from", before, "to", m));
+        return m;
+    }
+
+    /** Sign-in asks this login for a code: two-factor is switched on and this login has set it up. */
+    public boolean asks(Long userId) { return on() && enabled(userId); }
 
     public static boolean isAdminRole(User u) { return u != null && ADMIN_ROLES.contains(PermissionService.roleOf(u)); }
 
     /**
      * A company login that can move real money: Real orders or Broker connection (SEBI-SECURITY-AUDIT.md B6).
-     * Such a login must use two-factor whatever the mode says; nobody can switch that off on the settings screen.
+     * While two-factor is switched on, such a login must use it even in PROMPT mode. The Super Admin's OFF switch turns it off too.
      */
     public boolean moneyLogin(User u) {
         if (!isAdminRole(u)) return false;
@@ -79,8 +100,8 @@ public class TwoFactorService {
         return p != null && (p.can(u, "real_trading.create") || p.can(u, "broker.edit"));
     }
 
-    /** Two-factor is required for this login: an admin or employee while the mode is not OFF, or a money login always. */
-    public boolean required(User u) { return isAdminRole(u) && (!"OFF".equals(mode()) || moneyLogin(u)); }
+    /** Two-factor is required for this login: an admin or employee while two-factor is switched on. */
+    public boolean required(User u) { return isAdminRole(u) && on(); }
 
     public boolean enabled(Long userId) {
         if (userId == null) return false;

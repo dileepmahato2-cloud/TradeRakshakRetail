@@ -147,6 +147,9 @@ Severity: **Blocker** = fix before launch. **High** = fix before paying users. *
   - later, consider httpOnly cookies for the refresh token.
 
 **B6. High: two-factor is optional.** ✅ **Fixed:** a company login that can place real orders or connect a broker must set up two-factor before any other screen opens, whatever the mode setting; it cannot be switched off for them. Recovery steps are in DEPLOY.md §8.
+  ⚠ **Reopened by the owner, 18 Dec 2026:** two-factor is now OFF for every login by default (V125), money logins
+  included. The Super Admin switches it on (Settings › Two-factor); while it is on, the rule above applies again.
+  Until it is switched on, a stolen password alone opens a login that can place real orders.
 - **Fix:** make it mandatory for the Super Admin, Admins and every login holding Real orders or Broker connection.
 
 **B7. Medium: no rate limit on sign-in or the API at the edge.** ✅ **Fixed in `deploy/nginx-traderakshak.conf`** (applies once nginx is in front, B1/B2).

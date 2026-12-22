@@ -28,11 +28,27 @@ import { AuthService } from '../../core/services/auth.service';
   @if (message()) { <p class="mk mk-up mt-3" role="status" style="white-space:normal">{{ message() }}</p> }
 
   @if (s(); as v) {
+    @if (isSuper) {
+      <section class="tcard mt-4" style="max-width:640px" aria-labelledby="mfa-company">
+        <div class="tcard-head"><span class="tcard-title" id="mfa-company">Two-factor for everyone (Super Admin)</span>
+          <span class="mk" [ngClass]="v.mode === 'OFF' ? 'mk-off' : 'mk-up'">{{ v.mode === 'OFF' ? 'Off' : (v.mode === 'ENFORCE' ? 'Required' : 'Ask') }}</span></div>
+        <div class="tcard-body text-sm space-y-2">
+          <label class="field" for="mfa-mode">When people sign in</label>
+          <select id="mfa-mode" class="select" [(ngModel)]="mode" [disabled]="busy()">
+            <option value="OFF">Off: nobody is asked for a code</option>
+            <option value="PROMPT">Ask: admins and employees are asked to set it up (required for logins with real orders or broker)</option>
+            <option value="ENFORCE">Required: admins and employees must set it up before any other screen</option>
+          </select>
+          <div><button class="btn-primary text-sm" (click)="saveMode()" [disabled]="busy() || mode === v.mode">Save</button></div>
+          <p class="text-slate-400">Logins that already set it up keep it: they are asked for a code again as soon as this is not Off. Every change is in the audit log.</p>
+        </div>
+      </section>
+    }
     @if (v.required && !v.enabled) {
       <div class="tcard mt-4" style="border-color:var(--mk-warn-line);background:var(--mk-warn-soft)"><div class="tcard-body text-sm">
         <b>◆ Required for your login.</b> Admin and employee logins must use two-factor.
         {{ v.mode === 'ENFORCE' || v.blocking ? 'Other screens stay closed until it is set up.' : 'You will be asked at every sign-in until it is set up.' }}
-        @if (v.money) { Logins that can place real orders or connect a broker always need it. }
+        @if (v.money) { While two-factor is on, logins that can place real orders or connect a broker always need it. }
       </div></div>
     }
 
@@ -119,6 +135,9 @@ export class TwoFactorComponent implements OnInit {
   readonly message = signal('');
   readonly busy = signal(false);
   code = ''; code2 = ''; code3 = ''; password = '';
+  /** The company-wide switch, shown to the Super Admin only (the server refuses anyone else). */
+  mode = 'OFF';
+  get isSuper(): boolean { return this.auth.isSuperAdmin(); }
 
   constructor(private api: ApiService, private auth: AuthService) {}
 
@@ -126,7 +145,7 @@ export class TwoFactorComponent implements OnInit {
 
   load(): void {
     this.api.get<any>('/security/two-factor').subscribe({
-      next: r => this.s.set(r.data),
+      next: r => { this.s.set(r.data); this.mode = r.data?.mode || 'OFF'; },
       error: e => this.error.set(e.error?.message || 'Could not load two-factor status.'),
     });
   }
@@ -135,6 +154,14 @@ export class TwoFactorComponent implements OnInit {
     this.busy.set(true); this.error.set(''); this.message.set('');
     this.api.post<any>(path, body).subscribe({
       next: r => { this.busy.set(false); done(r.data, r.message); },
+      error: e => { this.busy.set(false); this.error.set(e.error?.message || 'That did not work. Try again.'); },
+    });
+  }
+
+  saveMode(): void {
+    this.busy.set(true); this.error.set(''); this.message.set('');
+    this.api.put<any>('/security/two-factor/mode', { mode: this.mode }).subscribe({
+      next: r => { this.busy.set(false); this.message.set(r.message || 'Saved.'); this.load(); },
       error: e => { this.busy.set(false); this.error.set(e.error?.message || 'That did not work. Try again.'); },
     });
   }
