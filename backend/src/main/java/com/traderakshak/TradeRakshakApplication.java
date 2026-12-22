@@ -37,6 +37,12 @@ public class TradeRakshakApplication {
         log.info("  Health     : http://localhost:{}/api/actuator/health", port);
         if (docs) log.info("  Swagger UI : http://localhost:{}/api/swagger-ui.html", port);
         else log.info("  API docs   : off (set API_DOCS=true to turn them on)");
+        long heapMb = Runtime.getRuntime().maxMemory() / (1024 * 1024);
+        log.info("  Memory     : {} MB heap{}", heapMb, System.getenv("SERVER_MAX_CONNECTIONS") != null ? " (sized by start-server.sh)" : "");
+        // A bare `java -jar traderakshak.jar` on the 2 GB server gets ~512 MB and none of the sizing in
+        // start-server.sh (connections, pool, threads); the daily-bars load ran out of memory that way.
+        if (System.getProperty("os.name", "").toLowerCase().contains("linux") && System.getenv("SERVER_MAX_CONNECTIONS") == null)
+            log.warn("  [!!] Started without start-server.sh ({} MB heap, default limits). Restart with: bash restart-server.sh", heapMb);
         log.info("=================================================================");
     }
 

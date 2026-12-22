@@ -40,14 +40,16 @@ fi
 #  database needs its own memory, a remote one leaves more for the JVM.
 #
 #  Every value can still be pinned in .env (JAVA_HEAP_OPTS, DB_POOL_MAX,
-#  DB_POOL_MIN, SERVER_THREADS_MAX, SERVER_THREADS_MIN); a pinned value wins.
+#  DB_POOL_MIN, SERVER_THREADS_MAX, SERVER_THREADS_MIN, SERVER_MAX_CONNECTIONS); a pinned value wins.
 #
-#  RAM tier         heap    GC      DB pool  web threads
-#  < 1.5 GB         384m    Serial   4/1      15     (below the supported minimum)
-#  ~2 GB            768m    Serial   6/2      25     (the budget reasoned about above)
-#  ~4 GB           1536m    G1*     10/2      40
-#  ~8 GB             3g     G1      15/3      60
-#  larger      35% of RAM   G1      20/5     100     (heap capped at 8g)
+#  RAM tier         heap    GC      DB pool  web threads  open connections
+#  < 1.5 GB         384m    Serial   4/1      15            1000  (below the supported minimum)
+#  ~2 GB            768m    Serial   6/2      25            3000  (the budget reasoned about above)
+#  ~4 GB           1536m    G1*     10/2      40            8000
+#  ~8 GB             3g     G1      15/3      60           12000
+#  larger      35% of RAM   G1      20/5     100           20000  (heap capped at 8g)
+#  Open connections: every signed-in browser holds one for live updates, waiting without a thread.
+#  The old fixed 200 refused EVERY request once ~200 people were signed in (measured 2026-12-18).
 #  * Serial on a single CPU, where G1's background threads only compete.
 #  With PostgreSQL on another host the heap may take up to 55% of RAM.
 #  The DB pool is also capped at 4 connections per CPU.
@@ -76,13 +78,13 @@ case "${DATABASE_URL:-}" in
   *) DB_LOCAL=0 ;;
 esac
 
-if   [ "$RAM_MB" -lt 1536 ];  then HEAP_MB=384;  GC=serial; POOL=4;  POOL_MIN=1; THREADS=15;  META=160
-elif [ "$RAM_MB" -lt 3072 ];  then HEAP_MB=768;  GC=serial; POOL=6;  POOL_MIN=2; THREADS=25;  META=192
-elif [ "$RAM_MB" -lt 6144 ];  then HEAP_MB=1536; GC=g1;     POOL=10; POOL_MIN=2; THREADS=40;  META=256
-elif [ "$RAM_MB" -lt 12288 ]; then HEAP_MB=3072; GC=g1;     POOL=15; POOL_MIN=3; THREADS=60;  META=256
+if   [ "$RAM_MB" -lt 1536 ];  then HEAP_MB=384;  GC=serial; POOL=4;  POOL_MIN=1; THREADS=15;  META=160; MAXCONN=1000
+elif [ "$RAM_MB" -lt 3072 ];  then HEAP_MB=768;  GC=serial; POOL=6;  POOL_MIN=2; THREADS=25;  META=192; MAXCONN=3000
+elif [ "$RAM_MB" -lt 6144 ];  then HEAP_MB=1536; GC=g1;     POOL=10; POOL_MIN=2; THREADS=40;  META=256; MAXCONN=8000
+elif [ "$RAM_MB" -lt 12288 ]; then HEAP_MB=3072; GC=g1;     POOL=15; POOL_MIN=3; THREADS=60;  META=256; MAXCONN=12000
 else
   HEAP_MB=$(( RAM_MB * 35 / 100 )); [ "$HEAP_MB" -gt 8192 ] && HEAP_MB=8192
-  GC=g1; POOL=20; POOL_MIN=5; THREADS=100; META=320
+  GC=g1; POOL=20; POOL_MIN=5; THREADS=100; META=320; MAXCONN=20000
 fi
 if [ "$DB_LOCAL" = "0" ] && [ "$RAM_MB" -ge 3072 ]; then
   REMOTE_HEAP=$(( RAM_MB * 55 / 100 )); [ "$REMOTE_HEAP" -gt 8192 ] && REMOTE_HEAP=8192
@@ -118,6 +120,10 @@ export DB_POOL_MAX="${DB_POOL_MAX:-$POOL}"
 export DB_POOL_MIN="${DB_POOL_MIN:-$POOL_MIN}"
 export SERVER_THREADS_MAX="${SERVER_THREADS_MAX:-$THREADS}"
 export SERVER_THREADS_MIN="${SERVER_THREADS_MIN:-5}"
+export SERVER_MAX_CONNECTIONS="${SERVER_MAX_CONNECTIONS:-$MAXCONN}"
+export SERVER_ACCEPT_COUNT="${SERVER_ACCEPT_COUNT:-200}"
+# Each open connection is a file descriptor: raise this shell's soft limit as far as the hard limit allows.
+ulimit -n "$(ulimit -Hn)" 2>/dev/null || true
 
 mkdir -p logs
 # Market-data backups (Market Data Hub) are written under BACKUP_DIR; say so now rather than at the first backup.
@@ -207,7 +213,7 @@ echo "  Starting TradeRakshak"
 echo "    jar       : $JAR"
 echo "    server    : ${RAM_MB} MB RAM, ${CPUS} CPU(s), PostgreSQL $( [ "$DB_LOCAL" = "1" ] && echo "on this server" || echo "on another host" )"
 echo "    heap      : $JAVA_HEAP_OPTS  ($HEAP_SOURCE)"
-echo "    db pool   : max=$DB_POOL_MAX min=$DB_POOL_MIN    web threads: max=$SERVER_THREADS_MAX"
+echo "    db pool   : max=$DB_POOL_MAX min=$DB_POOL_MIN    web threads: max=$SERVER_THREADS_MAX    open connections: max=$SERVER_MAX_CONNECTIONS"
 if [ "$RAM_MB" -lt 1536 ]; then
   echo "    [!] Under 1.5 GB of RAM: below what this application is sized for. Expect slow"
   echo "        full-market scans and backfills; 2 GB is the practical minimum."

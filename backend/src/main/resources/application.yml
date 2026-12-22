@@ -95,8 +95,11 @@ server:
       # default was pure reservation. Raise SERVER_THREADS_MAX if you front a real user load.
       max: ${SERVER_THREADS_MAX:25}
       min-spare: ${SERVER_THREADS_MIN:5}
-    accept-count: ${SERVER_ACCEPT_COUNT:50}
-    max-connections: ${SERVER_MAX_CONNECTIONS:200}
+    accept-count: ${SERVER_ACCEPT_COUNT:200}
+    # Every signed-in browser keeps one connection open for live updates (it waits without a thread).
+    # 200 refused every request once ~200 people were signed in (measured 2026-12-18); start-server.sh
+    # sizes this per server (3000 on a 2 GB box, 8000 on 4 GB, 12000 on 8 GB).
+    max-connections: ${SERVER_MAX_CONNECTIONS:10000}
   # gzip for the Angular bundle and the JSON API: the initial bundle is ~4x smaller on the wire.
   # This was ${SSL_ENABLED:false} - a variable nothing sets - so it was off on every install.
   # Set SERVER_COMPRESSION=false if a proxy in front (nginx/ALB) already compresses.

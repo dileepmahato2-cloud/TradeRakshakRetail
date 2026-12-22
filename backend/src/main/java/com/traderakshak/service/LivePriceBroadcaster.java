@@ -9,7 +9,6 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 
 @Service
@@ -18,7 +17,10 @@ import java.util.concurrent.atomic.AtomicLong;
 public class LivePriceBroadcaster {
 
     private final ObjectMapper mapper;
-    private final List<SseEmitter> emitters = new CopyOnWriteArrayList<>();
+    /** A concurrent set: joining or leaving costs the same with 10,000 viewers as with 10 (a copy-on-write list copied itself each time). */
+    private final java.util.Set<SseEmitter> emitters = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** The latest changed quote of each instrument since the last flush, sent once a second as one "quotes" event. */
+    private final java.util.Map<Object, Map<String, Object>> pendingQuotes = new java.util.concurrent.ConcurrentHashMap<>();
     private final AtomicLong uiUpdates = new AtomicLong();
 
     /**
@@ -56,8 +58,28 @@ public class LivePriceBroadcaster {
         return emitter;
     }
 
+    /**
+     * Prices are batched: every changed tick used to be written to every browser at once, one write per
+     * tick per viewer from the single delivery thread, so with many viewers in market hours the queue
+     * overflowed and prices were dropped. Now each instrument's latest quote waits here (a newer tick
+     * replaces an older one) and {@link #flushQuotes} sends them all as one event a second.
+     */
     public void sendQuote(Map<String, Object> quote) {
-        broadcast("quote", quote);
+        if (quote == null) return;
+        Object id = quote.get("securityId") != null ? quote.get("securityId") : quote.get("symbol");
+        Object key = id + "|" + quote.get("exchangeSegment");
+        pendingQuotes.put(key, quote);
+    }
+
+    @org.springframework.scheduling.annotation.Scheduled(fixedDelay = 1000, initialDelay = 1000)
+    public void flushQuotes() {
+        if (pendingQuotes.isEmpty()) return;
+        List<Map<String, Object>> batch = new java.util.ArrayList<>(pendingQuotes.size());
+        for (Object k : List.copyOf(pendingQuotes.keySet())) {
+            Map<String, Object> q = pendingQuotes.remove(k);
+            if (q != null) batch.add(q);
+        }
+        if (!batch.isEmpty()) broadcast("quotes", batch);
     }
 
     public void sendStatus(Map<String, Object> status) {

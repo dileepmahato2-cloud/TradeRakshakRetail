@@ -35,8 +35,18 @@ public class SessionService {
     /** Session number to when it was last used, until the next {@link #saveLastActive}. */
     private final Map<Long, Long> used = new ConcurrentHashMap<>();
 
-    /** The attempt is kept even when the sign-in around it is rolled back. */
+    /**
+     * Inside a sign-in's transaction the row is written in that transaction; outside one, in its own.
+     *
+     * <p>It used to be REQUIRES_NEW always, which takes a SECOND pool connection while the sign-in still
+     * holds its first. With a pool of 6 (the 2 GB server's size), 6 sign-ins at the same moment held
+     * all 6 connections and each waited for a seventh: every request to the server hung for the full
+     * 30-second pool timeout (measured 2026-12-18, 6 concurrent logins on a server-sized copy), and six
+     * wrong passwords sent at once could do the same on purpose. The sign-in transactions are
+     * noRollbackFor TradeRakshakException, so a refused attempt is still kept when the sign-in fails.
+     */
     private <T> T alone(java.util.function.Supplier<T> work) {
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()) return work.get();
         TransactionTemplate tx = new TransactionTemplate(tm);
         tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         return tx.execute(s -> work.get());

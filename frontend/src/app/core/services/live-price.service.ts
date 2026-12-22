@@ -54,6 +54,13 @@ export class LivePriceService {
     this.source.addEventListener('quote', (event: MessageEvent) => {
       this.zone.run(() => this.quote$.next(this.parse(event.data)));
     });
+    // Prices arrive as one batch a second (the latest price of each stock that changed), so a server
+    // with thousands of viewers writes once a second per browser instead of once per tick.
+    this.source.addEventListener('quotes', (event: MessageEvent) => {
+      const list = this.parse(event.data);
+      if (!Array.isArray(list)) return;
+      this.zone.run(() => { for (const q of list) this.quote$.next(q); });
+    });
     this.source.addEventListener('status', (event: MessageEvent) => {
       this.zone.run(() => this.status$.next(this.parse(event.data)));
     });

@@ -27,7 +27,7 @@ mkdir -p "$OUT/deploy"
 
 cp "$JAR" "$OUT/traderakshak.jar"
 ( cd "$OUT" && sha256sum traderakshak.jar > traderakshak.jar.sha256 )
-cp start-server.sh stop.sh PREDEPLOY-BACKUP.sh DATABASE-RECOVERY.md REVAMP-CHANGES.md "$OUT/"
+cp start-server.sh stop.sh restart-server.sh PREDEPLOY-BACKUP.sh DATABASE-RECOVERY.md REVAMP-CHANGES.md "$OUT/"
 cp .env.example "$OUT/env.example"
 cp deploy/DEPLOY.md deploy/nginx-traderakshak.conf deploy/traderakshak.env.example deploy/traderakshak.service "$OUT/deploy/"
 # Shell scripts must keep LF line endings on Linux, whatever git did on Windows.
@@ -43,6 +43,7 @@ traderakshak.jar         the whole application (back end + Angular app + migrati
 traderakshak.jar.sha256  checksum: sha256sum -c traderakshak.jar.sha256
 start-server.sh          Linux launcher: sizes heap/pool to the server, checks prod settings
 stop.sh                  graceful stop (saves the open candle)
+restart-server.sh        one-step restart the right way (keeps settings; backup; memory check)
 PREDEPLOY-BACKUP.sh      database backup before migrations (run by the service before start)
 deploy/DEPLOY.md         step-by-step install and upgrade  <-- start here
 deploy/traderakshak.env.example   production settings template (/etc/traderakshak.env)

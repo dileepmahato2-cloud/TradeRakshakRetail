@@ -19,6 +19,8 @@ TimeoutStartSec=900
 TimeoutStopSec=90
 Restart=on-failure
 RestartSec=15
+# Every signed-in browser holds an open connection (a file descriptor); 1024 would cap the site near 1000 people.
+LimitNOFILE=65536
 
 [Install]
 WantedBy=multi-user.target
