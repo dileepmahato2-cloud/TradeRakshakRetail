@@ -40,7 +40,9 @@ describe('Market cap helpers', () => {
   });
 
   it('shows the server\'s own refusal', () => {
-    expect(errorText({ error: { code: 'E401', message: 'MCX COMMODITY cannot be switched on' } }, 'x')).toBe('E401: MCX COMMODITY cannot be switched on');
+    // Both shapes the server really sends (seen on the local server, 22 Dec 2026).
+    expect(errorText({ error: { error: 'E401', message: 'MCX COMMODITY cannot be switched on' } }, 'x')).toBe('E401: MCX COMMODITY cannot be switched on');
+    expect(errorText({ error: { success: false, errorCode: 'E402', message: 'NSE_CASH is switched off.' } }, 'x')).toBe('E402: NSE_CASH is switched off.');
     expect(errorText({ status: 0 }, 'x')).toContain('did not answer');
   });
 });
@@ -90,7 +92,7 @@ describe('MarketCapSectionComponent', () => {
 
   it('shows an error state with the server\'s message and a way to try again', () => {
     http.expectOne(r => r.url.endsWith('/market-cap'))
-      .flush({ success: false, code: 'E402', message: 'NSE_CASH is switched off.' }, { status: 400, statusText: 'Bad Request' });
+      .flush({ success: false, errorCode: 'E402', message: 'NSE_CASH is switched off.' }, { status: 400, statusText: 'Bad Request' });
     fixture.detectChanges();
     const text: string = fixture.nativeElement.textContent;
     expect(text).toContain('Could not load market caps.');

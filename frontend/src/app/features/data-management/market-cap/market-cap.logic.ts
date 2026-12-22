@@ -55,8 +55,11 @@ export function defaultSegment(list: McapSegment[]): string | null {
 
 /** The server's own message for a refused request; a network failure says so plainly. */
 export function errorText(e: any, fallback: string): string {
-  const m = e?.error?.message || e?.error?.error || (typeof e?.error === 'string' ? e.error : '');
-  if (m) return (e?.error?.code ? e.error.code + ': ' : '') + m;
+  // The server answers refusals in two shapes: { errorCode, message } and { error: 'E401', message }.
+  const body = e?.error;
+  const m = body?.message || (typeof body === 'string' ? body : '');
+  const code = body?.errorCode || body?.code || (typeof body?.error === 'string' && /^[A-Z]+-?\d+$/.test(body.error) ? body.error : '');
+  if (m) return (code ? code + ': ' : '') + m;
   if (e?.status === 0) return 'The server did not answer. Check the connection and try again.';
   return fallback;
 }
