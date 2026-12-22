@@ -115,8 +115,14 @@ export const routes: Routes = [
       // ── Stock Upload & Performance Tracker
       // Stock Upload & Performance (2026-12-22): three pages, one route, so switching keeps the same
       // component and its data. /stock-tracker alone (old links, bookmarks) opens Upload Stock.
-      { path: 'stock-tracker', pathMatch: 'full', redirectTo: 'stock-tracker/upload' },
-      { path: 'stock-tracker/:view', data: { perm: 'stock_upload.view' }, loadComponent: () => import('./features/stock-tracker/stock-tracker.component').then(m => m.StockTrackerComponent) },
+      // Prompt 4: the pages moved to /stock-upload/*; the old addresses redirect so bookmarks still open.
+      { path: 'stock-upload', pathMatch: 'full', redirectTo: 'stock-upload/upload' },
+      { path: 'stock-upload/eligible/picks', data: { perm: 'stock_picks.view' }, loadComponent: () => import('./features/stock-picks/stock-picks.component').then(m => m.StockPicksComponent) },
+      { path: 'stock-upload/picks', pathMatch: 'full', redirectTo: 'stock-upload/eligible/picks' },
+      { path: 'stock-upload/market-data', pathMatch: 'full', redirectTo: 'data-warehouse/market-data' },
+      { path: 'stock-upload/:view', data: { perm: 'stock_upload.view' }, loadComponent: () => import('./features/stock-tracker/stock-tracker.component').then(m => m.StockTrackerComponent) },
+      { path: 'stock-tracker', pathMatch: 'full', redirectTo: 'stock-upload/upload' },
+      { path: 'stock-tracker/:view', redirectTo: 'stock-upload/:view' },
 
       // ── Stock Tracker Dashboard (separate from upload)
       { path: 'tracker-dashboard', data: { perm: 'stock_upload.view' }, loadComponent: () => import('./features/tracker-dashboard/tracker-dashboard.component').then(m => m.TrackerDashboardComponent) },
@@ -128,8 +134,14 @@ export const routes: Routes = [
       { path: 'futures-options/short-selling-backtest', data: { perm: 'fno_signals.view' }, loadComponent: () => import('./features/futures-options/fno-short-backtest.component').then(m => m.FnoShortBacktestComponent) },
 
       // ── Market Breadth Dashboard
-      { path: 'market-breadth', data: { perm: 'tracker.view' }, loadComponent: () => import('./features/market-intel/market-intel.component').then(m => m.MarketIntelComponent) },
-      { path: 'market-breadth/classic', data: { perm: 'tracker.view' }, loadComponent: () => import('./features/market-breadth/market-breadth.component').then(m => m.MarketBreadthComponent) },
+      // Prompt 4: the Market Health page is now a section of Home; Sector Strength is its own page.
+      { path: 'market-breadth', pathMatch: 'full', redirectTo: 'home' },
+      { path: 'market-breadth/classic', pathMatch: 'full', redirectTo: 'home' },
+      { path: 'market-health', pathMatch: 'full', redirectTo: 'home' },
+      { path: 'market-health/intelligence', pathMatch: 'full', redirectTo: 'home' },
+      { path: 'market-health/sectors', pathMatch: 'full', redirectTo: 'sector-strength' },
+      { path: 'sector-strength', data: { perm: 'tracker.view' }, loadComponent: () => import('./features/sector-strength/sector-strength.component').then(m => m.SectorStrengthComponent) },
+      { path: 'data-warehouse/market-data', data: { perm: 'data_warehouse.edit' }, loadComponent: () => import('./features/market-data/market-data.component').then(m => m.MarketDataComponent) },
 
       // ── Stock Ranking Engine ────────────────────────────────────────────────
       { path: 'stock-ranking',         data: { perm: 'tracker.view' }, loadComponent: () => import('./features/stock-ranking/stock-ranking.component').then(m => m.StockRankingComponent) },

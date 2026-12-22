@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, signal } from '@angular/core';
+import { Component, Input, OnInit, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { HttpClient, HttpParams } from '@angular/common/http';
@@ -74,10 +74,14 @@ const PHASE: Record<string, string> = {
     svg text{font-family:inherit}
   `],
   template: `
-<div class="p-4 sm:p-6">
+<div [ngClass]="embedded ? '' : 'p-4 sm:p-6'">
   <div class="flex flex-wrap items-start gap-3 mb-3">
     <div class="flex-1 min-w-[240px]">
-      <h1 class="text-xl font-bold">Market Intelligence</h1>
+      @if (embedded) {
+        <h3 class="text-base font-bold">Market breadth</h3>
+      } @else {
+        <h1 class="text-xl font-bold">Market Intelligence</h1>
+      }
       <p class="text-sm muted mt-1">Nifty 500 breadth: what the market condition is and why. For education only, not a recommendation to buy or sell.</p>
     </div>
     <div class="chip-row">
@@ -91,20 +95,21 @@ const PHASE: Record<string, string> = {
         @if (age(); as a) { <span class="text-xs muted">· computed {{ a }}</span> }
       }
       <button class="btn-secondary text-xs" (click)="load()" [disabled]="loading()">{{ loading() ? 'Loading…' : 'Reload' }}</button>
-      <a routerLink="/market-breadth/classic" class="text-xs underline muted">Classic view</a>
     </div>
   </div>
 
+  @if (!embedded) {
   <div class="tabs" role="tablist" aria-label="Market Intelligence sections">
     @for (t of tabs; track t.key) {
       <button class="tab" role="tab" [attr.aria-selected]="tab() === t.key" (click)="tab.set(t.key)">{{ t.label }}</button>
     }
   </div>
+  }
 
   @if (error()) { <p class="mk mk-down" role="alert" style="white-space:normal">{{ error() }}</p> }
 
   @if (d(); as v) {
-    @if (!v.available && tab() !== 'download' && tab() !== 'sectors') {
+    @if (!v.available && (embedded || (tab() !== 'download' && tab() !== 'sectors'))) {
       <section class="tcard mb-4"><div class="tcard-body">
         <span class="nodata">No data</span>
         <p class="text-sm muted mt-2">{{ v.message }}</p>
@@ -112,8 +117,9 @@ const PHASE: Record<string, string> = {
     }
 
     <!-- ═════════ OVERVIEW ═════════ -->
-    @if (tab() === 'overview' && o(); as ov) {
+    @if (show('overview') && o(); as ov) {
       <div class="grid">
+        @if (!embedded) {
         <div class="banner" [ngClass]="ov.tone" role="status">
           <span class="ic" aria-hidden="true">{{ icon(ov.tone) }}</span>
           <div class="flex-1">
@@ -128,6 +134,7 @@ const PHASE: Record<string, string> = {
             }
           </div>
         </div>
+        }
 
         @if (ov.conflicts?.length) {
           <div class="conflict" role="note">
@@ -139,6 +146,7 @@ const PHASE: Record<string, string> = {
         }
 
         <div class="grid g2">
+          @if (!embedded) {
           <section class="tcard">
             <div class="tcard-head"><span class="tcard-title">Health score</span>
               @if (ov.score_change != null) { <span class="text-xs num" [ngClass]="chg(ov.score_change)">{{ abs(ov.score_change) }} since {{ ov.previous_date }}</span> }
@@ -160,6 +168,7 @@ const PHASE: Record<string, string> = {
               }
             </div>
           </section>
+          }
 
           <section class="tcard">
             <div class="tcard-head"><span class="tcard-title">Moving-average ladder</span><span class="text-xs muted">% of stocks above</span></div>
@@ -176,7 +185,7 @@ const PHASE: Record<string, string> = {
         </div>
 
         <div class="kpi-grid kpis">
-          @for (k of kpis(); track k.key) {
+          @for (k of shownKpis(); track k.key) {
             <div class="kpi" [ngClass]="'kpi-' + k.tone">
               <button type="button" (click)="toggleRule(k.key)" [attr.aria-expanded]="rule() === k.key">
                 <div class="kpi-label">{{ k.label }}</div>
@@ -194,6 +203,7 @@ const PHASE: Record<string, string> = {
           }
         </div>
 
+        @if (!embedded) {
         <div class="grid g2">
           <section class="tcard">
             <div class="tcard-head"><span class="tcard-title">Score breakdown</span><span class="text-xs muted">points earned of each part</span></div>
@@ -225,11 +235,12 @@ const PHASE: Record<string, string> = {
             </div>
           </section>
         </div>
+        }
       </div>
     }
 
     <!-- ═════════ BREADTH ═════════ -->
-    @if (tab() === 'breadth' && o(); as ov) {
+    @if (show('breadth') && o(); as ov) {
       <div class="grid g2">
         <section class="tcard">
           <div class="tcard-head"><span class="tcard-title">Advance / decline</span>
@@ -301,7 +312,7 @@ const PHASE: Record<string, string> = {
     }
 
     <!-- ═════════ SECTORS ═════════ -->
-    @if (tab() === 'sectors') {
+    @if (show('sectors')) {
       @if (sec(); as s) {
         @if (s.history_building) {
           <div class="conflict mb-3" role="note"><b>◔ History building</b> — {{ s.history_days }} of {{ s.history_needed }} sessions stored. The 1, 3 and 6-month rotation appears once {{ s.history_needed }} sessions are kept (one snapshot is written after each close).</div>
@@ -346,8 +357,19 @@ const PHASE: Record<string, string> = {
       }
     }
 
+    @if (embedded) {
+      <!-- On Home these four stay folded at the bottom of the section; one opens at a time. -->
+      <div class="chip-row mt-4 mb-3" role="group" aria-label="More market breadth">
+        <span class="text-xs muted">More:</span>
+        @for (t of moreTabs; track t.key) {
+          <button type="button" class="btn-secondary text-xs" [attr.aria-expanded]="more() === t.key" (click)="more.set(more() === t.key ? null : t.key)">
+            {{ more() === t.key ? '▾' : '▸' }} {{ t.label }}</button>
+        }
+      </div>
+    }
+
     <!-- ═════════ HISTORY ═════════ -->
-    @if (tab() === 'history') {
+    @if (show('history')) {
       @if (v.history?.length) {
         <section class="tcard mb-4">
           <div class="tcard-head"><span class="tcard-title">Score and condition over time</span>
@@ -383,7 +405,7 @@ const PHASE: Record<string, string> = {
     }
 
     <!-- ═════════ ALERTS ═════════ -->
-    @if (tab() === 'alerts') {
+    @if (show('alerts')) {
       <section class="tcard"><div class="tcard-body">
         @for (a of v.alerts; track $index) {
           <div class="alert">
@@ -395,7 +417,7 @@ const PHASE: Record<string, string> = {
     }
 
     <!-- ═════════ COVERAGE ═════════ -->
-    @if (tab() === 'coverage') {
+    @if (show('coverage')) {
       @if (v.coverage; as c) {
         <div class="kpi-grid mb-4">
           <div class="kpi"><div class="kpi-label">Universe</div><div class="kpi-value text-base">{{ c.universe || '–' }}</div></div>
@@ -426,7 +448,7 @@ const PHASE: Record<string, string> = {
     }
 
     <!-- ═════════ DOWNLOAD ═════════ -->
-    @if (tab() === 'download') {
+    @if (show('download')) {
       <section class="tcard"><div class="tcard-body space-y-3">
         <p class="text-sm muted">CSV files open in Excel. {{ v.scope === 'INSTITUTE' ? 'Only sessions on or before ' + v.data?.cut_off + ' are included.' : '' }}</p>
         <div class="flex flex-wrap gap-2">
@@ -479,6 +501,23 @@ export class MarketIntelComponent implements OnInit {
   ];
 
   readonly tab = signal<Tab>('overview');
+  /**
+   * On Home (Prompt 4) this page is one section: no tabs, no old points score (the six-factor Health
+   * Score above replaces it), no old sector card (the Sector Strength teaser replaces it), and
+   * History, Alerts, Coverage and Download folded at the bottom.
+   */
+  @Input() embedded = false;
+  readonly moreTabs: { key: Tab; label: string }[] = [
+    { key: 'history', label: 'History' }, { key: 'alerts', label: 'Alerts' }, { key: 'coverage', label: 'Coverage' }, { key: 'download', label: 'Download' },
+  ];
+  readonly more = signal<Tab | null>(null);
+  show(k: Tab): boolean {
+    if (!this.embedded) return this.tab() === k;
+    if (k === 'overview' || k === 'breadth') return true;
+    if (k === 'sectors') return false;
+    return this.more() === k;
+  }
+  shownKpis() { return this.embedded ? this.kpis().filter(k => k.key !== 'score') : this.kpis(); }
   readonly d = signal<any>(null);
   readonly loading = signal(false);
   readonly error = signal('');

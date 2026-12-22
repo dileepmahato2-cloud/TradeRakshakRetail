@@ -10,7 +10,8 @@ import { DataStatus, dataStatusOf } from './data-status';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
 import { Subject, Subscription, timeout, takeUntil } from 'rxjs';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { AccessService } from '../../core/services/access.service';
 
 /**
  * Uploaded Stock Details, cached outside the component.
@@ -34,7 +35,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
 @Component({
   selector: 'app-stock-tracker',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   styles: [`
     :host { display:block; font-family:'Inter',sans-serif; }
     .sb-hdr { background:var(--table-head); color:var(--text-muted); font-size:9.5px; font-weight:700; padding:5px 9px;
@@ -855,6 +856,13 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
   }
 
   @if (view === 'eligible') {
+  <!-- Eligible Stock: two tabs (Prompt 4). Stock Picks shows only to logins granted it; the server refuses the rest. -->
+  <nav class="tabbar" role="tablist" aria-label="Eligible Stock">
+    <a class="tabbar-tab is-active" role="tab" aria-selected="true" routerLink="/stock-upload/eligible">Eligible Stock 0-5%</a>
+    @if (canPicks) {
+      <a class="tabbar-tab" role="tab" aria-selected="false" routerLink="/stock-upload/eligible/picks">Stock Picks</a>
+    }
+  </nav>
   <!-- Eligible Stocks 0 to 5%: the download, moved here from the page header (2026-12-22). -->
   <div class="card" style="padding:12px 14px; margin-bottom:14px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
     <div style="min-width:0;">
@@ -920,6 +928,20 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
               <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
                       (click)="eligibleDate = ''; eligibleDayChanged()">Latest day</button>
             }
+            <label style="font-size:10px; color:var(--text-2); display:inline-flex; align-items:center; gap:5px;">
+              Outlook
+              <select class="select-sm" [(ngModel)]="outlookStage" style="width:auto; font-size:11px; padding:3px 6px;" aria-label="Filter by Stock Outlook stage">
+                <option value="">All</option>
+                <option value="LEADING">Leading</option>
+                <option value="WEAKENING">Weakening</option>
+                <option value="EMERGING">Emerging</option>
+                <option value="LAGGING">Lagging</option>
+                <option value="NOT_RANKED">Not ranked</option>
+              </select>
+            </label>
+            <label style="font-size:10px; color:var(--text-2); display:inline-flex; align-items:center; gap:5px; cursor:pointer;">
+              <input type="checkbox" [(ngModel)]="outlookAhead" style="cursor:pointer;"> Ahead of market
+            </label>
             <button class="btn-outline" style="font-size:9px; padding:3px 10px;"
                     (click)="loadEligibleQualified()" [disabled]="eligibleLoading">Refresh</button>
             <!-- No Download here. The "Eligible Stocks 0 to 5%" file now carries these same
@@ -989,6 +1011,14 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                 <th class="tbl-hdr">Symbol</th>
                 <th class="tbl-hdr" title="F&amp;O Stock: the stock has NSE futures and options. Equity Stock: cash market only.">Type</th>
                 <th class="tbl-hdr">Sector</th>
+                <th class="tbl-hdr" style="cursor:pointer; white-space:nowrap;" (click)="toggleOutlookSort()"
+                    [attr.aria-sort]="outlookSort === 'asc' ? 'ascending' : outlookSort === 'desc' ? 'descending' : 'none'"
+                    title="Sector Strength of the stock's NSE Industry, from the latest completed run. Click to sort; click again to reverse; a third click restores the normal order.">
+                  Stock Outlook{{ outlookSort === 'asc' ? ' ▲' : outlookSort === 'desc' ? ' ▼' : '' }}
+                  @if (outlook?.run_date) {
+                    <div style="font-size:9px; font-weight:400; color:var(--text-muted);">as of {{ outlook.run_date }}{{ outlook.previous_run ? ' (previous run)' : '' }}</div>
+                  }
+                </th>
                 <th class="tbl-hdr" style="text-align:right;">Base</th>
                 <th class="tbl-hdr" style="text-align:right;">Prev Close</th>
                 <th class="tbl-hdr" style="text-align:right;">{{ eligibleData.live_session ? 'Live Price' : 'Close' }}</th>
@@ -1010,7 +1040,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                 <th class="tbl-hdr">Status</th>
               </tr></thead>
               <tbody>
-                @for (r of eligibleData.stocks; track r.symbol) {
+                @for (r of eligibleRows; track r.symbol) {
                   <tr>
                     <td class="tbl-cell" style="text-align:right; color:var(--text-muted);">{{ r.rank ?? '' }}</td>
                     <td class="tbl-cell" style="color:var(--tx-ffffff, #fff); font-weight:700;"
@@ -1023,6 +1053,21 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                       } @else { <span style="color:var(--text-faint);">-</span> }
                     </td>
                     <td class="tbl-cell" style="color:var(--text-2);">{{ r.sector || '-' }}</td>
+                    <td class="tbl-cell" style="white-space:nowrap;">
+                      @if (outlookError) {
+                        <span style="color:var(--text-muted);" [title]="outlookError">Unavailable</span>
+                      } @else {
+                      @if (outlookOf(r.symbol); as o) {
+                        <div [style.color]="stageColour(o.stage)" style="font-weight:700;" [title]="o.reason || o.neutral || ''">{{ o.text }}</div>
+                        <div style="font-size:9.5px; color:var(--text-muted);">
+                          {{ o.industry || 'No NSE Industry' }}@if (o.stage !== 'NOT_RANKED' && o.stock_counted === false) { · stock not counted }
+                        </div>
+                        @if (o.action) { <div style="font-size:9.5px; color:var(--text-2);">{{ o.action }}</div> }
+                      } @else if (outlookLoading) {
+                        <span style="color:var(--text-faint);">…</span>
+                      } @else { <span style="color:var(--text-faint);">-</span> }
+                      }
+                    </td>
                     <td class="tbl-cell" style="text-align:right; color:var(--text-muted);">{{ r.base_price | number:'1.2-2' }}</td>
                     <td class="tbl-cell" style="text-align:right; color:var(--text-muted);">{{ r.previous_close | number:'1.2-2' }}</td>
                     <td class="tbl-cell" style="text-align:right; color:var(--tx-ffffff, #fff);">{{ r.current_price | number:'1.2-2' }}</td>
@@ -1064,6 +1109,13 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
                 }
               </tbody>
             </table>
+          </div>
+          @if (!eligibleRows.length) {
+            <div class="note" style="font-size:11px; color:var(--text-muted);">No stock in this list matches the Stock Outlook filter.</div>
+          }
+          <div style="font-size:10px; color:var(--text-faint); margin-top:8px; line-height:1.6;">
+            {{ outlook?.disclaimer || outlookDisclaimer }}
+            It never adds or removes a stock from this list.
           </div>
         } @else if (!eligibleLoading) {
           <div class="note" style="font-size:11px; color:var(--text-muted); line-height:1.7;">
@@ -3667,7 +3719,7 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
 
   constructor(private api: ApiService, public auth: AuthService, private http: HttpClient, private livePrices: LivePriceService,
               private marketClock: MarketRefreshService, private screenCache: ScreenCacheService,
-              private route: ActivatedRoute, private router: Router) {}
+              private route: ActivatedRoute, private router: Router, private access: AccessService) {}
 
   /**
    * Which of the three pages of Stock Upload & Performance is showing (2026-12-22): Upload Stock,
@@ -3683,7 +3735,7 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
 
   private setView(v: string | null): void {
     if (!v || !(v in StockTrackerComponent.VIEW_TITLES)) {
-      this.router.navigate(['/stock-tracker', 'upload'], { replaceUrl: true });
+      this.router.navigate(['/stock-upload', 'upload'], { replaceUrl: true });
       return;
     }
     this.view = v as any;
@@ -5438,6 +5490,7 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
           this.eligibleLoading = false;
           if (date !== this.eligibleDate) { this.loadEligibleQualified(); return; }   // the day was changed meanwhile
           this.eligibleData = r?.data || null;
+          this.loadOutlook();
           this.eligibleLastLoaded = new Date().toLocaleTimeString('en-IN',
             { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' });
         },
@@ -5446,6 +5499,80 @@ export class StockTrackerComponent implements OnInit, OnDestroy {
           this.eligibleError = e?.error?.message || 'Could not load the qualified stocks.';
         }
       });
+  }
+
+  // ── Stock Outlook column (Prompt 4, Part C). A separate lookup: the list itself, its conditions
+  //    and its order are never changed by it. Sorting and filtering here only rearrange the screen.
+  outlook: any = null;
+  outlookLoading = false;
+  outlookError = '';
+  outlookSort: '' | 'asc' | 'desc' = '';
+  outlookStage = '';
+  outlookAhead = false;
+  readonly outlookDisclaimer = 'Stock Outlook describes how the stock\'s industry has moved against the market. It is not a buy or sell recommendation, and past results do not promise future ones.';
+  private outlookMap = new Map<string, any>();
+  static readonly STAGE_ORDER = ['LEADING', 'WEAKENING', 'EMERGING', 'LAGGING', 'NOT_RANKED'];
+
+  get canPicks(): boolean { return this.access.can('stock_picks.view'); }
+
+  loadOutlook(): void {
+    const syms = (this.eligibleData?.stocks || []).map((r: any) => r.symbol).filter(Boolean);
+    if (!syms.length) { this.outlook = null; this.outlookMap.clear(); return; }
+    this.outlookLoading = true;
+    this.outlookError = '';
+    const date = this.eligibleData?.qualification_date;
+    this.api.get<any>('/v1/sectors/stock-outlook', { symbols: syms.join(','), ...(date ? { date } : {}) })
+      .pipe(takeUntil(this.pageGone$)).subscribe({
+        next: r => {
+          this.outlookLoading = false;
+          this.outlook = r?.data || null;
+          this.outlookMap = new Map((this.outlook?.stocks || []).map((o: any) => [String(o.symbol).toUpperCase(), o]));
+        },
+        error: e => {
+          this.outlookLoading = false;
+          this.outlook = null; this.outlookMap.clear();
+          this.outlookError = e?.error?.message || 'Stock Outlook could not be loaded.';
+        }
+      });
+  }
+
+  outlookOf(symbol: string): any { return this.outlookMap.get(String(symbol || '').toUpperCase()) || null; }
+
+  toggleOutlookSort(): void { this.outlookSort = this.outlookSort === '' ? 'asc' : this.outlookSort === 'asc' ? 'desc' : ''; }
+
+  stageColour(stage: string): string {
+    switch (stage) {
+      case 'LEADING': return 'var(--mk-up-text)';
+      case 'EMERGING': return 'var(--primary-text)';
+      case 'WEAKENING': return 'var(--mk-warn-text)';
+      case 'LAGGING': return 'var(--mk-down-text)';
+      default: return 'var(--text-muted)';
+    }
+  }
+
+  /** The qualified rows as shown: the server's order unless the Stock Outlook header was clicked. */
+  get eligibleRows(): any[] {
+    let rows: any[] = this.eligibleData?.stocks || [];
+    const filtering = this.outlookStage || this.outlookAhead;
+    if (filtering && !this.outlookError) {
+      rows = rows.filter(r => {
+        const o = this.outlookOf(r.symbol);
+        const stage = o?.stage || 'NOT_RANKED';
+        return (!this.outlookStage || stage === this.outlookStage) && (!this.outlookAhead || o?.ahead_of_market === true);
+      });
+    }
+    if (this.outlookSort) {
+      const order = StockTrackerComponent.STAGE_ORDER, dir = this.outlookSort === 'asc' ? 1 : -1;
+      const key = (r: any) => {
+        const o = this.outlookOf(r.symbol);
+        return [order.indexOf(o?.stage || 'NOT_RANKED'), o?.rank_week ?? 9999];
+      };
+      rows = [...rows].sort((a, b) => {
+        const x = key(a), y = key(b);
+        return dir * (x[0] - y[0] || x[1] - y[1]);
+      });
+    }
+    return rows;
   }
 
   /** The full-screen strategy description for the Volume-only section. */

@@ -161,7 +161,7 @@ interface IndexSR {
     </div>
 
     <!-- ═══════════════════════════════════════════════════════════════════════ -->
-    <!-- SUPPORT & RESISTANCE WIDGET — SAHI APP LOGIC                          -->
+    <!-- SUPPORT & RESISTANCE WIDGET                                            -->
     <!-- ═══════════════════════════════════════════════════════════════════════ -->
     <div class="mb-6">
       <!-- Widget Header -->
@@ -170,7 +170,7 @@ interface IndexSR {
           <h2 class="text-lg font-bold text-white">📊 Support &amp; Resistance</h2>
           <div class="flex items-center gap-1.5 text-xs text-slate-400 bg-slate-800/70 px-2.5 py-1 rounded-full border border-slate-700/40">
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-            Sahi Logic · Pivot + Fib + Fractal + Volume
+            Pivot + Fib + Fractal + Volume
           </div>
         </div>
 
@@ -325,7 +325,7 @@ interface IndexSR {
               </div>
             </div>
 
-            <!-- ── Nearest S&R Spotlight (Sahi-style highlight) ── -->
+            <!-- ── Nearest S&R Spotlight ── -->
             <div class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-700/40 bg-slate-800/20">
               <!-- Nearest Resistance -->
               <div class="px-5 py-4">
@@ -414,7 +414,7 @@ interface IndexSR {
             </div>
 
             <!-- ══════════════════════════════════════════════════════════════ -->
-            <!-- VIEW: LADDER (default) — Sahi-style price ladder             -->
+            <!-- VIEW: LADDER (default) — price ladder             -->
             <!-- ══════════════════════════════════════════════════════════════ -->
             @if (srViewMode() === 'ladder') {
               <div class="px-5 py-5">

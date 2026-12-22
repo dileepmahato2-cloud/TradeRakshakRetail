@@ -292,7 +292,7 @@ import { ThemeService, ThemeChoice } from './core/services/theme.service';
       @for (item of bottomItems(); track item.route) {
         <a [routerLink]="item.route" routerLinkActive="active" [attr.aria-label]="item.label">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path [attr.d]="item.icon"/></svg>
-          <span>{{ item.label }}</span>
+          <span>{{ shortLabel(item) }}</span>
         </a>
       }
       <button type="button" (click)="toggleNav()" aria-label="More: open the full menu" [attr.aria-expanded]="navOpen">
@@ -526,6 +526,9 @@ export class AppComponent implements OnDestroy {
   }
 
   /** The first four top-level pages of this login's menu, for the bottom bar. */
+  /** The phone bar has room for one word: Sector Strength shows as "Sectors" (Prompt 4); the full name stays in aria-label. */
+  shortLabel(item: NavItem): string { return item.route === '/sector-strength' ? 'Sectors' : item.label; }
+
   bottomItems(): NavItem[] {
     return this.navGroups().flatMap(g => g.items).filter(i => i.icon).slice(0, 4);
   }
