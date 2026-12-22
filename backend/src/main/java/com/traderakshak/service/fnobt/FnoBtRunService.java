@@ -175,12 +175,10 @@ public class FnoBtRunService {
         // One result row per pair, created up front so a pair with no trades still appears - a pair
         // that produced nothing is a finding, and leaving it out would read as untested.
         Map<String, Long> comboIds = new LinkedHashMap<>();
-        Map<String, List<FnoBtEngine.Trade>> byCombo = new LinkedHashMap<>();
         for (FnoBtConfig.Rule o : opens) {
             for (FnoBtConfig.Rule c : closes) {
                 String key = o.describe() + " \u2192 " + c.describe();
                 comboIds.put(key, createCombination(runId, o.describe(), c.describe()));
-                byCombo.put(key, new ArrayList<>());
             }
         }
 
@@ -215,7 +213,7 @@ public class FnoBtRunService {
             for (FnoBtConfig.Rule o : opens) {
                 for (FnoBtConfig.Rule c : closes) {
                     String key = o.describe() + " \u2192 " + c.describe();
-                    byCombo.get(key).addAll(
+                    insertTrades(comboIds.get(key),
                         FnoBtEngine.run(symbol, series, qualifying, o, c, cfg, charges, from, to));
                     done++;
                 }
@@ -225,9 +223,9 @@ public class FnoBtRunService {
             progress(runId, done, evaluated, noData, warmupShort);
         }
 
-        for (Map.Entry<String, List<FnoBtEngine.Trade>> e : byCombo.entrySet()) {
-            storeResult(comboIds.get(e.getKey()), e.getValue(), from, to);
-        }
+        // Every combination gets a row, including one that produced nothing - a pair that found no
+        // position is a finding, and leaving it out would read as untested.
+        for (Long comboId : comboIds.values()) summarise(comboId, from, to);
         finish(runId, "DONE", null);
     }
 
@@ -251,30 +249,13 @@ public class FnoBtRunService {
             .getSingleResult()).longValue();
     }
 
+    /**
+     * Writes one stock's trades for one combination. Called as the grid runs, so no trade is held
+     * once it is stored - a study's grid can produce hundreds of thousands of them.
+     */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    void storeResult(Long comboId, List<FnoBtEngine.Trade> trades, LocalDate from, LocalDate to) {
-        if (comboId == null) return;
-        FnoBtMetrics.Summary m = FnoBtMetrics.of(trades, from, to);
-        em.createNativeQuery(
-            "UPDATE fno_bt_combination SET total_trades=:tt, winning_trades=:w, losing_trades=:l, "
-          + "win_rate_pct=:wr, gross_profit=:gp, gross_loss=:gl, net_profit=:np, avg_profit_per_win=:apw, "
-          + "avg_loss_per_loss=:apl, profit_factor=:pf, risk_reward=:rr, max_drawdown=:dd, "
-          + "avg_holding_bars=:ahb, avg_holding_days=:ahd, max_consec_wins=:mcw, max_consec_losses=:mcl, "
-          + "total_charges=:tc, in_sample_net=:isn, in_sample_trades=:ist, out_sample_net=:osn, "
-          + "out_sample_trades=:ost WHERE id=:id")
-            .setParameter("tt", m.totalTrades()).setParameter("w", m.winningTrades())
-            .setParameter("l", m.losingTrades()).setParameter("wr", m.winRatePct())
-            .setParameter("gp", m.grossProfit()).setParameter("gl", m.grossLoss())
-            .setParameter("np", m.netProfit()).setParameter("apw", m.avgProfitPerWin())
-            .setParameter("apl", m.avgLossPerLoss()).setParameter("pf", m.profitFactor())
-            .setParameter("rr", m.riskReward()).setParameter("dd", m.maxDrawdown())
-            .setParameter("ahb", m.avgHoldingBars()).setParameter("ahd", m.avgHoldingDays())
-            .setParameter("mcw", m.maxConsecWins()).setParameter("mcl", m.maxConsecLosses())
-            .setParameter("tc", m.totalCharges()).setParameter("isn", m.inSampleNet())
-            .setParameter("ist", m.inSampleTrades()).setParameter("osn", m.outSampleNet())
-            .setParameter("ost", m.outSampleTrades()).setParameter("id", comboId)
-            .executeUpdate();
-
+    public void insertTrades(Long comboId, List<FnoBtEngine.Trade> trades) {
+        if (comboId == null || trades.isEmpty()) return;
         for (FnoBtEngine.Trade t : trades) {
             em.createNativeQuery(
                 "INSERT INTO fno_bt_trade(combination_id, symbol, qualifying_date, open_date, open_time, "
@@ -298,6 +279,70 @@ public class FnoBtRunService {
                 .executeUpdate();
         }
     }
+
+    /**
+     * Computes one combination's figures from the trades already stored for it, and writes them to
+     * its row. Reading them back costs one query per combination and keeps memory bounded by the
+     * largest single combination rather than by the whole grid.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void summarise(Long comboId, LocalDate from, LocalDate to) {
+        if (comboId == null) return;
+        FnoBtMetrics.Summary m = FnoBtMetrics.of(legsOf(comboId), from, to);
+        em.createNativeQuery(
+            "UPDATE fno_bt_combination SET total_trades=:tt, winning_trades=:w, losing_trades=:l, "
+          + "win_rate_pct=:wr, gross_profit=:gp, gross_loss=:gl, net_profit=:np, avg_profit_per_win=:apw, "
+          + "avg_loss_per_loss=:apl, profit_factor=:pf, risk_reward=:rr, max_drawdown=:dd, "
+          + "avg_holding_bars=:ahb, avg_holding_days=:ahd, max_consec_wins=:mcw, max_consec_losses=:mcl, "
+          + "total_charges=:tc, in_sample_net=:isn, in_sample_trades=:ist, out_sample_net=:osn, "
+          + "out_sample_trades=:ost WHERE id=:id")
+            .setParameter("tt", m.totalTrades()).setParameter("w", m.winningTrades())
+            .setParameter("l", m.losingTrades()).setParameter("wr", m.winRatePct())
+            .setParameter("gp", m.grossProfit()).setParameter("gl", m.grossLoss())
+            .setParameter("np", m.netProfit()).setParameter("apw", m.avgProfitPerWin())
+            .setParameter("apl", m.avgLossPerLoss()).setParameter("pf", m.profitFactor())
+            .setParameter("rr", m.riskReward()).setParameter("dd", m.maxDrawdown())
+            .setParameter("ahb", m.avgHoldingBars()).setParameter("ahd", m.avgHoldingDays())
+            .setParameter("mcw", m.maxConsecWins()).setParameter("mcl", m.maxConsecLosses())
+            .setParameter("tc", m.totalCharges()).setParameter("isn", m.inSampleNet())
+            .setParameter("ist", m.inSampleTrades()).setParameter("osn", m.outSampleNet())
+            .setParameter("ost", m.outSampleTrades()).setParameter("id", comboId)
+            .executeUpdate();
+
+    }
+
+    /** The narrow view of each stored trade that the figures are computed from. */
+    @SuppressWarnings("unchecked")
+    List<FnoBtMetrics.Leg> legsOf(long comboId) {
+        List<Object[]> rows = em.createNativeQuery(
+            "SELECT open_date, close_date, close_time, holding_bars, holding_days, net_pnl, charges "
+          + "FROM fno_bt_trade WHERE combination_id = :c")
+            .setParameter("c", comboId).getResultList();
+        List<FnoBtMetrics.Leg> out = new ArrayList<>(rows.size());
+        for (Object[] r : rows)
+            out.add(new StoredLeg(date(r[0]), date(r[1]), time(r[2]),
+                num(r[3]).intValue(), num(r[4]).intValue(),
+                num(r[5]).doubleValue(), num(r[6]).doubleValue()));
+        return out;
+    }
+
+    private record StoredLeg(LocalDate openDate, LocalDate closeDate, java.time.LocalTime closeTime,
+                             int holdingBars, int holdingDays, double netPnl, double charges)
+            implements FnoBtMetrics.Leg {}
+
+    static LocalDate date(Object o) {
+        if (o == null) return null;
+        String v = String.valueOf(o);
+        return v.length() < 10 ? null : LocalDate.parse(v.substring(0, 10));
+    }
+
+    static java.time.LocalTime time(Object o) {
+        if (o == null) return null;
+        String v = String.valueOf(o);
+        return v.length() < 5 ? null : java.time.LocalTime.parse(v.substring(0, Math.min(8, v.length())));
+    }
+
+    static Number num(Object o) { return o instanceof Number n ? n : 0; }
 
     /** NaN is not a number the database should hold; an unmeasurable indicator is simply absent. */
     private static Double nan(double v) { return Double.isNaN(v) ? null : v; }

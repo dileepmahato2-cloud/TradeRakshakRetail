@@ -22,6 +22,23 @@ public final class FnoBtMetrics {
 
     private FnoBtMetrics() {}
 
+    /**
+     * The only parts of a trade the figures are computed from. A study's grid can produce hundreds
+     * of thousands of trades, far too many to hold at once, so they are written as they are produced
+     * and read back one combination at a time through this narrow view. Declaring the view instead of
+     * passing a whole trade keeps a future figure from quietly reading a field the reader never
+     * filled: anything not listed here is simply not available.
+     */
+    public interface Leg {
+        LocalDate openDate();
+        LocalDate closeDate();
+        java.time.LocalTime closeTime();
+        int holdingBars();
+        int holdingDays();
+        double netPnl();
+        double charges();
+    }
+
     /** Every figure the screen and the export show for one combination. */
     public record Summary(int totalTrades, int winningTrades, int losingTrades, Double winRatePct,
                           double grossProfit, double grossLoss, double netProfit,
@@ -32,13 +49,13 @@ public final class FnoBtMetrics {
                           Double inSampleNet, Integer inSampleTrades,
                           Double outSampleNet, Integer outSampleTrades) {}
 
-    public static Summary of(List<FnoBtEngine.Trade> trades, LocalDate from, LocalDate to) {
+    public static Summary of(List<? extends Leg> trades, LocalDate from, LocalDate to) {
         if (trades == null || trades.isEmpty())
             return new Summary(0, 0, 0, null, 0, 0, 0, null, null, null, null, 0,
                 null, null, 0, 0, 0, null, 0, null, 0);
 
-        List<FnoBtEngine.Trade> ordered = trades.stream()
-            .sorted(Comparator.comparing((FnoBtEngine.Trade t) ->
+        List<? extends Leg> ordered = trades.stream()
+            .sorted(Comparator.comparing((Leg t) ->
                 t.closeDate() == null ? t.openDate() : t.closeDate())
                 .thenComparing(t -> t.closeTime() == null ? java.time.LocalTime.MIN : t.closeTime()))
             .toList();
@@ -49,7 +66,7 @@ public final class FnoBtMetrics {
         int maxWinStreak = 0, maxLossStreak = 0, winStreak = 0, lossStreak = 0;
         double equity = 0, peak = 0, maxDd = 0;
 
-        for (FnoBtEngine.Trade t : ordered) {
+        for (Leg t : ordered) {
             net += t.netPnl();
             chargeTotal += t.charges();
             sumBars += t.holdingBars();
@@ -84,7 +101,7 @@ public final class FnoBtMetrics {
         double inNet = 0, outNet = 0;
         int inN = 0, outN = 0;
         if (mid != null) {
-            for (FnoBtEngine.Trade t : ordered) {
+            for (Leg t : ordered) {
                 boolean early = t.openDate() != null && !t.openDate().isAfter(mid);
                 if (early) { inNet += t.netPnl(); inN++; } else { outNet += t.netPnl(); outN++; }
             }

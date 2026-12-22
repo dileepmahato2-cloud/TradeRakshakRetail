@@ -49,7 +49,8 @@ public final class FnoBtEngine {
                         LocalDate openDate, LocalTime openTime, double openPrice, double openK, double openD,
                         LocalDate closeDate, LocalTime closeTime, double closePrice, double closeK, double closeD,
                         String closeRule, int holdingBars, int holdingDays, int quantity,
-                        double grossPnl, double charges, double netPnl, String outcome) {}
+                        double grossPnl, double charges, double netPnl, String outcome)
+            implements FnoBtMetrics.Leg {}
 
     /** Why a position was closed. Carried onto the trade so a reader can see which rule acted. */
     public enum CloseReason { PROTECTIVE, OBJECTIVE, INDICATOR, MAX_HOLD, SESSION_CLOSE, RANGE_END }
