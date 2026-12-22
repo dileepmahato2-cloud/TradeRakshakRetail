@@ -342,7 +342,8 @@ interface AuditEntry {
             <label class="text-xs">
               <span class="block text-slate-400 mb-1">Which stocks</span>
               <select class="input" [(ngModel)]="r.scope" [disabled]="!auth.isSuperAdmin()">
-                <option value="HOLDINGS">The reader's holdings</option>
+                <option value="HOLDINGS">The reader's holdings (broker and open journal trades)</option>
+                <option value="UPLOADED">The reader's uploaded stocks</option>
                 <option value="WATCHLIST">The reader's watchlist</option>
                 <option value="LIST">A fixed list</option>
               </select>

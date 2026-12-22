@@ -12590,7 +12590,8 @@ public class StockTrackerService {
                  -> Comparator.comparingDouble(s -> getD(s, field));
             case "upload_date" -> Comparator.comparing(s -> String.valueOf(s.getOrDefault("upload_date", "")));
             case "sector" -> Comparator.comparing(s -> String.valueOf(s.getOrDefault("sector", "")));
-            case "market_cap" -> Comparator.comparing(s -> String.valueOf(s.getOrDefault("market_cap", "")));
+            // The rows carry market_cap_name; "market_cap" was never set, so this sort compared blanks.
+            case "market_cap" -> Comparator.comparing(s -> String.valueOf(s.getOrDefault("market_cap_name", "")));
             case "buy_sell_signal" -> Comparator.comparing(s -> String.valueOf(s.getOrDefault("buy_sell_signal", "")));
             case "trend" -> Comparator.comparing(s -> String.valueOf(s.getOrDefault("trend", "")));
             case "last_refreshed" -> Comparator.comparing(s -> String.valueOf(s.getOrDefault("last_refreshed", "")));

@@ -35,11 +35,11 @@ const SHOWN_KEY = 'tr.attention.shown';
   imports: [CommonModule, RouterLink],
   template: `
     @if (open() && items().length) {
-      <div class="scrim" (click)="later()"></div>
+      <div class="scrim" (click)="dismiss()"></div>
       <section #box class="box" role="dialog" aria-modal="true" aria-labelledby="att-title" tabindex="-1">
         <header>
           <h2 id="att-title">Attention</h2>
-          <button type="button" class="x" (click)="later()" aria-label="Close and remind me later">✕</button>
+          <button type="button" class="x" (click)="dismiss()" aria-label="Close" title="Close">✕</button>
         </header>
 
         <p class="edu">This is not a buy or sell call. It is only for education purpose.</p>
@@ -77,6 +77,7 @@ const SHOWN_KEY = 'tr.attention.shown';
         <footer>
           <a class="ib" routerLink="/portfolio/returns" (click)="open.set(false)">View details</a>
           <span class="grow"></span>
+          <button type="button" class="ib" (click)="dismiss()">Close</button>
           <button type="button" class="ib" (click)="later()">Remind me later</button>
           <button type="button" class="ib primary" (click)="ackAll()" [disabled]="busy()">Acknowledge all</button>
         </footer>
@@ -161,9 +162,12 @@ export class AttentionAlertsComponent implements OnInit {
     });
   }
 
-  /** Esc closes it, as a dialog must, and counts as "later" rather than as having read it. */
+  /** Esc closes it, as a dialog must, without counting as having read it. */
   @HostListener('document:keydown.escape')
-  onEsc(): void { if (this.open()) this.later(); }
+  onEsc(): void { if (this.open()) this.dismiss(); }
+
+  /** Closes it for now. Nothing is marked seen or snoozed; it opens again on the next day's first visit. */
+  dismiss(): void { this.close(); }
 
   /** Keeps the tab ring inside the dialog while it is open. */
   @HostListener('document:keydown.tab', ['$event'])

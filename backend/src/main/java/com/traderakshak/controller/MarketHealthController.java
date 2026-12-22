@@ -34,14 +34,16 @@ public class MarketHealthController {
     private final MarketUploadService uploads;
     private final MarketHealthPipeline pipeline;
     private final PermissionService permissions;
+    private final IndustryFetchService industryFetch;
     private final com.traderakshak.service.AuditLog audit;
 
     public MarketHealthController(HealthScoreService health, LevelsService levels, IndexRegistryService registry, SectorService sectors,
                                   StockOutlookService outlook, StockPicksService picks, MarketDataLoader loader, MarketUploadService uploads,
-                                  MarketHealthPipeline pipeline, PermissionService permissions,
+                                  MarketHealthPipeline pipeline, PermissionService permissions, IndustryFetchService industryFetch,
                                   com.traderakshak.service.AuditLog audit) {
         this.health = health; this.levels = levels; this.registry = registry; this.sectors = sectors; this.outlook = outlook;
         this.picks = picks; this.loader = loader; this.uploads = uploads; this.pipeline = pipeline; this.permissions = permissions; this.audit = audit;
+        this.industryFetch = industryFetch;
     }
 
     static final String DISCLAIMER = "Sector Strength describes how an industry's stocks have moved against the market. It is not a buy or sell "
@@ -283,6 +285,22 @@ public class MarketHealthController {
                                                                     @RequestParam("effectiveFrom") String effectiveFrom) throws Exception {
         try { return ok(uploads.classification(file.getOriginalFilename(), file.getBytes(), LocalDate.parse(effectiveFrom), u.getId())); }
         catch (IllegalArgumentException | java.time.format.DateTimeParseException e) { return bad("BAD_FILE", e.getMessage()); }
+    }
+
+    /** Fetches the classification from NSE in the background; onlyMissing skips stocks that already have one. */
+    @PostMapping("/admin/uploads/industry-classification/fetch")
+    public ResponseEntity<ApiResponse<Object>> fetchClassification(@AuthenticationPrincipal User u, @RequestParam(defaultValue = "true") boolean onlyMissing) {
+        try { return ok(industryFetch.start(onlyMissing, u.getId())); }
+        catch (IllegalStateException e) { return bad("INDUSTRY_FETCH", e.getMessage()); }
+    }
+
+    @GetMapping("/admin/uploads/industry-classification/fetch")
+    public ResponseEntity<ApiResponse<Object>> fetchClassificationStatus() { return ok(industryFetch.status()); }
+
+    @PostMapping("/admin/uploads/industry-classification/fetch/stop")
+    public ResponseEntity<ApiResponse<Object>> stopClassificationFetch() {
+        try { industryFetch.stop(); return ok(industryFetch.status()); }
+        catch (IllegalStateException e) { return bad("INDUSTRY_FETCH", e.getMessage()); }
     }
 
     @PostMapping("/admin/sectors/recalculate")

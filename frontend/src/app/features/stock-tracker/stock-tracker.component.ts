@@ -616,7 +616,7 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
               </td>
               <td style="font-size:12px; padding:7px 10px; font-weight:700; color:var(--tx-ffffff, #fff);">{{ s.symbol }}</td>
               <td class="tbl-cell">{{ s.sector || '-' }}</td>
-              <td class="tbl-cell">{{ s.market_cap || '-' }}</td>
+              <td class="tbl-cell">{{ s.market_cap_name || s.mcap || '-' }}</td>
               <td class="tbl-cell" style="white-space:nowrap;">{{ formatDateDMY(s.upload_date) }}</td>
               <td class="tbl-cell-num" [title]="s.base_price_error || ('Upload-date close: ' + (s.base_price_source || s.upload_date || ''))">
                 @if (s.base_price != null && s.base_price > 0) {

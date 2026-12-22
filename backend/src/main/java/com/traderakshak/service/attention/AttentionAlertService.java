@@ -2,6 +2,9 @@ package com.traderakshak.service.attention;
 
 import com.traderakshak.entity.User;
 import com.traderakshak.service.DataLagService;
+import com.traderakshak.service.EquityCurveService;
+import com.traderakshak.service.JournalMarketService;
+import com.traderakshak.service.JournalPnl;
 import com.traderakshak.service.AuditLog;
 import com.traderakshak.service.MarketCalendarService;
 import lombok.RequiredArgsConstructor;
@@ -40,7 +43,7 @@ public class AttentionAlertService {
 
     private static final Set<String> SEVERITIES = Set.of("INFO", "WARNING", "CRITICAL");
     private static final Set<String> BASES = Set.of("TRADES", "CLOSES");
-    private static final Set<String> SCOPES = Set.of("HOLDINGS", "WATCHLIST", "ALL_NSE", "LIST");
+    private static final Set<String> SCOPES = Set.of("HOLDINGS", "WATCHLIST", "ALL_NSE", "LIST", "UPLOADED");
     /** At most this many findings a reader per run: a pop-up is a prompt, not a report. */
     private static final int MAX_PER_USER = 25;
     private static final String DAILY =
@@ -50,6 +53,12 @@ public class AttentionAlertService {
     private final MarketCalendarService calendar;
     private final DataLagService dataLag;
     private final AuditLog audit;
+    /**
+     * The journal as the equity curve sees it: typed trades (trade_journal), Trading-page, broker and
+     * manual trades (trading_journal) and paper trades, in one list. The rules used to read
+     * trade_journal alone, so trades kept anywhere else never reached them.
+     */
+    private final EquityCurveService journal;
 
     // ── Rules: read, change, roll back ───────────────────────────────────────
 
@@ -135,16 +144,16 @@ public class AttentionAlertService {
         // A reader held behind the 30-day rule may not be told about a session they cannot see:
         // the finding names a stock and a figure from that session. Their findings catch up as the
         // cut-off moves, so nothing is lost - it arrives late, which is the point of the rule.
-        String cutOff = null;
+        java.sql.Date cutOff = null;
         try {
             DataLagService.Cutoff c = dataLag.cutoffFor(u);
-            if (c != null && c.lagDays() > 0 && c.asOf() != null) cutOff = c.asOf().toString();
+            if (c != null && c.lagDays() > 0 && c.asOf() != null) cutOff = java.sql.Date.valueOf(c.asOf());
         } catch (Exception e) {
             log.warn("The data-lag cut-off could not be read; showing nothing rather than too much: {}", e.toString());
             return Map.of("items", List.of(), "note", "This is not a buy or sell call. It is only for education purpose.");
         }
         List<Map<String, Object>> items = cutOff == null ? jdbc.queryForList(
-            "SELECT r.id, r.symbol, r.rule_key, r.value_text, r.session_date, r.severity, r.basis, "
+            "SELECT r.id, r.symbol, r.rule_key, r.value_text, r.session_date::text AS session_date, r.severity, r.basis, "
                 + "       COALESCE(m.company_name, r.symbol) AS name "
                 + "FROM attention_alert_result r "
                 + "LEFT JOIN stock_master m ON m.exchange='NSE' AND m.symbol = r.symbol "
@@ -153,7 +162,7 @@ public class AttentionAlertService {
                 + "ORDER BY CASE r.severity WHEN 'CRITICAL' THEN 0 WHEN 'WARNING' THEN 1 ELSE 2 END, r.symbol "
                 + "LIMIT " + MAX_PER_USER, u.getId())
             : jdbc.queryForList(
-                "SELECT r.id, r.symbol, r.rule_key, r.value_text, r.session_date, r.severity, r.basis, "
+                "SELECT r.id, r.symbol, r.rule_key, r.value_text, r.session_date::text AS session_date, r.severity, r.basis, "
                     + "       COALESCE(m.company_name, r.symbol) AS name "
                     + "FROM attention_alert_result r "
                     + "LEFT JOIN stock_master m ON m.exchange='NSE' AND m.symbol = r.symbol "
@@ -240,7 +249,9 @@ public class AttentionAlertService {
         // Enough sessions for the longest thing this rule looks back over, plus one to measure from.
         int need = Math.max(period, lossCount) + 2;
 
-        Map<Long, Set<String>> byUser = scopeByUser(rule);
+        Map<Long, List<JournalPnl.CurveTrade>> trades = new HashMap<>();
+        boolean byTrades = "CONSECUTIVE_LOSSES".equals(key) && !"CLOSES".equals(rule.get("basis"));
+        Map<Long, Set<String>> byUser = scopeByUser(rule, trades, byTrades);
         if (byUser.isEmpty()) return 0;
 
         Set<String> wanted = new TreeSet<>();
@@ -255,17 +266,18 @@ public class AttentionAlertService {
         List<Object[]> rows = new ArrayList<>();
         for (Map.Entry<Long, Set<String>> e : byUser.entrySet()) {
             long userId = e.getKey();
-            Map<String, Double> held = "RETURN_TARGET_MISSED".equals(key) ? heldAt(userId, period) : Map.of();
-            Map<String, List<Double>> trades = "CONSECUTIVE_LOSSES".equals(key) && !"CLOSES".equals(rule.get("basis"))
-                ? closedTrades(userId, lossCount) : Map.of();
+            Map<String, Double> held = "RETURN_TARGET_MISSED".equals(key) ? heldAt(userId, period, trades) : Map.of();
+            Map<String, List<Double>> closed = byTrades ? closedTrades(userId, lossCount, trades) : Map.of();
             int forThisUser = 0;
             for (String sym : e.getValue()) {
                 if (forThisUser >= MAX_PER_USER) break;
-                AttentionRules.Hit hit = AttentionRules.apply(key, rule, closes.get(sym), held.get(sym), trades.get(sym));
+                AttentionRules.Hit hit = AttentionRules.apply(key, rule, closes.get(sym), held.get(sym), closed.get(sym));
                 if (hit == null) continue;
                 String basis = spanned.contains(sym) ? "ACTION_IN_WINDOW" : "CLEAN";
                 rows.add(new Object[]{ userId, sym, key, version, hit.value(), hit.text(),
-                    session.toString(), severity, basis });
+                    // session_date is a DATE column: a text value made PostgreSQL refuse every insert, so no
+                    // finding was ever stored and no reader was ever alerted.
+                    java.sql.Date.valueOf(session), severity, basis });
                 forThisUser++;
             }
         }
@@ -277,7 +289,7 @@ public class AttentionAlertService {
      * session is updated rather than duplicated, so a re-run during the day corrects yesterday's
      * figure instead of stacking a second row on top of it.
      */
-    private int write(List<Object[]> rows) {
+    int write(List<Object[]> rows) {
         if (rows.isEmpty()) return 0;
         int[] done = jdbc.batchUpdate("INSERT INTO attention_alert_result "
                 + "(user_id, symbol, rule_key, rule_version, value_num, value_text, session_date, severity, basis) "
@@ -287,7 +299,8 @@ public class AttentionAlertService {
                 + "  severity = EXCLUDED.severity, basis = EXCLUDED.basis, rule_version = EXCLUDED.rule_version",
             rows);
         int wrote = 0;
-        for (int n : done) if (n > 0) wrote += n;
+        // The driver may answer SUCCESS_NO_INFO (-2) for each row of a batch: that row was written too.
+        for (int n : done) if (n > 0) wrote += n; else if (n == java.sql.Statement.SUCCESS_NO_INFO) wrote++;
         return wrote;
     }
 
@@ -302,15 +315,25 @@ public class AttentionAlertService {
     }
 
     /** Which stocks each reader in the rule's audience is judged on. */
-    private Map<Long, Set<String>> scopeByUser(Map<String, Object> rule) {
+    private Map<Long, Set<String>> scopeByUser(Map<String, Object> rule, Map<Long, List<JournalPnl.CurveTrade>> trades, boolean byTrades) {
         String scope = String.valueOf(rule.get("scope"));
         String roles = String.valueOf(rule.getOrDefault("audience_roles", "*"));
         String roleFilter = "*".equals(roles) || roles.isBlank() ? "" : " AND UPPER(COALESCE(u.role_code, u.role, '')) IN (" + inList(roles) + ")";
 
         Map<Long, Set<String>> out = new LinkedHashMap<>();
         switch (scope) {
-            case "HOLDINGS" -> jdbc.query("SELECT p.user_id, UPPER(p.symbol) AS symbol FROM positions p "
+            case "HOLDINGS" -> {
+                jdbc.query("SELECT p.user_id, UPPER(p.symbol) AS symbol FROM positions p "
                     + "JOIN users u ON u.id = p.user_id WHERE p.qty > 0 AND u.status = 'active' AND u.deleted_at IS NULL" + roleFilter,
+                    r -> { out.computeIfAbsent(r.getLong(1), k -> new TreeSet<>()).add(r.getString(2)); });
+                // Holdings also include the stocks still open in the reader's journal: most readers have
+                // no broker portfolio synced into positions, so their holdings live only there.
+                for (long id : journalUsers(roleFilter))
+                    for (JournalPnl.CurveTrade t : journalOf(id, trades))
+                        if (t.exitDate() == null && equity(t)) out.computeIfAbsent(id, k -> new TreeSet<>()).add(t.priceKey());
+            }
+            case "UPLOADED" -> jdbc.query("SELECT t.user_id, UPPER(t.symbol) FROM tracked_stocks t JOIN users u ON u.id = t.user_id "
+                    + "WHERE COALESCE(t.is_deleted, FALSE) = FALSE AND t.symbol IS NOT NULL AND u.status = 'active' AND u.deleted_at IS NULL" + roleFilter,
                 r -> { out.computeIfAbsent(r.getLong(1), k -> new TreeSet<>()).add(r.getString(2)); });
             case "WATCHLIST" -> jdbc.query("SELECT w.user_id, UPPER(i.symbol) AS symbol FROM watchlist_items i "
                     + "JOIN watchlists w ON w.id = i.watchlist_id JOIN users u ON u.id = w.user_id "
@@ -328,7 +351,32 @@ public class AttentionAlertService {
             }
             default -> { return Map.of(); }
         }
+        // A losing-streak rule judged on trades looks at every stock the reader has closed trades in,
+        // whatever the scope: those are the trades it counts.
+        if (byTrades) {
+            for (long id : journalUsers(roleFilter))
+                for (JournalPnl.CurveTrade t : journalOf(id, trades))
+                    if (t.exitDate() != null && equity(t)) out.computeIfAbsent(id, k -> new TreeSet<>()).add(t.priceKey());
+        }
         return out;
+    }
+
+    /** Active readers with anything in any journal table. */
+    private List<Long> journalUsers(String roleFilter) {
+        return jdbc.queryForList("SELECT u.id FROM users u WHERE u.status = 'active' AND u.deleted_at IS NULL" + roleFilter
+            + " AND (EXISTS (SELECT 1 FROM trading_journal j WHERE j.user_id = u.id) OR EXISTS (SELECT 1 FROM trade_journal j WHERE j.user_id = u.id)"
+            + " OR EXISTS (SELECT 1 FROM paper_trades j WHERE j.user_id = u.id))", Long.class);
+    }
+
+    private List<JournalPnl.CurveTrade> journalOf(long userId, Map<Long, List<JournalPnl.CurveTrade>> cache) {
+        return cache.computeIfAbsent(userId, id -> {
+            try { return journal.trades(id); }
+            catch (Exception e) { log.warn("Attention Alerts: the journal of user {} could not be read: {}", id, e.toString()); return List.of(); }
+        });
+    }
+
+    private static boolean equity(JournalPnl.CurveTrade t) {
+        return !JournalMarketService.isDerivative(t.segment()) && t.priceKey() != null && !t.priceKey().isBlank();
     }
 
     /** The last {@code need} daily closes of each stock, oldest first, up to and including the session. */
@@ -375,7 +423,7 @@ public class AttentionAlertService {
     }
 
     /** Average price of each holding this reader has held at least {@code periodDays} sessions. */
-    private Map<String, Double> heldAt(long userId, int periodDays) {
+    private Map<String, Double> heldAt(long userId, int periodDays, Map<Long, List<JournalPnl.CurveTrade>> trades) {
         LocalDate since = nTradingDaysBefore(calendar.lastCompletedTradingDay(), periodDays);
         Map<String, Double> out = new HashMap<>();
         jdbc.query("SELECT UPPER(symbol), avg_price, entry_date FROM positions WHERE user_id = ? AND qty > 0 AND avg_price > 0",
@@ -387,17 +435,29 @@ public class AttentionAlertService {
                 if (opened.length() >= 10 && opened.substring(0, 10).compareTo(since.toString()) > 0) return;
                 out.put(r.getString(1), r.getDouble(2));
             }, userId);
+        // Open journal trades held long enough, at their entry price (several entries: their average).
+        Map<String, double[]> sum = new HashMap<>();
+        for (JournalPnl.CurveTrade t : journalOf(userId, trades)) {
+            if (t.exitDate() != null || !equity(t) || t.entryDate() == null || t.entryDate().isAfter(since) || out.containsKey(t.priceKey())) continue;
+            double[] a = sum.computeIfAbsent(t.priceKey(), k -> new double[2]);
+            a[0] += t.entryPrice() * t.quantity(); a[1] += t.quantity();
+        }
+        sum.forEach((k, a) -> { if (a[1] > 0) out.put(k, a[0] / a[1]); });
         return out;
     }
 
     /** The newest closed trades of each stock for this reader, newest first: net profit or loss. */
-    private Map<String, List<Double>> closedTrades(long userId, int count) {
+    private Map<String, List<Double>> closedTrades(long userId, int count, Map<Long, List<JournalPnl.CurveTrade>> trades) {
+        // Every closed equity trade in the journal, valued with the journal's own formula (JournalPnl), newest first.
+        List<JournalPnl.CurveTrade> closed = new ArrayList<>();
+        for (JournalPnl.CurveTrade t : journalOf(userId, trades))
+            if (t.exitDate() != null && t.exitPrice() != null && equity(t)) closed.add(t);
+        closed.sort(Comparator.comparing(JournalPnl.CurveTrade::exitDate).thenComparingLong(JournalPnl.CurveTrade::id).reversed());
         Map<String, List<Double>> out = new HashMap<>();
-        jdbc.query("SELECT UPPER(symbol), net_pnl FROM trade_journal WHERE user_id = ? AND sale_date IS NOT NULL "
-                + "AND net_pnl IS NOT NULL ORDER BY symbol, sale_date DESC, id DESC", r -> {
-            List<Double> list = out.computeIfAbsent(r.getString(1), k -> new ArrayList<>());
-            if (list.size() < count) list.add(r.getDouble(2));
-        }, userId);
+        for (JournalPnl.CurveTrade t : closed) {
+            List<Double> list = out.computeIfAbsent(t.priceKey(), k -> new ArrayList<>());
+            if (list.size() < count) list.add(JournalPnl.closedPnl(t));
+        }
         return out;
     }
 
