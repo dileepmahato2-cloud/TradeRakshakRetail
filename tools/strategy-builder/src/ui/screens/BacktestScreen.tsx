@@ -140,7 +140,7 @@ export function BacktestScreen({ id }: { id?: string }) {
       <div>
         <div className="page-head"><div><h1>Backtest</h1><p>Pick a saved strategy to test on historical data.</p></div></div>
         {eligible.length === 0 ? (
-          <div className="card"><Empty title="No saved strategies" body="Save a strategy (not just a draft) to backtest it." action={<a className="btn btn-primary" href="#create"><Icon name="plus" />Create strategy</a>} /></div>
+          <div className="card"><Empty title="No saved strategies" body="Save a strategy (not just a draft) to backtest it." /></div>
         ) : (
           <div className="strat-list">
             {eligible.map((s) => (

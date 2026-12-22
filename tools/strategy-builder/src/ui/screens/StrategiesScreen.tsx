@@ -177,7 +177,6 @@ export function StrategiesScreen({ filter: routeFilter }: { filter?: string }) {
           <h1>My Strategies</h1>
           <p>{strategies.filter((s) => s.status !== 'ARCHIVED').length} active · {strategies.filter((s) => s.status === 'ARCHIVED').length} archived</p>
         </div>
-        <a className="btn btn-primary" href="#create"><Icon name="plus" />Create strategy</a>
       </div>
       <div className="row" style={{ marginBottom: 12 }}>
         <div style={{ position: 'relative', flex: '1 1 240px' }}>
@@ -190,8 +189,7 @@ export function StrategiesScreen({ filter: routeFilter }: { filter?: string }) {
       </div>
 
       {strategies.length === 0 ? (
-        <div className="card"><Empty title="No strategies yet" body="Create your first rule-based strategy without writing code, then backtest it on historical data."
-          action={<a className="btn btn-primary" href="#create"><Icon name="plus" />Create strategy</a>} /></div>
+        <div className="card"><Empty title="No strategies yet" body="Strategies saved for backtesting are listed here. Scans with alerts are made and kept on Build and Run." /></div>
       ) : list.length === 0 ? (
         <div className="card"><Empty title="Nothing matches" body="Try another search or status filter." /></div>
       ) : (
