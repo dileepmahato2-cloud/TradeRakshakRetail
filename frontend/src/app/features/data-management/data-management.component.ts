@@ -2095,14 +2095,16 @@ export interface DwCentre {
             </table>
           </div>
           <!-- Paging (Task 6, MU-8): the list loaded only the newest 50, so entry 51 could not be reached. -->
-          <div class="pager" style="padding:10px 0; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <div class="pager" style="padding:10px 0;">
             <span style="font-size:11px; color:var(--text-muted);">
               {{ manualTotal | number }} entry(ies) · page {{ manualPage }} of {{ manualPages() }}
             </span>
-            <button class="btn-outline" style="font-size:10px; padding:3px 8px;" (click)="manualGoTo(manualPage - 1)"
-                    [disabled]="manualLoading || manualPage <= 1">Previous</button>
-            <button class="btn-outline" style="font-size:10px; padding:3px 8px;" (click)="manualGoTo(manualPage + 1)"
-                    [disabled]="manualLoading || manualPage >= manualPages()">Next</button>
+            <div class="pager-controls">
+              <button class="btn-outline" style="font-size:10px; padding:3px 8px;" (click)="manualGoTo(manualPage - 1)"
+                      [disabled]="manualLoading || manualPage <= 1">Previous</button>
+              <button class="btn-outline" style="font-size:10px; padding:3px 8px;" (click)="manualGoTo(manualPage + 1)"
+                      [disabled]="manualLoading || manualPage >= manualPages()">Next</button>
+            </div>
           </div>
         }
       </div>
@@ -2654,11 +2656,11 @@ export interface DwCentre {
         </div>
         <div style="font-weight:700; color:var(--text-2); font-size:12px; margin:12px 0 6px;">Backfill history</div>
         <div class="table-wrap">
-          <table style="min-width:960px;">
+          <table style="min-width:1040px;">
             <thead><tr><th>Started</th><th>Finished</th><th>By</th><th>Status</th><th>Range</th><th style="text-align:right;">Stocks</th><th style="text-align:right;">Updated</th><th style="text-align:right;">Already complete</th><th style="text-align:right;">Failed</th><th style="text-align:right;">No data</th><th style="text-align:right;">Candles</th></tr></thead>
             <tbody>
               @for (b of historyData.backfills; track b.id) {
-                <tr><td style="white-space:nowrap;">{{ b.started_at || '-' }}</td><td style="white-space:nowrap;">{{ b.completed_at || '-' }}</td><td>{{ b.started_by || 'System' }}</td><td>{{ backfillWord(b.status) }}</td><td style="white-space:nowrap;">{{ b.from_date }} to {{ b.to_date }}</td><td style="text-align:right;">{{ b.total_instruments | number }}</td><td style="text-align:right;">{{ b.successful_instruments | number }}</td><td style="text-align:right;">{{ b.already_complete_instruments | number }}</td><td style="text-align:right;">{{ b.failed_instruments | number }}</td><td style="text-align:right;">{{ b.skipped_instruments | number }}</td><td style="text-align:right;">{{ b.imported_candles | number }}</td></tr>
+                <tr><td style="white-space:nowrap;">{{ b.started_at || '-' }}</td><td style="white-space:nowrap;">{{ b.completed_at || '-' }}</td><td style="white-space:nowrap;">{{ b.started_by || 'System' }}</td><td style="white-space:nowrap;">{{ backfillWord(b.status) }}</td><td style="white-space:nowrap;">{{ b.from_date }} to {{ b.to_date }}</td><td style="text-align:right;">{{ b.total_instruments | number }}</td><td style="text-align:right;">{{ b.successful_instruments | number }}</td><td style="text-align:right;">{{ b.already_complete_instruments | number }}</td><td style="text-align:right;">{{ b.failed_instruments | number }}</td><td style="text-align:right;">{{ b.skipped_instruments | number }}</td><td style="text-align:right;">{{ b.imported_candles | number }}</td></tr>
               }
               @if (!historyData.backfills?.length) { <tr><td colspan="10" class="subtle" style="text-align:center; padding:12px;">No backfill on record.</td></tr> }
             </tbody>
