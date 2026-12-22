@@ -56,8 +56,9 @@ public class MarketCapController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> backfill(
             @RequestParam(defaultValue = "NSE_CASH") String segment,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        Map<String, Object> out = query.backfill(segment, from, to);
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(defaultValue = "0") int filePage) {
+        Map<String, Object> out = query.backfill(segment, from, to, filePage);
         out.put("dropFolder", intake.dropFolder(segment).toString());
         return ResponseEntity.ok(ApiResponse.ok(out));
     }

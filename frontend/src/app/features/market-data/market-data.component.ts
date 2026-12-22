@@ -81,27 +81,24 @@ import { ApiService } from '../../core/services/api.service';
       <hr style="border-color:var(--border);margin:14px 0">
       <label class="f">NSE industry classification (CSV with Symbol and Industry; ISIN, company, macro sector, sector, basic industry optional)
         <input type="file" accept=".csv,.zip" (change)="classFile = $any($event.target).files?.[0] || null"></label>
-      <label class="f mt-2" style="max-width:200px">Effective from<input class="input" type="date" [(ngModel)]="effectiveFrom"></label>
+      <label class="f mt-2" style="max-width:200px">Effective from<input class="input" type="date" [ngModel]="effectiveFrom" (ngModelChange)="effectiveFrom = $event; effectiveTouched = true"></label>
       <button class="btn-secondary text-sm mt-2" (click)="uploadClassification()" [disabled]="busy() || !classFile || !effectiveFrom">Upload classification</button>
       <div class="mt-3 text-sm">
         <div class="font-bold">Or fetch it from NSE</div>
-        <p class="muted">NSE gives each listed company's industry on its quote page. This asks for every traded stock, one at a time
-          (about 30-40 minutes for all), stores the answers with today's date and then recalculates Sector Strength.</p>
+        <p class="muted">Takes NSE's public Nifty Total Market list: about 750 larger companies in NSE's broad industry groups. It applies from the
+          "Effective from" date above; days before that date are not ranked. Smaller stocks are not in the list; upload a fuller file for those.</p>
         <label class="inline-flex items-center gap-2 mt-1"><input type="checkbox" [(ngModel)]="onlyMissing"> Only stocks with no industry yet</label>
         <div class="flex flex-wrap gap-2 mt-2">
-          <button class="btn-secondary text-sm" (click)="fetchIndustries()" [disabled]="busy() || ind()?.running">Fetch from NSE</button>
-          @if (ind()?.running) { <button class="btn-secondary text-sm" (click)="stopIndustries()">Stop</button> }
+          <button class="btn-secondary text-sm" (click)="fetchIndustries()" [disabled]="busy() || !effectiveFrom || ind()?.running">Fetch from NSE</button>
         </div>
         @if (ind(); as f) {
-          @if (f.total !== undefined) {
-            <p class="mt-2" [class.down]="f.outcome === 'FAILED'">
-              {{ f.running ? 'Fetching' : (f.outcome === 'STOPPED' ? 'Stopped' : f.outcome === 'FAILED' ? 'Failed' : 'Finished') }}:
-              {{ f.done }} of {{ f.total }} asked, {{ f.saved }} saved, {{ f.failed }} failed@if (f.skipped_already_classified) {, {{ f.skipped_already_classified }} already had an industry}@if (f.running && f.current) { (now {{ f.current }})}.
-              @if (f.outcome === 'FAILED' && !f.saved) { NSE refused every request from this server; upload the file by hand instead. }
-            </p>
-            @if (!f.running && f.failures?.length) {
-              <p class="muted">First not saved: @for (x of f.failures.slice(0, 5); track x.symbol) { {{ x.symbol }} ({{ x.reason }}); }</p>
-            }
+          @if (f.running) {
+            <p class="mt-2">{{ f.step === 'CALCULATING' ? f.saved + ' stocks saved. Recalculating Sector Strength...' : 'Downloading the list from NSE...' }}</p>
+          } @else if (f.outcome === 'FAILED') {
+            <p class="mt-2 down">Failed: {{ f.message }}. You can upload the file by hand instead.</p>
+          } @else if (f.outcome) {
+            <p class="mt-2">Finished: {{ f.saved }} stocks saved in {{ f.industries }} industries, effective {{ f.effective_from }}.@if (f.skipped_already_classified) { {{ f.skipped_already_classified }} already had an industry.}@if (f.traded_without_industry) { {{ f.traded_without_industry }} traded stocks are not in NSE's list and have no industry.}</p>
+            @if (f.warning) { <p class="down">{{ f.warning }}</p> }
           }
         }
       </div>
@@ -169,6 +166,8 @@ export class MarketDataComponent implements OnInit, OnDestroy {
   to = this.today;
   force = false;
   effectiveFrom = this.today;
+  /** Until the admin picks a date, Effective from follows the first stored delivery day, so stored history can be ranked. */
+  effectiveTouched = false;
   deliveryFiles: FileList | null = null;
   classFile: File | null = null;
   onlyMissing = true;
@@ -198,15 +197,10 @@ export class MarketDataComponent implements OnInit, OnDestroy {
 
   fetchIndustries(): void {
     this.upMsg.set(''); this.upBad.set(false);
-    this.http.post<any>(`${environment.apiUrl}/admin/uploads/industry-classification/fetch?onlyMissing=${this.onlyMissing}`, {}).subscribe({
+    this.http.post<any>(`${environment.apiUrl}/admin/uploads/industry-classification/fetch?onlyMissing=${this.onlyMissing}&effectiveFrom=${this.effectiveFrom}`, {}).subscribe({
       next: r => { this.ind.set(r.data); this.watchIndustries(); },
       error: e => { this.upBad.set(true); this.upMsg.set(e?.error?.message || 'The fetch could not start.'); },
     });
-  }
-
-  stopIndustries(): void {
-    this.http.post<any>(`${environment.apiUrl}/admin/uploads/industry-classification/fetch/stop`, {}).subscribe({
-      next: r => this.ind.set(r.data), error: e => { this.upBad.set(true); this.upMsg.set(e?.error?.message || 'Could not stop.'); } });
   }
 
   private watchIndustries(): void {
@@ -228,6 +222,8 @@ export class MarketDataComponent implements OnInit, OnDestroy {
         const all = r.data?.datasets || [];
         this.files.set(all.filter((x: any) => x.dataset !== 'REFERENCE'));
         this.reference.set(all.find((x: any) => x.dataset === 'REFERENCE') || null);
+        const firstDelivery = all.find((x: any) => x.dataset === 'DELIVERY')?.first;
+        if (firstDelivery && !this.effectiveTouched) this.effectiveFrom = firstDelivery;
         this.runs.set(r.data?.runs || []);
         this.uploads.set(r.data?.uploads || []);
         this.running.set(r.data?.running || null);

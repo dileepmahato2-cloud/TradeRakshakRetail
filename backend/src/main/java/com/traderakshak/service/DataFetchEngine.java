@@ -41,6 +41,7 @@ public class DataFetchEngine {
 
     private final DataImportService importService;
     private final AppConfigService appConfig;
+    private final MarketCalendarService marketCalendar;
     private final PlatformTransactionManager transactionManager;
     @PersistenceContext private EntityManager em;
 
@@ -78,29 +79,27 @@ public class DataFetchEngine {
     private final AtomicLong totalBytesDownloaded = new AtomicLong(0);
 
     // ═══════════════════════════════════════════════════════════════════════════
-    //  NSE HOLIDAYS 2025-2027
+    //  NSE HOLIDAYS
     // ═══════════════════════════════════════════════════════════════════════════
-    private static final Set<LocalDate> NSE_HOLIDAYS = Set.of(
+    /**
+     * 2025 only: the stored NSE calendar (market_holidays) starts in 2026 and is the authority from there.
+     * This list used to carry 2026 and 2027 too, written in advance and wrong: it skipped 11 days of 2026
+     * on which NSE traded and missed real holidays such as 2026-11-24. An unknown holiday only costs one
+     * failed download; a wrong one loses a trading day, so nothing is guessed here.
+     * 2025-10-21 is left out because its Muhurat session has prices.
+     */
+    private static final Set<LocalDate> HOLIDAYS_2025 = Set.of(
         LocalDate.of(2025,1,26), LocalDate.of(2025,2,26), LocalDate.of(2025,3,14),
         LocalDate.of(2025,3,31), LocalDate.of(2025,4,10), LocalDate.of(2025,4,14),
         LocalDate.of(2025,4,18), LocalDate.of(2025,5,1), LocalDate.of(2025,8,15),
-        LocalDate.of(2025,8,27), LocalDate.of(2025,10,2), LocalDate.of(2025,10,21),
-        LocalDate.of(2025,10,22), LocalDate.of(2025,11,5), LocalDate.of(2025,11,26),
-        LocalDate.of(2025,12,25),
-        LocalDate.of(2026,1,26), LocalDate.of(2026,2,17), LocalDate.of(2026,3,5),
-        LocalDate.of(2026,3,20), LocalDate.of(2026,3,30), LocalDate.of(2026,4,3),
-        LocalDate.of(2026,4,14), LocalDate.of(2026,5,1), LocalDate.of(2026,6,25),
-        LocalDate.of(2026,7,7), LocalDate.of(2026,8,15), LocalDate.of(2026,8,17),
-        LocalDate.of(2026,10,2), LocalDate.of(2026,10,12), LocalDate.of(2026,10,20),
-        LocalDate.of(2026,10,21), LocalDate.of(2026,11,9), LocalDate.of(2026,11,25),
-        LocalDate.of(2026,12,25),
-        LocalDate.of(2027,1,26), LocalDate.of(2027,3,11), LocalDate.of(2027,3,22),
-        LocalDate.of(2027,3,26), LocalDate.of(2027,4,1), LocalDate.of(2027,4,14),
-        LocalDate.of(2027,5,13), LocalDate.of(2027,6,15), LocalDate.of(2027,7,27),
-        LocalDate.of(2027,8,6), LocalDate.of(2027,8,15), LocalDate.of(2027,10,2),
-        LocalDate.of(2027,10,29), LocalDate.of(2027,11,8), LocalDate.of(2027,11,9),
-        LocalDate.of(2027,11,19), LocalDate.of(2027,12,25)
+        LocalDate.of(2025,8,27), LocalDate.of(2025,10,2),
+        LocalDate.of(2025,10,22), LocalDate.of(2025,11,5),
+        LocalDate.of(2025,12,25)
     );
+
+    static boolean isExchangeHoliday(LocalDate day, Set<LocalDate> storedCalendar) {
+        return storedCalendar.contains(day) || HOLIDAYS_2025.contains(day);
+    }
 
     // ═══════════════════════════════════════════════════════════════════════════
     //  ERROR CODE LIBRARY
@@ -274,6 +273,8 @@ public class DataFetchEngine {
         List<Map<String, Object>> failedDays = Collections.synchronizedList(new ArrayList<>());
         AtomicInteger totalRows = new AtomicInteger(0);
         AtomicInteger processedCount = new AtomicInteger(0);
+        // Set when this fetch returns: a worker still busy after a timeout must not report "running" again.
+        java.util.concurrent.atomic.AtomicBoolean ended = new java.util.concurrent.atomic.AtomicBoolean(false);
 
         if (threadCount <= 1 || tradingDays.size() == 1) {
             // Sequential mode for single day or config=1
@@ -298,8 +299,10 @@ public class DataFetchEngine {
                         Map<String, Object> dayResult = fetchAndImportDay(ctx, type, source, day, dataType);
                         collectDayResult(dayResult, fetched, failedDays, totalRows);
                         int done = processedCount.incrementAndGet();
-                        updateProgress("running", done, tradingDays.size(),
-                            "Processed " + done + "/" + tradingDays.size() + " dates", dataType, source);
+                        synchronized (ended) {
+                            if (!ended.get()) updateProgress("running", done, tradingDays.size(),
+                                "Processed " + done + "/" + tradingDays.size() + " dates", dataType, source);
+                        }
                     }, pool);
                     futures.add(future);
                 }
@@ -340,6 +343,7 @@ public class DataFetchEngine {
             }
             f.putIfAbsent("attempted", Boolean.TRUE);
         }
+        int passedOver = skipped.size();
         skipped.addAll(failedDays);
 
         // Final status
@@ -352,7 +356,7 @@ public class DataFetchEngine {
         } else if (!fetched.isEmpty() && !skipped.isEmpty()) {
             ctx.status = "completed_partial";
             ctx.errorCode = "DW013";
-            ctx.message = "Fetched " + fetched.size() + " date(s) successfully, skipped " + skipped.size() + " date(s).";
+            ctx.message = partialMessage(fetched.size(), passedOver, failedDays.size());
         } else if (!fetched.isEmpty()) {
             ctx.status = "completed";
             ctx.message = "Successfully fetched " + fetched.size() + " date(s) and imported " + totalRows.get() + " rows.";
@@ -377,7 +381,10 @@ public class DataFetchEngine {
         result.put("incrementalFetch", skipExisting);
 
         // Section 20: Update final progress
-        updateProgress("completed", tradingDays.size(), tradingDays.size(), ctx.message, dataType, source);
+        synchronized (ended) {
+            ended.set(true);
+            updateProgress("completed", tradingDays.size(), tradingDays.size(), ctx.message, dataType, source);
+        }
         return result;
     }
 
@@ -631,7 +638,7 @@ public class DataFetchEngine {
         DayOfWeek dow = day.getDayOfWeek();
         if (dow == DayOfWeek.SATURDAY) return "No Trading Session — " + day + " is a Saturday. Exchanges are closed on weekends.";
         if (dow == DayOfWeek.SUNDAY) return "No Trading Session — " + day + " is a Sunday. Exchanges are closed on weekends.";
-        if (NSE_HOLIDAYS.contains(day)) return "Market Holiday — " + day + " is an exchange holiday. No trading session was held.";
+        if (isExchangeHoliday(day, marketCalendar.holidays())) return "Market Holiday — " + day + " is an exchange holiday. No trading session was held.";
         if (day.isAfter(LocalDate.now())) return "Future Date — " + day + " has not occurred yet. Exchange data is not available.";
         return null;
     }
@@ -853,6 +860,13 @@ public class DataFetchEngine {
     // ═══════════════════════════════════════════════════════════════════════════
     //  SECTION 20: LIVE PROGRESS DASHBOARD
     // ═══════════════════════════════════════════════════════════════════════════
+
+    /** Dates that could not be fetched are said apart from weekends, holidays and days already stored. */
+    static String partialMessage(int fetched, int passedOver, int failed) {
+        return "Fetched " + fetched + " date(s) successfully."
+            + (passedOver > 0 ? " Skipped " + passedOver + " (weekend, holiday or already stored)." : "")
+            + (failed > 0 ? " " + failed + " could not be fetched; see Details for the reason." : "");
+    }
 
     public Map<String, Object> getLiveProgress() {
         return liveProgress;

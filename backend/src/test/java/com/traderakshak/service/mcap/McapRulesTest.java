@@ -209,4 +209,30 @@ class McapRulesTest {
         assertEquals(0, new BigDecimal("1671945.16").compareTo(McapFiles.number("16,71,945.16")));
         assertNull(McapFiles.number("-"));
     }
+
+    /** 22 Dec 2026: the live server (UTC) listed a file received at 23:38 IST as 18:08. */
+    @Test
+    void fileTimesAreIndianTimeWhateverTheServerZone() {
+        assertEquals("2026-12-22 23:38:05", McapQuery.istText(java.sql.Timestamp.from(java.time.Instant.parse("2026-12-22T18:08:05Z"))));
+    }
+
+    @Test
+    void aFilePagePastTheEndShowsTheLastOne() {
+        assertEquals(21, McapQuery.clampPage(99, 218, 10));
+        assertEquals(1, McapQuery.clampPage(5, 20, 10));
+        assertEquals(0, McapQuery.clampPage(-1, 218, 10));
+        assertEquals(0, McapQuery.clampPage(3, 0, 10));
+    }
+
+    /** Real rows of NSE's bhavcopy of 1 Jul 2026: symbols renamed since, which the stock master no longer has. */
+    @Test
+    void aRenamedCompanyIsFoundByTheIsinOfThatDay() {
+        byte[] csv = ("TradDt,BizDt,Sgmt,Src,FinInstrmTp,FinInstrmId,ISIN,TckrSymb,SctySrs\n"
+            + "2026-07-01,2026-07-01,CM,NSE,STK,1336,INE545A01024,HEG,EQ\n"
+            + "2026-07-01,2026-07-01,CM,NSE,STK,18652,INE726G01019,ICICIPRULI,EQ\n"
+            + "2026-07-01,2026-07-01,CM,NSE,STK,19078,IN0020200104,SGBJUN28,GB\n").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals(java.util.Map.of("HEG", "INE545A01024", "ICICIPRULI", "INE726G01019"),
+            McapDayIsins.parse(csv, java.time.LocalDate.of(2026, 7, 1)));
+        assertTrue(McapDayIsins.parse(csv, java.time.LocalDate.of(2026, 7, 2)).isEmpty());
+    }
 }

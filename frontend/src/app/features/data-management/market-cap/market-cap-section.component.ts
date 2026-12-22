@@ -113,7 +113,7 @@ type Tab = 'companies' | 'detail' | 'backfill' | 'segments';
     }
     @if (list?.run; as r) {
       <div class="meta" style="margin:-4px 0 8px; text-align:right;">
-        Trade date {{ r.trade_date }} · released {{ r.finished_at | date:'dd-MM HH:mm':'+0530' }} IST · coverage {{ r.coverage_pct }}% ·
+        Trade date {{ r.trade_date }} · released {{ r.finished_at | date:'dd-MM HH:mm' }} IST · coverage {{ r.coverage_pct }}% ·
         largest difference from NSE {{ r.max_diff_pct | number:'1.0-6' }}%
         @if (list.ranking; as k) { · six-month average from {{ k.days }} of {{ k.period_days }} trading days
           @if (k.days < k.period_days) { <span class="warn">(incomplete; backfill the missing days)</span> }
@@ -261,9 +261,14 @@ type Tab = 'companies' | 'detail' | 'backfill' | 'segments';
       @if (!bf.files?.length) { <div class="state">No files received yet.</div> }
       @else {
         <div class="tw"><table><thead><tr><th class="l">Received (IST)</th><th class="l">File</th><th class="l">How</th><th class="l">Trade date</th><th class="l">Result</th></tr></thead><tbody>
-          @for (f of bf.files; track f.id) { <tr><td class="l">{{ f.received_at | date:'dd-MM-yyyy HH:mm':'+0530' }}</td><td class="l">{{ f.file_name }}</td><td class="l">{{ via(f.received_via) }}</td>
+          @for (f of bf.files; track f.id) { <tr><td class="l">{{ f.received_at | date:'dd-MM-yyyy HH:mm' }}</td><td class="l">{{ f.file_name }}</td><td class="l">{{ via(f.received_via) }}</td>
             <td class="l">{{ f.trade_date || '–' }}</td><td class="l" [class.ok]="f.status === 'LOADED'" [class.bad]="f.status === 'FAILED' || f.status === 'REFUSED'" style="white-space:normal; min-width:260px;">{{ f.status }}{{ f.message ? ': ' + f.message : '' }}</td></tr> }
         </tbody></table></div>
+        <div class="pg"><span>{{ bf.filesPage * bf.filesSize + 1 }}–{{ min(bf.filesTotal, (bf.filesPage + 1) * bf.filesSize) }} of {{ fmtInt(bf.filesTotal) }} files · page {{ bf.filesPage + 1 }} of {{ filePages() }}</span>
+          <button class="btn btn-secondary" [disabled]="bf.filesPage === 0" (click)="goFiles(0)">First</button>
+          <button class="btn btn-secondary" [disabled]="bf.filesPage === 0" (click)="goFiles(bf.filesPage - 1)">Previous</button>
+          <button class="btn btn-secondary" [disabled]="bf.filesPage + 1 >= filePages()" (click)="goFiles(bf.filesPage + 1)">Next</button>
+          <button class="btn btn-secondary" [disabled]="bf.filesPage + 1 >= filePages()" (click)="goFiles(filePages() - 1)">Last</button></div>
       }
       @if (canLoad) {
         <div class="bar" style="margin-top:12px;"><button class="btn btn-secondary" [disabled]="busy || !bf.loaded" (click)="recompute()">Recompute six-month averages and ranks</button>
@@ -282,7 +287,7 @@ type Tab = 'companies' | 'detail' | 'backfill' | 'segments';
         @for (s of segments; track s.code) {
           <tr><td class="l">{{ s.label }}</td><td class="l" [class.ok]="s.enabled" [class.mut]="!s.enabled">{{ s.enabled ? 'On' : 'Off' }}</td>
             <td class="l">{{ s.mcapReader || 'None' }}</td><td class="l" style="white-space:normal; min-width:180px;">{{ s.validationSource || '–' }}</td>
-            <td class="l">{{ s.testPassedAt ? (s.testPassedAt | date:'dd-MM-yyyy HH:mm':'+0530') : 'Never' }}</td>
+            <td class="l">{{ s.testPassedAt ? (s.testPassedAt | date:'dd-MM-yyyy HH:mm') : 'Never' }}</td>
             <td class="l">{{ s.mcapActive ? ('Last released ' + (s.lastReleased || 'none yet')) : (s.enabled ? 'No reader: skipped' : 'Off: nothing runs') }}</td>
             @if (superAdmin) { <td class="l"><button class="btn btn-secondary" (click)="askToggle(s)">{{ s.enabled ? 'Switch off' : 'Switch on' }}</button>
               @if (s.mcapReader) { <button class="btn btn-secondary" style="margin-left:6px;" (click)="testFor = s; testError = ''; testResult = null">Test run</button> } </td> }
@@ -331,7 +336,8 @@ export class MarketCapSectionComponent implements OnInit, OnDestroy {
 
   detailSymbol = ''; detail: any = null; detailLoading = false; detailError = '';
 
-  bf: any = null; bfLoading = false; bfError = ''; bfFrom = ''; bfTo = '';
+  bf: any = null; bfLoading = false; bfError = ''; bfFrom = ''; bfTo = ''; filePage = 0;
+  private bfSeq = 0;
   busy = false; actionError = ''; outcomes: any[] = []; dragOver = false; recomputeMsg = '';
   private poll: any = null;
 
@@ -429,17 +435,22 @@ export class MarketCapSectionComponent implements OnInit, OnDestroy {
   loadBackfill(quiet = false): void {
     if (!this.segment) return;
     if (!quiet) { this.bfLoading = true; this.bfError = ''; }
-    const p: Record<string, string> = { segment: this.segment };
+    const p: Record<string, string> = { segment: this.segment, filePage: String(this.filePage) };
+    const seq = ++this.bfSeq;
     if (this.bfFrom && this.bfTo) { p['from'] = this.bfFrom; p['to'] = this.bfTo; }
     this.api.get<any>('/market-cap/backfill', p).subscribe({
       next: r => {
-        this.bf = r?.data; this.bfLoading = false;
+        if (seq !== this.bfSeq) return;   // a later page or period was asked for meanwhile
+        this.bf = r?.data; this.bfLoading = false; this.filePage = this.bf?.filesPage ?? 0;
         if (!this.bfFrom) this.bfFrom = this.bf?.from; if (!this.bfTo) this.bfTo = this.bf?.to;
         if (this.running()) this.startPoll(); else this.stopPoll();
       },
-      error: e => { this.bfLoading = false; this.bfError = errorText(e, 'Could not load the calendar.'); },
+      error: e => { if (seq !== this.bfSeq) return; this.bfLoading = false; this.bfError = errorText(e, 'Could not load the calendar.'); },
     });
   }
+
+  filePages(): number { return Math.max(1, Math.ceil((this.bf?.filesTotal || 0) / (this.bf?.filesSize || 10))); }
+  goFiles(page: number): void { this.filePage = Math.max(0, page); this.loadBackfill(true); }
 
   /** Only the days that need loading: not stored at all, or files in but a check failed (so nothing was released). */
   gaps(): any[] {

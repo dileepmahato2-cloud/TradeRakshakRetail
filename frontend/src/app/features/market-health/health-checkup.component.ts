@@ -1,8 +1,9 @@
-import { Component, OnInit, computed, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
+import { AccessService } from '../../core/services/access.service';
 import { MarketIntelComponent } from '../market-intel/market-intel.component';
 
 const ZONE: Record<string, string> = { EXTREME_FEAR: 'Extreme Fear', FEAR: 'Fear', GREED: 'Greed', EXTREME_GREED: 'Extreme Greed' };
@@ -45,6 +46,21 @@ const CATEGORY: Record<string, string> = { BROAD: 'Broad market', SECTORAL: 'Sec
     .bar i{display:block;height:100%;background:var(--primary)}
   `],
   template: `
+<!-- What is not available: one line per measure, with the days stored, the days needed and the file to load. -->
+<ng-template #missingTpl let-list>
+  @for (m of list || []; track m.name) {
+    <div class="row"><span>{{ m.name }}<span class="block text-xs muted">{{ m.file }}{{ m.gap ? ' · not stored for ' + m.gap : '' }}</span></span>
+      <span class="num down">{{ m.need === 1 ? 'Not loaded' : m.stored + ' of ' + m.need + ' days' }}</span></div>
+  }
+  @if (canLoad()) { <a routerLink="/data-warehouse/market-data" class="text-xs underline mt-2 inline-block">Load this data in Data Warehouse</a> }
+  @else { <p class="note mt-2">An administrator can load it in Data Warehouse → Market Data Upload &amp; Backfill.</p> }
+</ng-template>
+<ng-template #calcNow>
+  @if (canLoad()) {
+    <button type="button" class="btn-secondary text-xs mt-2" (click)="calculate()" [disabled]="calculating()">{{ calculating() ? 'Calculating…' : 'Calculate now' }}</button>
+    @if (calcError()) { <p class="note mt-1 down" role="alert">{{ calcError() }}</p> }
+  }
+</ng-template>
 <section aria-labelledby="mhc-title">
   <div class="flex flex-wrap items-end justify-between gap-2 mb-3">
     <h2 id="mhc-title" class="text-lg font-bold m-0">Market Health Checkup</h2>
@@ -98,10 +114,13 @@ const CATEGORY: Record<string, string> = { BROAD: 'Broad market', SECTORAL: 'Sec
               Gold demand uses the GOLDBEES gold ETF close from NSE's delivery file.</p>
           </details>
         } @else {
-          <p class="note mt-2">Not available yet. The Health Score needs these inputs, which are not stored:</p>
-          <ul class="note" style="list-style:disc;padding-left:18px">
-            @for (m of missingList(h.missing); track m) { <li>{{ m }}</li> }
-          </ul>
+          @if (h.status === 'NOT_CALCULATED') {
+            <p class="note mt-2">The data is stored up to {{ h.latestInput }}, but the Health Score has not been calculated since it was loaded. It is calculated each weekday evening after 20:50 IST.</p>
+            <ng-container *ngTemplateOutlet="calcNow" />
+          } @else {
+            <p class="note mt-2">The Health Score cannot be calculated yet. It compares each measure with its own past days, and this data is not available:</p>
+            <ng-container *ngTemplateOutlet="missingTpl; context: { $implicit: h.missing }" />
+          }
         }
       } @else { <p class="note mt-2">Loading…</p> }
       }
@@ -140,6 +159,7 @@ const CATEGORY: Record<string, string> = { BROAD: 'Broad market', SECTORAL: 'Sec
           <div class="text-xs muted mt-2">{{ l.instrument?.name }}@if (l.asOf) { · close {{ l.close | number:'1.2-2' }} on {{ l.asOf }} }</div>
           @if (l.status !== 'OK') {
             <p class="note mt-2">{{ l.message }}</p>
+            @if (l.status === 'NOT_STORED') { <ng-container *ngTemplateOutlet="calcNow" /> }
           } @else {
             @if (l.pooled) { <p class="note mt-1">Fewer than 250 days stored: hold rates come from all NSE indices together.</p> }
             <div class="text-xs font-bold mt-2 down">Resistance</div>
@@ -178,6 +198,8 @@ const CATEGORY: Record<string, string> = { BROAD: 'Broad market', SECTORAL: 'Sec
           <a routerLink="/sector-strength" class="text-xs underline mt-2 inline-block">All {{ s.sectors.length }} industries</a>
         } @else {
           <p class="note mt-2">{{ s.message || 'Sector Strength has not run yet.' }}</p>
+          @if (s.missing?.length) { <ng-container *ngTemplateOutlet="missingTpl; context: { $implicit: s.missing }" /> }
+          @else if (!s.run_date) { <ng-container *ngTemplateOutlet="calcNow" /> }
         }
         <p class="note mt-2">{{ s.disclaimer }}</p>
       } @else { <p class="note mt-2">Loading…</p> }
@@ -219,7 +241,23 @@ export class HealthCheckupComponent implements OnInit {
     return [...by.entries()].map(([cat, items]) => ({ cat, items }));
   });
 
+  private readonly access = inject(AccessService);
+  readonly calculating = signal(false);
+  readonly calcError = signal('');
+
   constructor(private api: ApiService) {}
+
+  canLoad(): boolean { return this.access.can('data_warehouse.edit'); }
+
+  /** Runs the evening calculation now (levels, Sector Strength, Health Score), then reads the cards again. */
+  calculate(): void {
+    if (this.calculating()) return;
+    this.calculating.set(true); this.calcError.set('');
+    this.api.post<any>('/admin/sectors/recalculate', {}).subscribe({
+      next: () => { this.calculating.set(false); this.ngOnInit(); },
+      error: e => { this.calculating.set(false); this.calcError.set(e?.error?.message || 'The calculation failed.'); },
+    });
+  }
 
   ngOnInit(): void {
     this.api.get<any>('/v1/health-score/current').subscribe({
@@ -252,7 +290,6 @@ export class HealthCheckupComponent implements OnInit {
   stageTone(s: string): string { return s === 'LEADING' ? 'up' : s === 'LAGGING' ? 'down' : s === 'WEAKENING' ? 'warn' : ''; }
   pct(x: number): string { return Math.round(x * 100) + '%'; }
   reversed(a: any[]): any[] { return [...(a || [])].reverse(); }
-  missingList(m: any): string[] { return Array.isArray(m) ? m : m ? Object.values(m).map(String) : []; }
 
   /** The needle: angle in degrees, −90 (0) to +90 (100), from the server. */
   needle(angle: number): { x: number; y: number } {

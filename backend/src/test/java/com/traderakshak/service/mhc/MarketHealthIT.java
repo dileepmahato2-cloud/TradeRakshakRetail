@@ -51,6 +51,12 @@ class MarketHealthIT {
     private static final String DB = "traderakshak_market_health_test";
     private static final String HOST = "jdbc:postgresql://localhost:5432/";
 
+    private static final String REAL_LIST = "Company Name,Industry,Symbol,Series,ISIN Code\n"
+        + "360 ONE WAM Ltd.,Financial Services,360ONE,EQ,INE466L01038\n"
+        + "ABB India Ltd.,Capital Goods,ABB,EQ,INE117A01022\n"
+        + "Dummy Inox Green Ltd.,Construction,DUMMYINXGN,EQ,DUM510W01014\n"
+        + "Reliance Industries Ltd.,Oil Gas & Consumable Fuels,RELIANCE,EQ,INE002A01018\n";
+
     private static void admin(String... sql) throws Exception {
         try (Connection c = DriverManager.getConnection(HOST + "postgres", "postgres", "123456"); Statement s = c.createStatement()) {
             for (String q : sql) s.execute(q);
@@ -76,6 +82,7 @@ class MarketHealthIT {
     @Autowired MarketDataLoader loader;
     @Autowired IndexRegistryService registry;
     @Autowired LevelsService levels;
+    @Autowired IndustryFetchService industryFetch;
 
     User superAdmin, admin, retail, student;
     HttpServer nse;
@@ -99,6 +106,9 @@ class MarketHealthIT {
                 + "AAA, EQ, 05-Jan-2005, 10, 10, 11, 9, 10.5, 10.5, 10.2, 1000, 0.1, 10, 500, 50.00\n"
                 + "BBB, BE, 05-Jan-2005, 20, 20, 21, 19, 20.5, 20.5, 20.2, 2000, 0.4, 20, 2000, 100.00\n"
                 + "CCC, N1, 05-Jan-2005, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1, 0.01, 1, -, -\n").getBytes(); }
+            // Real rows of NSE's list of 22 Dec 2026, its DUMMY placeholder included.
+            else if (p.equals("/totalmarket.csv")) { status = 200; body = REAL_LIST.getBytes(StandardCharsets.UTF_8); }
+            else if (p.equals("/refused.csv")) { status = 403; body = "Forbidden".getBytes(); }
             else if (p.contains("06012005")) { status = 404; body = new byte[0]; }
             else if (p.contains("07012005")) { status = 403; body = "Forbidden".getBytes(); }
             else if (p.contains("10012005")) { status = 200; body = "<!DOCTYPE html><html><body>Please wait</body></html>".getBytes(); }
@@ -183,6 +193,48 @@ class MarketHealthIT {
         assertEquals(403, call(retail, "GET", "/api/admin/market-data/coverage", null).getStatus());
         assertEquals(403, call(student, "POST", "/api/admin/sectors/recalculate", null).getStatus());
         assertEquals(403, call(retail, "PUT", "/api/admin/levels/instruments/NIFTY50/hidden", "{\"hidden\":true}").getStatus());
+    }
+
+    @Test
+    void industriesComeFromNsesListAndKeepAnUploadedOne() throws Exception {
+        String base = "http://127.0.0.1:" + nse.getAddress().getPort();
+        String path = "/api/admin/uploads/industry-classification/fetch";
+        LocalDate from = LocalDate.of(2025, 4, 1);
+        try {
+            jdbc.update("DELETE FROM industry_classification");
+            jdbc.update("INSERT INTO industry_classification(symbol,effective_from,industry,uploaded_by) VALUES ('RELIANCE',?,'Petroleum Products',?)", from, superAdmin.getId());
+            assertEquals(403, call(retail, "POST", path, null).getStatus());
+
+            industryFetch.listUrl = base + "/totalmarket.csv";
+            assertEquals(200, call(superAdmin, "POST", path + "?onlyMissing=true&effectiveFrom=2025-04-01", null).getStatus());
+            JsonNode st = finishedFetch(path);
+            assertEquals("COMPLETED", st.path("outcome").asText(), st.toString());
+            assertEquals(3, st.path("total").asInt());
+            assertEquals(2, st.path("saved").asInt());
+            assertEquals(List.of("360ONE|2025-04-01|Financial Services", "ABB|2025-04-01|Capital Goods", "RELIANCE|2025-04-01|Petroleum Products"),
+                jdbc.queryForList("SELECT symbol||'|'||effective_from||'|'||industry FROM industry_classification ORDER BY symbol", String.class));
+
+            industryFetch.listUrl = base + "/refused.csv";
+            call(superAdmin, "POST", path + "?onlyMissing=false", null);
+            st = finishedFetch(path);
+            assertEquals("FAILED", st.path("outcome").asText());
+            assertFalse(st.path("message").asText().isBlank());
+            assertEquals(3, jdbc.queryForObject("SELECT count(*) FROM industry_classification", Integer.class));
+
+            assertNotEquals(200, call(superAdmin, "POST", path + "?effectiveFrom=2999-01-01", null).getStatus());
+        } finally {
+            industryFetch.listUrl = IndustryFetchService.LIST_URL;
+            jdbc.update("DELETE FROM industry_classification");
+        }
+    }
+
+    private JsonNode finishedFetch(String path) throws Exception {
+        for (int i = 0; i < 150; i++) {
+            JsonNode st = data(superAdmin, path);
+            if (!st.path("running").asBoolean()) return st;
+            Thread.sleep(200);
+        }
+        return fail("the industry fetch did not finish");
     }
 
     @Test

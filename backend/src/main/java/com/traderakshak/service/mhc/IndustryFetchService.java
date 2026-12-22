@@ -1,16 +1,11 @@
 package com.traderakshak.service.mhc;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.traderakshak.service.NseExchangeFetchService;
 import com.traderakshak.util.DateUtil;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
@@ -18,42 +13,37 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Fetches the NSE industry classification from NSE itself, so an admin no longer needs a file to upload.
+ * Fetches stock industries from NSE's public Nifty Total Market list, one ordinary CSV file
+ * ({@code Company Name, Industry, Symbol, Series, ISIN Code}) of about 750 companies, from the same
+ * public archive the index-membership lists come from.
  *
- * <p>NSE publishes each listed company's four-level classification (macro-economic sector, sector,
- * industry, basic industry) in the reply of its per-stock quote service, the same service the market-cap
- * fetch already reads, through the same handshake ({@link NseExchangeFetchService#fetchNseApiJson}).
- * There is no bulk file, so this asks one stock at a time with a pause between requests, on one
- * background thread, with progress and Stop.
+ * <p>It replaced asking NSE's quote service stock by stock: NSE answers servers there with HTTP 403.
+ * The list covers the larger companies and NSE's broad industry groups (22 in December 2026). Smaller
+ * stocks stay without an industry, are counted in the result, and never get an invented one; a fuller
+ * file can still be uploaded by hand.
  *
- * <p>Which stocks: the EQ, BE and BZ stocks of the latest stored NSE delivery file (the universe Sector
- * Strength ranks); when no delivery file is stored yet, the stocks with a daily NSE equity price on the
- * latest stored day. Rows go into {@code industry_classification} with today's IST date as effective_from,
- * so earlier versions stay, exactly as an upload would. A stock NSE gives no industry for is counted as
- * failed and never written with an invented one.
+ * <p>The rows apply from the date the admin chooses, as an upload's do: Sector Strength ranks a day only
+ * with an industry in force on that day.
  */
 @Slf4j
 @Service
 public class IndustryFetchService {
 
-    static final String QUOTE_URL = "https://www.nseindia.com/api/quote-equity?symbol=";
+    static final String LIST_URL = "https://nsearchives.nseindia.com/content/indices/ind_niftytotalmarket_list.csv";
 
     private final JdbcTemplate jdbc;
     private final NseExchangeFetchService nse;
     private final MarketHealthPipeline pipeline;
-    private final ObjectMapper json = new ObjectMapper();
     private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "industry-fetch");
         t.setDaemon(true);
         return t;
     });
     private final AtomicBoolean running = new AtomicBoolean(false);
-    private final AtomicBoolean stopRequested = new AtomicBoolean(false);
     private volatile Map<String, Object> status = Map.of("running", false);
 
-    @Value("${mh.nse.quote-gap-ms:400}") long gapMs;
     /** Overridable in tests so they never reach NSE. */
-    String quoteUrl = QUOTE_URL;
+    String listUrl = LIST_URL;
 
     public IndustryFetchService(JdbcTemplate jdbc, NseExchangeFetchService nse, MarketHealthPipeline pipeline) {
         this.jdbc = jdbc;
@@ -61,132 +51,95 @@ public class IndustryFetchService {
         this.pipeline = pipeline;
     }
 
-    /** One stock's classification as NSE gives it; industry is required. */
-    record Row(String symbol, String isin, String company, String macro, String sector, String industry, String basic) {}
+    record Row(String symbol, String isin, String company, String industry) {}
 
-    /**
-     * Reads the classification out of one quote reply. Fields are found by name under
-     * {@code industryInfo} and {@code info}, so a reply without an industry gives null, never a guess.
-     */
-    Row parse(String symbol, String body) throws Exception {
-        if (body == null || body.isBlank()) return null;
-        JsonNode root = json.readTree(body);
-        JsonNode ind = root.path("industryInfo");
-        JsonNode info = root.path("info");
-        String industry = text(ind, "industry");
-        if (industry == null) return null;
-        String isin = text(info, "isin");
-        if (isin == null) isin = text(root.path("metadata"), "isin");
-        return new Row(symbol, isin, text(info, "companyName"), text(ind, "macro"), text(ind, "sector"), industry, text(ind, "basicIndustry"));
-    }
-
-    private static String text(JsonNode n, String field) {
-        JsonNode v = n == null ? null : n.get(field);
-        if (v == null || v.isNull()) return null;
-        String s = v.asText().trim();
-        return s.isEmpty() || s.equals("-") || s.equalsIgnoreCase("NA") ? null : s;
-    }
-
-    /** The stocks to classify: the latest delivery file's EQ/BE/BZ stocks, else the latest daily NSE equity prices. */
-    List<String> universe() {
-        List<String> s = jdbc.queryForList("SELECT DISTINCT upper(symbol) FROM broker_delivery_volumes WHERE broker_name='nse' "
-            + "AND series IN ('EQ','BE','BZ') AND trade_date=(SELECT max(trade_date) FROM broker_delivery_volumes WHERE broker_name='nse') ORDER BY 1", String.class);
-        if (!s.isEmpty()) return s;
-        return jdbc.queryForList("SELECT DISTINCT upper(symbol) FROM broker_market_candles WHERE exchange_segment='NSE_EQ' AND interval_key=0 "
-            + "AND symbol IS NOT NULL AND trade_date=(SELECT max(trade_date) FROM broker_market_candles WHERE exchange_segment='NSE_EQ' AND interval_key=0) ORDER BY 1", String.class);
+    /** Reads the list by its column names. NSE's DUMMY placeholders and rows without an industry are left out. */
+    static List<Row> parse(String csv) {
+        if (csv == null || csv.isBlank()) throw new IllegalArgumentException("NSE sent an empty file");
+        String text = csv.replace("\uFEFF", "");
+        NseFileParsers.requireNotHtml(text);
+        String[] lines = text.split("\r?\n");
+        Map<String, Integer> h = NseFileParsers.header(NseFileParsers.split(lines[0]));
+        Integer cSym = h.get("SYMBOL"), cInd = h.get("INDUSTRY");
+        if (cSym == null || cInd == null) throw new IllegalArgumentException("NSE's list no longer has the columns Symbol and Industry");
+        Map<String, Row> rows = new LinkedHashMap<>();
+        for (int i = 1; i < lines.length; i++) {
+            if (lines[i].isBlank()) continue;
+            List<String> f = NseFileParsers.split(lines[i]);
+            String sym = NseFileParsers.text(f, cSym), ind = NseFileParsers.text(f, cInd);
+            if (sym == null || ind == null || sym.toUpperCase(Locale.ROOT).startsWith("DUMMY")) continue;
+            sym = sym.toUpperCase(Locale.ROOT);
+            rows.putIfAbsent(sym, new Row(sym, h.get("ISINCODE") == null ? null : NseFileParsers.text(f, h.get("ISINCODE")),
+                h.get("COMPANYNAME") == null ? null : NseFileParsers.text(f, h.get("COMPANYNAME")), ind));
+        }
+        if (rows.isEmpty()) throw new IllegalArgumentException("NSE's list has no row with both a Symbol and an Industry");
+        return List.copyOf(rows.values());
     }
 
     public Map<String, Object> status() { return status; }
 
     /**
-     * Starts the fetch in the background. With onlyMissing, stocks that already have any classification
-     * are skipped, so a stopped or partly failed run can simply be started again.
+     * Starts the fetch in the background (the recalculation after it can take a while). With onlyMissing,
+     * stocks that already have an industry, from an upload for example, keep it.
      */
-    public synchronized Map<String, Object> start(boolean onlyMissing, long userId) {
+    public synchronized Map<String, Object> start(boolean onlyMissing, LocalDate effectiveFrom, long userId) {
         if (running.get()) throw new IllegalStateException("An industry fetch is already running.");
-        List<String> all = universe();
-        if (all.isEmpty()) throw new IllegalStateException("No traded stocks are stored yet. Fetch the NSE delivery file or daily prices first, then fetch industries.");
-        Set<String> have = onlyMissing ? new HashSet<>(jdbc.queryForList("SELECT DISTINCT symbol FROM industry_classification", String.class)) : Set.of();
-        List<String> todo = all.stream().filter(x -> !have.contains(x)).toList();
-        LocalDate effective = LocalDate.parse(DateUtil.today());
-        stopRequested.set(false);
+        LocalDate today = LocalDate.parse(DateUtil.today());
+        LocalDate effective = effectiveFrom == null ? today : effectiveFrom;
+        if (effective.isAfter(today)) throw new IllegalStateException("Effective from cannot be in the future.");
         running.set(true);
         Map<String, Object> st = new LinkedHashMap<>();
-        st.put("running", true); st.put("total", todo.size()); st.put("done", 0); st.put("saved", 0); st.put("failed", 0);
-        st.put("skipped_already_classified", all.size() - todo.size()); st.put("effective_from", effective.toString());
-        st.put("started_at", DateUtil.now()); st.put("current", ""); st.put("failures", List.of());
+        st.put("running", true); st.put("step", "DOWNLOADING"); st.put("effective_from", effective.toString()); st.put("started_at", DateUtil.now());
         status = Collections.unmodifiableMap(st);
-        worker.submit(() -> runAll(todo, effective, userId, all.size() - todo.size()));
+        worker.submit(() -> run(onlyMissing, effective, userId));
         return status;
     }
 
-    public void stop() {
-        if (!running.get()) throw new IllegalStateException("No industry fetch is running.");
-        stopRequested.set(true);
-    }
-
-    private void runAll(List<String> todo, LocalDate effective, long userId, int skipped) {
-        int done = 0, saved = 0, failed = 0;
-        List<Map<String, String>> failures = new ArrayList<>();
-        Set<String> industries = new TreeSet<>();
-        String outcome = "COMPLETED";
+    void run(boolean onlyMissing, LocalDate effective, long userId) {
+        Map<String, Object> st = new LinkedHashMap<>(status);
+        int total = 0, saved = 0;
         try {
-            for (String sym : todo) {
-                if (stopRequested.get()) { outcome = "STOPPED"; break; }
-                publish(todo.size(), done, saved, failed, skipped, effective, sym, failures, true, null);
-                String why;
-                try {
-                    Row r = parse(sym, nse.fetchNseApiJson(quoteUrl + URLEncoder.encode(sym, StandardCharsets.UTF_8)));
-                    if (r == null) why = "NSE gave no industry for this stock";
-                    else {
-                        jdbc.update("INSERT INTO industry_classification(symbol,effective_from,isin,company_name,macro_sector,sector,industry,basic_industry,uploaded_by) "
-                            + "VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT (symbol,effective_from) DO UPDATE SET isin=EXCLUDED.isin, company_name=EXCLUDED.company_name, "
-                            + "macro_sector=EXCLUDED.macro_sector, sector=EXCLUDED.sector, industry=EXCLUDED.industry, basic_industry=EXCLUDED.basic_industry, uploaded_by=EXCLUDED.uploaded_by",
-                            r.symbol(), effective, r.isin(), r.company(), r.macro(), r.sector(), r.industry(), r.basic(), userId);
-                        industries.add(r.industry());
-                        saved++;
-                        why = null;
-                    }
-                } catch (Exception e) {
-                    why = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-                }
-                if (why != null) {
-                    failed++;
-                    if (failures.size() < 50) failures.add(Map.of("symbol", sym, "reason", why));
-                }
-                done++;
-                // A run where the first stocks are all refused is NSE refusing this host: stop rather than ask 2,000 times.
-                if (saved == 0 && failed >= 25) { outcome = "FAILED"; break; }
-                try { Thread.sleep(gapMs); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); outcome = "STOPPED"; break; }
-            }
-            jdbc.update("INSERT INTO upload_logs(user_id,file_name,data_type,source,status,total_records,imported_records,failed_records,error_message,uploaded_at,created_at) "
-                + "VALUES (?,?,'INDUSTRY_CLASSIFICATION','NSE',?,?,?,?,?,now()::text,now()::text)",
-                userId, "Fetched from NSE", outcome, done, saved, failed,
-                failures.isEmpty() ? null : failures.get(0).get("symbol") + ": " + failures.get(0).get("reason"));
+            List<Row> rows = parse(nse.fetchIndexConstituentCsv(listUrl));
+            total = rows.size();
+            Set<String> have = onlyMissing ? new HashSet<>(jdbc.queryForList("SELECT DISTINCT upper(symbol) FROM industry_classification", String.class)) : Set.of();
+            List<Object[]> args = rows.stream().filter(r -> !have.contains(r.symbol()))
+                .map(r -> new Object[]{r.symbol(), effective, r.isin(), r.company(), r.industry(), userId}).toList();
+            // One statement per batch and an upsert, so an uploaded classification of the same date is never deleted.
+            jdbc.batchUpdate("INSERT INTO industry_classification(symbol,effective_from,isin,company_name,industry,uploaded_by) VALUES (?,?,?,?,?,?) "
+                + "ON CONFLICT (symbol,effective_from) DO UPDATE SET isin=EXCLUDED.isin, company_name=EXCLUDED.company_name, macro_sector=NULL, sector=NULL, "
+                + "industry=EXCLUDED.industry, basic_industry=NULL, uploaded_by=EXCLUDED.uploaded_by", args);
+            saved = args.size();
+            st.put("total", total); st.put("saved", saved); st.put("skipped_already_classified", total - saved);
+            st.put("industries", rows.stream().map(Row::industry).distinct().count());
+            st.put("traded_without_industry", jdbc.queryForObject("SELECT count(DISTINCT upper(b.symbol)) FROM broker_delivery_volumes b WHERE b.broker_name='nse' "
+                + "AND b.series IN ('EQ','BE','BZ') AND b.trade_date=(SELECT max(trade_date) FROM broker_delivery_volumes WHERE broker_name='nse') "
+                + "AND NOT EXISTS (SELECT 1 FROM industry_classification c WHERE c.symbol=upper(b.symbol))", Integer.class));
+            st.put("step", "CALCULATING");
+            status = Collections.unmodifiableMap(new LinkedHashMap<>(st));
+            log(userId, "COMPLETED", total, saved, null);
             if (saved > 0) {
-                try { pipeline.runAll("industry-fetch"); } catch (Exception e) { log.warn("[IndustryFetch] Sector Strength recalculation after the fetch failed: {}", e.getMessage()); }
+                try { pipeline.runAll("industry-fetch"); }
+                catch (Exception e) {
+                    st.put("warning", "The industries are saved, but the recalculation failed. Press Recalculate now.");
+                    log.warn("[IndustryFetch] recalculation after the fetch failed: {}", e.getMessage());
+                }
             }
-            log.info("[IndustryFetch] {}: {} of {} asked, {} saved in {} industries, {} failed, {} already classified",
-                outcome, done, todo.size(), saved, industries.size(), failed, skipped);
+            st.put("outcome", "COMPLETED");
+            log.info("[IndustryFetch] {} stocks in NSE's list, {} saved, effective {}", total, saved, effective);
         } catch (Exception e) {
-            outcome = "FAILED";
-            log.warn("[IndustryFetch] stopped by an error: {}", e.getMessage());
+            String why = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            st.put("outcome", "FAILED"); st.put("message", why);
+            log.warn("[IndustryFetch] failed: {}", why);
+            try { log(userId, "FAILED", total, saved, why); } catch (Exception ignored) { log.warn("[IndustryFetch] the failure could not be written to upload_logs"); }
         } finally {
-            running.set(false);
-            Map<String, Object> st = new LinkedHashMap<>(publish(todo.size(), done, saved, failed, skipped, effective, "", failures, false, outcome));
-            st.put("industries", industries.size());
+            st.put("running", false); st.put("step", ""); st.put("finished_at", DateUtil.now());
             status = Collections.unmodifiableMap(st);
+            running.set(false);
         }
     }
 
-    private Map<String, Object> publish(int total, int done, int saved, int failed, int skipped, LocalDate eff, String current,
-                                        List<Map<String, String>> failures, boolean isRunning, String outcome) {
-        Map<String, Object> st = new LinkedHashMap<>(status);
-        st.put("running", isRunning); st.put("total", total); st.put("done", done); st.put("saved", saved); st.put("failed", failed);
-        st.put("skipped_already_classified", skipped); st.put("effective_from", eff.toString()); st.put("current", current);
-        st.put("failures", List.copyOf(failures));
-        if (outcome != null) { st.put("outcome", outcome); st.put("finished_at", DateUtil.now()); }
-        status = Collections.unmodifiableMap(st);
-        return st;
+    private void log(long userId, String outcome, int total, int saved, String error) {
+        jdbc.update("INSERT INTO upload_logs(user_id,file_name,data_type,source,status,total_records,imported_records,failed_records,error_message,uploaded_at,created_at) "
+            + "VALUES (?,'NSE Nifty Total Market list','INDUSTRY_CLASSIFICATION','NSE',?,?,?,0,?,now()::text,now()::text)", userId, outcome, total, saved, error);
     }
 }

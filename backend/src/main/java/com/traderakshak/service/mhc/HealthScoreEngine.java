@@ -109,6 +109,41 @@ public final class HealthScoreEngine {
         return out;
     }
 
+    /** What one measure has: unbroken stored days up to the newest, the days it needs, and the day that breaks the run. */
+    public record Readiness(String name, String file, int stored, int need, String gap) {
+        public boolean ready() { return stored >= need; }
+    }
+
+    /**
+     * How far each of the six measures is from being scored on the newest day. Every measure is compared with
+     * its own last 45 values, so one day's file is never enough: an unbroken run is needed, longer for the
+     * measures that look further back (Momentum's 90-day average, Gold's 10 days, Price strength's 250 days).
+     */
+    public static List<Readiness> readiness(List<Inputs> days) {
+        List<Readiness> out = new ArrayList<>();
+        out.add(ready("Momentum", "Index closes", days, 0, EMA_SLOW - 1 + WINDOW, d -> d.nifty500() != null));
+        out.add(ready("FII activity", "Participant open interest", days, 0, WINDOW, d -> d.fiiLong() != null && d.fiiShort() != null));
+        out.add(ready("Volatility and skew: India VIX", "Index closes", days, 0, WINDOW, d -> d.vix() != null));
+        out.add(ready("Volatility and skew: skew", "F&O bhavcopy", days, 0, WINDOW, d -> d.skew() != null));
+        out.add(ready("Market breadth", "NSE delivery file", days, 0, WINDOW, d -> d.advances() != null));
+        // The first day with a 52-week figure already has 249 delivery days behind it.
+        int before = LevelsEngine.FULL_BARS - 1, need = before + WINDOW;
+        boolean started = !days.isEmpty() && days.get(days.size() - 1).pctNearHigh() != null;
+        Readiness ps = started ? ready("Price strength", "NSE delivery file", days, before, need, d -> d.pctNearHigh() != null)
+                               : ready("Price strength", "NSE delivery file", days, 0, need, d -> d.advances() != null);
+        out.add(started ? ps : new Readiness(ps.name(), ps.file(), Math.min(ps.stored(), before), need, ps.gap()));
+        out.add(ready("Gold demand", "NSE delivery file", days, 0, GOLD_LOOKBACK + WINDOW, d -> d.gold() != null));
+        return out;
+    }
+
+    private static Readiness ready(String name, String file, List<Inputs> days, int before, int need, java.util.function.Predicate<Inputs> has) {
+        int i = days.size() - 1;
+        while (i >= 0 && has.test(days.get(i))) i--;
+        int run = days.size() - 1 - i;
+        int stored = run == 0 ? 0 : run + before;
+        return new Readiness(name, file, stored, need, stored < need && i >= 0 ? days.get(i).date() : null);
+    }
+
     // ── Steps 2-3: z-score and 0-100 score ───────────────────────────────────────────────────
 
     /** Score one raw series: 45-day mean and sample SD (today included), z clipped to +-3, 100 x Phi(d x z). */

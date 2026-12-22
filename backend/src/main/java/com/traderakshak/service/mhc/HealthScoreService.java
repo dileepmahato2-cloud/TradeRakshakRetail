@@ -114,20 +114,22 @@ public class HealthScoreService {
     private static Long lng(Double d) { return d == null ? null : d.longValue(); }
     private static Integer intg(Double d) { return d == null ? null : d.intValue(); }
 
-    /** For the newest input day: which of the six factors cannot be measured yet, and why. */
-    public List<String> missingInputs(List<HealthScoreEngine.Inputs> in) {
-        List<String> out = new ArrayList<>();
-        if (in.isEmpty()) { out.add("Nifty 500 closes (index close file) are not stored"); return out; }
-        int n = in.size();
-        HealthScoreEngine.Inputs last = in.get(n - 1);
-        if (n < HealthScoreEngine.WINDOW) out.add("Only " + n + " days of Nifty 500 closes are stored; every factor needs " + HealthScoreEngine.WINDOW + " days of its own values");
-        if (n < HealthScoreEngine.EMA_SLOW + HealthScoreEngine.WINDOW) out.add("Momentum needs " + (HealthScoreEngine.EMA_SLOW + HealthScoreEngine.WINDOW) + " days of Nifty 500 closes (300 recommended)");
-        if (last.fiiLong() == null) out.add("FII activity: participant-wise open interest is not stored for " + last.date());
-        if (last.vix() == null) out.add("Volatility: India VIX close is not stored for " + last.date());
-        if (last.skew() == null) out.add("Skew: the F&O bhavcopy is not loaded for " + last.date());
-        if (last.advances() == null) out.add("Breadth: the NSE delivery file or the Nifty 500 member list is missing for " + last.date());
-        if (last.pctNearHigh() == null) out.add("Price strength: needs 250 stored days of the NSE delivery file and the Nifty 500 member list");
-        if (last.gold() == null) out.add("Gold: " + goldSymbol + " has no close in the NSE delivery file for " + last.date());
+    /** The measures that cannot be scored yet: days stored, days needed, the first gap and the file to load. */
+    public List<Map<String, Object>> missingInputs(List<HealthScoreEngine.Inputs> in) {
+        Integer members = jdbc.queryForObject("SELECT count(*) FROM stock_index_membership WHERE index_key='NIFTY_500' AND is_active=1", Integer.class);
+        boolean noMembers = members == null || members == 0;
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (HealthScoreEngine.Readiness r : HealthScoreEngine.readiness(in)) {
+            if (r.ready()) continue;
+            boolean needsMembers = noMembers && (r.name().equals("Market breadth") || r.name().equals("Price strength"));
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("name", r.name());
+            m.put("file", needsMembers ? "Nifty 500 member list" : r.file());
+            m.put("stored", r.stored());
+            m.put("need", r.need());
+            m.put("gap", needsMembers ? null : r.gap());
+            out.add(m);
+        }
         return out;
     }
 
@@ -142,8 +144,12 @@ public class HealthScoreService {
             date == null ? new Object[]{HealthScoreEngine.METHODOLOGY} : new Object[]{HealthScoreEngine.METHODOLOGY, date});
         Map<String, Object> out = new LinkedHashMap<>();
         if (rows.isEmpty()) {
-            out.put("status", "NO_DATA");
-            out.put("missing", missingInputs(inputs()));
+            List<HealthScoreEngine.Inputs> in = inputs();
+            // The data can be enough while nothing has been calculated since it was loaded: say that instead.
+            boolean enough = !HealthScoreEngine.scoreDays(in).isEmpty();
+            out.put("status", enough ? "NOT_CALCULATED" : "NO_DATA");
+            out.put("latestInput", in.isEmpty() ? null : in.get(in.size() - 1).date());
+            out.put("missing", missingInputs(in));
             return out;
         }
         Map<String, Object> t = rows.get(0);

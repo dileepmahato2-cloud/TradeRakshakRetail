@@ -160,16 +160,22 @@ public class MarketHealthController {
         }
         m.put("sectors", out);
         m.put("disclaimer", DISCLAIMER);
-        if (run == null) m.put("message", sectorsMissing());
+        if (run == null) {
+            List<Map<String, Object>> missing = sectorsMissing();
+            m.put("missing", missing);
+            m.put("message", missing.isEmpty() ? "The data is stored, but Sector Strength has not been calculated since it was loaded."
+                : "Sector Strength cannot run yet. This data is not available:");
+        }
         return ok(m);
     }
 
-    private String sectorsMissing() {
-        List<String> why = new ArrayList<>();
-        if (sectors.classification().isEmpty()) why.add("the NSE industry classification has not been uploaded");
+    private List<Map<String, Object>> sectorsMissing() {
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (sectors.classification().isEmpty())
+            out.add(Map.of("name", "Industry of each stock", "file", "NSE industry classification", "stored", 0, "need", 1));
         int days = sectors.tradingDays().size();
-        if (days <= 75) why.add("only " + days + " trading days of the NSE delivery file are stored (more than 75 are needed)");
-        return why.isEmpty() ? "Sector Strength has not run yet." : "Sector Strength cannot run yet: " + String.join("; ", why) + ".";
+        if (days <= 75) out.add(Map.of("name", "Daily prices", "file", "NSE delivery file", "stored", days, "need", 76));
+        return out;
     }
 
     @GetMapping("/v1/sectors/track-record")
@@ -287,21 +293,16 @@ public class MarketHealthController {
         catch (IllegalArgumentException | java.time.format.DateTimeParseException e) { return bad("BAD_FILE", e.getMessage()); }
     }
 
-    /** Fetches the classification from NSE in the background; onlyMissing skips stocks that already have one. */
+    /** Fetches industries from NSE's public list in the background; onlyMissing keeps the stocks that already have one. */
     @PostMapping("/admin/uploads/industry-classification/fetch")
-    public ResponseEntity<ApiResponse<Object>> fetchClassification(@AuthenticationPrincipal User u, @RequestParam(defaultValue = "true") boolean onlyMissing) {
-        try { return ok(industryFetch.start(onlyMissing, u.getId())); }
-        catch (IllegalStateException e) { return bad("INDUSTRY_FETCH", e.getMessage()); }
+    public ResponseEntity<ApiResponse<Object>> fetchClassification(@AuthenticationPrincipal User u, @RequestParam(defaultValue = "true") boolean onlyMissing,
+                                                                   @RequestParam(required = false) String effectiveFrom) {
+        try { return ok(industryFetch.start(onlyMissing, effectiveFrom == null || effectiveFrom.isBlank() ? null : LocalDate.parse(effectiveFrom), u.getId())); }
+        catch (IllegalStateException | java.time.format.DateTimeParseException e) { return bad("INDUSTRY_FETCH", e.getMessage()); }
     }
 
     @GetMapping("/admin/uploads/industry-classification/fetch")
     public ResponseEntity<ApiResponse<Object>> fetchClassificationStatus() { return ok(industryFetch.status()); }
-
-    @PostMapping("/admin/uploads/industry-classification/fetch/stop")
-    public ResponseEntity<ApiResponse<Object>> stopClassificationFetch() {
-        try { industryFetch.stop(); return ok(industryFetch.status()); }
-        catch (IllegalStateException e) { return bad("INDUSTRY_FETCH", e.getMessage()); }
-    }
 
     @PostMapping("/admin/sectors/recalculate")
     public ResponseEntity<ApiResponse<Map<String, Object>>> recalculate() { return ok(pipeline.runAll("manual")); }

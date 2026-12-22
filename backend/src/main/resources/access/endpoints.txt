@@ -622,7 +622,6 @@ POST    /api/admin/uploads/delivery                       data_warehouse.edit
 POST    /api/admin/uploads/industry-classification        data_warehouse.edit
 POST    /api/admin/uploads/industry-classification/fetch  data_warehouse.edit
 GET     /api/admin/uploads/industry-classification/fetch  data_warehouse.edit
-POST    /api/admin/uploads/industry-classification/fetch/stop data_warehouse.edit
 POST    /api/admin/sectors/recalculate                    data_warehouse.edit
 GET     /api/admin/levels/instruments                     data_warehouse.edit
 PUT     /api/admin/levels/instruments/{code}/hidden       data_warehouse.edit

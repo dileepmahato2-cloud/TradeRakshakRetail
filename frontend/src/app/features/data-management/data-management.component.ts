@@ -411,7 +411,7 @@ export interface DwCentre {
         <div style="display:flex; align-items:center; gap:8px; min-width:0;">
           @if (j.running) { <div class="spinner"></div> }
           <strong style="color:var(--tx-ffffff, #fff); font-size:13px;">{{ j.name }}</strong>
-          <span style="font-size:11px; font-weight:700; text-transform:capitalize;" [style.color]="jobColor(j.status)">{{ j.status }}</span>
+          <span style="font-size:11px; font-weight:700; text-transform:capitalize;" [style.color]="jobColor(j.status)">{{ jobStatusText(j.status) }}</span>
           @if (!j.running && j.finishedAtMs) {
             <span class="subtle" style="font-size:11px;">· finished {{ timeAgo(j.finishedAtMs) }}</span>
           }
@@ -466,7 +466,7 @@ export interface DwCentre {
             @for (j of trackedJobs(); track j.key) {
               <tr>
                 <td style="font-weight:700; color:var(--tx-ffffff, #fff);">{{ j.name }}</td>
-                <td><span style="font-weight:700; text-transform:capitalize;" [style.color]="jobColor(j.status)">{{ j.status }}</span></td>
+                <td><span style="font-weight:700; text-transform:capitalize;" [style.color]="jobColor(j.status)">{{ jobStatusText(j.status) }}</span></td>
                 <td style="font-size:11px;">{{ j.progressLabel || '' }} {{ j.counts || '' }}</td>
                 <td style="font-size:11px; white-space:nowrap;">{{ j.startedAt || '-' }}</td>
                 <td style="font-size:11px; white-space:nowrap;">{{ j.running ? '-' : (j.finishedAtMs ? timeAgo(j.finishedAtMs) : (j.finishedAt || '-')) }}</td>
@@ -1626,7 +1626,7 @@ export interface DwCentre {
           <div class="progress-meta-item"><span>Processed</span><strong>{{ progressProcessed() | number }} / {{ progressTotal() | number }} {{ progressUnit() }}</strong></div>
           <div class="progress-meta-item"><span>Saved To</span><strong>{{ dataSetLabel(activeActivity.targetTable || activeActivity.tableName || 'stock_master') }}</strong></div>
           <div class="progress-meta-item"><span>Started</span><strong>{{ activeActivity.startedAt || '-' }}</strong></div>
-          <div class="progress-meta-item"><span>Status</span><strong style="text-transform:capitalize;">{{ activeActivity.status }}</strong></div>
+          <div class="progress-meta-item"><span>Status</span><strong style="text-transform:capitalize;">{{ jobStatusText(activeActivity.status) }}</strong></div>
         </div>
       </div>
     }
@@ -2785,7 +2785,7 @@ export interface DwCentre {
               </div>
               <div class="progress-meta-item">
                 <span style="display:block; color:var(--text-muted); font-size:10px; margin-bottom:4px;">Status</span>
-                <strong style="display:block; color:var(--tx-ffffff, #fff); font-size:12px; line-height:1.35; word-break:break-word; text-transform:capitalize;">{{ activeActivity.status }}</strong>
+                <strong style="display:block; color:var(--tx-ffffff, #fff); font-size:12px; line-height:1.35; word-break:break-word; text-transform:capitalize;">{{ jobStatusText(activeActivity.status) }}</strong>
               </div>
             </div>
           </div>
@@ -3940,6 +3940,8 @@ export class DataManagementComponent implements OnInit, OnDestroy {
   dashStats: any = null;
   fetchProgress: any = null;
   private fetchProgressPoller: any = null;
+  /** Raised whenever polling stops, so an answer still on its way back is ignored. */
+  private fetchProgressRun = 0;
 
   constructor(private api: ApiService, private http: HttpClient) {}
 
@@ -4110,6 +4112,7 @@ export class DataManagementComponent implements OnInit, OnDestroy {
     }).subscribe({
       next: r => {
         if (r?.success === false) {
+          this.endFetchProgress();
           this.activeActivity = {
             ...this.activeActivity,
             status: 'failed',
@@ -4135,7 +4138,7 @@ export class DataManagementComponent implements OnInit, OnDestroy {
             ...data
           }
         });
-        this.stopFetchProgressPolling();
+        this.endFetchProgress();
         // Broker candles run as the Dhan backfill job, in the background. Follow that job, so the
         // screen shows its progress and releases itself when it ends (Task 2).
         if (data.async === true) {
@@ -4153,7 +4156,7 @@ export class DataManagementComponent implements OnInit, OnDestroy {
         this.loadDashboardStats();
       },
       error: e => {
-        this.stopFetchProgressPolling();
+        this.endFetchProgress();
         this.activeActivity = { ...this.activeActivity, status: 'failed', message: this.errorMessage(e, 'Fetch could not be started.') };
       }
     });
@@ -5834,7 +5837,17 @@ export class DataManagementComponent implements OnInit, OnDestroy {
     this.fetchProgressPoller = setInterval(() => this.pollFetchProgress(), 2000);
   }
 
+  /**
+   * The fetch has answered, so it is over: stop asking and take the running panel away. Only stopping
+   * left the last "running, 24/34 dates" on screen above the finished result until the page was reloaded.
+   */
+  endFetchProgress() {
+    this.stopFetchProgressPolling();
+    this.fetchProgress = null;
+  }
+
   stopFetchProgressPolling() {
+    this.fetchProgressRun++;
     if (this.fetchProgressPoller) {
       clearInterval(this.fetchProgressPoller);
       this.fetchProgressPoller = null;
@@ -5842,15 +5855,15 @@ export class DataManagementComponent implements OnInit, OnDestroy {
   }
 
   pollFetchProgress() {
+    const run = this.fetchProgressRun;
     this.api.get<any>('/data/fetch-progress').subscribe({
       next: r => {
-        this.fetchProgress = r.data || null;
-        if (this.fetchProgress?.status !== 'running') {
-          this.stopFetchProgressPolling();
-          this.loadDashboardStats();
-        }
+        if (run !== this.fetchProgressRun) return;
+        // Not running yet is normal: the first question can reach the server before the fetch does. Keep
+        // asking; the fetch's own answer ends the polling (endFetchProgress).
+        this.fetchProgress = r.data?.status === 'running' ? r.data : null;
       },
-      error: () => this.stopFetchProgressPolling()
+      error: () => { if (run === this.fetchProgressRun) this.endFetchProgress(); }
     });
   }
 
@@ -5997,6 +6010,12 @@ export class DataManagementComponent implements OnInit, OnDestroy {
       });
     }
     return jobs.sort((x, y) => Number(y.running) - Number(x.running));
+  }
+
+  jobStatusText(status: any): string {
+    const s = String(status || '').toLowerCase();
+    if (s === 'completed_partial' || s === 'completed_with_issues' || s === 'partially_completed') return 'Partly completed';
+    return s.replace(/_/g, ' ');
   }
 
   runningJobs(): any[] {

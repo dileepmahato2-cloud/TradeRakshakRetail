@@ -96,7 +96,16 @@ public class McapQuery {
         return out;
     }
 
-    public Map<String, Object> backfill(String seg, LocalDate from, LocalDate to) {
+    /** Files received are paged here, not on the screen: one long backfill brings hundreds. */
+    static final int FILES_PER_PAGE = 10;
+
+    /** The page to show: a page past the end becomes the last one. */
+    static int clampPage(int page, long total, int size) {
+        long last = total <= 0 ? 0 : (total - 1) / size;
+        return (int) Math.max(0, Math.min(page, last));
+    }
+
+    public Map<String, Object> backfill(String seg, LocalDate from, LocalDate to, int filePage) {
         mcap.requireActive(seg, false);
         LocalDate today = LocalDate.now(McapIntake.IST);
         if (to == null) to = today;
@@ -132,8 +141,14 @@ public class McapQuery {
         out.put("loaded", loaded);
         out.put("failed", failed);
         out.put("missing", missing);
+        Long files = jdbc.queryForObject("SELECT count(*) FROM mcap_source_file WHERE segment_code = ?", Long.class, seg);
+        long filesTotal = files == null ? 0 : files;
+        int page = clampPage(filePage, filesTotal, FILES_PER_PAGE);
+        out.put("filesTotal", filesTotal);
+        out.put("filesPage", page);
+        out.put("filesSize", FILES_PER_PAGE);
         out.put("files", rows("SELECT id, file_name, file_kind, received_via, received_at, trade_date, status, message, run_id"
-            + " FROM mcap_source_file WHERE segment_code = ? ORDER BY received_at DESC, id DESC LIMIT 100", seg));
+            + " FROM mcap_source_file WHERE segment_code = ? ORDER BY received_at DESC, id DESC LIMIT ? OFFSET ?", seg, FILES_PER_PAGE, (long) page * FILES_PER_PAGE));
         List<Map<String, Object>> job = rows("SELECT id, status, from_date, to_date, days_total, days_done, days_loaded, days_failed,"
             + " current_day, stop_requested, message, started_at, finished_at FROM mcap_backfill_job WHERE segment_code = ?"
             + " ORDER BY started_at DESC LIMIT 1", seg);
@@ -208,12 +223,17 @@ public class McapQuery {
         return text(jdbc.queryForMap(sql, args));
     }
 
+    /** The clock time in India, whatever zone the server runs in: the live server is on UTC and showed 18:08 for 23:38. */
+    static String istText(java.sql.Timestamp t) {
+        return t.toInstant().atZone(McapIntake.IST).toLocalDateTime().withNano(0).toString().replace('T', ' ');
+    }
+
     private static Map<String, Object> text(Map<String, Object> m) {
         Map<String, Object> out = new LinkedHashMap<>(m.size());
         for (Map.Entry<String, Object> e : m.entrySet()) {
             Object v = e.getValue();
             if (v instanceof java.sql.Date d) v = d.toLocalDate().toString();
-            else if (v instanceof java.sql.Timestamp t) v = t.toLocalDateTime().withNano(0).toString().replace('T', ' ');
+            else if (v instanceof java.sql.Timestamp t) v = istText(t);
             else if (v instanceof java.time.temporal.TemporalAccessor ta) v = ta.toString().replace('T', ' ');
             out.put(e.getKey(), v);
         }

@@ -306,4 +306,26 @@ class EngineGoldenTest {
         closes.add(200.0); qty.add(1000.0);
         assertNotNull(StockPicksEngine.entry(closes, qty, null).sma60());
     }
+
+    /** The Home card once said data was missing and listed none: only the newest day was looked at. */
+    @Test
+    void readinessCountsTheUnbrokenDaysEachMeasureHas() {
+        java.util.List<HealthScoreEngine.Inputs> days = new java.util.ArrayList<>();
+        java.time.LocalDate d = java.time.LocalDate.of(2026, 1, 1);
+        for (int i = 0; i < 60; i++) {
+            Double fii = i == 39 ? null : 1.0;   // one day's file never loaded
+            days.add(new HealthScoreEngine.Inputs(d.plusDays(i).toString(), fii, fii, 12.0, 1.0, 100.0, 1.0, 1.0, 1.0, 1.0, null, null, 5.0));
+        }
+        java.util.Map<String, HealthScoreEngine.Readiness> r = new java.util.HashMap<>();
+        for (var x : HealthScoreEngine.readiness(days)) r.put(x.name(), x);
+        assertEquals(20, r.get("FII activity").stored());
+        assertEquals(d.plusDays(39).toString(), r.get("FII activity").gap());
+        assertFalse(r.get("FII activity").ready());
+        assertTrue(r.get("Market breadth").ready());
+        assertEquals(60, r.get("Momentum").stored());
+        assertEquals(134, r.get("Momentum").need());
+        assertEquals(60, r.get("Price strength").stored());
+        assertEquals(294, r.get("Price strength").need());
+        assertTrue(HealthScoreEngine.readiness(java.util.List.of()).stream().noneMatch(HealthScoreEngine.Readiness::ready));
+    }
 }

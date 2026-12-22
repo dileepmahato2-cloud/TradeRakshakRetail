@@ -160,7 +160,7 @@ public class LevelsService {
         }
         if (rows.isEmpty()) {
             out.put("status", "NOT_STORED");
-            out.put("message", "Levels for " + b.get(end).date() + " have not been worked out yet. They are worked out each evening after the close.");
+            out.put("message", "Levels for " + b.get(end).date() + " have not been worked out yet. The closes are stored; the calculation runs each weekday evening after 20:50 IST.");
             out.put("support", List.of()); out.put("resistance", List.of());
             return out;
         }

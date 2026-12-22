@@ -31,6 +31,7 @@ public class McapService {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final AppConfigService config;
+    private final McapDayIsins dayIsins;
 
     public record Result(long runId, String status, String errorCode, String message, int stored, BigDecimal coveragePct) {}
 
@@ -125,7 +126,7 @@ public class McapService {
             Map<String, Object> prev = previousReleased(segmentCode, date);
             Map<String, BigDecimal> prevRs = prev == null ? Map.of() : mcapByIsin(((Number) prev.get("id")).longValue());
 
-            McapRules.Day day = McapRules.build(file, isinBySymbol(), bhav, allowedSeries(), tolerance(),
+            McapRules.Day day = McapRules.build(file, isinsFor(file, date), bhav, allowedSeries(), tolerance(),
                 decimal("mcap.daily_move_pct", "25"), prevRs, (isin, last) -> earlierClose(segmentCode, isin, last));
 
             List<McapRules.Issue> issues = new ArrayList<>(day.issues());
@@ -338,6 +339,16 @@ public class McapService {
         List<Long> l = jdbc.queryForList("SELECT id FROM amfi_mcap_list WHERE as_on <= ? ORDER BY as_on DESC, uploaded_at DESC LIMIT 1",
             Long.class, Date.valueOf(date));
         return l.isEmpty() ? null : l.get(0);
+    }
+
+    /** The stock master's ISINs, with that day's own NSE bhavcopy filling in symbols the master no longer has. */
+    private Map<String, String> isinsFor(McapFiles.McapFile file, LocalDate date) {
+        Map<String, String> known = isinBySymbol();
+        Set<String> series = new HashSet<>();
+        for (String x : allowedSeries()) series.add(x.toUpperCase(Locale.ROOT));
+        boolean unknown = file.rows().stream().anyMatch(r -> series.contains(r.series()) && !known.containsKey(r.symbol()));
+        if (unknown) dayIsins.of(date).forEach(known::putIfAbsent);
+        return known;
     }
 
     Map<String, String> isinBySymbol() {
