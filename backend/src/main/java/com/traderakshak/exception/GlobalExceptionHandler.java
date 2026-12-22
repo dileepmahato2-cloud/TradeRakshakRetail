@@ -30,7 +30,7 @@ public class GlobalExceptionHandler {
     public static final String MFA_SETUP = "MFA-SETUP";
 
     /** The same figure spring.servlet.multipart.max-file-size is built from (it printed the storage settings, folder paths included, before). */
-    @org.springframework.beans.factory.annotation.Value("${MAX_FILE_SIZE_MB:1}")
+    @org.springframework.beans.factory.annotation.Value("${MAX_FILE_SIZE_MB:2}")
     private String maxUploadMb;
 
     @ExceptionHandler(TradeRakshakException.class)
@@ -81,7 +81,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<Map<String, Object>> handleMaxUpload(MaxUploadSizeExceededException ex) {
         return error(HttpStatus.PAYLOAD_TOO_LARGE, "UPL-001",
-            "File too large. Maximum size is " + maxUploadMb + " MB.");
+            "File too large: each file must be " + maxUploadMb + " MB or smaller. Split it, or upload fewer days per file.");
     }
 
     /**

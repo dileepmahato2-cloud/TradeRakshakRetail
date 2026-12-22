@@ -199,7 +199,12 @@ public class MarketCalendarService {
      * trading day. Weekends/holidays are skipped automatically.
      */
     public LocalDate lastCompletedTradingDay() {
-        ZonedDateTime now = ZonedDateTime.now(IST);
+        return lastCompletedTradingDay(ZonedDateTime.now(IST));
+    }
+
+    /** As above, for a given moment; the time is read in IST whatever zone it carries. */
+    public LocalDate lastCompletedTradingDay(ZonedDateTime at) {
+        ZonedDateTime now = at.withZoneSameInstant(IST);
         LocalDate d = now.toLocalDate();
         // The closing bell does not mean the EOD daily candle exists yet. Observed on Dhan:
         // at 22:40 IST — seven hours after close — every same-day daily-candle request still

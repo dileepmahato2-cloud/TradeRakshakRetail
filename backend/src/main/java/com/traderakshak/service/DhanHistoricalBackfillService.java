@@ -495,14 +495,14 @@ public class DhanHistoricalBackfillService {
         @SuppressWarnings("unchecked")
         List<Object[]> rows = em.createNativeQuery(
             "SELECT id,status,mode,interval_minutes,from_date,to_date,total_instruments,processed_instruments,total_chunks,processed_chunks," +
-            "imported_candles,failed_chunks,current_symbol,message,created_at,updated_at,completed_at,successful_instruments,failed_instruments,skipped_instruments " +
-            "FROM dhan_historical_jobs WHERE user_id=? AND COALESCE(dismissed,0)=0 ORDER BY id DESC LIMIT 1")
+            "imported_candles,failed_chunks,current_symbol,message,created_at,updated_at,completed_at,successful_instruments,failed_instruments,skipped_instruments," +
+            "COALESCE(already_complete_instruments,0) FROM dhan_historical_jobs WHERE user_id=? AND COALESCE(dismissed,0)=0 ORDER BY id DESC LIMIT 1")
             .setParameter(1, user.getId())
             .getResultList();
         if (rows.isEmpty()) return Map.of("status", "idle");
         Object[] r = rows.get(0);
         Map<String, Object> m = new LinkedHashMap<>();
-        String[] keys = {"id","status","mode","intervalMinutes","fromDate","toDate","totalInstruments","processedInstruments","totalChunks","processedChunks","importedCandles","failedChunks","currentSymbol","message","createdAt","updatedAt","completedAt","successfulInstruments","failedInstruments","skippedInstruments"};
+        String[] keys = {"id","status","mode","intervalMinutes","fromDate","toDate","totalInstruments","processedInstruments","totalChunks","processedChunks","importedCandles","failedChunks","currentSymbol","message","createdAt","updatedAt","completedAt","successfulInstruments","failedInstruments","skippedInstruments","alreadyCompleteInstruments"};
         for (int i = 0; i < keys.length; i++) m.put(keys[i], r[i]);
         m.put("requiresConfirmation", false);
         return m;
@@ -1638,7 +1638,7 @@ public class DhanHistoricalBackfillService {
                 if (batchId != null) updateBatchInstrumentCount(batchId, instruments.size());
                 String batchLabel = windowLabel(batch);
                 updateJob(jobId, "running", "Processing batch " + (bi + 1) + "/" + batches.size() + " (" + batchLabel + ").", Map.of());
-                int batchProcessed = 0, batchImported = 0, batchSuccess = 0, batchFailed = 0, batchSkipped = 0;
+                int batchProcessed = 0, batchImported = 0, batchSuccess = 0, batchFailed = 0, batchSkipped = 0, batchComplete = 0;
                 for (Instrument instrument : instruments) {
                     if (stopRequested(jobId)) {
                         if (batchId != null) updateBatchStatus(batchId, "stopped", "Stopped by user.", Map.of("completed_at", DateUtil.now()));
@@ -1665,15 +1665,18 @@ public class DhanHistoricalBackfillService {
                         // Saved + No data + Failed = Processed came out as 3131 = 717. The 2,414
                         // instruments that were already stored were counted in Saved and nowhere
                         // else.
-                        batchSuccess++;
-                        incrementInstrumentOutcome(jobId, 1, 0, 0);
+                        //
+                        // Task 7: it is no longer counted as "saved" either. Nothing was downloaded,
+                        // so it goes in its own "already complete" count; Saved means updated.
+                        batchComplete++;
+                        incrementAlreadyComplete(jobId);
                         incrementJob(jobId, 1, 0, 0);
                         batchProcessed++;
                         globalProcessed++;
                         updateProcessedInstruments(jobId, globalProcessed);
                         if (batchId != null) {
                             updateBatchProgress(batchId, batchProcessed, batchImported,
-                                                batchSuccess, batchFailed, batchSkipped);
+                                                batchSuccess, batchFailed, batchSkipped, batchComplete);
                         }
                         continue;
                     }
@@ -1705,11 +1708,12 @@ public class DhanHistoricalBackfillService {
                     batchProcessed++;
                     globalProcessed++;
                     updateProcessedInstruments(jobId, globalProcessed);
-                    if (batchId != null) updateBatchProgress(batchId, batchProcessed, batchImported, batchSuccess, batchFailed, batchSkipped);
+                    if (batchId != null) updateBatchProgress(batchId, batchProcessed, batchImported, batchSuccess, batchFailed, batchSkipped, batchComplete);
                 }
-                String batchStatus = batchFailed > 0 && batchSuccess > 0 ? "partially_completed" : batchFailed > 0 ? "failed" : "completed";
+                String batchStatus = batchStatusFor(batchSuccess, batchComplete, batchFailed);
                 if (batchId != null) {
-                    updateBatchStatus(batchId, batchStatus, "Batch " + batchLabel + ": Success=" + batchSuccess + " Failed=" + batchFailed + " Skipped=" + batchSkipped,
+                    updateBatchStatus(batchId, batchStatus, "Batch " + batchLabel + ": "
+                            + outcomeLine(batchSuccess, batchComplete, batchSkipped, batchFailed),
                         Map.of("completed_at", DateUtil.now()));
                 }
                 if ("completed".equals(batchStatus) || "partially_completed".equals(batchStatus)) completedBatches++;
@@ -1750,10 +1754,10 @@ public class DhanHistoricalBackfillService {
             String capNote = capNoteFor(jobId);
 
             updateJob(jobId, "completed",
-                "Dhan historical backfill completed. Batches: " + completedBatches + "/" + batches.size() +
-                    ". Success: " + summary.getOrDefault("successfulInstruments", 0) +
-                    ", Failed: " + summary.getOrDefault("failedInstruments", 0) +
-                    ", Skipped: " + summary.getOrDefault("skippedInstruments", 0) + "." + outcome + capNote,
+                "Dhan historical backfill completed. Batches: " + completedBatches + "/" + batches.size() + ". "
+                    + outcomeLine(num(summary.get("successfulInstruments")), num(summary.get("alreadyCompleteInstruments")),
+                                  num(summary.get("skippedInstruments")), num(summary.get("failedInstruments")))
+                    + outcome + capNote,
                 Map.of("completed_at", DateUtil.now()));
             logSkipSummary(jobId);
         } catch (Exception e) {
@@ -2859,12 +2863,17 @@ public class DhanHistoricalBackfillService {
         try {
             @SuppressWarnings("unchecked")
             List<Object[]> rows = em.createNativeQuery(
-                "SELECT successful_instruments,failed_instruments,skipped_instruments FROM dhan_historical_jobs WHERE id=?")
+                "SELECT successful_instruments,failed_instruments,skipped_instruments,COALESCE(already_complete_instruments,0) FROM dhan_historical_jobs WHERE id=?")
                 .setParameter(1, jobId)
                 .getResultList();
             if (rows.isEmpty()) return Map.of();
             Object[] r = rows.get(0);
-            return Map.of("successfulInstruments", r[0], "failedInstruments", r[1], "skippedInstruments", r[2]);
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("successfulInstruments", r[0]);
+            m.put("failedInstruments", r[1]);
+            m.put("skippedInstruments", r[2]);
+            m.put("alreadyCompleteInstruments", r[3]);
+            return m;
         } catch (Exception e) {
             return Map.of();
         }
@@ -3223,13 +3232,13 @@ public class DhanHistoricalBackfillService {
         List<Object[]> rows = em.createNativeQuery(
             "SELECT id,job_id,batch_index,month_label,from_date,to_date,status,total_instruments," +
             "processed_instruments,imported_candles,failed_instruments,skipped_instruments," +
-            "successful_instruments,error_message,started_at,completed_at FROM dhan_backfill_batches " +
+            "successful_instruments,error_message,started_at,completed_at,COALESCE(already_complete_instruments,0) FROM dhan_backfill_batches " +
             "WHERE job_id=? ORDER BY batch_index")
             .setParameter(1, jobId).getResultList();
         List<Map<String, Object>> result = new ArrayList<>();
         String[] keys = {"id","jobId","batchIndex","monthLabel","fromDate","toDate","status",
             "totalInstruments","processedInstruments","importedCandles","failedInstruments",
-            "skippedInstruments","successfulInstruments","errorMessage","startedAt","completedAt"};
+            "skippedInstruments","successfulInstruments","errorMessage","startedAt","completedAt","alreadyCompleteInstruments"};
         for (Object[] r : rows) {
             Map<String, Object> m = new LinkedHashMap<>();
             for (int i = 0; i < keys.length && i < r.length; i++) m.put(keys[i], r[i]);
@@ -3259,7 +3268,7 @@ public class DhanHistoricalBackfillService {
         DhanBrokerService.Credential credential = dhanBrokerService.activeDhanCredential(user);
         new TransactionTemplate(transactionManager).executeWithoutResult(tx ->
             em.createNativeQuery("UPDATE dhan_backfill_batches SET status='pending',error_message=NULL,processed_instruments=0," +
-                "imported_candles=0,failed_instruments=0,skipped_instruments=0,successful_instruments=0," +
+                "imported_candles=0,failed_instruments=0,skipped_instruments=0,successful_instruments=0,already_complete_instruments=0," +
                 "started_at=NULL,completed_at=NULL WHERE id=?")
                 .setParameter(1, batchId).executeUpdate());
         Thread worker = new Thread(() -> runSingleBatch(jobId, batchId, credential, mode, interval, from, to, exchanges, segments, instrumentFilter, 0),
@@ -3308,7 +3317,7 @@ public class DhanHistoricalBackfillService {
                         isDhanNoDataError(e) ? "SKIPPED" : "FAILED", dhanErrorCode(e), dhanErrorMessage(e));
                 }
                 processed++;
-                updateBatchProgress(batchId, processed, imported, success, failed, skipped);
+                updateBatchProgress(batchId, processed, imported, success, failed, skipped, 0);
 
                 // Progress heartbeat. A backfill of a few thousand symbols runs for hours and
                 // used to log nothing at all between "Loaded N instruments" and the final line,
@@ -3413,13 +3422,38 @@ public class DhanHistoricalBackfillService {
                 .setParameter(1, total).setParameter(2, batchId).executeUpdate());
     }
 
-    private void updateBatchProgress(Long batchId, int processed, int imported, int success, int failed, int skipped) {
+    private void updateBatchProgress(Long batchId, int processed, int imported, int success, int failed, int skipped,
+                                     int alreadyComplete) {
         new TransactionTemplate(transactionManager).executeWithoutResult(tx ->
             em.createNativeQuery("UPDATE dhan_backfill_batches SET processed_instruments=?,imported_candles=?," +
-                "successful_instruments=?,failed_instruments=?,skipped_instruments=? WHERE id=?")
+                "successful_instruments=?,failed_instruments=?,skipped_instruments=?,already_complete_instruments=? WHERE id=?")
                 .setParameter(1, processed).setParameter(2, imported)
                 .setParameter(3, success).setParameter(4, failed).setParameter(5, skipped)
-                .setParameter(6, batchId).executeUpdate());
+                .setParameter(6, alreadyComplete).setParameter(7, batchId).executeUpdate());
+    }
+
+    /**
+     * A month's status from its four counts (Task 7). Already-complete stocks are a good outcome:
+     * a month with some failures and some complete or updated stocks is partial, not failed.
+     */
+    static String batchStatusFor(int updated, int alreadyComplete, int failed) {
+        if (failed == 0) return "completed";
+        return updated + alreadyComplete > 0 ? "partially_completed" : "failed";
+    }
+
+    /** "Updated: 3, Already complete: 2,412, No data: 4, Failed: 0." - the four counts, never merged. */
+    static String outcomeLine(int updated, int alreadyComplete, int noData, int failed) {
+        return "Updated: " + updated + ", Already complete: " + alreadyComplete
+             + ", No data: " + noData + ", Failed: " + failed + ".";
+    }
+
+    private static int num(Object o) { return o instanceof Number n ? n.intValue() : 0; }
+
+    private void incrementAlreadyComplete(Long jobId) {
+        new TransactionTemplate(transactionManager).executeWithoutResult(tx ->
+            em.createNativeQuery("UPDATE dhan_historical_jobs SET already_complete_instruments=COALESCE(already_complete_instruments,0)+1,"
+                + " updated_at=? WHERE id=? AND status NOT IN ('stopped','failed')")
+                .setParameter(1, DateUtil.now()).setParameter(2, jobId).executeUpdate());
     }
 
 

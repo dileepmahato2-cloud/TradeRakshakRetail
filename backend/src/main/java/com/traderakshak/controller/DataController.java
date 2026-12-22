@@ -2,6 +2,7 @@ package com.traderakshak.controller;
 import com.traderakshak.dto.response.ApiResponse;
 import com.traderakshak.entity.User;
 import com.traderakshak.service.DataImportService;
+import com.traderakshak.service.FetchOutcome;
 import com.traderakshak.service.DhanBrokerService;
 import com.traderakshak.service.DhanHistoricalBackfillService;
 import com.traderakshak.service.NseExchangeFetchService;
@@ -65,6 +66,7 @@ public class DataController {
     private final StorageMonitorService storageMonitor;
     private final InstitutionalActivityService institutional;
     private final PlatformTransactionManager transactionManager;
+    private final com.traderakshak.service.MarketCalendarService marketCalendar;
     @PersistenceContext private EntityManager em;
     private static final int MAX_MANUAL_FILES = 300;
     private static final long MAX_SINGLE_FILE_BYTES = 2L * 1024L * 1024L;
@@ -96,6 +98,13 @@ public class DataController {
             "dataTypes", DATA_TYPES,
             "backendTables", browsableTables(),
             "activeActivity", activityFor(u),
+            // Default From/To on the Broker fetch rows: the last session that has closed, in IST,
+            // skipping weekends and NSE holidays. The screen used today in UTC, which during market
+            // hours names a day with no file yet, and before 05:30 IST names yesterday (Task 5, R7).
+            "lastCompletedTradingDay", marketCalendar.lastCompletedTradingDay().toString(),
+            // Last run of each Broker fetch row: status, rows saved and reason, read from
+            // data_fetch_logs so they survive a page refresh and a server restart (Task 1, BF-6).
+            "lastRuns", u == null ? Map.of() : dataFetchEngine.lastRunsByDataType(u.getId()),
             "dependentSections", dependentSections(),
             "manualUploadRules", Map.of(
                 "maxFiles", MAX_MANUAL_FILES,
@@ -108,11 +117,6 @@ public class DataController {
     @GetMapping("/activity")
     public ResponseEntity<ApiResponse<Map<String,Object>>> activity(@AuthenticationPrincipal User u) {
         return ResponseEntity.ok(ApiResponse.ok(activityFor(u)));
-    }
-
-    private static boolean isFiiDii(String dataType) {
-        String t = dataType == null ? "" : dataType.toLowerCase(java.util.Locale.ROOT);
-        return t.contains("fii") || t.contains("dii");
     }
 
     @PostMapping("/activity/fetch")
@@ -143,7 +147,9 @@ public class DataController {
         if (!REMOTE_SOURCES.contains(source) || source.equals("MANUAL")) {
             return ResponseEntity.badRequest().body(ApiResponse.error("DATA-SOURCE", "Fetch is available only for NSE, BSE, Broker, Dhan Public, NSE MTO, or Quarterly sources."));
         }
-        if (!stockList && (fromDate.isBlank() || toDate.isBlank())) {
+        // NSE Option Chain is a current snapshot and NSE FII/DII its latest published day: no dates.
+        boolean nseHandler = "NSE".equals(source) && isNseHandlerType(dataType);
+        if (!stockList && !nseHandler && (fromDate.isBlank() || toDate.isBlank())) {
             return ResponseEntity.badRequest().body(ApiResponse.error("DATA-DATE", "From date and To date are required for fetch."));
         }
         Map<String, Object> activity = new LinkedHashMap<>();
@@ -156,6 +162,9 @@ public class DataController {
             try {
                 Map<String, Object> result = dhanHistoricalBackfillService.refreshInstrumentMasterNow(u, null);
                 activity.put("status", "completed");
+                applyOutcome(u, activity, dataType, source, fromDate, toDate,
+                    Map.of("rowsImported", result.getOrDefault("rowsImported", result.getOrDefault("imported", 0)), "status", "completed",
+                           "message", String.valueOf(result.getOrDefault("message", ""))));
                 activity.put("completedAt", DateUtil.now());
                 activity.put("message", result.getOrDefault("message", "Dhan public stock list fetched and saved."));
                 activity.put("details", result);
@@ -189,6 +198,13 @@ public class DataController {
                 // grain from the one the row names.
                 backfillReq.putIfAbsent("mode", "DAILY");
                 Map<String, Object> started = dhanHistoricalBackfillService.startHistoricalBackfill(u, backfillReq);
+                // Stored as the Dhan backfill it is, not as source BROKER: activityBlocksDhanStart
+                // releases a DHAN activity once the backfill job ends, but nothing ever finished a
+                // BROKER one, so every later fetch and upload got DATA-ACTIVE until Stop (Task 2, R5).
+                activity.put("activityName", "Dhan historical OHLCV backfill");
+                activity.put("dataType", "Dhan Historical Candles");
+                activity.put("source", "DHAN");
+                activity.put("requestedDataType", dataType);
                 activity.put("status", "running");
                 activity.put("message", String.valueOf(started.getOrDefault("message",
                     "Dhan historical candle backfill started.")));
@@ -203,41 +219,54 @@ public class DataController {
                 activity.put("message", UserMessage.of(e));
                 activity.put("targetTable", "broker_market_candles");
             }
+        } else if (nseHandler) {
+            // Option Chain and FII/DII from NSE go to the service that handles them, not to the
+            // bhavcopy URL list, which fetched the equity bhavcopy in their place (Task 4, R2).
+            boolean option = dataType.toLowerCase(Locale.ROOT).contains("option");
+            String table = option ? "option_chain" : "fii_dii_data";
+            activity.put("targetTable", table);
+            try {
+                Map<String, Object> r = nseExchangeFetchService.fetch(dataType, source, fromDate, toDate);
+                int rows = ((Number) r.getOrDefault("rowsImported", 0)).intValue();
+                activity.put("completedAt", DateUtil.now());
+                activity.put("rowsImported", rows);
+                activity.put("message", r.getOrDefault("message", ""));
+                activity.put("details", r);
+                applyOutcome(u, activity, dataType, source, fromDate, toDate, Map.of("rowsImported", rows, "status", "completed",
+                    "message", rows > 0 ? String.valueOf(r.getOrDefault("message", "")) : ""));
+                if (rows == 0) activity.put("reason", "Nothing saved: NSE returned no " + (option ? "option rows" : "FII/DII rows") + ".");
+                if (!option) {
+                    // NSE's FII/DII service gives its latest trading day only (from fix/fundamental-fetch).
+                    activity.put("message", activity.get("message")
+                        + " NSE gives only its latest trading day; for other dates choose Manual and upload the file.");
+                }
+            } catch (Exception e) {
+                String why = nseRefusal(e);
+                activity.put("status", "failed");
+                activity.put("completedAt", DateUtil.now());
+                activity.put("message", why);
+                activity.put("reason", why);
+                activity.put("rowsSaved", 0);
+                logFailure(u, dataType, source, fromDate, toDate, why);
+            }
         } else if ("BROKER".equals(source)) {
             try {
                 Long brokerCredentialId = longValue(req.get("brokerCredentialId"));
                 Map<String, Object> brokerResult = dhanBrokerService.fetchForWarehouse(u, dataType, fromDate, toDate, brokerCredentialId);
-                activity.put("status", "completed");
                 activity.put("completedAt", DateUtil.now());
                 activity.put("message", brokerResult.getOrDefault("message", "Dhan broker data fetched and saved."));
                 activity.put("details", brokerResult);
                 activity.put("rowsImported", brokerResult.getOrDefault("rowsImported", brokerResult.getOrDefault("imported", 0)));
                 activity.put("targetTable", brokerResult.getOrDefault("targetTable", targetTableForDataType(dataType)));
+                // 0 rows is No data, not Completed (Task 1).
+                applyOutcome(u, activity, dataType, source, fromDate, toDate,
+                    Map.of("rowsImported", activity.get("rowsImported"), "status", "completed",
+                           "message", String.valueOf(activity.get("message"))));
             } catch (Exception e) {
                 activity.put("status", "failed");
                 activity.put("completedAt", DateUtil.now());
                 activity.put("message", UserMessage.of(e));
                 activity.put("targetTable", targetTableForDataType(dataType));
-            }
-        } else if ("NSE".equals(source) && isFiiDii(dataType)) {
-            // NSE publishes FII/DII flows through its fiidiiTradeReact service, not as a daily archive
-            // file. The general engine below downloaded the equity bhavcopy for this row, which the
-            // FII/DII reader cannot read, so nothing was ever saved. That service gives the latest
-            // trading day only; other dates come by Manual upload.
-            try {
-                Map<String, Object> result = nseExchangeFetchService.fetch(dataType, source, fromDate, toDate);
-                activity.put("status", "completed");
-                activity.put("completedAt", DateUtil.now());
-                activity.put("message", result.getOrDefault("message", "FII/DII fetched from NSE.")
-                    + " NSE gives only its latest trading day; for other dates choose Manual and upload the file.");
-                activity.put("rowsImported", result.getOrDefault("rowsImported", 0));
-                activity.put("targetTable", "fii_dii_data");
-                activity.put("details", result);
-            } catch (Exception e) {
-                activity.put("status", "failed");
-                activity.put("completedAt", DateUtil.now());
-                activity.put("message", UserMessage.of(e));
-                activity.put("targetTable", "fii_dii_data");
             }
         } else if ("NSE".equals(source) && dataType.toLowerCase(java.util.Locale.ROOT).contains("fundamental")) {
             // NSE has no bulk fundamentals file. Fetch used to download the equity bhavcopy here and
@@ -251,10 +280,15 @@ public class DataController {
         } else {
             try {
                 Map<String, Object> result = dataFetchEngine.smartFetch(dataType, source, fromDate, toDate);
-                String fetchStatus = String.valueOf(result.getOrDefault("status", "completed"));
-                activity.put("status", fetchStatus.startsWith("completed") ? "completed" : fetchStatus);
+                // Status from rows saved and dates failed, never from the engine's text: it said
+                // "completed_with_issues" for a run that saved nothing, and that became completed.
+                Map<String, Object> outcome = FetchOutcome.classify(result);
+                activity.put("status", outcome.get("status"));
                 activity.put("completedAt", DateUtil.now());
                 activity.put("message", result.getOrDefault("message", "Exchange data fetched and imported."));
+                activity.put("reason", outcome.get("reason"));
+                activity.put("outcome", outcome);
+                activity.put("rowsSaved", outcome.get("rowsSaved"));
                 activity.put("rowsImported", result.getOrDefault("totalRows", 0));
                 activity.put("targetTable", targetTableForDataType(dataType));
                 activity.put("details", result);
@@ -263,12 +297,18 @@ public class DataController {
                 activity.put("fetchedDates", result.getOrDefault("fetchedDates", List.of()));
                 activity.put("skippedDates", result.getOrDefault("skippedDates", List.of()));
                 activity.put("duration", result.getOrDefault("duration", ""));
-                dataFetchEngine.saveFetchLog(u.getId(), result);
+                Map<String, Object> logged = new LinkedHashMap<>(result);
+                logged.put("status", outcome.get("status"));
+                logged.put("message", outcome.get("reason"));
+                dataFetchEngine.saveFetchLog(u.getId(), logged);
             } catch (Exception e) {
                 activity.put("status", "failed");
                 activity.put("completedAt", DateUtil.now());
                 activity.put("message", UserMessage.of(e));
+                activity.put("reason", UserMessage.of(e));
+                activity.put("rowsSaved", 0);
                 activity.put("targetTable", targetTableForDataType(dataType));
+                logFailure(u, dataType, source, fromDate, toDate, UserMessage.of(e));
             }
         }
         userActivities.put(u.getId(), activity);
@@ -337,7 +377,8 @@ public class DataController {
             @RequestParam("files") MultipartFile[] files,
             @AuthenticationPrincipal User u) {
         Map<String, Object> active = activityFor(u);
-        if ("running".equals(active.get("status"))) {
+        // The same release check as Fetch: a Dhan backfill that has ended no longer blocks (Task 2).
+        if (activityBlocksDhanStart(u, active)) {
             return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(ApiResponse.error("DATA-ACTIVE", "Finish or stop the current activity before starting another one."));
         }
@@ -352,7 +393,7 @@ public class DataController {
         }
         for (MultipartFile file : files) {
             if (file.getSize() > MAX_SINGLE_FILE_BYTES) {
-                return ResponseEntity.badRequest().body(ApiResponse.error("DATA-SIZE", "Each file must be 2 MB or smaller."));
+                return ResponseEntity.badRequest().body(ApiResponse.error("DATA-SIZE", sizeMessage(safeText(file.getOriginalFilename()), file.getSize())));
             }
         }
         int imported = 0;
@@ -627,6 +668,53 @@ public class DataController {
                 manualData.reverse(u.getId(), id, remarks)));
         } catch (Exception ex) {
             return ResponseEntity.badRequest().body(ApiResponse.error("DW-MAN-REVERSE", friendly(ex)));
+        }
+    }
+
+    // ── Batch actions (Task 6, MU-5): every valid row of an upload in one step ──
+
+    @PostMapping("/manual/batches/{id}/submit")
+    @Operation(summary = "Submit every valid draft row of an upload batch; invalid rows stay drafts")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> submitManualBatch(
+            @PathVariable long id, @AuthenticationPrincipal User u) {
+        try {
+            Map<String, Object> b = manualData.submitBatch(u.getId(), id);
+            return ResponseEntity.ok(ApiResponse.ok(b.get("submitted_rows") + " row(s) submitted for review; "
+                + b.get("invalid_rows_left_as_drafts") + " invalid row(s) stay as drafts.", b));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("DW-MAN-SUBMIT", friendly(ex)));
+        }
+    }
+
+    /** Approve or reject a whole batch. The uploader and the submitter are refused here (maker-checker). */
+    @PostMapping("/manual/batches/{id}/review")
+    @Operation(summary = "Approve or reject every submitted row of a batch (maker-checker enforced server-side)")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> reviewManualBatch(
+            @PathVariable long id,
+            @RequestParam boolean approve,
+            @RequestParam(required = false) String remarks,
+            @AuthenticationPrincipal User u) {
+        try {
+            Map<String, Object> b = manualData.reviewBatch(u.getId(), id, approve, remarks);
+            return ResponseEntity.ok(ApiResponse.ok(approve
+                ? b.get("approved_rows") + " row(s) approved. Nothing is applied yet - use Apply batch."
+                : b.get("rejected_rows") + " row(s) rejected. The stored data is unchanged.", b));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("DW-MAN-REVIEW", friendly(ex)));
+        }
+    }
+
+    @PostMapping("/manual/batches/{id}/apply")
+    @Operation(summary = "Apply every approved row of a batch, recording each before-image")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> applyManualBatch(
+            @PathVariable long id, @AuthenticationPrincipal User u) {
+        try {
+            Map<String, Object> b = manualData.applyBatch(u.getId(), id);
+            int refused = ((List<?>) b.getOrDefault("refused_rows", List.of())).size();
+            return ResponseEntity.ok(ApiResponse.ok(b.get("applied_rows") + " row(s) applied"
+                + (refused > 0 ? "; " + refused + " refused, see refused_rows." : "."), b));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("DW-MAN-APPLY", friendly(ex)));
         }
     }
 
@@ -2024,6 +2112,64 @@ public class DataController {
             log.debug("Disk space preflight skipped: {}", e.getMessage());
             return null;   // never block a fetch just because the check itself failed
         }
+    }
+
+    /** Data types NseExchangeFetchService handles itself when the source is NSE (Task 4). */
+    static boolean isNseHandlerType(String dataType) {
+        String t = dataType == null ? "" : dataType.toLowerCase(Locale.ROOT);
+        return t.contains("option") || t.contains("fii") || t.contains("dii");
+    }
+
+    /**
+     * The NSE error as the user should read it. A 403 is NSE refusing this server: said plainly,
+     * and not worked around (Task 4).
+     */
+    static String nseRefusal(Exception e) {
+        String msg = UserMessage.of(e);
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (String.valueOf(t.getMessage()).contains("HTTP 403")) {
+                return "NSE refused the request (HTTP 403): it blocks requests from this server. Nothing was saved. "
+                     + "Use Manual upload with a file saved from the NSE website. (" + msg + ")";
+            }
+        }
+        return msg;
+    }
+
+    /** Names the file and the limit (Task 3, DATA-SIZE). */
+    static String sizeMessage(String fileName, long bytes) {
+        return fileName + " is " + String.format(Locale.ROOT, "%.1f", bytes / (1024.0 * 1024.0))
+            + " MB. Each file must be " + (MAX_SINGLE_FILE_BYTES / (1024 * 1024)) + " MB or smaller; split it, or upload fewer days per file.";
+    }
+
+    /** Puts the honest status, reason and rows saved on the activity and records the run (Task 1). */
+    private void applyOutcome(User u, Map<String, Object> activity, String dataType, String source,
+                              String fromDate, String toDate, Map<String, Object> raw) {
+        Map<String, Object> outcome = FetchOutcome.classify(raw);
+        activity.put("status", outcome.get("status"));
+        activity.put("reason", outcome.get("reason"));
+        activity.put("outcome", outcome);
+        activity.put("rowsSaved", outcome.get("rowsSaved"));
+        Map<String, Object> logged = new LinkedHashMap<>();
+        logged.put("dataType", dataType);
+        logged.put("source", source);
+        logged.put("fromDate", fromDate);
+        logged.put("toDate", toDate);
+        logged.put("status", outcome.get("status"));
+        logged.put("totalRows", outcome.get("rowsSaved"));
+        logged.put("message", outcome.get("reason"));
+        dataFetchEngine.saveFetchLog(u.getId(), logged);
+    }
+
+    private void logFailure(User u, String dataType, String source, String fromDate, String toDate, String reason) {
+        Map<String, Object> logged = new LinkedHashMap<>();
+        logged.put("dataType", dataType);
+        logged.put("source", source);
+        logged.put("fromDate", fromDate);
+        logged.put("toDate", toDate);
+        logged.put("status", FetchOutcome.FAILED);
+        logged.put("totalRows", 0);
+        logged.put("message", reason);
+        dataFetchEngine.saveFetchLog(u.getId(), logged);
     }
 
     private boolean activityBlocksDhanStart(User u, Map<String, Object> active) {

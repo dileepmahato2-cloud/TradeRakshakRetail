@@ -146,6 +146,8 @@ export interface DwCentre {
     .row-status.completed { color:var(--tx-bbf7d0, #bbf7d0); border-color:var(--bd-16a34a, #16a34a); background:rgba(22,163,74,.16); }
     .row-status.failed { color:var(--tx-fecaca, #fecaca); border-color:var(--bd-dc2626, #dc2626); background:rgba(220,38,38,.16); }
     .row-status.stopped { color:var(--tx-fde68a, #fde68a); border-color:var(--bd-d97706, #d97706); background:rgba(217,119,6,.16); }
+    .row-status.partial, .row-status.no-data { color:var(--tx-fde68a, #fde68a); border-color:var(--bd-d97706, #d97706); background:rgba(217,119,6,.16); }
+    .row-result { margin-top:5px; font-size:11px; line-height:1.35; color:var(--text-2); min-width:200px; max-width:260px; white-space:normal; }
     .file { color:var(--text-2); font-size:11px; max-width:220px; }
     .status-backdrop { position:fixed; inset:0; background:rgba(0,0,0,.58); display:flex; align-items:flex-start; justify-content:center; z-index:10000; padding:24px 16px; overflow:auto; }
     .status-dialog { width:min(680px, 100%); max-height:calc(100vh - 48px); overflow:auto; background:var(--surface); border:1px solid var(--border-strong); border-radius:8px; padding:20px; box-shadow:0 18px 50px rgba(0,0,0,.4); }
@@ -563,6 +565,10 @@ export interface DwCentre {
                   </div>
                 }
               </td>
+              @if (nseSnapshotNote(row); as note) {
+                <!-- NSE serves only the current option chain (NIFTY) and the latest FII/DII day: no dates to pick (Task 4). -->
+                <td class="control-cell" colspan="2"><span class="subtle">{{ note }}</span></td>
+              } @else {
               <td class="control-cell">
                 @if (requiresDate(row)) {
                   <input class="input" type="date" [(ngModel)]="dateForms[row.dataType].fromDate" [disabled]="isActivityRunning()">
@@ -577,6 +583,7 @@ export interface DwCentre {
                   <span class="subtle">Not required</span>
                 }
               </td>
+              }
               <td class="control-cell">
                 @if (!isManual(row)) {
                   <button class="btn btn-primary" (click)="fetchData(row)" [disabled]="isActivityRunning()">Fetch</button>
@@ -585,9 +592,14 @@ export interface DwCentre {
                 }
               </td>
               <td class="control-cell">
-                <span class="row-status" [ngClass]="rowStatus(row).toLowerCase()">{{ rowStatus(row) }}</span>
-                @if (activeActivity?.dataType === row.dataType && activeActivity?.source) {
-                  <div class="subtle" style="margin-top:5px;">{{ activeActivity.source }}</div>
+                <span class="row-status" [ngClass]="rowStatusClass(row)">{{ rowStatus(row) }}</span>
+                @if (rowResult(row); as rr) {
+                  <div class="row-result">
+                    @if (rr.source) { <div class="subtle">{{ rr.source }}</div> }
+                    @if (rr.finished) { <div>Rows saved: <strong [style.color]="rowsSavedColor(rr.rowsSaved, rr.status)">{{ rr.rowsSaved | number }}</strong></div> }
+                    @if (rr.reason) { <div>{{ rr.reason }}</div> }
+                    @if (rr.lastRunAt) { <div class="subtle">Last run {{ rr.lastRunAt }}</div> }
+                  </div>
                 }
               </td>
               <td class="control-cell">
@@ -1069,10 +1081,11 @@ export interface DwCentre {
       <div class="dc-grid" style="margin-top:10px;">
         <div class="dash-card"><div class="dash-val text-blue" style="font-size:14px;">{{ activeBrokerName() }}</div><div class="dash-label">Source broker</div></div>
         <div class="dash-card"><div class="dash-val text-cyan">{{ bf.pct != null ? bf.pct + '%' : 'Not measured' }}</div><div class="dash-label">Progress</div></div>
-        <div class="dash-card"><div class="dash-val text-green">{{ fmtCount(bf.completed) }}</div><div class="dash-label">Completed stocks</div></div>
+        <div class="dash-card"><div class="dash-val text-green">{{ fmtCount(bf.completed) }}</div><div class="dash-label">Updated stocks</div></div>
+        <div class="dash-card" title="Stocks that already held the whole range, so nothing was downloaded for them."><div class="dash-val text-blue">{{ fmtCount(bf.already_complete) }}</div><div class="dash-label">Already complete</div></div>
         <div class="dash-card"><div class="dash-val text-slate">{{ fmtCount(bf.pending) }}</div><div class="dash-label">Pending stocks</div></div>
         <div class="dash-card"><div class="dash-val" [class.text-red]="bf.failed > 0">{{ bf.failed > 0 ? '✕ ' : '' }}{{ fmtCount(bf.failed) }}</div><div class="dash-label">Failed stocks</div></div>
-        <div class="dash-card"><div class="dash-val text-amber">{{ fmtCount(bf.skipped) }}</div><div class="dash-label">Missing symbols (skipped)</div></div>
+        <div class="dash-card"><div class="dash-val text-amber">{{ fmtCount(bf.skipped) }}</div><div class="dash-label">No data (skipped)</div></div>
         <div class="dash-card"><div class="dash-val text-amber">{{ fmtCount(bf.chunks_failed) }}</div><div class="dash-label">Missing candle chunks</div></div>
         <div class="dash-card"><div class="dash-val text-cyan">{{ fmtCount(bf.candles) }}</div><div class="dash-label">Candles imported</div></div>
         <div class="dash-card" title="From the rate so far: stocks done per minute since the job started."><div class="dash-val text-slate" style="font-size:13px;">{{ backfillEta(bf) }}</div><div class="dash-label">Estimated completion</div></div>
@@ -1213,9 +1226,10 @@ export interface DwCentre {
         <div class="status-line"><span>Progress</span><strong>{{ dhanBackfillProgressPct() }}%</strong></div>
         <div class="status-line"><span>Total Stocks</span><strong>{{ dhanBackfillJob.totalInstruments || 0 }}</strong></div>
         <div class="status-line"><span>Processed Count</span><strong>{{ dhanBackfillJob.processedInstruments || 0 }}</strong></div>
-        <div class="status-line"><span>Successfully Updated</span><strong>{{ dhanBackfillJob.successfulInstruments || 0 }}</strong></div>
-        <div class="status-line"><span>Failed Count</span><strong>{{ dhanBackfillJob.failedInstruments || dhanBackfillJob.failedChunks || 0 }}</strong></div>
-        <div class="status-line"><span>Skipped Count</span><strong>{{ dhanBackfillJob.skippedInstruments || 0 }}</strong></div>
+        <div class="status-line"><span>Updated</span><strong>{{ dhanBackfillJob.successfulInstruments || 0 }}</strong></div>
+        <div class="status-line"><span>Already Complete</span><strong>{{ dhanBackfillJob.alreadyCompleteInstruments || 0 }}</strong></div>
+        <div class="status-line"><span>No Data</span><strong>{{ dhanBackfillJob.skippedInstruments || 0 }}</strong></div>
+        <div class="status-line"><span>Failed</span><strong>{{ dhanBackfillJob.failedInstruments || dhanBackfillJob.failedChunks || 0 }}</strong></div>
         <div class="status-line"><span>Chunks</span><strong>{{ dhanBackfillJob.processedChunks || 0 }} / {{ dhanBackfillJob.totalChunks || 0 }}</strong></div>
         <div class="status-line"><span>Candles</span><strong>{{ dhanBackfillJob.importedCandles || 0 }}</strong></div>
         <div class="status-line"><span>Current Symbol</span><strong>{{ dhanBackfillJob.currentSymbol || '-' }}</strong></div>
@@ -1251,7 +1265,8 @@ export interface DwCentre {
               <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px; font-size:10px; color:var(--text-muted); margin-top:4px;">
                 <div>Processed: <span style="color:var(--tx-ffffff, #fff);">{{ batch.processedInstruments || 0 }}/{{ batch.totalInstruments || 0 }}</span></div>
                 <div>Candles: <span style="color:var(--tx-60a5fa, #60a5fa);">{{ batch.importedCandles || 0 }}</span></div>
-                <div title="Stocks that returned candles and were saved.">Saved: <span style="color:var(--tx-34d399, #34d399);">{{ batch.successfulInstruments || 0 }}</span></div>
+                <div title="Stocks that returned candles and were saved.">Updated: <span style="color:var(--tx-34d399, #34d399);">{{ batch.successfulInstruments || 0 }}</span></div>
+                <div title="Stocks that already held this month in full. Nothing was downloaded.">Already complete: <span style="color:var(--tx-60a5fa, #60a5fa);">{{ batch.alreadyCompleteInstruments || 0 }}</span></div>
                 <div title="Stocks the source has no history for in this range. Not an error.">No data: <span style="color:var(--tx-fbbf24, #fbbf24);">{{ batch.skippedInstruments || 0 }}</span></div>
                 <div title="Stocks that hit a real error. Use Retry This Batch.">Failed: <span style="color:var(--tx-f87171, #f87171);">{{ batch.failedInstruments || 0 }}</span></div>
               </div>
@@ -1491,6 +1506,9 @@ export interface DwCentre {
       </div>
     </div>
   </div>
+  }
+  }
+
   @if (dwSection === 'fundamental') {
     <div class="panel" style="margin-top:14px; padding:16px;">
       <div style="font-weight:800; color:var(--tx-ffffff, #fff); margin-bottom:6px;">Fundamental Data Management</div>
@@ -1502,9 +1520,6 @@ export interface DwCentre {
         different statement from "this is not implemented".
       </div>
     </div>
-  }
-
-  }
   }
 
   <!-- Stock Master Preview - Redesigned -->
@@ -1795,6 +1810,9 @@ export interface DwCentre {
         </div>
       </div>
     }
+  </div>
+  }
+
   @if (dwSection === 'manual') {
     <!-- Manual Data Management.
          The write path of last resort: a provider gap, a figure that has to be read off a
@@ -1943,6 +1961,24 @@ export interface DwCentre {
                   Columns missing from the file: {{ manualUploadPreview.missing_columns.join(', ') }}
                 </div>
               }
+              <!-- Batch actions (Task 6): one step for every valid row of this upload. The server
+                   refuses Approve for whoever uploaded or submitted the batch. -->
+              <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:10px;">
+                <span class="subtle" style="font-size:11px;">Batch {{ manualUploadPreview.batch_code }}{{ manualBatchStatus ? ' · ' + manualBatchStatus : '' }}:</span>
+                <button class="btn btn-secondary" style="font-size:11px;" (click)="manualBatchAction('submit')"
+                        [disabled]="manualBusy || !manualUploadPreview.valid_rows"
+                        title="Submits every valid row; invalid rows stay as drafts.">Submit batch</button>
+                <button class="btn btn-secondary" style="font-size:11px;" (click)="manualBatchAction('approve')" [disabled]="manualBusy"
+                        title="A second user must approve: the uploader and the submitter are refused by the server.">Approve batch</button>
+                <button class="btn btn-secondary" style="font-size:11px;" (click)="manualBatchAction('reject')" [disabled]="manualBusy">Reject batch</button>
+                <button class="btn btn-primary" style="font-size:11px;" (click)="manualBatchAction('apply')" [disabled]="manualBusy"
+                        title="Writes every approved row and stores the values it overwrote.">Apply batch</button>
+              </div>
+              @if (manualBatchRefused.length) {
+                <div class="note note-warn" style="margin-top:8px; font-size:11px;">
+                  @for (x of manualBatchRefused; track $index) { <div>Line {{ x.row_number }} {{ x.symbol }}: {{ x.reason }}</div> }
+                </div>
+              }
               @if (manualUploadPreview.unknown_columns?.length) {
                 <div class="note" style="margin-top:8px; font-size:11px; color:var(--text-muted);">
                   Ignored columns that are not in the template:
@@ -1952,13 +1988,14 @@ export interface DwCentre {
               <!-- Row-level errors naming the line in the user's own file, per section 10D. -->
               <div class="table-wrap" style="margin-top:10px; max-height:280px; overflow:auto;">
                 <table style="width:100%; border-collapse:collapse; font-size:10px;">
-                  <thead><tr><th>File row</th><th>Symbol</th><th>Entry</th><th>Status</th><th>Problems</th></tr></thead>
+                  <thead><tr><th>File row</th><th>Symbol</th><th>Entry</th><th>Kind</th><th>Status</th><th>Problems</th></tr></thead>
                   <tbody>
                     @for (r of manualUploadPreview.rows; track r.row_number) {
                       <tr>
                         <td>{{ r.row_number }}</td>
                         <td>{{ r.symbol }}</td>
                         <td style="font-family:monospace;">{{ r.entry_code }}</td>
+                        <td>{{ r.entry_kind === 'NEW_RECORD' ? 'New session' : 'Correction' }}</td>
                         <td>
                           <span [class]="r.valid ? 'badge badge-green' : 'badge badge-red'">
                             {{ r.valid ? 'VALID' : 'INVALID' }}
@@ -1978,7 +2015,7 @@ export interface DwCentre {
       <!-- Entry queue -->
       <div style="padding:0 14px 14px;">
         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">
-          <select [(ngModel)]="manualStatusFilter" (ngModelChange)="loadManual()" style="font-size:11px;">
+          <select [(ngModel)]="manualStatusFilter" (ngModelChange)="manualPage = 1; loadManual()" style="font-size:11px;">
             <option value="ALL">All statuses</option>
             <option value="DRAFT">Draft</option>
             <option value="SUBMITTED">Submitted</option>
@@ -1987,7 +2024,7 @@ export interface DwCentre {
             <option value="IMPORTED">Imported</option>
             <option value="REVERSED">Reversed</option>
           </select>
-          <input [(ngModel)]="manualSymbolFilter" (keyup.enter)="loadManual()"
+          <input [(ngModel)]="manualSymbolFilter" (keyup.enter)="manualPage = 1; loadManual()"
                  placeholder="Symbol" style="font-size:11px; max-width:140px;">
         </div>
 
@@ -2058,10 +2095,15 @@ export interface DwCentre {
               </tbody>
             </table>
           </div>
-          <div class="pager" style="padding:10px 0;">
+          <!-- Paging (Task 6, MU-8): the list loaded only the newest 50, so entry 51 could not be reached. -->
+          <div class="pager" style="padding:10px 0; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
             <span style="font-size:11px; color:var(--text-muted);">
-              {{ manualTotal | number }} entry(ies)
+              {{ manualTotal | number }} entry(ies) · page {{ manualPage }} of {{ manualPages() }}
             </span>
+            <button class="btn-outline" style="font-size:10px; padding:3px 8px;" (click)="manualGoTo(manualPage - 1)"
+                    [disabled]="manualLoading || manualPage <= 1">Previous</button>
+            <button class="btn-outline" style="font-size:10px; padding:3px 8px;" (click)="manualGoTo(manualPage + 1)"
+                    [disabled]="manualLoading || manualPage >= manualPages()">Next</button>
           </div>
         }
       </div>
@@ -2196,9 +2238,6 @@ export interface DwCentre {
         </div>
       }
     </div>
-  }
-
-  </div>
   }
 
   @if (dwSection === 'cleaning') {
@@ -2620,11 +2659,11 @@ export interface DwCentre {
         </div>
         <div style="font-weight:700; color:var(--text-2); font-size:12px; margin:12px 0 6px;">Backfill history</div>
         <div class="table-wrap">
-          <table style="min-width:860px;">
-            <thead><tr><th>Started</th><th>Finished</th><th>By</th><th>Status</th><th>Range</th><th style="text-align:right;">Stocks</th><th style="text-align:right;">Done</th><th style="text-align:right;">Failed</th><th style="text-align:right;">Skipped</th><th style="text-align:right;">Candles</th></tr></thead>
+          <table style="min-width:960px;">
+            <thead><tr><th>Started</th><th>Finished</th><th>By</th><th>Status</th><th>Range</th><th style="text-align:right;">Stocks</th><th style="text-align:right;">Updated</th><th style="text-align:right;">Already complete</th><th style="text-align:right;">Failed</th><th style="text-align:right;">No data</th><th style="text-align:right;">Candles</th></tr></thead>
             <tbody>
               @for (b of historyData.backfills; track b.id) {
-                <tr><td style="white-space:nowrap;">{{ b.started_at || '-' }}</td><td style="white-space:nowrap;">{{ b.completed_at || '-' }}</td><td>{{ b.started_by || 'System' }}</td><td>{{ backfillWord(b.status) }}</td><td style="white-space:nowrap;">{{ b.from_date }} to {{ b.to_date }}</td><td style="text-align:right;">{{ b.total_instruments | number }}</td><td style="text-align:right;">{{ b.successful_instruments | number }}</td><td style="text-align:right;">{{ b.failed_instruments | number }}</td><td style="text-align:right;">{{ b.skipped_instruments | number }}</td><td style="text-align:right;">{{ b.imported_candles | number }}</td></tr>
+                <tr><td style="white-space:nowrap;">{{ b.started_at || '-' }}</td><td style="white-space:nowrap;">{{ b.completed_at || '-' }}</td><td>{{ b.started_by || 'System' }}</td><td>{{ backfillWord(b.status) }}</td><td style="white-space:nowrap;">{{ b.from_date }} to {{ b.to_date }}</td><td style="text-align:right;">{{ b.total_instruments | number }}</td><td style="text-align:right;">{{ b.successful_instruments | number }}</td><td style="text-align:right;">{{ b.already_complete_instruments | number }}</td><td style="text-align:right;">{{ b.failed_instruments | number }}</td><td style="text-align:right;">{{ b.skipped_instruments | number }}</td><td style="text-align:right;">{{ b.imported_candles | number }}</td></tr>
               }
               @if (!historyData.backfills?.length) { <tr><td colspan="10" class="subtle" style="text-align:center; padding:12px;">No backfill on record.</td></tr> }
             </tbody>
@@ -2712,7 +2751,10 @@ export interface DwCentre {
                  && activeActivity?.activityName === DHAN_BACKFILL_ACTIVITY) {
               <div style="display:flex; gap:14px; flex-wrap:wrap; justify-content:center; margin-top:6px; font-size:11px;">
                 <span style="color:var(--tx-34d399, #34d399);" title="Stocks that returned candles and were saved to the database.">
-                  Saved <strong>{{ (dhanBackfillJob.successfulInstruments || 0) | number }}</strong>
+                  Updated <strong>{{ (dhanBackfillJob.successfulInstruments || 0) | number }}</strong>
+                </span>
+                <span style="color:var(--tx-60a5fa, #60a5fa);" title="Stocks that already held this range in full, so nothing was downloaded for them.">
+                  Already complete <strong>{{ (dhanBackfillJob.alreadyCompleteInstruments || 0) | number }}</strong>
                 </span>
                 <span style="color:var(--tx-fbbf24, #fbbf24);" title="Stocks the source has no history for in this date range - delisted, suspended, or listed later. Nothing went wrong and nothing was lost.">
                   No data <strong>{{ (dhanBackfillJob.skippedInstruments || 0) | number }}</strong>
@@ -2723,7 +2765,7 @@ export interface DwCentre {
                 </span>
               </div>
               <div style="color:var(--text-faint); font-size:10px; margin-top:4px;">
-                Saved + No data + Failed = Processed. Stocks with no history at the source are skipped, not lost.
+                Updated + Already complete + No data + Failed = Processed. Stocks with no history at the source are skipped, not lost.
               </div>
             }
             <div class="progress-meta">
@@ -2789,10 +2831,11 @@ export interface DwCentre {
              Zero is shown too, and shown in red: "0 rows saved" is the single most useful thing
              this dialog can say when it is true. -->
         @if (activeActivity.status === 'completed' || activeActivity.status === 'completed_partial'
-             || activeActivity.status === 'completed_with_issues') {
+             || activeActivity.status === 'completed_with_issues' || activeActivity.status === 'no_data'
+             || (activeActivity.status === 'failed' && activeActivity.rowsSaved !== undefined)) {
           <div class="status-line">
             <span>Rows Saved</span>
-            <strong [style.color]="(rowsSaved() > 0) ? 'var(--tx-34d399, #34d399)' : 'var(--tx-f87171, #f87171)'">
+            <strong [style.color]="rowsSavedColor(rowsSaved(), activeActivity?.status)">
               {{ rowsSaved() | number }}
             </strong>
           </div>
@@ -3373,6 +3416,51 @@ export class DataManagementComponent implements OnInit, OnDestroy {
   manualError = '';
   manualRows: any[] = [];
   manualTotal = 0;
+  /** Entry list paging (Task 6): 1-based, as the server counts. */
+  manualPage = 1;
+  readonly manualPageSize = 50;
+  manualBatchStatus = '';
+  manualBatchRefused: any[] = [];
+
+  manualPages(): number {
+    return Math.max(1, Math.ceil(this.manualTotal / this.manualPageSize));
+  }
+
+  manualGoTo(page: number): void {
+    const p = Math.min(Math.max(1, page), this.manualPages());
+    if (p === this.manualPage) return;
+    this.manualPage = p;
+    this.loadManual();
+  }
+
+  /** Submit, approve, reject or apply every valid row of the last uploaded batch (Task 6). */
+  manualBatchAction(action: 'submit' | 'approve' | 'reject' | 'apply'): void {
+    const id = this.manualUploadPreview?.batch_id;
+    if (!id) return;
+    const url = action === 'submit' ? `/data/manual/batches/${id}/submit`
+      : action === 'apply' ? `/data/manual/batches/${id}/apply`
+      : `/data/manual/batches/${id}/review?approve=${action === 'approve'}`;
+    if (action === 'apply' && !confirm(`Apply every approved row of batch ${this.manualUploadPreview.batch_code}?\n\n`
+        + 'New sessions are added and corrections overwrite stored values; the overwritten values are kept, so each row can be reversed.')) return;
+    this.manualBusy = true;
+    this.manualBatchRefused = [];
+    this.api.post<any>(url, {}).subscribe({
+      next: r => {
+        this.manualBusy = false;
+        if (r?.success === false) { this.manualError = r?.message || `Could not ${action} this batch.`; return; }
+        this.manualError = '';
+        this.manualBatchStatus = r?.data?.status || '';
+        this.manualBatchRefused = Array.isArray(r?.data?.refused_rows) ? r.data.refused_rows : [];
+        if (r?.message) alert(r.message);
+        this.loadManual();
+      },
+      error: e => {
+        this.manualBusy = false;
+        // Maker-checker refusals are written for a person: show them as they are.
+        this.manualError = e?.error?.message || `Could not ${action} this batch.`;
+      },
+    });
+  }
   manualDash: any = null;
   manualStatusFilter = 'ALL';
   manualSymbolFilter = '';
@@ -3403,7 +3491,8 @@ export class DataManagementComponent implements OnInit, OnDestroy {
     this.manualError = '';
     const params: Record<string, string> = {
       status: this.manualStatusFilter,
-      size: '50',
+      page: String(this.manualPage),
+      size: String(this.manualPageSize),
     };
     if (this.manualSymbolFilter.trim()) params['symbol'] = this.manualSymbolFilter.trim();
 
@@ -3545,6 +3634,8 @@ export class DataManagementComponent implements OnInit, OnDestroy {
       next: r => {
         this.manualBusy = false;
         this.manualUploadPreview = r?.data || null;
+        this.manualBatchStatus = '';
+        this.manualBatchRefused = [];
         // Clear the picker so re-choosing the same file fires change again after a fix.
         input.value = '';
         this.loadManual();
@@ -3863,6 +3954,8 @@ export class DataManagementComponent implements OnInit, OnDestroy {
         this.backendTables = r.data?.backendTables || this.defaultBackendTables();
         this.backendTablePage = 1;
         this.dependentSections = r.data?.dependentSections || this.defaultDependentSections();
+        this.lastRuns = r.data?.lastRuns || {};
+        this.lastCompletedTradingDay = r.data?.lastCompletedTradingDay || '';
         this.activeActivity = { status: 'idle' };
         this.initForms();
         this.loadActiveBrokers();
@@ -3902,12 +3995,19 @@ export class DataManagementComponent implements OnInit, OnDestroy {
     if (this.maintPoller) { clearInterval(this.maintPoller); this.maintPoller = null; }
   }
 
+  /** From GET /data: the last session that has closed, in IST, skipping weekends and NSE holidays (Task 5). */
+  lastCompletedTradingDay = '';
+
   initForms() {
-    const today = new Date().toISOString().slice(0, 10);
+    // The server's last completed trading day, not today in UTC: during market hours today has
+    // no end-of-day file yet, and before 05:30 IST the UTC date is yesterday. If the server could
+    // not be reached, the IST calendar date is the fallback.
+    const fallback = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(this.lastCompletedTradingDay) ? this.lastCompletedTradingDay : fallback;
     for (const row of this.rows) {
       this.selectedSources[row.dataType] ||= row.sources[0] || 'Manual';
       this.selectedBrokers[row.dataType] ||= this.activeBrokers[0]?.id || null;
-      this.dateForms[row.dataType] ||= { fromDate: today, toDate: today };
+      this.dateForms[row.dataType] ||= { fromDate: day, toDate: day };
     }
   }
 
@@ -3920,16 +4020,65 @@ export class DataManagementComponent implements OnInit, OnDestroy {
   }
 
   requiresDate(row: WarehouseRow): boolean {
-    return !this.isManual(row) && row.dataType.toLowerCase() !== 'stock list';
+    return !this.isManual(row) && row.dataType.toLowerCase() !== 'stock list' && !this.nseSnapshotNote(row);
+  }
+
+  /** NSE Option Chain and FII/DII take no dates: what NSE serves instead (Task 4). */
+  nseSnapshotNote(row: WarehouseRow): string {
+    if ((this.selectedSources[row.dataType] || '').toUpperCase() !== 'NSE') return '';
+    const t = row.dataType.toLowerCase();
+    if (t.includes('option')) return 'Current snapshot (NIFTY only)';
+    if (t.includes('fii') || t.includes('dii')) return 'Latest day NSE has published';
+    return '';
   }
 
   isActivityRunning(): boolean {
     return this.activeActivity?.status === 'running' || this.isDhanBackfillRunning();
   }
 
+  /** Last result of each Broker fetch row, from GET /data (data_fetch_logs), by data type. */
+  lastRuns: Record<string, any> = {};
+
+  /** Screen label for an activity status (Task 1, BF-5). */
+  statusLabel(status: any): string {
+    const s = String(status || '').toLowerCase();
+    switch (s) {
+      case 'completed': return 'Completed';
+      case 'completed_partial': case 'completed_with_issues': case 'partially_completed': return 'Partial';
+      case 'no_data': return 'No data';
+      case 'failed': return 'Failed';
+      case 'running': return 'Running';
+      case 'queued': return 'Queued';
+      case 'stopped': case 'cancelled': return 'Stopped';
+      default: return 'Ready';
+    }
+  }
+
+  /** The row's own latest result: the activity just run, else the stored last run. */
+  rowResult(row: WarehouseRow): any {
+    const a = this.activeActivity;
+    if (a?.dataType === row.dataType && a?.status && a.status !== 'idle') {
+      const st = String(a.status).toLowerCase();
+      const finished = st !== 'running' && st !== 'queued';
+      return {
+        status: st, source: a.source || '', finished,
+        rowsSaved: Number(a.rowsSaved ?? a.rowsImported ?? 0) || 0,
+        reason: a.reason || (finished ? a.message : ''),
+        lastRunAt: finished ? (a.completedAt || '') : ''
+      };
+    }
+    const r = this.lastRuns?.[row.dataType];
+    if (!r) return null;
+    return { status: String(r.status || '').toLowerCase(), source: r.source || '', finished: true,
+             rowsSaved: Number(r.rowsSaved || 0) || 0, reason: r.reason || '', lastRunAt: String(r.lastRunAt || '').slice(0, 19) };
+  }
+
   rowStatus(row: WarehouseRow): string {
-    if (this.activeActivity?.dataType !== row.dataType) return 'Ready';
-    return this.activeActivity?.status || 'Ready';
+    return this.statusLabel(this.rowResult(row)?.status);
+  }
+
+  rowStatusClass(row: WarehouseRow): string {
+    return this.rowStatus(row).toLowerCase().replace(' ', '-');
   }
 
   fetchData(row: WarehouseRow) {
@@ -3985,6 +4134,17 @@ export class DataManagementComponent implements OnInit, OnDestroy {
           }
         });
         this.stopFetchProgressPolling();
+        // Broker candles run as the Dhan backfill job, in the background. Follow that job, so the
+        // screen shows its progress and releases itself when it ends (Task 2).
+        if (data.async === true) {
+          this.loadDhanBackfillJob();
+          return;
+        }
+        if (this.activeActivity?.status && this.activeActivity.status !== 'running') {
+          this.lastRuns = { ...this.lastRuns, [row.dataType]: {
+            source, status: this.activeActivity.status, rowsSaved: this.activeActivity.rowsSaved ?? this.activeActivity.rowsImported ?? 0,
+            reason: this.activeActivity.reason || this.activeActivity.message || '', lastRunAt: this.activeActivity.completedAt || '' } };
+        }
         this.loadCleanupSummary();
         this.loadStockPreview();
         this.loadSmStats();
@@ -4025,7 +4185,7 @@ export class DataManagementComponent implements OnInit, OnDestroy {
     }
     const large = files.find(file => file.size > 2 * 1024 * 1024);
     if (large) {
-      alert(`${large.name} is larger than 2 MB.`);
+      alert(`${large.name} is ${(large.size / (1024 * 1024)).toFixed(1)} MB. Each file must be 2 MB or smaller; split it, or upload fewer days per file.`);
       input.value = '';
       return;
     }
@@ -4481,6 +4641,13 @@ export class DataManagementComponent implements OnInit, OnDestroy {
    * trusting one. Returns 0 when nothing reported a count, which is the honest answer: the dialog
    * then says "0 rows saved" instead of implying success from a green "Completed" badge.
    */
+  /** Green when rows were saved; red only when the run failed or found nothing; plain when already up to date. */
+  rowsSavedColor(n: number, status: string | undefined): string {
+    if (n > 0) return 'var(--tx-34d399, #34d399)';
+    const st = String(status || '').toLowerCase();
+    return st === 'completed' ? 'var(--text-muted)' : 'var(--tx-f87171, #f87171)';
+  }
+
   rowsSaved(): number {
     const a = this.activeActivity;
     const d = a?.details;
@@ -5178,6 +5345,7 @@ export class DataManagementComponent implements OnInit, OnDestroy {
           importedCandles: b.imported_candles ?? b.importedCandles ?? 0,
           failedInstruments: b.failed_instruments ?? b.failedInstruments ?? 0,
           successfulInstruments: b.successful_instruments ?? b.successfulInstruments ?? 0,
+          alreadyCompleteInstruments: b.already_complete_instruments ?? b.alreadyCompleteInstruments ?? 0,
           // The card has always read these three; the mapper never set them, so every batch
           // reported "No data: 0" however many stocks the broker actually had no history for -
           // 194 in JUL 2026, 346 in MAR 2026 - and a failed batch showed no reason.
@@ -5394,7 +5562,7 @@ export class DataManagementComponent implements OnInit, OnDestroy {
   globalProgressPct(): number {
     const status = String(this.activeActivity?.status || '').toLowerCase();
     // A finished operation is 100% whatever the counters say - the work is over.
-    if (status === 'completed') return 100;
+    if (status === 'completed' || status === 'completed_partial' || status === 'no_data') return 100;
     if (!this.progressDeterminate()) return -1;
     const pct = this.progressRatioPct();
     if (status === 'failed' || status === 'stopped') return Math.max(0, pct);
@@ -5455,6 +5623,8 @@ export class DataManagementComponent implements OnInit, OnDestroy {
     const status = String(this.activeActivity?.status || '').toLowerCase();
     const details = this.activeActivity?.details || {};
     if (status === 'completed') return 'Completed';
+    if (status === 'completed_partial') return 'Partial';
+    if (status === 'no_data') return 'No data';
     if (status === 'failed') return 'Failed';
     if (status === 'stopped') return 'Stopped';
     if (this.activeActivity?.currentStep) return this.activeActivity.currentStep;
@@ -5496,7 +5666,7 @@ export class DataManagementComponent implements OnInit, OnDestroy {
     if (status === 'failed') {
       return labels.map((label, index) => ({ label, state: index <= 2 ? 'failed' : 'pending' }));
     }
-    if (status === 'completed') {
+    if (status === 'completed' || status === 'completed_partial' || status === 'no_data') {
       return labels.map(label => ({ label, state: 'done' }));
     }
     return labels.map((label, index) => {
@@ -5743,6 +5913,7 @@ export class DataManagementComponent implements OnInit, OnDestroy {
     const s = String(status || '').toLowerCase();
     if (s === 'running' || s === 'queued') return 'var(--tx-60a5fa, #60a5fa)';
     if (s.startsWith('completed') && s !== 'completed_with_issues' && s !== 'completed_partial') return 'var(--tx-34d399, #34d399)';
+    if (s === 'no_data') return 'var(--tx-fbbf24, #fbbf24)';
     if (s === 'failed') return 'var(--tx-f87171, #f87171)';
     return 'var(--tx-fbbf24, #fbbf24)';   // stopped, partial, with issues
   }
@@ -5767,7 +5938,8 @@ export class DataManagementComponent implements OnInit, OnDestroy {
       if (isBackfill && this.dhanBackfillJob?.totalInstruments) {
         const j = this.dhanBackfillJob;
         counts = `${(j.processedInstruments || 0).toLocaleString('en-IN')} / ${(j.totalInstruments || 0).toLocaleString('en-IN')} stocks`
-               + ` · saved ${(j.successfulInstruments || 0).toLocaleString('en-IN')}`
+               + ` · updated ${(j.successfulInstruments || 0).toLocaleString('en-IN')}`
+               + ` · already complete ${(j.alreadyCompleteInstruments || 0).toLocaleString('en-IN')}`
                + ` · no data ${(j.skippedInstruments || 0).toLocaleString('en-IN')}`
                + ` · failed ${(j.failedInstruments || 0).toLocaleString('en-IN')}`
                + ` · ${(j.importedCandles || 0).toLocaleString('en-IN')} candles`;

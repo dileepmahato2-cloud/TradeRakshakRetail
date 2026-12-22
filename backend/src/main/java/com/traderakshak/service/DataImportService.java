@@ -69,16 +69,16 @@ public class DataImportService {
                 try {
                     String sym = InrUtil.normaliseSymbol(get(row, "SYMBOL","TCKRSYMB"));
                     if (sym.isEmpty()) continue;
-                    String series = get(row, "SERIES").toUpperCase();
+                    String series = get(row, "SERIES", "SctySrs").toUpperCase();
                     if (!series.isEmpty() && !Set.of("EQ","BE","BZ","BL","SM","A","B","T","").contains(series)) continue;
 
                     double op = sf(get(row,"OPEN_PRICE","OPEN","OPNPRIC"));
                     double hi = sf(get(row,"HIGH_PRICE","HIGH","HGHPRIC"));
                     double lo = sf(get(row,"LOW_PRICE","LOW","LWPRIC"));
                     double cl = sf(get(row,"CLOSE_PRICE","CLOSE","CLSPRIC"));
-                    double prev = sf(get(row,"PREV_CLOSE","PREV_CL_PR"));
+                    double prev = sf(get(row,"PREV_CLOSE","PREV_CL_PR","PrvsClsgPric"));
                     if (prev == 0) prev = cl;
-                    double vol = sf(get(row,"TTL_TRD_QNTY","TOTTRDQTY","VOLUME"));
+                    double vol = sf(get(row,"TTL_TRD_QNTY","TOTTRDQTY","VOLUME","TtlTradgVol"));
                     double dv  = sf(get(row,"DELIV_QTY","DELIVERABLE_QTY"));
                     double dp  = sf(get(row,"DELIV_PER","DELIVERY %"));
                     if (dv == 0 && dp > 0 && vol > 0) dv = vol * dp / 100;
@@ -115,9 +115,14 @@ public class DataImportService {
                         "'Daily Bhavcopy (OHLCV)','NSE','NSE_EQ','E',?,'DAILY',0,?||'T00:00:00',?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) " +
                         "ON CONFLICT (broker_name, broker_security_id, exchange_segment, candle_mode, interval_key, candle_time) DO UPDATE SET " +
                         "open=EXCLUDED.open, high=EXCLUDED.high, low=EXCLUDED.low, close=EXCLUDED.close, " +
-                        "prev_close=EXCLUDED.prev_close, vwap=EXCLUDED.vwap, volume=EXCLUDED.volume, " +
-                        "total_volume=EXCLUDED.total_volume, delivery_volume=EXCLUDED.delivery_volume, " +
-                        "delivery_pct=EXCLUDED.delivery_pct, source=EXCLUDED.source, updated_at=EXCLUDED.updated_at")
+                        "prev_close=EXCLUDED.prev_close, vwap=EXCLUDED.vwap, " +
+                        // The NSE bhavcopy carries no delivery figures, so a zero here means "not in
+                        // this file". It must never replace a figure that is already stored.
+                        "volume=COALESCE(NULLIF(EXCLUDED.volume,0),broker_market_candles.volume), " +
+                        "total_volume=COALESCE(NULLIF(EXCLUDED.total_volume,0),broker_market_candles.total_volume), " +
+                        "delivery_volume=COALESCE(NULLIF(EXCLUDED.delivery_volume,0),broker_market_candles.delivery_volume), " +
+                        "delivery_pct=COALESCE(NULLIF(EXCLUDED.delivery_pct,0),broker_market_candles.delivery_pct), " +
+                        "source=EXCLUDED.source, updated_at=EXCLUDED.updated_at")
                         .setParameter(1,sym).setParameter(2,sym).setParameter(3,sym)
                         .setParameter(4,tradeDate).setParameter(5,tradeDate)
                         .setParameter(6,op).setParameter(7,hi).setParameter(8,lo).setParameter(9,cl)
