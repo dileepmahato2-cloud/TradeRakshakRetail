@@ -136,10 +136,17 @@ export const INDICATORS: IndicatorDef[] = [
     }),
   def('RSI', 'Relative Strength Index', 'RSI', 'Momentum', 'Wilder RSI, 0–100.', V, [PERIOD(14, 2, 200)],
     (p) => p.period + 1, (s, p) => ({ value: rsiSeries(s.c, p.period) })),
-  def('STOCH', 'Stochastic oscillator', 'Stoch', 'Momentum', 'Close vs high–low range, smoothed.',
+  def('STOCH', 'Slow stochastic', 'Stoch', 'Momentum', 'Close vs high–low range, smoothed (slow %K = fast %K averaged).',
     [O('k', '%K'), O('d', '%D')], [P('k', '%K length', 14, 1, 200), P('smooth', '%K smoothing', 3, 1, 50), P('d', '%D length', 3, 1, 50)],
     (p) => p.k + p.smooth + p.d, (s, p) => {
       const k = sma(stochOf(s.c, s.h, s.l, p.k), p.smooth);
+      return { k, d: sma(k, p.d) };
+    }),
+  // Fast stochastic: %K is the raw reading (no smoothing), %D its average. TA-Lib STOCHF(k, d, SMA).
+  def('STOCH_FAST', 'Fast stochastic', 'Fast Stoch', 'Momentum', 'Close vs high–low range, unsmoothed %K and its %D average.',
+    [O('k', '%K'), O('d', '%D')], [P('k', '%K length', 14, 1, 200), P('d', '%D length', 3, 1, 50)],
+    (p) => p.k + p.d, (s, p) => {
+      const k = stochOf(s.c, s.h, s.l, p.k);
       return { k, d: sma(k, p.d) };
     }),
   def('STOCHRSI', 'Stochastic RSI', 'Stoch RSI', 'Momentum', 'Stochastic applied to RSI.',
@@ -234,21 +241,38 @@ export const INDICATORS: IndicatorDef[] = [
   def('PSAR', 'Parabolic SAR', 'PSAR', 'Trend', 'Stop-and-reverse trailing points.', V,
     [P('step', 'Step', 0.02, 0.001, 0.2, 0.001), P('max', 'Maximum', 0.2, 0.01, 1, 0.01)],
     () => 2, (s, p) => {
+      // TA-Lib's SAR, step for step (checked against its values in tests/indicators-reference.test.ts).
+      // The start direction comes from the first two candles' directional move, and on a reversal the
+      // new SAR is held beyond this and the previous candle's range: without that hold the SAR on a
+      // reversal day could sit inside the candle that reversed it.
       const n = s.c.length; const out = nanSeries(n);
       if (n < 2) return { value: out };
-      let up = s.c[1] >= s.c[0]; let sar = up ? s.l[0] : s.h[0]; let ep = up ? s.h[1] : s.l[1]; let af = p.step;
+      const diffP = s.h[1] - s.h[0]; const diffM = s.l[0] - s.l[1];
+      let up = !(diffM > 0 && diffM > diffP);
+      let sar = up ? s.l[0] : s.h[0]; let ep = up ? s.h[1] : s.l[1]; let af = p.step;
+      let newLow = s.l[1]; let newHigh = s.h[1];
       for (let i = 1; i < n; i++) {
-        sar = sar + af * (ep - sar);
+        const prevLow = newLow; const prevHigh = newHigh;
+        newLow = s.l[i]; newHigh = s.h[i];
         if (up) {
-          sar = Math.min(sar, s.l[i - 1], i > 1 ? s.l[i - 2] : s.l[i - 1]);
-          if (s.l[i] < sar) { up = false; sar = ep; ep = s.l[i]; af = p.step; }
-          else if (s.h[i] > ep) { ep = s.h[i]; af = Math.min(af + p.step, p.max); }
+          if (newLow <= sar) {
+            up = false; sar = Math.max(ep, prevHigh, newHigh); out[i] = sar;
+            af = p.step; ep = newLow;
+            sar = Math.max(sar + af * (ep - sar), prevHigh, newHigh);
+          } else {
+            out[i] = sar;
+            if (newHigh > ep) { ep = newHigh; af = Math.min(af + p.step, p.max); }
+            sar = Math.min(sar + af * (ep - sar), prevLow, newLow);
+          }
+        } else if (newHigh >= sar) {
+          up = true; sar = Math.min(ep, prevLow, newLow); out[i] = sar;
+          af = p.step; ep = newHigh;
+          sar = Math.min(sar + af * (ep - sar), prevLow, newLow);
         } else {
-          sar = Math.max(sar, s.h[i - 1], i > 1 ? s.h[i - 2] : s.h[i - 1]);
-          if (s.h[i] > sar) { up = true; sar = ep; ep = s.h[i]; af = p.step; }
-          else if (s.l[i] < ep) { ep = s.l[i]; af = Math.min(af + p.step, p.max); }
+          out[i] = sar;
+          if (newLow < ep) { ep = newLow; af = Math.min(af + p.step, p.max); }
+          sar = Math.max(sar + af * (ep - sar), prevHigh, newHigh);
         }
-        out[i] = sar;
       }
       return { value: out };
     }),
@@ -273,6 +297,14 @@ export const INDICATORS: IndicatorDef[] = [
     }),
 
   // ---- Volume
+  // Max / Min over the last N candles of the clause's timeframe, the current candle included (Chartink's
+  // Max(N, High)). The value read is the output: "Max(20) of High". TA-Lib MAX / MIN.
+  def('MAX_N', 'Max over N days', 'Max', 'Price & candle', 'Highest value of the last N candles, this candle included.',
+    [O('high', 'of High'), O('close', 'of Close'), O('low', 'of Low'), O('open', 'of Open'), O('volume', 'of Volume')], [PERIOD(20, 1, 500)],
+    (p) => p.period - 1, (s, p) => ({ high: highest(s.h, p.period), close: highest(s.c, p.period), low: highest(s.l, p.period), open: highest(s.o, p.period), volume: highest(s.v, p.period) })),
+  def('MIN_N', 'Min over N days', 'Min', 'Price & candle', 'Lowest value of the last N candles, this candle included.',
+    [O('high', 'of High'), O('close', 'of Close'), O('low', 'of Low'), O('open', 'of Open'), O('volume', 'of Volume')], [PERIOD(20, 1, 500)],
+    (p) => p.period - 1, (s, p) => ({ high: lowest(s.h, p.period), close: lowest(s.c, p.period), low: lowest(s.l, p.period), open: lowest(s.o, p.period), volume: lowest(s.v, p.period) })),
   def('AVG_VOLUME', 'Average volume', 'Avg Volume', 'Volume', 'SMA of volume.', V, [PERIOD(20)],
     (p) => p.period, (s, p) => ({ value: sma(s.v, p.period) })),
   def('VWAP', 'VWAP (session)', 'VWAP', 'Volume', 'Session volume-weighted average price. Intraday timeframes only.', V, [],

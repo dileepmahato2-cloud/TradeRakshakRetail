@@ -11,7 +11,7 @@ import { COMPARATORS, comparatorMeta, type IndicatorMeta } from '../../types/cat
 import type { ConditionNode, GroupNode, Join, Operand, Timeframe, TreeNode } from '../../types/strategy';
 import {
   addChild, anyN, canMoveInto, conditionText, countConditions, crossPartner, CROSSOVER_TEMPLATES, duplicateNode, expressionText,
-  indicatorOperand, isMixed, joinsOf, moveNode, moveNodeTo, newCondition, newGroup, operandLabel, removeNode, segmentsOf,
+  indicatorOperand, isMixed, joinsOf, matchCount, moveNode, moveNodeTo, multText, newCondition, newGroup, operandLabel, removeNode, segmentsOf,
   setAllJoins, setJoin, setMatch, suggestRight, trimAtLeast, updateNode, valueOperand,
 } from '../../core/conditions';
 import { FORMULA_EXAMPLES, FORMULA_MAX_LENGTH, parseFormula } from '../../core/formula';
@@ -105,8 +105,8 @@ function DebugButton({ node, what }: { node: TreeNode; what: string }) {
   const onDebug = useContext(DebugCtx);
   if (!onDebug) return null;
   return (
-    <button type="button" className="btn btn-ghost btn-icon btn-sm" aria-label={`Try this ${what} on one stock`}
-      title={`Try this ${what} on one stock`} onClick={() => onDebug(node)}>🐞</button>
+    <button type="button" className="btn btn-ghost btn-sm" aria-label={`Test this ${what} on one stock`}
+      title={`Test this ${what} on one stock`} onClick={() => onDebug(node)}>Test</button>
   );
 }
 
@@ -275,9 +275,43 @@ function SideTimeframe({ label, baseTf, value, onChange }: {
   );
 }
 
+/**
+ * A side's own "N days ago" and multiplier (Close 1 day ago × 1.05). Scans only: both are written into
+ * the side, and a side without them is stored exactly as before, with neither key.
+ */
+function SideExtras({ operand, onChange, label, baseTf }: { operand: Operand; onChange: (o: Operand) => void; label: string; baseTf: Timeframe }) {
+  if (operand.kind === 'value') return null;
+  const tf = operand.tf ?? baseTf;
+  const unit = tf === '1W' ? 'weeks' : tf === '1M' ? 'months' : tf === '1D' ? 'days' : 'candles';
+  const ago = operand.offset ?? 0;
+  const mult = operand.multiplier ?? 1;
+  const badMult = !(Number.isFinite(mult) && mult > 0 && mult <= 1000);
+  const without = (o: Operand, key: 'offset' | 'multiplier') => { const c = { ...o }; delete c[key]; return c; };
+  return (
+    <span className="row side-extras" style={{ gap: 6 }}>
+      <label className="param" title={`Read this side this many ${unit} before the clause's candle`}>
+        <input type="number" min={0} max={365} step={1} value={ago} aria-label={`${label} ${unit} ago`}
+          onChange={(e) => {
+            const n = Math.max(0, Math.min(365, Math.floor(Number(e.target.value) || 0)));
+            onChange(n === 0 ? without(operand, 'offset') : { ...operand, offset: n });
+          }} /> {unit} ago
+      </label>
+      <label className="param" title="Multiply this side, e.g. × 1.05 for 5% above">×
+        <input type="number" inputMode="decimal" min={0.0001} max={1000} step="any" value={Number.isNaN(mult) ? '' : mult}
+          className={badMult ? 'invalid' : ''} aria-invalid={badMult || undefined} aria-label={`${label} multiplier`}
+          onChange={(e) => {
+            const v = e.target.value === '' ? NaN : Number(e.target.value);
+            onChange(v === 1 ? without(operand, 'multiplier') : { ...operand, multiplier: v });
+          }} />
+      </label>
+    </span>
+  );
+}
+
 function OperandEditor({ operand, onChange, baseTf, allowValue, label, suggested }: {
   operand: Operand; onChange: (o: Operand) => void; baseTf: Timeframe; allowValue: boolean; label: string; suggested?: Operand | null;
 }) {
+  const mode = useContext(BuilderMode);
   const meta = useApp((s) => s.catalog.find((c) => c.id === operand.id));
   const switchKind = (k: string) => {
     if (k === 'value') onChange(suggested?.kind === 'value' ? suggested : valueOperand(50));
@@ -328,8 +362,18 @@ function OperandEditor({ operand, onChange, baseTf, allowValue, label, suggested
           })}
         </span>
       )}
+      {mode === 'rule' && <SideExtras operand={operand} onChange={onChange} label={label} baseTf={baseTf} />}
     </span>
   );
+}
+
+/** A side as its chip reads: the indicator, then its own days ago and multiplier when it has them. */
+function sideChipText(op: Operand | undefined, clauseTf: Timeframe): string {
+  if (!op) return '?';
+  const tf = op.tf ?? clauseTf;
+  const unit = tf === '1W' ? 'week' : tf === '1M' ? 'month' : tf === '1D' ? 'day' : 'candle';
+  const ago = op.offset && op.offset > 0 ? ` · ${op.offset} ${unit}${op.offset > 1 ? 's' : ''} ago` : '';
+  return operandLabel(op) + ago + multText(op);
 }
 
 // ------------------------------------------------------------------ condition row
@@ -349,9 +393,9 @@ function ChipSentence({ node, onOpen }: { node: ConditionNode; onOpen: () => voi
   const right = m.needsN
     ? [{ kind: 'val', text: `${node.n ?? 3} candles` }]
     : m.needsRight2
-      ? [{ kind: 'val', text: operandLabel(node.right) }, { kind: 'op', text: 'and' }, { kind: 'val', text: operandLabel(node.right2) }]
+      ? [{ kind: 'val', text: sideChipText(node.right, node.tf) }, { kind: 'op', text: 'and' }, { kind: 'val', text: sideChipText(node.right2, node.tf) }]
       : m.needsRight
-        ? [{ kind: node.right?.kind === 'value' ? 'val' : 'ind', text: operandLabel(node.right) }]
+        ? [{ kind: node.right?.kind === 'value' ? 'val' : 'ind', text: sideChipText(node.right, node.tf) }]
         : [];
 
   const chip = (kind: string, label: string, text: string, key: string) => (
@@ -362,7 +406,7 @@ function ChipSentence({ node, onOpen }: { node: ConditionNode; onOpen: () => voi
   return (
     <div className="chip-sentence">
       {chip('tf', 'When', when.join(' · '), 'tf')}
-      {chip('ind', 'Value', operandLabel(node.left), 'left')}
+      {chip('ind', 'Value', sideChipText(node.left, node.tf), 'left')}
       {chip('op', 'Is', m.label, 'cmp')}
       {right.map((r, i) => chip(r.kind, r.kind === 'val' ? 'Number' : 'Value', r.text, `r${i}`))}
     </div>
@@ -535,21 +579,21 @@ function JoinAll({ group, root, setRoot }: { group: GroupNode; root: GroupNode; 
  */
 function MatchMode({ group, root, setRoot, nested }: { group: GroupNode; root: GroupNode; setRoot: (g: GroupNode) => void; nested?: boolean }) {
   const enabled = group.items.filter((x) => x.enabled).length;
-  const need = anyN(group) ?? 0;
+  const need = matchCount(group);
+  // "ALL of" / "ANY of" (any 1), and "ANY 2 of" ... when more than one must hold. The words under the
+  // choice say what it means, so the choice and the judging cannot read differently.
+  const hint = need === 0 ? 'every condition below must be true'
+    : need === 1 ? 'at least one condition below must be true' : `at least ${need} conditions below must be true`;
   return (
     <span className="row" style={{ gap: 6 }}>
-      {/* The top group names what is being judged, as the spec words it: "Stock passes all of the
-          below filters in cash segment:". A nested group is already labelled Bracket, so it only
-          needs the verb. */}
-      <span className="small">{nested ? 'Passes' : 'Stock passes'}</span>
-      <select className="select select-sm" style={{ width: 'auto' }} aria-label="How many filters must be met" value={need}
+      <select className="select select-sm" style={{ width: 'auto', fontWeight: 700 }} aria-label="How many conditions must be true" value={need}
         onChange={(e) => setRoot(setMatch(root, group.id, Number(e.target.value)))}>
-        <option value={0}>all</option>
+        <option value={0}>ALL of</option>
         {Array.from({ length: Math.max(0, enabled - 1) }, (_, i) => i + 1).map((n) => (
-          <option key={n} value={n}>any {n}</option>
+          <option key={n} value={n}>{n === 1 ? 'ANY of' : `ANY ${n} of`}</option>
         ))}
       </select>
-      <span className="small">of the below filters</span>
+      <span className="small muted">{nested ? 'group – ' : ''}{hint}</span>
     </span>
   );
 }
@@ -598,7 +642,7 @@ function GroupEditor({ group, root, depth, baseTf, messagesFor, setRoot, index =
           <button type="button" className="btn btn-ghost btn-icon btn-sm" aria-expanded={open}
             aria-label={open ? 'Collapse these filters' : 'Expand these filters'} onClick={() => setOpen(!open)}>{open ? '▾' : '▸'}</button>
           {nested && <span className="bracket-label" aria-hidden>( … )</span>}
-          {nested && <strong className="small">Bracket</strong>}
+          {nested && mode !== 'rule' && <strong className="small">Bracket</strong>}
           {mode === 'rule' ? <MatchMode group={group} root={root} setRoot={setRoot} nested={nested} /> : <JoinAll group={group} root={root} setRoot={setRoot} />}
           {onSegment && (
             <span className="row" style={{ gap: 6 }}>
@@ -656,7 +700,13 @@ function GroupEditor({ group, root, depth, baseTf, messagesFor, setRoot, index =
           <div className="add-row">
             <button className="btn btn-sm" disabled={full} onClick={() => setRoot(addChild(root, group.id, newCondition(baseTf)))}>
               <Icon name="plus" size={14} />Condition</button>
-            {depth < LIMITS.maxDepth && (
+            {/* A scan's group starts as "ALL of" with one condition; ANY of is one choice away in its header. */}
+            {depth < LIMITS.maxDepth && mode === 'rule' && (
+              <button className="btn btn-sm" disabled={full} title="Add a group: ALL of or ANY of its own conditions"
+                onClick={() => setRoot(addChild(root, group.id, newGroup('AND', [newCondition(baseTf)])))}>
+                <Icon name="plus" size={14} />Group</button>
+            )}
+            {depth < LIMITS.maxDepth && mode !== 'rule' && (
               <button className="btn btn-sm" disabled={full} title="Add a bracket to combine conditions, e.g. (A OR B)"
                 onClick={() => {
                   const b = newGroup('OR', [newCondition(baseTf), newCondition(baseTf, { left: indicatorOperand('CLOSE'), cmp: 'gt', right: { ...indicatorOperand('EMA'), params: { period: 20 } } })]);

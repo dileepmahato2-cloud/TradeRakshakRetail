@@ -18,7 +18,17 @@ interface Window {
       value?: any; baseTf: string; showUniverse?: boolean; theme?: 'light' | 'dark';
       limits?: { maxClauses?: number; maxDepth?: number; maxCandles?: number; maxMillis?: number };
       onChange: (rule: any) => void;
-    }): { update(patch: { value?: any; baseTf?: string; theme?: 'light' | 'dark'; showUniverse?: boolean; limits?: any }): void; unmount(): void };
+      /** Judge one filter or bracket on one stock; the host shows the result. */
+      onDebug?: (node: any) => void;
+      /** Put a piece of the scan on the clipboard; the host shows its own message. */
+      onCopyText?: (text: string) => void;
+      /** Widths from the timeframe registry; omitted, every width the engine knows is offered. */
+      timeframes?: Array<{ code: string; label?: string; usable?: boolean; note?: string; first?: string | null; last?: string | null }>;
+      /** Markets a scan may run in; omitted, both are offered. */
+      segments?: Array<{ code: string; label?: string; usable?: boolean; note?: string }>;
+      /** The simplified Strategy Builder page: the page owns the segment picker; no plain-English box. */
+      simple?: boolean;
+    }): { update(patch: { value?: any; baseTf?: string; theme?: 'light' | 'dark'; showUniverse?: boolean; limits?: any; timeframes?: any[]; segments?: any[] }): void; unmount(): void };
     ruleTools: {
       emptyRule(tf?: string): any;
       ruleText(rule: any, baseTf: string): string;

@@ -28,6 +28,8 @@ export interface RuleBuilderMountOptions {
   timeframes?: Array<{ code: string; label?: string; usable?: boolean; note?: string; first?: string | null; last?: string | null }>;
   /** Markets a scan may run in; omitted, both are offered. */
   segments?: Array<{ code: string; label?: string; usable?: boolean; note?: string }>;
+  /** The simplified Strategy Builder page: the page shows the segment in its own setup sentence and has no plain-English box. */
+  simple?: boolean;
 }
 
 export interface MountedRuleBuilder {
@@ -52,10 +54,10 @@ export function mountRuleBuilder(target: HTMLElement, options: RuleBuilderMountO
   shadow.append(style, container);
   setPortalParent(shadow);
   const root = createRoot(container);
-  let state = { value: options.value ?? emptyRule(options.baseTf), baseTf: options.baseTf, showUniverse: !!options.showUniverse, theme: options.theme ?? 'dark', limits: { ...DEFAULT_LIMITS, ...(options.limits ?? {}) } };
+  let state = { value: options.value ?? emptyRule(options.baseTf), baseTf: options.baseTf, showUniverse: !!options.showUniverse, simple: !!options.simple, theme: options.theme ?? 'dark', limits: { ...DEFAULT_LIMITS, ...(options.limits ?? {}) } };
   const render = () => root.render(
     <div className={`trsb trsb-embedded ${state.theme === 'dark' ? 'trsb-dark' : 'trsb-light'}`}>
-      <RuleBuilder value={state.value} baseTf={state.baseTf} showUniverse={state.showUniverse} limits={state.limits} onDebug={options.onDebug} onCopyText={options.onCopyText} timeframes={options.timeframes} segments={options.segments}
+      <RuleBuilder value={state.value} baseTf={state.baseTf} showUniverse={state.showUniverse} limits={state.limits} onDebug={options.onDebug} onCopyText={options.onCopyText} timeframes={options.timeframes} segments={options.segments} simple={state.simple}
         onChange={(v) => { state = { ...state, value: v }; render(); options.onChange(v); }} />
     </div>,
   );

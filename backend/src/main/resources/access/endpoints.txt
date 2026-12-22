@@ -326,6 +326,9 @@ PUT     /api/rules/timeframes/{segment}/{code}            scanner.view
 GET     /api/rules/limits                                 permissions.view
 PUT     /api/rules/limits/{role}                          permissions.edit
 GET     /api/rules/data-quality                           permissions.view
+# AMFI's market-cap list (V141): administrators upload it; the Strategy Builder's Market cap column reads it.
+GET     /api/rules/amfi                                   permissions.view
+POST    /api/rules/amfi                                   permissions.edit
 GET     /api/qualified-stocks/workbench/context            qualified_stocks.view
 GET     /api/qualified-stocks/workbench/template           qualified_stocks.view
 POST    /api/qualified-stocks/workbench/uploads/check      qs_upload.create

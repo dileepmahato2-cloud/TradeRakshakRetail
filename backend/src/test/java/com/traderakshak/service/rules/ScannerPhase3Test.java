@@ -18,7 +18,7 @@ class ScannerPhase3Test {
 
     private static ScanAlertService.Alert alert(String tf, String schedule, LocalTime runAt, int delay, LocalDateTime lastRun) {
         return new ScanAlertService.Alert(1, 2, 3, tf, false, true, true, "NIFTY50", List.of(), schedule, runAt, delay,
-            lastRun == null ? null : lastRun.atZone(DateUtil.IST).toInstant(), null);
+            lastRun == null ? null : lastRun.atZone(DateUtil.IST).toInstant(), null, null, "NEW", null, false, false);
     }
 
     // Friday 2026-12-18

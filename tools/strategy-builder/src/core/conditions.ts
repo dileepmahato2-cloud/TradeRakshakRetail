@@ -300,6 +300,21 @@ export function segmentsOf(g: GroupNode): TreeNode[][] {
 export const anyN = (g: GroupNode): number =>
   (g.op === 'OR' && Number.isInteger(g.atLeast) && (g.atLeast as number) > 1 ? (g.atLeast as number) : 0);
 
+/**
+ * How many of a group's conditions must be true, as the "ALL of / ANY of" picker shows it: 0 for all,
+ * 1 for any one, N for any N. "Any one" is stored as OR throughout with no count ({@link setMatch}), so
+ * {@link anyN} alone reads it as 0 and the picker used to fall back to "all" while the group was judged
+ * as "any". A group with mixed AND / OR connectors reads as 0 here; its connectors say what it does.
+ */
+export const matchCount = (g: GroupNode): number => {
+  const n = anyN(g);
+  if (n) return n;
+  const live = g.items.map((x, i) => ({ x, i })).filter(({ x }) => x.enabled);
+  if (live.length < 2) return 0;
+  const joins = joinsOf(g);
+  return live.slice(1).every(({ i }) => joins[i] === 'OR') ? 1 : 0;
+};
+
 export const countConditions = (g: GroupNode): number =>
   g.items.reduce((acc, it) => acc + (it.type === 'group' ? countConditions(it) : 1), 0);
 
@@ -365,10 +380,16 @@ function unitWord(tf: Timeframe): string {
   return tf === '1W' ? 'week' : tf === '1M' ? 'month' : tf === '1D' ? 'day' : 'bar';
 }
 
+/** A side's multiplier: 1 when absent or not a number, so rules saved before it existed read and judge as before. */
+export const multOf = (op: Operand | undefined): number =>
+  op?.multiplier !== undefined && Number.isFinite(op.multiplier) ? op.multiplier : 1;
+/** " × 1.05" when a side has a multiplier; nothing otherwise. */
+export const multText = (op: Operand | undefined): string => (multOf(op) === 1 ? '' : ` × ${fmtNum(multOf(op))}`);
+
 export function conditionText(c: ConditionNode, baseTf: Timeframe): string {
   const m = comparatorMeta(c.cmp);
-  const left = operandLabel(c.left) + sideSuffix(c, c.left) + refSuffix(c, baseTf);
-  const right = (op: Operand | undefined) => operandLabel(op) + sideSuffix(c, op);
+  const left = operandLabel(c.left) + sideSuffix(c, c.left) + refSuffix(c, baseTf) + multText(c.left);
+  const right = (op: Operand | undefined) => operandLabel(op) + sideSuffix(c, op) + multText(op);
   if (m.needsN) return `${left} ${m.symbol} ${c.n ?? 3} bars`;
   if (m.needsRight2) return `${left} between ${right(c.right)} and ${right(c.right2)}`;
   return `${left} ${m.symbol} ${right(c.right)}`;
@@ -515,12 +536,14 @@ export function compare(cmp: Comparator, a: number, b: number): boolean {
 
 export function evaluateCondition(c: ConditionNode, ctx: SymbolContext, i: number): EvalResult {
   const values: Record<string, number | null> = {};
-  const L = operandLabel(c.left) + (sideTf(c, c.left) !== ctx.baseTf ? ` [${sideTf(c, c.left)}]` : '');
+  const L = operandLabel(c.left) + (sideTf(c, c.left) !== ctx.baseTf ? ` [${sideTf(c, c.left)}]` : '') + multText(c.left);
   // Each side on its own timeframe and its own extra offset, as the clause shape allows. valueAt
   // already took a timeframe per call, so a side on weekly candles resolves "1 ago" as one week -
   // the only thing that used to force both sides together was this caller passing c.tf twice.
-  const v = (op: Operand | undefined, off: number) =>
-    ctx.valueAt(op, sideTf(c, op), c.offset + (op?.offset ?? 0) + off, i);
+  const v = (op: Operand | undefined, off: number) => {
+    const x = ctx.valueAt(op, sideTf(c, op), c.offset + (op?.offset ?? 0) + off, i);
+    return x === null ? null : x * multOf(op);
+  };
   const a0 = v(c.left, 0);
   values[L] = a0;
   const m = comparatorMeta(c.cmp);
@@ -536,7 +559,7 @@ export function evaluateCondition(c: ConditionNode, ctx: SymbolContext, i: numbe
     return { result: ok, values };
   }
   const b0 = v(c.right, 0);
-  if (c.right.kind === 'indicator') values[operandLabel(c.right)] = b0;
+  if (c.right.kind === 'indicator') values[operandLabel(c.right) + multText(c.right)] = b0;
   if (a0 === null || b0 === null) return { result: false, values };
   if (c.cmp === 'between') {
     const b2 = v(c.right2, 0);

@@ -28,9 +28,11 @@ export interface RuleBuilderProps {
   timeframes?: TimeframeChoice[];
   /** The markets a scan may run in. Omitted, both are offered. */
   segments?: SegmentChoice[];
+  /** The simplified page: the segment is chosen in the page's setup sentence, and there is no plain-English box. */
+  simple?: boolean;
 }
 
-export function RuleBuilder({ value, baseTf, onChange, showUniverse = false, limits = DEFAULT_LIMITS, onDebug, onCopyText, timeframes, segments }: RuleBuilderProps) {
+export function RuleBuilder({ value, baseTf, onChange, showUniverse = false, limits = DEFAULT_LIMITS, onDebug, onCopyText, timeframes, segments, simple = false }: RuleBuilderProps) {
   const problems = useMemo(() => checkRule(value, baseTf, limits), [value, baseTf, limits]);
   const hasBase = countEnabled(value.baseFilter) > 0;
   const [baseOpen, setBaseOpen] = useState(hasBase || showUniverse);
@@ -42,7 +44,7 @@ export function RuleBuilder({ value, baseTf, onChange, showUniverse = false, lim
     <SegmentsCtx.Provider value={segments ?? null}>
       <div className="stack rule-builder">
         <ConditionBuilder root={value.condition} baseTf={baseTf} messages={[]} pathPrefix="condition" verb="Condition met"
-          segment={(value.segment as RuleSegment) ?? 'CASH'} onSegment={(s) => onChange({ ...value, segment: s })}
+          segment={(value.segment as RuleSegment) ?? 'CASH'} onSegment={simple ? undefined : (s) => onChange({ ...value, segment: s })}
           title="When my condition is met"
           description="Add clauses one by one: an indicator and its settings, the timeframe, an operator, and a value or another indicator."
           onChange={(condition) => onChange({ ...value, condition })} />
@@ -68,8 +70,8 @@ export function RuleBuilder({ value, baseTf, onChange, showUniverse = false, lim
           )}
         </div>
         <div className="stack-sm" aria-live="polite">
-          <div className="label">In plain English</div>
-          <div className="expr">{ruleText(value, baseTf)}</div>
+          {!simple && <div className="label">In plain English</div>}
+          {!simple && <div className="expr">{ruleText(value, baseTf)}</div>}
           {problems.length > 0 && (
             <ul className="cond-errors" style={{ listStyle: 'none', paddingLeft: 0 }}>
               {problems.map((p, i) => <li key={i} className={p.level === 'error' ? 'neg' : 'muted'}>{p.level === 'error' ? '⚠ ' : 'ⓘ '}{p.message}</li>)}

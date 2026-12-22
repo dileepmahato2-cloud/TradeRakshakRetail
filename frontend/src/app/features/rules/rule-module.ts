@@ -96,6 +96,8 @@ export class RuleBuilderComponent implements AfterViewInit, OnChanges, OnDestroy
   @Input() timeframes: any[] | null = null;
   /** The markets a scan may run in, so the segment picker offers no dead end. */
   @Input() segments: any[] | null = null;
+  /** The simplified Strategy Builder page: it owns the segment picker, and shows no plain-English box. */
+  @Input() simple = false;
   @Output() changed = new EventEmitter<any>();
   /** A filter or bracket the person asked to try on one stock. */
   @Output() debug = new EventEmitter<any>();
@@ -125,6 +127,7 @@ export class RuleBuilderComponent implements AfterViewInit, OnChanges, OnDestroy
       onCopyText: this.copyText.observed ? (text: string) => this.copyText.emit(text) : undefined,
       timeframes: this.timeframes ?? undefined,
       segments: this.segments ?? undefined,
+      simple: this.simple,
     });
     this.ready.set(true);
   }

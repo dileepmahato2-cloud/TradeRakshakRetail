@@ -52,6 +52,25 @@ public class RuleScanService {
     private final AuditLog audit;
     private final TimeframeRegistryService registry;
     private final PlatformConfigService platform;
+    private final SectorLookup sectors;
+    private final AmfiMarketCapService amfi;
+    /** The clock the run date is read from: the system's, a fixed one in tests. */
+    java.time.Clock clock = java.time.Clock.systemUTC();
+
+    /** The date a scan is run on the exchange (IST), whatever zone the server runs in. */
+    static String runDate(java.time.Clock clock) {
+        return LocalDate.now(clock.withZone(DateUtil.IST)).toString();
+    }
+
+    /**
+     * A row's Qualify Date: the first day of the current unbroken run of candles on which the stock met the
+     * rule, as the engine found it ({@code since}, a candle start in the IST wall clock written as UTC, like
+     * every candle time). Null for a stock that does not meet the rule today.
+     */
+    static String qualifyDate(JsonNode row) {
+        if (!row.path("met").asBoolean() || !row.path("since").isNumber()) return null;
+        return Instant.ofEpochMilli(row.path("since").asLong()).atOffset(ZoneOffset.UTC).toLocalDate().toString();
+    }
 
     /**
      * Whether a scan can actually be run in each market.
@@ -287,6 +306,12 @@ public class RuleScanService {
         List<Map<String, Object>> rows = new ArrayList<>();
         int met = 0, notEnough = 0;
         String asOf = null;
+        String runDate = runDate(clock);
+        List<String> judged = new ArrayList<>();
+        if (result != null) for (JsonNode r : result.path("rows")) judged.add(r.path("symbol").asText());
+        Map<String, String> sectorOf = sectors.sectors(judged);
+        LocalDate amfiAsOn = amfi.asOn();
+        Map<String, String> capOf = amfiAsOn == null ? Map.of() : amfi.categories(judged);
         if (result != null) for (JsonNode r : result.path("rows")) {
             Map<String, Object> row = new LinkedHashMap<>();
             String sym = r.path("symbol").asText();
@@ -300,6 +325,15 @@ public class RuleScanService {
             Map<String, Object> q = c.quotes().getOrDefault(sym, Map.of());
             row.put("change_pct", q.get("change_pct"));
             row.put("volume", q.get("volume"));
+            // NSE's industry label where the stock is in a loaded NSE index; null (shown "–") otherwise.
+            row.put("sector", sectorOf.get(sym));
+            // AMFI's group from the uploaded list; null when the stock is not in it. The whole column reads
+            // "Not loaded" when no list has been uploaded (amfi.loaded below), never a guess.
+            row.put("market_cap", capOf.get(sym));
+            row.put("qualify_date", qualifyDate(r));
+            // The run reaches back to the first candle that could be judged: the true start may be earlier.
+            row.put("qualify_limited", qualifyDate(r) != null && r.path("sinceLimited").asBoolean(false));
+            row.put("run_date", runDate);
             // A clause with an empty value (indicator warm-up, too few candles) cannot be judged: counted, not hidden.
             boolean empty = false;
             for (JsonNode cl : r.path("clauses")) for (JsonNode v : cl.path("values")) if (v.isNull()) empty = true;
@@ -329,6 +363,12 @@ public class RuleScanService {
         out.put("checked", c.stocks());
         out.put("met", met);
         out.put("rows", rows);
+        out.put("run_date", runDate);
+        Map<String, Object> amfiInfo = new LinkedHashMap<>();
+        amfiInfo.put("loaded", amfiAsOn != null);
+        amfiInfo.put("as_on", amfiAsOn == null ? null : amfiAsOn.toString());
+        out.put("amfi", amfiInfo);
+        out.put("sector_source", "NSE index membership (industry); only stocks in a loaded NSE index have one");
         out.put("missing", c.missing());
         out.put("cut_to", p.cut() ? p.symbols().size() : null);
         out.put("warnings", p.check().problems().stream().filter(x -> "warning".equals(x.get("level"))).toList());

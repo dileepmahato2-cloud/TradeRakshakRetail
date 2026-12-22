@@ -126,6 +126,25 @@ interface LimitRow {
         <div class="muted mt-1">Timeframe codes: {{ allCodes().join(', ') || '–' }}. An unticked segment pair means both are allowed.</div>
       </section>
 
+      <!-- AMFI market-cap list: the Strategy Builder's Market cap column -->
+      <section class="panel mb-3" aria-labelledby="h-amfi">
+        <h2 id="h-amfi">AMFI market-cap list</h2>
+        <div class="muted mt-1">The Strategy Builder's Market cap column (Large, Mid or Small cap) comes from this list. AMFI publishes it every six months
+          (as on 30 June and 31 December) on amfiindia.com, under Research &amp; Information, "Average Market Capitalization of listed companies". Download that file and upload it here as it is (xlsx, xls or csv).</div>
+        @if (amfi(); as a) {
+          @if (a.loaded) {
+            <div class="text-sm mt-2 ok">✓ In force: list as on {{ a.as_on_label || a.as_on }} · {{ a.rows | number }} companies ({{ a.counts?.LARGE }} Large, {{ a.counts?.MID }} Mid, {{ a.counts?.SMALL }} Small) · matches {{ a.matched_nse | number }} NSE stocks</div>
+            <div class="muted">File {{ a.file_name }}, uploaded {{ a.uploaded_at }}{{ a.category_derived ? ' · the file had no category column, so the groups come from the rank (1-100 Large, 101-250 Mid, the rest Small)' : '' }}</div>
+          } @else { <div class="text-sm mt-2 warn">⚠ Not loaded. The Market cap column shows "Not loaded" until a list is uploaded.</div> }
+        }
+        <div class="bar mt-2">
+          <label class="muted">List as on <input type="date" class="input" [(ngModel)]="amfiAsOn" aria-label="Date the AMFI list is as on"></label>
+          <input type="file" accept=".xlsx,.xls,.csv" (change)="amfiFile = $any($event.target).files?.[0] || null" aria-label="AMFI file">
+          <button type="button" class="ib primary" (click)="uploadAmfi()" [disabled]="amfiBusy() || !amfiFile || !amfiAsOn">{{ amfiBusy() ? 'Reading…' : 'Upload' }}</button>
+        </div>
+        @if (amfiMsg()) { <div class="text-sm mt-2" [class.err]="amfiMsg()!.startsWith('⚠')" [class.ok]="amfiMsg()!.startsWith('✓')" role="status">{{ amfiMsg() }}</div> }
+      </section>
+
       <!-- 3. Data quality -->
       <section class="panel mb-3" aria-labelledby="h-dq">
         <h2 id="h-dq">Data quality</h2>
@@ -183,9 +202,15 @@ export class ScannerSettingsComponent implements OnInit {
   dqTf = '';
   dqDays = 365;
   private all: Record<string, any[]> = { CASH: [], FUTURES: [] };
+  amfi = signal<any>(null);
+  amfiMsg = signal<string | null>(null);
+  amfiBusy = signal(false);
+  amfiAsOn = '';
+  amfiFile: File | null = null;
 
   ngOnInit(): void {
     this.loadTf();
+    this.loadAmfi();
     this.api.get<any>('/rules/timeframes', { segment: 'FUTURES' }).subscribe({ next: r => this.all['FUTURES'] = r.data || [] });
     this.api.get<any>('/rules/limits').subscribe({ next: r => this.limits.set((r.data || []).map((x: any) => this.row(x))), error: e => this.limMsg.set('⚠ ' + (e?.error?.message || 'The limits could not be read.')) });
   }
@@ -243,6 +268,23 @@ export class ScannerSettingsComponent implements OnInit {
     this.api.put<any>(`/rules/limits/${r.role}`, body).subscribe({
       next: res => { const fresh = (res.data || []).map((x: any) => this.row(x)); const me = fresh.find((x: LimitRow) => x.role === r.role); if (me) me.msg = '✓ Saved'; this.limits.set(fresh); },
       error: e => { r.saving = false; r.msg = '⚠ ' + (e?.error?.message || 'Not saved.'); },
+    });
+  }
+
+  loadAmfi(): void {
+    this.api.get<any>('/rules/amfi').subscribe({ next: r => this.amfi.set(r.data), error: e => this.amfiMsg.set('⚠ ' + (e?.error?.message || 'The AMFI list could not be read.')) });
+  }
+
+  /** Sends AMFI's file as it is; the server reads it, refuses one it cannot read whole, and makes it the list in force. */
+  uploadAmfi(): void {
+    if (!this.amfiFile || !this.amfiAsOn) return;
+    const fd = new FormData();
+    fd.append('file', this.amfiFile);
+    fd.append('as_on', this.amfiAsOn);
+    this.amfiBusy.set(true); this.amfiMsg.set(null);
+    this.api.upload<any>('/rules/amfi', fd).subscribe({
+      next: r => { this.amfiBusy.set(false); this.amfi.set(r.data); this.amfiMsg.set('✓ Loaded ' + (r.data?.rows ?? '') + ' companies. It is now the list in force.'); },
+      error: e => { this.amfiBusy.set(false); this.amfiMsg.set('⚠ ' + (e?.error?.message || 'The file could not be loaded.')); },
     });
   }
 

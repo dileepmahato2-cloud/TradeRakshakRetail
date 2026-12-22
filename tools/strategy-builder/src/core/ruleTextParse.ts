@@ -108,13 +108,14 @@ class Reader {
     if (left.kind === 'value') throw new Fail('A filter must start with an indicator, not a number.', start);
     const tag = this.tag() ?? { tf: this.tf, offset: 0, candle: 'completed' as const, at: this.i };
     const { tf, offset, candle } = tag;
+    const leftSide = this.mult(left);
     this.skip();
     const hit = CMP_WORDS.find(([w]) => this.peekWord(w));
     if (!hit) throw new Fail('Expected a comparison such as >, <, crosses above or between.', this.i);
     this.i += hit[0].length;
     const cmp = hit[1];
     this.skip();
-    const c: ConditionNode = { type: 'condition', id: nid(), left, cmp, right: { kind: 'value', value: 0 }, tf, candle, offset, enabled: true };
+    const c: ConditionNode = { type: 'condition', id: nid(), left: leftSide, cmp, right: { kind: 'value', value: 0 }, tf, candle, offset, enabled: true };
     if (cmp === 'increasing' || cmp === 'decreasing') {
       const m = /^([0-9]+) bars?/i.exec(this.rest());
       if (!m) throw new Fail('Expected "N bars".', this.i);
@@ -129,15 +130,27 @@ class Reader {
       if (rt.offset - offset > 500) throw new Fail('Candles ago must be between 0 and 500.', rt.at);
       c.right = { kind: 'formula', formula: `AGO(${operandFormula(c.right)}, ${rt.offset - offset})` };
     } else if (rt) this.checkTag(tag, rt);
+    c.right = this.mult(c.right);
     if (cmp === 'between') {
       this.skip();
       this.expect('and ', '"and" between the two values');
       this.skip();
       c.right2 = this.operand();
       this.sameTag(tag);
+      c.right2 = this.mult(c.right2);
     }
     if (offset > 365) throw new Fail('Candles ago must be between 0 and 365.', start);
     return c;
+  }
+
+  /** A " × 1.05" after a side (also " x 1.05" or " * 1.05"): sets the side's multiplier. */
+  mult(op: Operand): Operand {
+    const m = /^ (?:×|x|\*) ([0-9]+(?:\.[0-9]+)?)(?![0-9a-z])/i.exec(this.rest());
+    if (!m) return op;
+    const k = Number(m[1]);
+    if (!(k > 0 && k <= 1000)) throw new Fail('A multiplier must be above 0 and at most 1000.', this.i);
+    this.i += m[0].length;
+    return k === 1 ? op : { ...op, multiplier: k };
   }
 
   /** A " [1D, 2 bars ago, live]" tag after an operand, or null when there is none. */
@@ -150,7 +163,8 @@ class Reader {
     let offset = 0;
     let candle: 'completed' | 'current' = 'completed';
     for (const part of this.s.slice(at, end).split(',').map((x) => x.trim())) {
-      const ago = /^([0-9]+) bars? ago$/i.exec(part);
+      // "bar" is what a clause writes; a side writes the unit of its own timeframe ("2 days ago").
+      const ago = /^([0-9]+) (?:bars?|days?|weeks?|months?) ago$/i.exec(part);
       if (ago) offset = Number(ago[1]);
       else if (part.toLowerCase() === 'live') candle = 'current';
       else if (isTimeframe(part)) tf = part;

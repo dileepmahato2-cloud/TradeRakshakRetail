@@ -137,6 +137,13 @@ export function checkRule(def: RuleDefinition, baseTf: Timeframe, limits: RuleLi
       if (tfRank(op.tf) < tfRank(baseTf))
         out.push({ level: 'error', clauseId: c.id, message: `${q} reads its ${where} side on ${tfLabel(op.tf)} candles, shorter than the ${tfLabel(baseTf)} candles it is judged on.` });
     }
+    // A multiplier is a positive number (Close × 1.05). Zero, a negative or a non-number would quietly
+    // turn the comparison into something else, so it is refused with the side named.
+    for (const [where, op] of [['left', c.left], ['right', c.right], ['upper bound', c.right2]] as const) {
+      if (op?.multiplier === undefined) continue;
+      if (!Number.isFinite(op.multiplier) || op.multiplier <= 0 || op.multiplier > 1000)
+        out.push({ level: 'error', clauseId: c.id, message: `"${conditionText(c, baseTf)}" multiplies its ${where} side by ${op.multiplier}; use a number above 0 and at most 1000.` });
+    }
     if (c.candle === 'current')
       out.push({ level: 'warning', clauseId: c.id, message: `"${conditionText(c, baseTf)}" asks for the live candle; markers and alerts use closed candles only.` });
   }
@@ -261,8 +268,32 @@ export function explain(def: RuleDefinition, ctx: SymbolContext, i: number): { m
 
 // ---------------------------------------------------------------- scans
 
-/** prevMet: the result on the closed candle before (null when there is none); "became met" = met && prevMet === false. */
-export interface ScanRow { symbol: string; met: boolean; prevMet: boolean | null; t: number | null; close: number | null; clauses: ClauseResult[]; problem?: string }
+/**
+ * prevMet: the result on the closed candle before (null when there is none); "became met" = met && prevMet === false.
+ * since: for a met row, the start time of the first candle of the current unbroken run of met candles (the Qualify
+ * Date). sinceLimited: that run reaches back to the first candle that could be judged with the candles given, so
+ * the true start may be earlier; the screen then says "on or before".
+ */
+export interface ScanRow {
+  symbol: string; met: boolean; prevMet: boolean | null; t: number | null; close: number | null; clauses: ClauseResult[]; problem?: string;
+  since?: number | null; sinceLimited?: boolean;
+}
+
+/**
+ * The first candle of the unbroken run of met candles that ends on candle {@code last}: step back while the rule
+ * is still met. Null when candle {@code last} is not met. {@code limited} is true when the run reaches the first
+ * candle that could be judged (the warm-up of the longest indicator, or the first candle given), because nothing
+ * earlier can be judged and the run may really have started before it.
+ */
+export function qualifySince(def: RuleDefinition, ctx: SymbolContext, last: number): { index: number; limited: boolean } | null {
+  const hasBase = countEnabled(def.baseFilter) > 0;
+  const met = (i: number) => evaluateGroupFast(def.condition, ctx, i) && (!hasBase || evaluateGroupFast(def.baseFilter, ctx, i));
+  if (last < 0 || last >= ctx.n || !met(last)) return null;
+  let i = last;
+  while (i > 0 && met(i - 1)) i--;
+  const look = Math.max(treeLookback(def.condition), treeLookback(def.baseFilter));
+  return { index: i, limited: i === 0 || i <= look };
+}
 
 /**
  * Judges the latest closed candle of each stock: the Scanner's answer. Each stock's candles must already be
@@ -282,7 +313,9 @@ export function scanSymbols(def: RuleDefinition, data: Map<string, Candle[]>, ba
       const ctx = ruleContext(symbol, candles, baseTf, calendar, limits, extras.get(symbol));
       const last = ctx.n - 1;
       const e = explain(def, ctx, last);
-      rows.push({ symbol, met: e.met, prevMet: last > 0 ? explain(def, ctx, last - 1).met : null, t: candles[last].t, close: candles[last].c, clauses: e.clauses });
+      const q = e.met ? qualifySince(def, ctx, last) : null;
+      rows.push({ symbol, met: e.met, prevMet: last > 0 ? explain(def, ctx, last - 1).met : null, t: candles[last].t, close: candles[last].c, clauses: e.clauses,
+        since: q ? candles[q.index].t : null, sinceLimited: q ? q.limited : false });
     } catch (err) {
       rows.push({ symbol, met: false, prevMet: null, t: null, close: null, clauses: [], problem: err instanceof Error ? err.message : String(err) });
     }

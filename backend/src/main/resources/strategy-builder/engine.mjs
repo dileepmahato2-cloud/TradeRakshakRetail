@@ -369,15 +369,30 @@ const INDICATORS = [
   ),
   def(
     "STOCH",
-    "Stochastic oscillator",
+    "Slow stochastic",
     "Stoch",
     "Momentum",
-    "Close vs high–low range, smoothed.",
+    "Close vs high–low range, smoothed (slow %K = fast %K averaged).",
     [O("k", "%K"), O("d", "%D")],
     [P("k", "%K length", 14, 1, 200), P("smooth", "%K smoothing", 3, 1, 50), P("d", "%D length", 3, 1, 50)],
     (p) => p.k + p.smooth + p.d,
     (s, p) => {
       const k = sma(stochOf(s.c, s.h, s.l, p.k), p.smooth);
+      return { k, d: sma(k, p.d) };
+    }
+  ),
+  // Fast stochastic: %K is the raw reading (no smoothing), %D its average. TA-Lib STOCHF(k, d, SMA).
+  def(
+    "STOCH_FAST",
+    "Fast stochastic",
+    "Fast Stoch",
+    "Momentum",
+    "Close vs high–low range, unsmoothed %K and its %D average.",
+    [O("k", "%K"), O("d", "%D")],
+    [P("k", "%K length", 14, 1, 200), P("d", "%D length", 3, 1, 50)],
+    (p) => p.k + p.d,
+    (s, p) => {
+      const k = stochOf(s.c, s.h, s.l, p.k);
       return { k, d: sma(k, p.d) };
     }
   ),
@@ -565,36 +580,50 @@ const INDICATORS = [
       const n = s.c.length;
       const out = nanSeries(n);
       if (n < 2) return { value: out };
-      let up = s.c[1] >= s.c[0];
+      const diffP = s.h[1] - s.h[0];
+      const diffM = s.l[0] - s.l[1];
+      let up = !(diffM > 0 && diffM > diffP);
       let sar = up ? s.l[0] : s.h[0];
       let ep = up ? s.h[1] : s.l[1];
       let af = p.step;
+      let newLow = s.l[1];
+      let newHigh = s.h[1];
       for (let i = 1; i < n; i++) {
-        sar = sar + af * (ep - sar);
+        const prevLow = newLow;
+        const prevHigh = newHigh;
+        newLow = s.l[i];
+        newHigh = s.h[i];
         if (up) {
-          sar = Math.min(sar, s.l[i - 1], i > 1 ? s.l[i - 2] : s.l[i - 1]);
-          if (s.l[i] < sar) {
+          if (newLow <= sar) {
             up = false;
-            sar = ep;
-            ep = s.l[i];
+            sar = Math.max(ep, prevHigh, newHigh);
+            out[i] = sar;
             af = p.step;
-          } else if (s.h[i] > ep) {
-            ep = s.h[i];
-            af = Math.min(af + p.step, p.max);
+            ep = newLow;
+            sar = Math.max(sar + af * (ep - sar), prevHigh, newHigh);
+          } else {
+            out[i] = sar;
+            if (newHigh > ep) {
+              ep = newHigh;
+              af = Math.min(af + p.step, p.max);
+            }
+            sar = Math.min(sar + af * (ep - sar), prevLow, newLow);
           }
+        } else if (newHigh >= sar) {
+          up = true;
+          sar = Math.min(ep, prevLow, newLow);
+          out[i] = sar;
+          af = p.step;
+          ep = newHigh;
+          sar = Math.min(sar + af * (ep - sar), prevLow, newLow);
         } else {
-          sar = Math.max(sar, s.h[i - 1], i > 1 ? s.h[i - 2] : s.h[i - 1]);
-          if (s.h[i] > sar) {
-            up = true;
-            sar = ep;
-            ep = s.h[i];
-            af = p.step;
-          } else if (s.l[i] < ep) {
-            ep = s.l[i];
+          out[i] = sar;
+          if (newLow < ep) {
+            ep = newLow;
             af = Math.min(af + p.step, p.max);
           }
+          sar = Math.max(sar + af * (ep - sar), prevHigh, newHigh);
         }
-        out[i] = sar;
       }
       return { value: out };
     }
@@ -653,6 +682,30 @@ const INDICATORS = [
     }
   ),
   // ---- Volume
+  // Max / Min over the last N candles of the clause's timeframe, the current candle included (Chartink's
+  // Max(N, High)). The value read is the output: "Max(20) of High". TA-Lib MAX / MIN.
+  def(
+    "MAX_N",
+    "Max over N days",
+    "Max",
+    "Price & candle",
+    "Highest value of the last N candles, this candle included.",
+    [O("high", "of High"), O("close", "of Close"), O("low", "of Low"), O("open", "of Open"), O("volume", "of Volume")],
+    [PERIOD(20, 1, 500)],
+    (p) => p.period - 1,
+    (s, p) => ({ high: highest(s.h, p.period), close: highest(s.c, p.period), low: highest(s.l, p.period), open: highest(s.o, p.period), volume: highest(s.v, p.period) })
+  ),
+  def(
+    "MIN_N",
+    "Min over N days",
+    "Min",
+    "Price & candle",
+    "Lowest value of the last N candles, this candle included.",
+    [O("high", "of High"), O("close", "of Close"), O("low", "of Low"), O("open", "of Open"), O("volume", "of Volume")],
+    [PERIOD(20, 1, 500)],
+    (p) => p.period - 1,
+    (s, p) => ({ high: lowest(s.h, p.period), close: lowest(s.c, p.period), low: lowest(s.l, p.period), open: lowest(s.o, p.period), volume: lowest(s.v, p.period) })
+  ),
   def(
     "AVG_VOLUME",
     "Average volume",
@@ -1372,10 +1425,12 @@ function sideSuffix(c, op) {
 function unitWord(tf) {
   return tf === "1W" ? "week" : tf === "1M" ? "month" : tf === "1D" ? "day" : "bar";
 }
+const multOf = (op) => op?.multiplier !== void 0 && Number.isFinite(op.multiplier) ? op.multiplier : 1;
+const multText = (op) => multOf(op) === 1 ? "" : ` × ${fmtNum(multOf(op))}`;
 function conditionText(c, baseTf) {
   const m = comparatorMeta(c.cmp);
-  const left = operandLabel(c.left) + sideSuffix(c, c.left) + refSuffix(c, baseTf);
-  const right = (op) => operandLabel(op) + sideSuffix(c, op);
+  const left = operandLabel(c.left) + sideSuffix(c, c.left) + refSuffix(c, baseTf) + multText(c.left);
+  const right = (op) => operandLabel(op) + sideSuffix(c, op) + multText(op);
   if (m.needsN) return `${left} ${m.symbol} ${c.n ?? 3} bars`;
   if (m.needsRight2) return `${left} between ${right(c.right)} and ${right(c.right2)}`;
   return `${left} ${m.symbol} ${right(c.right)}`;
@@ -1497,8 +1552,11 @@ function compare(cmp, a, b) {
 }
 function evaluateCondition(c, ctx, i) {
   const values = {};
-  const L = operandLabel(c.left) + (sideTf(c, c.left) !== ctx.baseTf ? ` [${sideTf(c, c.left)}]` : "");
-  const v = (op, off) => ctx.valueAt(op, sideTf(c, op), c.offset + (op?.offset ?? 0) + off, i);
+  const L = operandLabel(c.left) + (sideTf(c, c.left) !== ctx.baseTf ? ` [${sideTf(c, c.left)}]` : "") + multText(c.left);
+  const v = (op, off) => {
+    const x = ctx.valueAt(op, sideTf(c, op), c.offset + (op?.offset ?? 0) + off, i);
+    return x === null ? null : x * multOf(op);
+  };
   const a0 = v(c.left, 0);
   values[L] = a0;
   const m = comparatorMeta(c.cmp);
@@ -1517,7 +1575,7 @@ function evaluateCondition(c, ctx, i) {
     return { result: ok, values };
   }
   const b0 = v(c.right, 0);
-  if (c.right.kind === "indicator") values[operandLabel(c.right)] = b0;
+  if (c.right.kind === "indicator") values[operandLabel(c.right) + multText(c.right)] = b0;
   if (a0 === null || b0 === null) return { result: false, values };
   if (c.cmp === "between") {
     const b2 = v(c.right2, 0);
@@ -2286,6 +2344,11 @@ function checkRule(def2, baseTf, limits = DEFAULT_LIMITS) {
       if (tfRank(op.tf) < tfRank(baseTf))
         out.push({ level: "error", clauseId: c.id, message: `${q} reads its ${where} side on ${tfLabel(op.tf)} candles, shorter than the ${tfLabel(baseTf)} candles it is judged on.` });
     }
+    for (const [where, op] of [["left", c.left], ["right", c.right], ["upper bound", c.right2]]) {
+      if (op?.multiplier === void 0) continue;
+      if (!Number.isFinite(op.multiplier) || op.multiplier <= 0 || op.multiplier > 1e3)
+        out.push({ level: "error", clauseId: c.id, message: `"${conditionText(c, baseTf)}" multiplies its ${where} side by ${op.multiplier}; use a number above 0 and at most 1000.` });
+    }
     if (c.candle === "current")
       out.push({ level: "warning", clauseId: c.id, message: `"${conditionText(c, baseTf)}" asks for the live candle; markers and alerts use closed candles only.` });
   }
@@ -2374,6 +2437,15 @@ function explain(def2, ctx, i) {
   const met = evaluateGroupFast(def2.condition, ctx, i) && (!hasBase || evaluateGroupFast(def2.baseFilter, ctx, i));
   return { met, clauses };
 }
+function qualifySince(def2, ctx, last) {
+  const hasBase = countEnabled(def2.baseFilter) > 0;
+  const met = (i2) => evaluateGroupFast(def2.condition, ctx, i2) && (!hasBase || evaluateGroupFast(def2.baseFilter, ctx, i2));
+  if (last < 0 || last >= ctx.n || !met(last)) return null;
+  let i = last;
+  while (i > 0 && met(i - 1)) i--;
+  const look = Math.max(treeLookback(def2.condition), treeLookback(def2.baseFilter));
+  return { index: i, limited: i === 0 || i <= look };
+}
 function scanSymbols(def2, data, baseTf, calendar, limits = DEFAULT_LIMITS, extras = /* @__PURE__ */ new Map()) {
   const errors = checkRule(def2, baseTf, limits).filter((p) => p.level === "error");
   if (errors.length) throw new RuleError(errors[0].message);
@@ -2389,7 +2461,17 @@ function scanSymbols(def2, data, baseTf, calendar, limits = DEFAULT_LIMITS, extr
       const ctx = ruleContext(symbol, candles, baseTf, calendar, limits, extras.get(symbol));
       const last = ctx.n - 1;
       const e = explain(def2, ctx, last);
-      rows.push({ symbol, met: e.met, prevMet: last > 0 ? explain(def2, ctx, last - 1).met : null, t: candles[last].t, close: candles[last].c, clauses: e.clauses });
+      const q = e.met ? qualifySince(def2, ctx, last) : null;
+      rows.push({
+        symbol,
+        met: e.met,
+        prevMet: last > 0 ? explain(def2, ctx, last - 1).met : null,
+        t: candles[last].t,
+        close: candles[last].c,
+        clauses: e.clauses,
+        since: q ? candles[q.index].t : null,
+        sinceLimited: q ? q.limited : false
+      });
     } catch (err2) {
       rows.push({ symbol, met: false, prevMet: null, t: null, close: null, clauses: [], problem: err2 instanceof Error ? err2.message : String(err2) });
     }

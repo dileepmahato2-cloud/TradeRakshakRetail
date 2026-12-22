@@ -42,6 +42,11 @@ export interface Operand {
    * Absent or 0 means the clause's candle. This is what "1 week ago" is on a weekly side.
    */
   offset?: number;
+  /**
+   * This side's value is multiplied by this number before the comparison: Close × 1.05. Absent or 1
+   * means no change, so every rule saved before it existed gives exactly the same answer.
+   */
+  multiplier?: number;
 }
 
 export interface ConditionNode {

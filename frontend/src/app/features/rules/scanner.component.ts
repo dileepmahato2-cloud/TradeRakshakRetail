@@ -2,6 +2,7 @@ import { Component, ElementRef, HostListener, OnInit, ViewChild, inject, signal 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { CHART_SCAN_KEY, RuleBuilderComponent, WORD_MESSAGE, loadRuleModule, ruleTools } from './rule-module';
@@ -9,24 +10,23 @@ import { Tf, TreeCtx, indicatorOp, newClause, newGroupNode, newId } from './rule
 
 const FORBIDDEN = /\b(buy|sell|long|short|bull|bullish|bear|bearish|target|stop[\s-]?loss|entry|exit|signal)s?\b/i;
 const FAV_KEY = 'tr.scanner.favourites';
-const COLS_KEY = 'tr.scanner.columns';
+const COLS_KEY = 'tr.scanner.columns.v2';
 const HISTORY = 50;
 
-type SortKey = 'sr' | 'name' | 'symbol' | 'close' | 'change_pct' | 'volume';
+type SortKey = 'sr' | 'symbol' | OptCol;
 
 /**
- * The columns a person may hide or reorder.
- *
- * <p>Sr. and Symbol are deliberately not among them: both are stuck to the left of the table while
- * it scrolls sideways (.s1 at left:0, .s2 at left:44px), so their offsets only hold while they are
- * the first two columns. Everything else is free.
+ * The result columns after Symbol, in the order the Strategy Builder design gives them. Symbol always shows
+ * and stays on the left while the table scrolls sideways; the rest can be hidden from Columns.
  */
-type OptCol = 'name' | 'close' | 'change_pct' | 'volume';
-const OPT_COLS: Array<{ key: OptCol; label: string }> = [
-  { key: 'name', label: 'Stock Name' },
-  { key: 'close', label: 'Close' },
-  { key: 'change_pct', label: '%_Change' },
-  { key: 'volume', label: 'Volume' },
+type OptCol = 'sector' | 'close' | 'change_pct' | 'market_cap' | 'qualify_date' | 'run_date';
+const OPT_COLS: Array<{ key: OptCol; label: string; title: string }> = [
+  { key: 'sector', label: 'Sector', title: 'NSE industry, from the NSE index lists' },
+  { key: 'close', label: 'LTP (₹)', title: 'Close of the latest closed candle' },
+  { key: 'change_pct', label: 'Change %', title: 'Change from the previous close' },
+  { key: 'market_cap', label: 'Market cap', title: 'Large, Mid or Small cap, from the AMFI list in force' },
+  { key: 'qualify_date', label: 'Qualify Date', title: 'First day of the current unbroken run of days the stock met every condition' },
+  { key: 'run_date', label: 'Date', title: 'The day the strategy was run (IST)' },
 ];
 
 /**
@@ -47,485 +47,475 @@ const OPT_COLS: Array<{ key: OptCol; label: string }> = [
     .ib{min-height:36px;border:1px solid var(--border-strong);border-radius:8px;padding:5px 11px;font-size:13px;background:var(--surface-raised);color:var(--text-2);white-space:nowrap}
     .ib:disabled{opacity:.4}
     .ib.primary{background:var(--primary);border-color:var(--primary);color:#fff;font-weight:700}
-    .panel{border:1px solid var(--border);border-radius:12px;padding:10px 12px;background:var(--surface-raised);min-width:0}
-    .title{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
-    .title input{font-size:16px;font-weight:700;background:transparent;border:1px solid transparent;border-radius:8px;padding:4px 6px;color:var(--text);min-width:0;flex:1 1 220px}
-    .title input:hover,.title input:focus{border-color:var(--border-strong)}
-    .star{min-width:36px;min-height:36px;border:0;background:none;font-size:20px;color:var(--text-muted)}
-    .star.on{color:var(--tx-f59e0b, #f59e0b)}
-    .links a,.links button{font-size:12.5px;border:1px solid var(--border);border-radius:999px;padding:4px 10px;color:var(--text-2);background:var(--surface);min-height:32px}
-    .note{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--text-2);border:1px solid var(--border);border-radius:10px;padding:7px 10px;background:var(--surface)}
-    .tag{border:1px solid var(--border-strong);border-radius:5px;padding:0 6px}
+    .ib.sm{min-height:30px;padding:2px 9px;font-size:12.5px}
+    .panel{border:1px solid var(--border);border-radius:12px;padding:12px 14px;background:var(--surface-raised);min-width:0}
+    .sec-h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+    .sec-h h2{margin:0;font-size:15px;font-weight:700;color:var(--text)}
+    /* the top bar: name, saved state, More, Save and run - always in view */
+    .top{position:sticky;top:0;z-index:25;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;margin-bottom:10px;background:var(--bg)}
+    .top .name{font-size:16px;font-weight:700;background:transparent;border:1px solid transparent;border-radius:8px;padding:4px 6px;color:var(--text);min-width:0;flex:1 1 200px}
+    .top .name:hover,.top .name:focus{border-color:var(--border-strong)}
+    .top .go{min-height:40px;padding:6px 16px;font-size:14px}
+    .state{font-size:12px;border-radius:999px;padding:2px 9px;border:1px solid var(--border);color:var(--text-muted);white-space:nowrap}
+    .state.dirty{color:var(--tx-b45309, #b45309);border-color:var(--bd-b45309, #b45309)}
+    @media (max-width:640px){.top .go{flex:1 1 100%;order:9}}
+    /* the setup sentence */
+    .setup{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:14px;color:var(--text-2)}
+    .setup select,.setup input{width:auto;max-width:100%}
     .plain{font-size:13px;line-height:1.5;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:8px 10px;white-space:pre-wrap}
     .err{color:var(--danger-text,var(--danger))}
     .ok{color:var(--success-text,var(--success))}
-    .help{font-size:13px;line-height:1.55}
+    .note{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--text-2)}
+    .tag{border:1px solid var(--border-strong);border-radius:5px;padding:0 6px}
+    /* alert */
+    .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 14px}
+    .lbl{display:block;font-size:12px;color:var(--text-muted);margin-bottom:3px}
+    .chk{display:flex;align-items:center;gap:6px;font-size:13px;min-height:30px}
+    .switch{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;cursor:pointer}
+    .switch input{width:38px;height:22px;appearance:none;-webkit-appearance:none;border-radius:999px;background:var(--border-strong);position:relative;cursor:pointer;margin:0;transition:background .15s}
+    .switch input::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}
+    .switch input:checked{background:var(--primary)}
+    .switch input:checked::after{left:19px}
+    .switch input:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
     /* results */
-    .wrap{overflow:auto;max-height:70vh;border:1px solid var(--border);border-radius:10px}
+    .wrap{overflow:auto;max-height:70vh;border:1px solid var(--border);border-radius:10px;-webkit-overflow-scrolling:touch}
     .tbl{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;white-space:nowrap}
-    .tbl th,.tbl td{padding:7px 9px;border-bottom:1px solid var(--border);text-align:left;background:var(--surface)}
+    .tbl th,.tbl td{padding:7px 10px;border-bottom:1px solid var(--border);text-align:left;background:var(--surface)}
     .tbl th{position:sticky;top:0;z-index:2;background:var(--table-head,var(--surface-raised));font-weight:700;color:var(--text-2)}
     .tbl th button{background:none;border:0;color:inherit;font:inherit;padding:0;min-height:28px}
     .tbl .n{text-align:right;font-variant-numeric:tabular-nums}
-    .tbl .s1{position:sticky;left:0;z-index:1;min-width:44px}
-    .tbl .s2{position:sticky;left:44px;z-index:1;box-shadow:1px 0 0 var(--border)}
-    .tbl th.s1,.tbl th.s2{z-index:3}
+    .tbl .s1{position:sticky;left:0;z-index:1;box-shadow:1px 0 0 var(--border);min-width:96px}
+    .tbl th.s1{z-index:3}
     .sym{font-weight:700;color:var(--primary);background:none;border:0;padding:0;min-height:28px}
-    .up{color:var(--success-text,var(--tx-15803d, #15803d));background:var(--success-soft,rgba(22,163,74,.1)) !important}
-    .down{color:var(--danger-text,var(--tx-b91c1c, #b91c1c));background:var(--danger-soft,rgba(220,38,38,.1)) !important}
+    .up{color:var(--success-text,var(--tx-15803d, #15803d))}
+    .down{color:var(--danger-text,var(--tx-b91c1c, #b91c1c))}
     .why td{white-space:normal;background:var(--surface-sunken,var(--surface))}
-    .whybox{position:sticky;left:9px;display:block;max-width:680px;white-space:normal}
+    .whybox{position:sticky;left:10px;display:block;max-width:680px;white-space:normal}
     .met{color:var(--success-text,var(--tx-15803d, #15803d));font-weight:600}
     .notmet{color:var(--text-muted)}
+    .cap{display:inline-block;border-radius:999px;padding:1px 8px;font-size:12px;border:1px solid var(--border)}
     .skel{height:14px;border-radius:4px;background:linear-gradient(90deg,var(--surface-raised),var(--surface-hover),var(--surface-raised));background-size:200% 100%;animation:sh 1.2s infinite}
     @keyframes sh{0%{background-position:200% 0}100%{background-position:-200% 0}}
+    .empty{padding:22px 12px;text-align:center;border:1px dashed var(--border-strong);border-radius:10px;color:var(--text-2);font-size:13.5px}
+    .empty b{display:block;font-size:15px;color:var(--text);margin-bottom:4px}
     .pager{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between;margin-top:8px}
     .pager .pg{min-width:36px;min-height:36px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text-2)}
     .pager .pg.on{background:var(--primary);color:#fff;border-color:var(--primary)}
-    .runbar{position:sticky;bottom:0;z-index:20;padding:8px 0;background:linear-gradient(transparent,var(--bg) 30%)}
-    @media (min-width:768px){.runbar{display:none}}
     .more{position:relative;display:inline-block}
-    .menu{position:absolute;z-index:30;top:100%;left:0;margin-top:4px;min-width:210px;background:var(--surface-raised);border:1px solid var(--border-strong);border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.25);padding:4px}
-    .menu button{display:block;width:100%;text-align:left;padding:9px 10px;border-radius:7px;background:none;border:0;color:var(--text-2);font-size:13px;min-height:38px}
-    .menu button:hover,.menu button:focus{background:var(--surface-hover,rgba(127,127,127,.14))}
+    .menu{position:absolute;z-index:30;top:100%;right:0;margin-top:4px;min-width:220px;background:var(--surface-raised);border:1px solid var(--border-strong);border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.25);padding:4px}
+    .menu.left{left:0;right:auto}
+    .menu button,.menu a{display:block;width:100%;text-align:left;padding:9px 10px;border-radius:7px;background:none;border:0;color:var(--text-2);font-size:13px;min-height:38px;text-decoration:none}
+    .menu button:hover,.menu button:focus,.menu a:hover,.menu a:focus{background:var(--surface-hover,rgba(127,127,127,.14))}
     .menu button:disabled{opacity:.4}
+    .menu hr{border:0;border-top:1px solid var(--border);margin:4px 0}
+    .menu .on::after{content:' ✓';color:var(--primary)}
+    .chipx{display:inline-block;border:1px solid var(--border);border-radius:999px;padding:1px 8px;margin:2px 4px 2px 0;font-size:12px;background:var(--surface)}
     .heart{min-height:32px;border:1px solid var(--border);border-radius:999px;padding:2px 10px;background:var(--surface);color:var(--text-2);font-size:13px}
     .heart.on{color:var(--tx-e11d48, #e11d48);border-color:var(--bd-e11d48, #e11d48)}
-    .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px 12px}
-    .lbl{display:block;font-size:12px;color:var(--text-muted);margin-bottom:3px}
-    .chipx{display:inline-block;border:1px solid var(--border);border-radius:999px;padding:1px 8px;margin:2px 4px 2px 0;font-size:12px;background:var(--surface)}
-    .two{display:block}
-    .right{margin-top:16px}
   `],
   template: `
     <div class="p-3 md:p-5" style="min-width:0">
-      <!-- a) Title bar -->
-      <div class="panel mb-3">
-        <div class="title">
-          <button type="button" class="star" [class.on]="isFav()" (click)="toggleFav()" [attr.aria-pressed]="isFav()" [attr.aria-label]="isFav() ? 'Remove from favourites' : 'Add to favourites'" title="Favourite">{{ isFav() ? '★' : '☆' }}</button>
-          <input [(ngModel)]="name" maxlength="60" aria-label="Scan name" (blur)="checkName()">
-          <span class="muted">by {{ owner }}</span>
-          @if (current(); as c) {
-            @if (c.shared && c.shared !== 'none') {
-              @if (c.owner_id === myId()) { <span class="heart" [title]="'Hearts from the people this scan is shared with'">♥ {{ c.likes || 0 }}</span> }
-              @else { <button type="button" class="heart" [class.on]="c.liked" (click)="toggleLike(c)" [attr.aria-pressed]="!!c.liked" [attr.aria-label]="(c.liked ? 'Take back your heart' : 'Give this scan a heart') + ', ' + (c.likes || 0) + ' hearts'">{{ c.liked ? '♥' : '♡' }} {{ c.likes || 0 }}</button> }
-            }
+      <!-- Top bar: always in view while the page scrolls. One main button. -->
+      <div class="top" role="toolbar" aria-label="Strategy">
+        <input #nameBox class="name" [(ngModel)]="name" (ngModelChange)="markDirty()" maxlength="60" aria-label="Strategy name" (blur)="checkName()">
+        <span class="state" [class.dirty]="dirty()" role="status">{{ dirty() ? 'Not saved' : (mineId() ? 'Saved' : 'New') }}</span>
+        <select class="input" style="width:auto;max-width:220px" [ngModel]="pick()" (ngModelChange)="pickStrategy($event)" aria-label="Open a strategy" id="scan-pick">
+          <option value="">New strategy</option>
+          @if (saved()?.mine?.length) { <optgroup label="My strategies">@for (s of saved()!.mine; track s.id) { <option [value]="'s:' + s.id">{{ s.name }}</option> }</optgroup> }
+          @if (saved()?.shared?.length) { <optgroup label="Shared with me (read-only)">@for (s of saved()!.shared; track s.id) { <option [value]="'s:' + s.id">{{ s.name }} · {{ s.owner_name }}</option> }</optgroup> }
+          @if (library().length) { <optgroup label="Ready-made library">@for (l of library(); track l.key) { <option [value]="'l:' + l.key">{{ l.name }}</option> }</optgroup> }
+        </select>
+        <span class="more" data-menu="more">
+          <button type="button" class="ib" (click)="toggleMenu('more')" aria-haspopup="menu" [attr.aria-expanded]="menu() === 'more'">More ▾</button>
+          @if (menu() === 'more') {
+            <div class="menu" role="menu" (click)="menu.set(null)">
+              <button type="button" role="menuitem" (click)="rename()">Rename</button>
+              <button type="button" role="menuitem" (click)="openPanel('backtest')">Backtest</button>
+              <button type="button" role="menuitem" (click)="testWhole()">Test on one stock</button>
+              <button type="button" role="menuitem" [class.on]="debugMode()" (click)="debugMode.set(!debugMode())" [attr.aria-checked]="debugMode()">Debug mode</button>
+              <button type="button" role="menuitem" (click)="openPanel('settings')">Strategy settings</button>
+              <button type="button" role="menuitem" (click)="openShare()" [disabled]="!saved()?.can_share">Sharing</button>
+              <button type="button" role="menuitem" (click)="exportResults()" [disabled]="!view().length">Export results</button>
+              <hr>
+              <button type="button" role="menuitem" (click)="copyText(scanText())">Copy as text</button>
+              <button type="button" role="menuitem" (click)="openPaste()">Paste text</button>
+              <button type="button" role="menuitem" (click)="duplicate()" [disabled]="!meta()?.can_save">Duplicate</button>
+              <button type="button" role="menuitem" (click)="remove()" [disabled]="!mineId()">Delete</button>
+              <a role="menuitem" routerLink="/strategy-builder/strategies">Strategies &amp; backtests</a>
+              @if (meta()?.is_super_admin) { <a role="menuitem" routerLink="/scanner-settings">Scanner settings</a> }
+            </div>
           }
-          @if (canClone()) { <button type="button" class="heart" (click)="duplicate()" title="Make your own copy in My scans">⎘ Clone to My scans</button> }
-          <span class="links bar">
-            <button type="button" (click)="showHelp.set(!showHelp())" [attr.aria-expanded]="showHelp()">Guide</button>
-            <button type="button" (click)="openExamples()">Examples</button>
-            <a routerLink="/feedback">Feedback</a>
-            @if (meta()?.is_super_admin) { <a routerLink="/scanner-settings">⚙ Scanner settings</a> }
-          </span>
-        </div>
-        @if (current()?.description) { <div class="muted mt-1">{{ current().description }}</div> }
-        @if (showHelp()) {
-          <div class="help mt-2">
-            <b>How a scan works.</b> A group lists filters. "All" means every switched-on filter must be met; "any 2" means at least two.
-            A group can hold groups, so "any 1" of several "all" groups means "at least one of these sets is fully met".
-            Each filter is judged on the latest closed candle of its own timeframe, or on the candle you choose under "Candle".
-            Tap any part of a filter to change it. The switch keeps a filter without using it. Only timeframes with stored data are offered.
-          </div>
-        }
-        <div class="bar mt-2">
-          <select class="input" style="width:auto;max-width:280px" [ngModel]="pick()" (ngModelChange)="pickStrategy($event)" aria-label="Open a scan" id="scan-pick">
-            <option value="">New scan</option>
-            @if (saved()?.mine?.length) { <optgroup label="My scans">@for (s of saved()!.mine; track s.id) { <option [value]="'s:' + s.id">{{ s.name }}</option> }</optgroup> }
-            @if (saved()?.shared?.length) { <optgroup label="Shared with me (read-only)">@for (s of saved()!.shared; track s.id) { <option [value]="'s:' + s.id">{{ s.name }} · {{ s.owner_name }}</option> }</optgroup> }
-            @if (library().length) { <optgroup label="Ready-made library">@for (l of library(); track l.key) { <option [value]="'l:' + l.key">{{ l.name }}</option> }</optgroup> }
-          </select>
-          <select class="input" style="width:auto" [(ngModel)]="universe" aria-label="Stocks to scan">
-            <option value="NIFTY50">Nifty 50</option><option value="NIFTY100">Nifty 100</option><option value="NIFTY200">Nifty 200</option>
-            <option value="NIFTY500">Nifty 500</option><option value="FNO">F&amp;O stocks</option><option value="WATCHLIST">My chart watchlist</option>
-            <option value="SINGLE">Stocks I type</option>
-          </select>
-          @if (universe === 'SINGLE') { <input class="input" style="width:220px" [(ngModel)]="symbolsText" maxlength="400" placeholder="TCS, INFY, RELIANCE" aria-label="Stocks, separated by commas"> }
-        </div>
+        </span>
+        <button type="button" class="ib primary go" (click)="saveAndRun()" [disabled]="busy() || saving() || !meta()">{{ saving() ? 'Saving…' : busy() ? 'Running…' : 'Save and run' }}</button>
       </div>
 
-      <!-- b) Quick filters: phrases become normal clauses in the tree (a fixed phrase list, never code) -->
-      <div class="panel mb-3" role="region" aria-label="Quick filters">
-        <form class="bar" (submit)="$event.preventDefault(); quick(true)">
-          <label class="lbl" for="qf" style="margin:0;font-weight:700;color:var(--text-2)">Quick filters</label>
-          <input id="qf" class="input" style="flex:1 1 260px;min-width:0" [(ngModel)]="quickText" name="qf" maxlength="300" autocomplete="off"
-                 placeholder="Describe a filter, for example up 4% + high volume" aria-describedby="qf-help">
-          <button type="button" class="ib" (click)="quick(false)" title="Add these as filters in the tree, without running">✎ Draw</button>
-          <button type="submit" class="ib primary" [disabled]="busy()" title="Add these as filters and run the scan">Go ▶</button>
+      @if (msg()) { <div class="text-sm mb-2" [class.err]="msg()!.startsWith('⚠')" [class.ok]="msg()!.startsWith('✓')" role="status">{{ msg() }}</div> }
+      @if (current(); as c) {
+        @if (c.shared && c.shared !== 'none') {
+          <div class="bar mb-2">
+            @if (c.owner_id === myId()) { <span class="heart">♥ {{ c.likes || 0 }}</span> }
+            @else { <button type="button" class="heart" [class.on]="c.liked" (click)="toggleLike(c)" [attr.aria-pressed]="!!c.liked">{{ c.liked ? '♥' : '♡' }} {{ c.likes || 0 }}</button> <span class="muted">by {{ owner }}</span> }
+          </div>
+        }
+      }
+
+      <!-- Setup, one line -->
+      <div class="setup mb-3">
+        <span>Find</span>
+        <select class="input" [(ngModel)]="universe" (ngModelChange)="markDirty()" aria-label="Stock list">
+          <option value="NIFTY50">Nifty 50</option><option value="NIFTY100">Nifty 100</option><option value="NIFTY200">Nifty 200</option>
+          <option value="NIFTY500">Nifty 500</option><option value="FNO">F&amp;O</option><option value="WATCHLIST">My chart watchlist</option>
+          <option value="SINGLE">stocks I type:</option>
+        </select>
+        @if (universe === 'SINGLE') { <input class="input" style="width:200px" [(ngModel)]="symbolsText" (ngModelChange)="markDirty()" maxlength="400" placeholder="TCS, INFY, RELIANCE" aria-label="Stocks, separated by commas"> }
+        <span>stocks in</span>
+        <select class="input" [ngModel]="rule.segment || 'CASH'" (ngModelChange)="setSegment($event)" aria-label="Segment">
+          @for (s of segmentChoices(); track s.code) { <option [value]="s.code" [disabled]="s.usable === false">{{ s.label }}{{ s.usable === false ? ' (no data)' : '' }}</option> }
+        </select>
+        <span>where {{ topWord() }} of these are true</span>
+      </div>
+
+      <!-- 1) Conditions -->
+      <section class="panel mb-3" aria-labelledby="h-cond">
+        <div class="sec-h">
+          <h2 id="h-cond">Conditions</h2>
+          <span class="bar">
+            <button type="button" class="ib sm" (click)="undo()" [disabled]="!past.length" title="Undo (Ctrl+Z)">↶ Undo</button>
+            <button type="button" class="ib sm" (click)="redo()" [disabled]="!future.length" title="Redo (Ctrl+Y)">↷ Redo</button>
+          </span>
+        </div>
+        <form class="bar mb-2" (submit)="$event.preventDefault(); quick(false)" role="search" aria-label="Quick add">
+          <label class="lbl" for="qf" style="margin:0;font-weight:700;color:var(--text-2)">Quick add</label>
+          <input id="qf" class="input" style="flex:1 1 240px;min-width:0" [(ngModel)]="quickText" name="qf" maxlength="300" autocomplete="off"
+                 placeholder="Type it in words, for example: up 4% + high volume">
+          <button type="submit" class="ib" title="Turn the words into conditions below">Convert</button>
         </form>
-        <div class="bar mt-2">
+        <div class="bar mb-2">
           @for (ex of quickChips(); track ex) { <button type="button" class="heart" (click)="quickText = ex; quick(false)">＋ {{ ex }}</button> }
-          <span id="qf-help" class="muted">Becomes normal filters you can see and change below.</span>
         </div>
         @if (quickParts().length) {
-          <ul class="text-sm mt-2" style="list-style:none;padding:0;margin:0" aria-live="polite">
+          <ul class="text-sm mb-2" style="list-style:none;padding:0;margin:0" aria-live="polite">
             @for (p of quickParts(); track $index) {
               <li>@if (p.problem) { <span class="err">✗ {{ p.text }}: {{ p.problem }}</span> } @else { <span class="ok">✓ {{ p.text }}</span> <span class="muted">→ {{ p.as }}</span> }</li>
             }
           </ul>
-          @if (quickHelpOn()) { <div class="muted mt-1">{{ quickHelpText }}</div> }
+          @if (quickHelpOn()) { <div class="muted mb-2">{{ quickHelpText }}</div> }
         }
-      </div>
-
-      <div class="two">
-        <div class="left" style="min-width:0">
-          <!-- c) Rule tree. Hidden for protected logic: showing an empty starter tree beside the
-               notice would read as "this scan has no filters", which is the opposite of the truth. -->
-          <div class="panel" [hidden]="!!protectedId()">
-            @if (!meta()) { <div class="muted">{{ loadMsg() }}</div> }
-            @else {
-              <!-- The one shared builder, the same component the Chart's condition markers and alerts
-                   mount, so a rule is written the same way and judged by the same engine everywhere.
-                   showUniverse is off: this page already has its own "Stocks to scan" picker above. -->
-              <app-rule-builder [value]="rule" [baseTf]="rule.timeframe" [showUniverse]="false"
-                                [limits]="meta()?.limits" [timeframes]="tfChoices()" [segments]="meta()?.segments ?? null"
-                                (changed)="ruleChanged($event)"
-                                (debug)="openDebug($event)" (copyText)="copyText($event)"></app-rule-builder>
-            }
+        @if (protectedId()) {
+          <div class="panel" role="note" style="border-left:3px solid var(--primary)">
+            <b>The conditions of this strategy are not shown.</b>
+            <div class="muted mt-1">{{ protectedNote() || 'They belong to the platform. You can run it and see every result, but not read what it asks.' }}</div>
           </div>
-
-          <!-- Protected logic (V135): the filters belong to the platform, so they are not drawn.
-           The scan still runs, on the server, against the real filters. -->
-      @if (protectedId()) {
-        <div class="panel mb-3" role="note" style="border-left:3px solid var(--primary)">
-          <b>The filters of this scan are not shown.</b>
-          <div class="muted mt-1">{{ protectedNote() || 'They belong to the platform. You can run it and see every result, but not read what it asks.' }}</div>
+        }
+        <div [hidden]="!!protectedId()">
+          @if (!meta()) { <div class="muted">{{ loadMsg() }}</div> }
+          @else {
+            <app-rule-builder [value]="rule" [baseTf]="rule.timeframe" [showUniverse]="false" [simple]="true"
+                              [limits]="meta()?.limits" [timeframes]="tfChoices()" [segments]="meta()?.segments ?? null"
+                              (changed)="ruleChanged($event)"
+                              (debug)="openDebug($event)" (copyText)="copyText($event)"></app-rule-builder>
+          }
         </div>
-      }
+        @for (p of ruleProblems(); track p) { <div class="text-sm err mt-1">⚠ {{ p }}</div> }
+        @if (debugMode()) { <div class="plain mt-2" aria-live="polite">{{ plainText() || 'Add a condition to see it in plain English.' }}</div> }
 
-      <!-- d) Action row -->
-          <div class="bar mt-3">
-            <button type="button" class="ib primary hidden md:inline-block" (click)="run()" [disabled]="busy() || !meta()">{{ busy() ? 'Scanning…' : '▶ Run Scan' }}</button>
-            <button type="button" class="ib" (click)="undo()" [disabled]="!past.length" title="Undo (Ctrl+Z)" aria-label="Undo">↶ Undo</button>
-            <button type="button" class="ib" (click)="redo()" [disabled]="!future.length" title="Redo (Ctrl+Y)" aria-label="Redo">↷ Redo</button>
-            <button type="button" class="ib" (click)="showPlain.set(!showPlain())" [attr.aria-expanded]="showPlain()">{{ showPlain() ? 'Hide' : 'Show' }} plain English</button>
-            <button type="button" class="ib" (click)="panel.set(panel() === 'backtest' ? null : 'backtest')" [attr.aria-expanded]="panel() === 'backtest'">📅 Backtest Results</button>
-            <button type="button" class="ib" (click)="openAlert()" [attr.aria-expanded]="panel() === 'alert'">🔔 Create Alert</button>
-            <!-- The screener is now what Strategy Builder opens on, so the module's other
-                 screens - saved strategies, backtests, runs, compare, optimise - need a way in
-                 from here. Nothing was taken away; only the landing screen changed. -->
-            <a class="ib" routerLink="/strategy-builder/strategies" title="Saved strategies, backtests and runs">📈 Strategies &amp; backtests</a>
-            @if (meta()?.can_save) { <button type="button" class="ib" (click)="openSave()" [attr.aria-expanded]="panel() === 'save'">Save scan</button> }
-            <span class="more">
-              <button type="button" class="ib" (click)="moreOpen.set(!moreOpen())" aria-haspopup="menu" [attr.aria-expanded]="moreOpen()">More ▾</button>
-              @if (moreOpen()) {
-                <div class="menu" role="menu" (click)="moreOpen.set(false)">
-                  <button type="button" role="menuitem" (click)="copyText(scanText())">⧉ Copy scan (as text)</button>
-                  <button type="button" role="menuitem" (click)="openPaste()">⎘ Paste scan text</button>
-                  <button type="button" role="menuitem" (click)="duplicate()" [disabled]="!meta()?.can_save">⊕ Duplicate</button>
-                  <button type="button" role="menuitem" (click)="openShare()" [disabled]="!mineId() || !saved()?.can_share">⇪ Share</button>
-                  <button type="button" role="menuitem" (click)="exportScan()">⭳ Export</button>
-                  <button type="button" role="menuitem" (click)="remove()" [disabled]="!mineId()">✕ Delete</button>
+        @if (pasteOpen()) {
+          <div class="panel mt-2" role="region" aria-label="Paste text">
+            <label class="muted" for="paste-box">Paste the text of a strategy, as Copy as text writes it. It replaces the conditions above (Undo brings them back).</label>
+            <textarea id="paste-box" class="input mt-1" rows="4" style="width:100%;font-family:ui-monospace,monospace;font-size:12.5px" [(ngModel)]="pasteText" maxlength="20000"
+              placeholder="When Close [1D] > EMA(20) AND RSI(14) [1D] > 50"></textarea>
+            @if (pasteError()) { <div class="text-sm err mt-1" role="alert">⚠ {{ pasteError() }}</div> }
+            <div class="bar mt-2"><button type="button" class="ib primary" (click)="readPaste()">Read text</button><button type="button" class="ib" (click)="pasteOpen.set(false)">Close</button></div>
+          </div>
+        }
+        @if (dbg(); as d) {
+          <div class="panel mt-2" role="region" aria-label="Test on one stock">
+            <div class="bar" style="justify-content:space-between"><b class="text-sm">Test: {{ d.text }}</b><button type="button" class="ib sm" (click)="dbg.set(null)" aria-label="Close test">✕</button></div>
+            <div class="bar mt-2">
+              <label class="muted">Stock <input class="input" style="width:140px" [(ngModel)]="dbgSymbol" maxlength="30" aria-label="Stock to test on"></label>
+              <button type="button" class="ib primary" (click)="runDebug()" [disabled]="dbgBusy()">{{ dbgBusy() ? 'Judging…' : 'Test on this stock' }}</button>
+            </div>
+            @if (d.error) { <div class="text-sm err mt-2" role="alert">⚠ {{ d.error }}</div> }
+            @if (d.row; as r) {
+              <div class="text-sm mt-2"><span [class.met]="r.met" [class.notmet]="!r.met">{{ r.problem ? '⚠ Not judged: ' + r.problem : r.met ? '✓ True' : '✗ Not true' }}</span>
+                <span class="muted"> · candle {{ fmtCandle(r.candle) }} · close {{ r.close ?? '–' }}</span></div>
+              @for (c of r.clauses; track c.id) {
+                <div class="text-sm"><span [class.met]="c.met" [class.notmet]="!c.met">{{ c.met ? '✓' : '✗' }}</span> {{ c.text }}<span class="muted">{{ vals(c.values) }}</span></div>
+              }
+            }
+            <div class="muted mt-1">Judged by the server on stored candles, latest closed candle only. Prices read: {{ d.read || '–' }}.</div>
+          </div>
+        }
+        @if (panel() === 'settings') {
+          <div class="panel mt-2" role="region" aria-label="Strategy settings">
+            <b class="text-sm">Strategy settings</b>
+            <label class="lbl mt-2" for="sv-desc">Description (optional)</label>
+            <textarea id="sv-desc" class="input" rows="2" style="width:100%" [(ngModel)]="description" (ngModelChange)="markDirty()" maxlength="300" placeholder="What this strategy looks for, in your own words"></textarea>
+            @if (saved()?.can_share) {
+              <label class="lbl mt-2" for="sv-share">Who can see it</label>
+              <select id="sv-share" class="input" style="width:auto" [(ngModel)]="shareChoice" (ngModelChange)="markDirty()">
+                <option value="none">Only me (private)</option>
+                @if (isFacilitator()) { <option value="students">My students (read-only)</option> }
+                <option value="institute">My institute (read-only)</option>
+              </select>
+            }
+            <div class="muted mt-2">Saved with the strategy when you press Save and run. A saved strategy also works as Chart condition markers.</div>
+            <div class="bar mt-2"><button type="button" class="ib" (click)="panel.set(null)">Close</button></div>
+          </div>
+        }
+        @if (panel() === 'share') {
+          <div class="panel mt-2" role="region" aria-label="Sharing">
+            <label class="lbl" for="sh-share">Share "{{ name }}" with</label>
+            <select id="sh-share" class="input" style="width:auto" [(ngModel)]="shareChoice">
+              <option value="none">Nobody (private)</option>
+              @if (isFacilitator()) { <option value="students">My students</option> }
+              <option value="institute">My institute</option>
+            </select>
+            <div class="muted mt-1">People you share with can open, run and copy it, but not change it.</div>
+            <div class="bar mt-2"><button type="button" class="ib primary" (click)="share()" [disabled]="!mineId()">Save sharing</button><button type="button" class="ib" (click)="panel.set(null)">Close</button>
+              @if (!mineId()) { <span class="muted">Save the strategy first.</span> }</div>
+          </div>
+        }
+        @if (panel() === 'backtest') {
+          <div class="panel mt-2" role="region" aria-label="Backtest">
+            <b class="text-sm">Backtest by date</b>
+            <div class="muted">Which stocks met these conditions on each past closed candle. Nothing about prices afterwards: no profit, loss or win rate.</div>
+            <div class="bar mt-2">
+              <label class="muted">From <input type="date" class="input" [(ngModel)]="btFrom" [max]="btMax"></label>
+              <label class="muted">To <input type="date" class="input" [(ngModel)]="btTo" [max]="btMax"></label>
+              <button type="button" class="ib primary" (click)="backtest()" [disabled]="btBusy()">{{ btBusy() ? 'Checking each candle…' : 'Run backtest' }}</button>
+              <button type="button" class="ib" (click)="panel.set(null)">Close</button>
+            </div>
+            <div class="muted mt-1">Up to 60 days on intraday candles, three years on daily ones. Uses the stocks chosen above.</div>
+          </div>
+        }
+      </section>
+
+      <!-- 2) Alert -->
+      <section class="panel mb-3" aria-labelledby="h-alert">
+        <div class="sec-h">
+          <h2 id="h-alert">Alert</h2>
+          <label class="switch"><input type="checkbox" role="switch" [(ngModel)]="alert.active" (ngModelChange)="markDirty()" [attr.aria-checked]="alert.active" aria-label="Alert on or off" [disabled]="alertInfo() && !alertInfo().can_alert"> {{ alert.active ? 'On' : 'Off' }}</label>
+        </div>
+        @if (alertInfo() && !alertInfo().can_alert) {
+          <div class="text-sm">ⓘ Your role cannot create alerts. Ask your administrator.</div>
+        } @else {
+          <div class="grid2" [style.opacity]="alert.active ? 1 : .6">
+            <div><label class="lbl" for="al-name">Alert name</label>
+              <input id="al-name" class="input" style="width:100%" [(ngModel)]="alert.name" (ngModelChange)="markDirty()" maxlength="60" [placeholder]="name"></div>
+            <div><label class="lbl" for="al-notify">Notify when</label>
+              <select id="al-notify" class="input" style="width:100%" [(ngModel)]="alert.notify_when" (ngModelChange)="markDirty()">
+                <option value="NEW">A stock newly meets the conditions</option>
+                <option value="EVERY">Every candle a stock meets them</option>
+              </select></div>
+            <div><label class="lbl" for="al-when">Check</label>
+              <select id="al-when" class="input" style="width:100%" [(ngModel)]="alert.schedule" (ngModelChange)="markDirty()">
+                <option value="CANDLE">After each candle closes</option><option value="DAILY">Once a day at</option>
+              </select>
+              @if (alert.schedule === 'DAILY') { <input type="time" class="input mt-1" [(ngModel)]="alert.run_at" (ngModelChange)="markDirty()" aria-label="Time of day, IST"> <span class="muted">IST</span> }
+            </div>
+            <div><label class="lbl" for="al-until">Active until</label>
+              <input id="al-until" type="date" class="input" style="width:100%" [(ngModel)]="alert.active_until" (ngModelChange)="markDirty()" [min]="today">
+              <div class="muted">{{ alert.active_until ? 'Switches itself off after this day.' : 'Empty: runs until you switch it off.' }}</div></div>
+            <div><span class="lbl">Send to</span>
+              <label class="chk"><input type="checkbox" [(ngModel)]="alert.notify" (ngModelChange)="markDirty()"> In-app</label>
+              <label class="chk"><input type="checkbox" [(ngModel)]="alert.telegram" (ngModelChange)="markDirty()" [disabled]="alertInfo() && !alertInfo().telegram_access?.allowed"> Telegram
+                @if (alertInfo()?.channel) { <span class="muted">· {{ alertInfo().channel }}{{ alertInfo().demo ? ' (demo: goes to the Outbox)' : '' }}</span> }</label>
+              @if (alertInfo() && !alertInfo().telegram_access?.allowed) { <div class="muted">{{ alertInfo().telegram_access?.message }}</div> }
+              <label class="chk"><input type="checkbox" [(ngModel)]="alert.email" (ngModelChange)="markDirty()" [disabled]="alertInfo()?.email_ready === false"> Email</label>
+              @if (alertInfo()?.email_ready === false) { <div class="muted">Email is not set up on the platform yet.</div> }
+              <label class="chk" title="Not available yet"><input type="checkbox" disabled> Mobile push <span class="muted">· not available yet</span></label>
+            </div>
+            <div><span class="lbl">Hours</span>
+              <label class="chk"><input type="checkbox" [(ngModel)]="alert.market_hours_only" (ngModelChange)="markDirty()"> Market hours only (09:15–15:30 IST)</label>
+              @if (alert.market_hours_only && alert.schedule === 'CANDLE' && dailyOnly()) { <div class="muted err">Daily candles are judged after the close, so this alert would never run. Choose "Once a day at" a time between 09:15 and 15:30.</div> }
+            </div>
+          </div>
+          <div class="muted mt-2">Each message starts with: "This is not a buy or sell call. It is only for education purpose." Save and run {{ alert.active ? 'turns this alert on' : 'keeps it off' }}.</div>
+          @if (alertInfo()?.alert; as a) {
+            <div class="bar mt-2">
+              <span class="text-sm">{{ a.active ? '✓ On' : '○ Off' }} · {{ a.when }} · {{ a.timeframe_label }} candles</span>
+              <button type="button" class="ib sm" (click)="checkAlert()" [disabled]="alertBusy()">Check now</button>
+              <button type="button" class="ib sm" (click)="deleteAlert()" [disabled]="alertBusy()">Delete alert</button>
+              <button type="button" class="ib sm" (click)="showHistory.set(!showHistory())" [attr.aria-expanded]="showHistory()">History</button>
+            </div>
+            @if (a.last_run_at) { <div class="muted">Last check {{ a.last_run_at }} IST: {{ a.last_status }}</div> }
+            @if (showHistory()) {
+              @if (!alertHistory().length) { <div class="muted mt-1">Nothing reported yet.</div> }
+              @else {
+                <div class="wrap mt-1" style="max-height:240px"><table class="tbl">
+                  <thead><tr><th>Symbol</th><th>Candle</th><th>Sent (IST)</th><th>Where</th></tr></thead>
+                  <tbody>@for (h of alertHistory(); track h.symbol + h.candle) { <tr><td>{{ h.symbol }}</td><td>{{ dayOnly(h.candle) }}</td><td>{{ h.sent }}</td><td>{{ h.status || '–' }}</td></tr> }</tbody>
+                </table></div>
+              }
+            }
+          }
+          @if (alertInfo(); as ai) { <div class="muted mt-1">{{ ai.active_now }} of {{ ai.max_active }} active alerts used.</div> }
+        }
+        @if (alertMsg()) { <div class="text-sm mt-2" [class.err]="alertMsg()!.startsWith('⚠')" [class.ok]="alertMsg()!.startsWith('✓')" role="status">{{ alertMsg() }}</div> }
+      </section>
+
+      <!-- 3) Results -->
+      <section #results class="panel mb-3" aria-labelledby="h-res" aria-live="polite" style="scroll-margin-top:70px">
+        <div class="sec-h">
+          <h2 id="h-res">Results</h2>
+          <span class="bar">
+            @if (res()?.rows?.length) { <input class="input" style="width:140px" [(ngModel)]="search" (ngModelChange)="page.set(1)" placeholder="Search" aria-label="Search results"> }
+            <span class="more" data-menu="cols">
+              <button type="button" class="ib sm" (click)="toggleMenu('cols')" aria-haspopup="menu" [attr.aria-expanded]="menu() === 'cols'">Columns ▾</button>
+              @if (menu() === 'cols') {
+                <div class="menu" role="menu" aria-label="Columns">
+                  <div class="muted" style="padding:6px 10px">Symbol always shows.</div>
+                  @for (c of optCols; track c.key) {
+                    <label class="chk" style="padding:2px 10px"><input type="checkbox" [checked]="colShown(c.key)" (change)="toggleCol(c.key)"> {{ c.label }}</label>
+                  }
+                  <button type="button" (click)="resetCols()">Show all</button>
                 </div>
               }
             </span>
-          </div>
-          @if (showPlain()) { <div class="plain mt-2" aria-live="polite">{{ plainText() || 'Add a filter to see the scan in plain English.' }}</div> }
-          @for (p of ruleProblems(); track p) { <div class="text-sm err mt-1">⚠ {{ p }}</div> }
-          @if (msg()) { <div class="text-sm mt-2" [class.err]="msg()!.startsWith('⚠')" [class.ok]="msg()!.startsWith('✓')" role="status">{{ msg() }}</div> }
-
-          @if (panel() === 'save') {
-            <div class="panel mt-2" role="region" aria-label="Save scan">
-              <div class="grid2">
-                <div><label class="lbl" for="sv-name">Name</label><input id="sv-name" class="input" style="width:100%" [(ngModel)]="name" maxlength="60"></div>
-                @if (saved()?.can_share) {
-                  <div><label class="lbl" for="sv-share">Who can see it</label>
-                    <select id="sv-share" class="input" style="width:100%" [(ngModel)]="shareChoice">
-                      <option value="none">Only me (private)</option>
-                      @if (isFacilitator()) { <option value="students">My students (read-only)</option> }
-                      <option value="institute">My institute (read-only)</option>
-                    </select></div>
-                }
-              </div>
-              <label class="lbl mt-2" for="sv-desc">Description (optional)</label>
-              <textarea id="sv-desc" class="input" rows="2" style="width:100%" [(ngModel)]="description" maxlength="300" placeholder="What this scan looks for, in your own words"></textarea>
-              <div class="bar mt-2"><button type="button" class="ib primary" (click)="save()">{{ mineId() ? 'Save changes' : 'Save as new scan' }}</button><button type="button" class="ib" (click)="panel.set(null)">Close</button>
-                <span class="muted">A saved scan also works as Chart condition markers and in alerts.</span></div>
-            </div>
-          }
-          @if (panel() === 'share') {
-            <div class="panel mt-2" role="region" aria-label="Share scan">
-              <label class="lbl" for="sh-share">Share "{{ name }}" with</label>
-              <select id="sh-share" class="input" style="width:auto" [(ngModel)]="shareChoice">
-                <option value="none">Nobody (private)</option>
-                @if (isFacilitator()) { <option value="students">My students</option> }
-                <option value="institute">My institute</option>
-              </select>
-              <div class="muted mt-1">People you share with can open, run and clone it, but not change it. They can give it a heart.</div>
-              <div class="bar mt-2"><button type="button" class="ib primary" (click)="share()">Save sharing</button><button type="button" class="ib" (click)="panel.set(null)">Close</button></div>
-            </div>
-          }
-          @if (panel() === 'alert') {
-            <div class="panel mt-2" role="region" aria-label="Create alert">
-              <b class="text-sm">🔔 Alert for "{{ alertInfo()?.strategy_name || name }}"</b>
-              @if (!alertId()) {
-                <div class="text-sm mt-2">ⓘ Save the scan first. An alert runs a saved scan, so it keeps running when you change this screen.</div>
-              } @else { @if (alertInfo(); as ai) {
-                @if (!ai.can_alert) { <div class="text-sm mt-2">ⓘ Your role cannot create alerts. Ask your administrator.</div> }
-                @else {
-                  <div class="grid2 mt-2">
-                    <div><label class="lbl" for="al-uni">Stocks</label>
-                      <select id="al-uni" class="input" style="width:100%" [(ngModel)]="alert.universe">
-                        <option value="NIFTY50">Nifty 50</option><option value="NIFTY100">Nifty 100</option><option value="NIFTY200">Nifty 200</option>
-                        <option value="NIFTY500">Nifty 500</option><option value="FNO">F&amp;O stocks</option><option value="WATCHLIST">My chart watchlist</option>
-                        <option value="SINGLE">Stocks I type</option>
-                      </select>
-                      @if (alert.universe === 'SINGLE') { <input class="input mt-1" style="width:100%" [(ngModel)]="alert.symbolsText" maxlength="400" placeholder="TCS, INFY" aria-label="Alert stocks, separated by commas"> }
-                    </div>
-                    <div><label class="lbl" for="al-when">When it runs</label>
-                      <select id="al-when" class="input" style="width:100%" [(ngModel)]="alert.schedule">
-                        <option value="CANDLE">After each candle closes</option><option value="DAILY">Once a day at a time</option>
-                      </select>
-                      @if (alert.schedule === 'DAILY') { <input type="time" class="input mt-1" [(ngModel)]="alert.run_at" aria-label="Time of day, IST"> }
-                      @else { <label class="lbl mt-1">Delay after the close (seconds) <input type="number" class="input" style="width:90px" min="0" max="600" [(ngModel)]="alert.delay_seconds"></label> }
-                    </div>
-                    <div><span class="lbl">Where</span>
-                      <label class="text-sm" style="display:block"><input type="checkbox" [(ngModel)]="alert.notify"> 🔔 Bell <span class="muted">(email and SMS follow your notification settings)</span></label>
-                      <label class="text-sm" style="display:block"><input type="checkbox" [(ngModel)]="alert.telegram" [disabled]="!ai.telegram_access?.allowed"> ✈ Telegram <span class="muted">· {{ ai.channel }}{{ ai.demo ? ' · demo: goes to the Outbox' : '' }}</span></label>
-                      @if (ai.telegram_access?.expires_label) { <div class="muted">Telegram alerts until {{ ai.telegram_access.expires_label }}</div> }
-                      @if (!ai.telegram_access?.allowed) { <div class="muted">{{ ai.telegram_access?.message }}</div> }
-                    </div>
-                    <div><span class="lbl">Status</span>
-                      <label class="text-sm"><input type="checkbox" [(ngModel)]="alert.active"> {{ alert.active ? 'On' : 'Off' }}</label>
-                      <div class="muted">{{ ai.active_now }} of {{ ai.max_active }} active alerts used</div>
-                    </div>
-                  </div>
-                  <div class="muted mt-2">A stock is reported once, when it newly meets the scan on a closed candle. Each message starts with: "This is not a buy or sell call. It is only for education purpose."</div>
-                  <div class="bar mt-2">
-                    <button type="button" class="ib primary" (click)="saveAlert()" [disabled]="alertBusy()">{{ ai.alert ? 'Save alert' : 'Create alert' }}</button>
-                    @if (ai.alert) {
-                      <button type="button" class="ib" (click)="checkAlert()" [disabled]="alertBusy()">Check now</button>
-                      <button type="button" class="ib" (click)="deleteAlert()" [disabled]="alertBusy()">Delete alert</button>
-                    }
-                    <button type="button" class="ib" (click)="panel.set(null)">Close</button>
-                  </div>
-                  @if (ai.alert; as a) {
-                    <div class="text-sm mt-2">{{ a.active ? '✓ On' : '○ Off' }} · {{ a.when }} · {{ a.timeframe_label }} candles</div>
-                    @if (a.last_run_at) { <div class="muted">Last run {{ a.last_run_at }} IST: {{ a.last_status }}</div> }
-                    <div class="text-sm mt-2"><b>Trigger history</b></div>
-                    @if (!alertHistory().length) { <div class="muted">Nothing reported yet.</div> }
-                    @else {
-                      <div class="wrap mt-1" style="max-height:260px"><table class="tbl">
-                        <thead><tr><th>Symbol</th><th>Candle</th><th>Sent (IST)</th><th>Where</th></tr></thead>
-                        <tbody>@for (h of alertHistory(); track h.symbol + h.candle) { <tr><td>{{ h.symbol }}</td><td>{{ dayOnly(h.candle) }}</td><td>{{ h.sent }}</td><td>{{ h.status || '–' }}</td></tr> }</tbody>
-                      </table></div>
-                    }
-                  }
-                }
-              } @else { <div class="muted mt-2">Loading…</div> } }
-              @if (alertMsg()) { <div class="text-sm mt-2" [class.err]="alertMsg()!.startsWith('⚠')" [class.ok]="alertMsg()!.startsWith('✓')" role="status">{{ alertMsg() }}</div> }
-            </div>
-          }
-          @if (panel() === 'backtest') {
-            <div class="panel mt-2" role="region" aria-label="Backtest results">
-              <b class="text-sm">📅 Backtest by date</b>
-              <div class="muted">Which stocks met these filters on each past closed candle. Nothing about prices afterwards: no profit, loss or win rate.</div>
-              <div class="bar mt-2">
-                <label class="muted">From <input type="date" class="input" [(ngModel)]="btFrom" [max]="btMax"></label>
-                <label class="muted">To <input type="date" class="input" [(ngModel)]="btTo" [max]="btMax"></label>
-                <button type="button" class="ib primary" (click)="backtest()" [disabled]="btBusy()">{{ btBusy() ? 'Checking each candle…' : 'Run backtest' }}</button>
-              </div>
-              <div class="muted mt-1">Up to 60 days on intraday candles, three years on daily ones. Uses the stocks chosen above.</div>
-            </div>
-          }
-          @if (pasteOpen()) {
-            <div class="panel mt-2" role="region" aria-label="Paste scan text">
-              <label class="muted" for="paste-box">Paste the text of a scan, as Copy as text writes it. It replaces the filters above (Undo brings them back).</label>
-              <textarea id="paste-box" class="input mt-1" rows="4" style="width:100%;font-family:ui-monospace,monospace;font-size:12.5px" [(ngModel)]="pasteText" maxlength="20000"
-                placeholder="When Close [1D] > EMA(20) AND at least 2 of (RSI(14) [1D] > 50; Volume [1D] > Avg Volume(20))"></textarea>
-              @if (pasteError()) { <div class="text-sm err mt-1" role="alert">⚠ {{ pasteError() }}</div> }
-              <div class="bar mt-2"><button type="button" class="ib primary" (click)="readPaste()">Read text</button><button type="button" class="ib" (click)="pasteOpen.set(false)">Close</button></div>
-            </div>
-          }
-          @if (dbg(); as d) {
-            <div class="panel mt-2" role="region" aria-label="Debug">
-              <div class="bar" style="justify-content:space-between"><b class="text-sm">🐞 Debug: {{ d.text }}</b><button type="button" class="ib" (click)="dbg.set(null)" aria-label="Close debug">✕</button></div>
-              <div class="bar mt-2">
-                <label class="muted">Stock <input class="input" style="width:140px" [(ngModel)]="dbgSymbol" maxlength="30" aria-label="Stock to debug on"></label>
-                <button type="button" class="ib primary" (click)="runDebug()" [disabled]="dbgBusy()">{{ dbgBusy() ? 'Judging…' : 'Try on this stock' }}</button>
-              </div>
-              @if (d.error) { <div class="text-sm err mt-2" role="alert">⚠ {{ d.error }}</div> }
-              @if (d.row; as r) {
-                <div class="text-sm mt-2"><span [class.met]="r.met" [class.notmet]="!r.met">{{ r.problem ? '⚠ Not judged: ' + r.problem : r.met ? '✓ Condition met' : '✗ Condition not met' }}</span>
-                  <span class="muted"> · candle {{ fmtCandle(r.candle) }} · close {{ r.close ?? '–' }}</span></div>
-                @for (c of r.clauses; track c.id) {
-                  <div class="text-sm"><span [class.met]="c.met" [class.notmet]="!c.met">{{ c.met ? '✓' : '✗' }}</span> {{ c.text }}<span class="muted">{{ vals(c.values) }}</span></div>
-                }
-              }
-              <div class="muted mt-1">Judged by the server on stored candles, latest closed candle only. Prices read: {{ d.read || '–' }}.</div>
-            </div>
-          }
-
-          <!-- e) Note bar -->
-          <div class="note mt-3">
-            <span>Prices: <span class="tag">{{ res()?.source || meta()?.source || 'Stored candles' }}</span></span>
-            <span>Data as of: <b>{{ asOf() }}</b></span>
-            @if (lag()?.lag_days > 0) { <span>⏱ Delayed {{ lag().lag_days }} days: nothing after {{ lag().cut_off }} is used</span> }
-            @else { <span>✓ No delay applied to this login</span> }
-          </div>
-        </div>
-
-        <!-- f) Results -->
-        <div class="right mt-3" style="min-width:0" aria-live="polite">
-          @if (btErr()) { <div class="panel mb-3 text-sm err" role="alert">⚠ {{ btErr() }}</div> }
-          @if (bt(); as b) {
-            <div class="panel mb-3" role="region" aria-label="Backtest results list">
-              <div class="bar" style="justify-content:space-between">
-                <h2 class="text-base font-bold" style="margin:0">Backtest results</h2>
-                <div class="bar"><button type="button" class="ib" (click)="btCsv()" [disabled]="!b.dates?.length">CSV</button><button type="button" class="ib" (click)="bt.set(null)" aria-label="Close backtest results">✕</button></div>
-              </div>
-              @if (b.status === 'NO_DATA') { <div class="mt-2 text-sm">ⓘ {{ b.message }}</div> }
-              @else {
-                <div class="muted mt-1">{{ b.matches }} times across {{ b.matched_stocks }} of {{ b.checked }} stocks, {{ b.from }} to {{ b.clipped_to || b.to }} · {{ tfName(b.read_timeframe) }} candles
-                  @if (b.clipped_to) { · prices for this login end on {{ b.clipped_to }} }
-                  @if (b.candles_listed_per_stock_capped) { · some stocks met it on more candles than listed (400 each at most) }</div>
-                <div class="muted">{{ b.note }}</div>
-                <div class="bar mt-2" role="tablist">
-                  <button type="button" class="ib" [class.primary]="btView === 'dates'" (click)="btView = 'dates'" role="tab" [attr.aria-selected]="btView === 'dates'">By date</button>
-                  <button type="button" class="ib" [class.primary]="btView === 'stocks'" (click)="btView = 'stocks'" role="tab" [attr.aria-selected]="btView === 'stocks'">By stock</button>
+            <span class="more" data-menu="export">
+              <button type="button" class="ib sm" (click)="toggleMenu('export')" aria-haspopup="menu" [attr.aria-expanded]="menu() === 'export'" [disabled]="!view().length">Export ▾</button>
+              @if (menu() === 'export') {
+                <div class="menu" role="menu" (click)="menu.set(null)">
+                  <button type="button" role="menuitem" (click)="csv()">CSV file</button>
+                  <button type="button" role="menuitem" (click)="excel()" [disabled]="xlBusy()">Excel file</button>
+                  <button type="button" role="menuitem" (click)="copyTable()">Copy table</button>
                 </div>
-                @if (btView === 'dates') {
-                  @if (!b.dates.length) { <div class="mt-2 text-sm">No stock met the filters on any candle in this range.</div> }
-                  @else {
-                    <div class="wrap mt-2" style="max-height:420px"><table class="tbl">
-                      <thead><tr><th class="s1" style="min-width:120px">Candle</th><th class="n">Stocks</th><th>Condition met on</th></tr></thead>
-                      <tbody>@for (d of b.dates; track d.when) {
-                        <tr><td class="s1" style="min-width:120px">{{ d.when }}</td><td class="n">{{ d.count }}</td>
-                          <td style="white-space:normal;min-width:260px">@for (x of d.stocks; track x.symbol) { <span class="chipx">✓ {{ x.symbol }}</span> }</td></tr>
-                      }</tbody>
-                    </table></div>
-                  }
-                } @else {
-                  <div class="wrap mt-2" style="max-height:420px"><table class="tbl">
-                    <thead><tr><th class="s1" style="min-width:110px">Symbol</th><th>Stock Name</th><th class="n">Times met</th><th class="n">Candles checked</th><th>Last met</th></tr></thead>
-                    <tbody>@for (x of b.stocks; track x.symbol) {
-                      <tr><td class="s1" style="min-width:110px">{{ x.symbol }}</td><td>{{ x.name }}</td><td class="n">{{ x.times }}{{ x.more ? '+' : '' }}</td><td class="n">{{ x.candles }}</td>
-                        <td>{{ x.problem ? '⚠ ' + x.problem : (x.when.length ? x.when[x.when.length - 1] : '–') }}</td></tr>
-                    }</tbody>
-                  </table></div>
-                }
               }
-            </div>
-          }
-          <div class="panel">
-            <div class="bar" style="justify-content:space-between">
-              <h2 class="text-base font-bold" style="margin:0">Stocks</h2>
-              <div class="bar">
-                <button type="button" class="ib" (click)="colsOpen.set(!colsOpen())" [attr.aria-expanded]="colsOpen()">Customize columns</button>
-                <button type="button" class="ib" (click)="copyTable()" [disabled]="!view().length">Copy</button>
-                <button type="button" class="ib" (click)="csv()" [disabled]="!view().length">CSV</button>
-                <button type="button" class="ib" (click)="excel()" [disabled]="!view().length || xlBusy()">{{ xlBusy() ? 'Excel…' : 'Excel' }}</button>
-                <input class="input" style="width:150px" [(ngModel)]="search" (ngModelChange)="page.set(1)" placeholder="Search stocks" aria-label="Search stocks">
-                <select class="input" style="width:auto" [ngModel]="perPage()" (ngModelChange)="perPage.set(+$event); page.set(1)" aria-label="Stocks per page">
-                  <option [value]="10">10 per page</option><option [value]="20">20 per page</option><option [value]="50">50 per page</option>
-                </select>
-                <label class="muted"><input type="checkbox" [(ngModel)]="showAll" (ngModelChange)="page.set(1)"> Show stocks not met too</label>
-              </div>
-            </div>
+            </span>
+          </span>
+        </div>
 
-            @if (colsOpen()) {
-              <div class="editor mt-2" role="region" aria-label="Customize columns">
-                <div class="muted text-sm">Sr. and Symbol always show and stay on the left while the table scrolls.</div>
-                @for (k of cols(); track k; let i = $index) {
-                  <div class="bar mt-1">
-                    <label class="muted" style="min-width:150px">
-                      <input type="checkbox" [checked]="true" [disabled]="!canHide(k)" (change)="toggleCol(k)"
-                             [attr.aria-label]="'Hide the ' + colLabel(k) + ' column'"> {{ colLabel(k) }}
-                    </label>
-                    <button type="button" class="ic" title="Move left" [attr.aria-label]="'Move ' + colLabel(k) + ' left'" (click)="moveCol(k, -1)" [disabled]="i === 0">↑</button>
-                    <button type="button" class="ic" title="Move right" [attr.aria-label]="'Move ' + colLabel(k) + ' right'" (click)="moveCol(k, 1)" [disabled]="i === cols().length - 1">↓</button>
-                  </div>
+        @if (busy()) {
+          <div class="wrap"><table class="tbl"><tbody>
+            @for (k of [1,2,3,4,5]; track k) { <tr>@for (c of [1,2,3,4,5,6,7]; track c) { <td><div class="skel" style="width:64px"></div></td> }</tr> }
+          </tbody></table></div>
+          <div class="muted mt-1">Judging the latest closed candle of each stock…</div>
+        } @else if (res()?.status === 'NO_DATA') {
+          <div class="empty" role="status"><b>Could not run</b>{{ res().message }}</div>
+        } @else if (error()) {
+          <div class="empty err" role="alert"><b>Could not run</b>{{ error() }}</div>
+        } @else if (!res()) {
+          <div class="empty"><b>No results yet</b>Press Save and run. The stocks that meet every condition on their latest closed candle are listed here.</div>
+        } @else if (!res().met && !debugMode()) {
+          <div class="empty" role="status"><b>No stocks match</b>None of the {{ res().checked }} stocks checked meets these conditions on its latest closed candle{{ res().data_as_of ? ' (' + fmtCandle(res().data_as_of) + ')' : '' }}. Try loosening a condition, or turn on Debug mode under More to see why each stock missed.</div>
+        } @else {
+          <div class="muted mb-2">{{ res().met }} of {{ res().checked }} stocks meet the conditions
+            @if (res().not_enough_data) { · {{ res().not_enough_data }} had too few candles to judge }
+            @if (res().cut_to) { · only the first {{ res().cut_to }} stocks were checked (the most for your role) }</div>
+          <div class="wrap" #wrap>
+            <table class="tbl">
+              <thead><tr>
+                <th class="s1"><button type="button" (click)="sortBy('symbol')" [attr.aria-sort]="ariaSort('symbol')">Symbol{{ arrow('symbol') }}</button></th>
+                @for (k of cols(); track k) {
+                  <th [class.n]="k === 'close' || k === 'change_pct'"><button type="button" (click)="sortBy(k)" [attr.aria-sort]="ariaSort(k)" [title]="colTitle(k)">{{ colLabel(k) }}{{ arrow(k) }}</button></th>
                 }
-                @for (c of optCols; track c.key) {
-                  @if (!colShown(c.key)) {
-                    <div class="bar mt-1">
-                      <label class="muted" style="min-width:150px">
-                        <input type="checkbox" [checked]="false" (change)="toggleCol(c.key)"
-                               [attr.aria-label]="'Show the ' + c.label + ' column'"> {{ c.label }}
-                      </label>
-                      <span class="muted text-sm">hidden</span>
-                    </div>
-                  }
-                }
-                <div class="add"><button type="button" (click)="resetCols()">Show all again</button><button type="button" (click)="colsOpen.set(false)">Done</button></div>
-              </div>
-            }
-
-            @if (busy()) {
-              <div class="wrap mt-2"><table class="tbl"><tbody>
-                @for (k of [1,2,3,4,5,6]; track k) { <tr>@for (c of [1,2,3,4,5,6]; track c) { <td><div class="skel" style="width:70px"></div></td> }</tr> }
-              </tbody></table></div>
-              <div class="muted mt-1">Judging the latest closed candle of each stock…</div>
-            } @else if (res()?.status === 'NO_DATA') {
-              <div class="mt-3 text-sm" role="status">ⓘ {{ res().message }}</div>
-            } @else if (error()) {
-              <div class="mt-3 text-sm err" role="alert">⚠ {{ error() }}</div>
-            } @else if (!res()) {
-              <div class="mt-3 muted">Build your scan, then press Run Scan. The stocks that meet it on their latest closed candle are listed here.</div>
-            } @else {
-              <div class="muted mt-2">{{ res().met }} of {{ res().checked }} stocks meet the scan
-                @if (res().not_enough_data) { · {{ res().not_enough_data }} had too few candles to judge every filter }
-                @if (res().cut_to) { · only the first {{ res().cut_to }} stocks of the list were scanned (the most for your role) }</div>
-              <div class="wrap mt-2" #wrap>
-                <table class="tbl">
-                  <thead><tr>
-                    <th class="s1"><button type="button" (click)="sortBy('sr')" [attr.aria-sort]="ariaSort('sr')">Sr.{{ arrow('sr') }}</button></th>
-                    <th class="s2"><button type="button" (click)="sortBy('symbol')" [attr.aria-sort]="ariaSort('symbol')">Symbol{{ arrow('symbol') }}</button></th>
+                @if (debugMode()) { <th>Result</th><th>Why</th> }
+              </tr></thead>
+              <tbody>
+                @for (row of pageRows(); track row.symbol) {
+                  <tr>
+                    <td class="s1"><a class="sym" [routerLink]="['/chart']" [queryParams]="{ symbol: row.symbol, tf: chartTf(), scan: 1 }" (click)="toChart()" [title]="row.name || row.symbol" [attr.aria-label]="'Open the chart of ' + row.symbol + ' with these conditions marked'">{{ row.symbol }}</a></td>
                     @for (k of cols(); track k) {
-                      <th [class.n]="k !== 'name'"><button type="button" (click)="sortBy(k)" [attr.aria-sort]="ariaSort(k)">{{ colLabel(k) }}{{ arrow(k) }}</button></th>
-                    }
-                    @if (showAll) { <th>Result</th> }
-                    <th>Why</th>
-                  </tr></thead>
-                  <tbody>
-                    @for (row of pageRows(); track row.symbol) {
-                      <tr>
-                        <td class="s1 n">{{ row.sr }}</td>
-                        <td class="s2"><a class="sym" [routerLink]="['/chart']" [queryParams]="{ symbol: row.symbol, tf: chartTf(), scan: 1 }" (click)="toChart()" [attr.aria-label]="'Open the chart of ' + row.symbol + ' with this scan marked'">{{ row.symbol }}</a></td>
-                        @for (k of cols(); track k) {
-                          @switch (k) {
-                            @case ('name') { <td>{{ row.name }}</td> }
-                            @case ('close') { <td class="n">{{ row.close == null ? '–' : (row.close | number: '1.2-2') }}</td> }
-                            @case ('change_pct') { <td class="n" [class.up]="row.change_pct > 0" [class.down]="row.change_pct < 0">{{ fmtChange(row.change_pct) }}</td> }
-                            @case ('volume') { <td class="n">{{ row.volume == null ? '–' : (row.volume | number) }}</td> }
-                          }
-                        }
-                        @if (showAll) { <td [class.met]="row.met" [class.notmet]="!row.met">{{ row.problem ? '⚠ Not judged' : row.met ? '✓ Condition met' : '○ Condition not met' }}</td> }
-                        <td><button type="button" class="ib" style="min-height:30px;padding:2px 8px" (click)="toggleWhy(row.symbol)" [attr.aria-expanded]="open.has(row.symbol)">{{ open.has(row.symbol) ? '▾' : '▸' }} {{ row.met ? 'Why it matched' : 'Details' }}</button></td>
-                      </tr>
-                      @if (open.has(row.symbol)) {
-                        <tr class="why"><td [attr.colspan]="span()"><div class="whybox" [style.width.px]="whyW">
-                          <div class="muted">Candle: {{ fmtCandle(row.candle) }}@if (row.problem) { · ⚠ {{ row.problem }} }</div>
-                          @for (c of row.clauses; track c.id) {
-                            <div class="text-sm"><span [class.met]="c.met" [class.notmet]="!c.met">{{ c.met ? '✓ Condition met' : '✗ Condition not met' }}</span> — {{ c.text }}<span class="muted">{{ vals(c.values) }}</span></div>
-                          }
-                        </div></td></tr>
+                      @switch (k) {
+                        @case ('sector') { <td>{{ row.sector || '–' }}</td> }
+                        @case ('close') { <td class="n">{{ row.close == null ? '–' : (row.close | number: '1.2-2') }}</td> }
+                        @case ('change_pct') { <td class="n" [class.up]="row.change_pct > 0" [class.down]="row.change_pct < 0">{{ fmtChange(row.change_pct) }}</td> }
+                        @case ('market_cap') { <td>@if (row.market_cap) { <span class="cap">{{ row.market_cap }}</span> } @else { <span class="muted" [title]="res().amfi?.loaded ? 'Not in the AMFI list in force' : 'The AMFI list has not been uploaded yet'">{{ res().amfi?.loaded ? '–' : 'Not loaded' }}</span> }</td> }
+                        @case ('qualify_date') { <td [title]="row.qualify_limited ? 'The run reaches the oldest stored candle, so it may have started earlier' : ''">{{ row.qualify_date ? (row.qualify_limited ? 'on or before ' : '') + fmtDay(row.qualify_date) : '–' }}</td> }
+                        @case ('run_date') { <td>{{ fmtDay(row.run_date || res().run_date) }}</td> }
                       }
-                    } @empty {
-                      <tr><td [attr.colspan]="span()" class="muted" style="white-space:normal">{{ res().rows?.length ? (search ? 'No stock matches the search.' : 'No stock meets this scan on its latest closed candle.') : 'No stock could be judged.' }}</td></tr>
                     }
-                  </tbody>
-                </table>
-              </div>
-              <div class="pager">
-                <span class="muted">{{ view().length }} stocks</span>
-                <span class="bar">
-                  <label class="muted">Page # <input class="input" type="number" min="1" [max]="pages()" style="width:64px" [ngModel]="page()" (ngModelChange)="goPage(+$event)"></label>
-                  <button type="button" class="pg" (click)="goPage(page() - 1)" [disabled]="page() <= 1" aria-label="Previous page">‹</button>
-                  @for (p of pageNumbers(); track p) { <button type="button" class="pg" [class.on]="p === page()" (click)="goPage(p)" [attr.aria-current]="p === page() ? 'page' : null">{{ p }}</button> }
-                  <button type="button" class="pg" (click)="goPage(page() + 1)" [disabled]="page() >= pages()" aria-label="Next page">›</button>
-                </span>
-              </div>
-              @if (res().missing?.length) { <div class="muted mt-1">No stored prices for {{ res().missing.length }} stock{{ res().missing.length === 1 ? '' : 's' }}.</div> }
+                    @if (debugMode()) {
+                      <td [class.met]="row.met" [class.notmet]="!row.met">{{ row.problem ? '⚠ Not judged' : row.met ? '✓ Met' : '○ Not met' }}</td>
+                      <td><button type="button" class="ib sm" (click)="toggleWhy(row.symbol)" [attr.aria-expanded]="open.has(row.symbol)">{{ open.has(row.symbol) ? '▾' : '▸' }} Why</button></td>
+                    }
+                  </tr>
+                  @if (debugMode() && open.has(row.symbol)) {
+                    <tr class="why"><td [attr.colspan]="span()"><div class="whybox" [style.width.px]="whyW">
+                      <div class="muted">Candle: {{ fmtCandle(row.candle) }}@if (row.problem) { · ⚠ {{ row.problem }} }</div>
+                      @for (c of row.clauses; track c.id) {
+                        <div class="text-sm"><span [class.met]="c.met" [class.notmet]="!c.met">{{ c.met ? '✓' : '✗' }}</span> {{ c.text }}<span class="muted">{{ vals(c.values) }}</span></div>
+                      }
+                    </div></td></tr>
+                  }
+                } @empty {
+                  <tr><td [attr.colspan]="span()" class="muted" style="white-space:normal">{{ search ? 'No stock matches the search.' : 'No stock could be judged.' }}</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <div class="pager">
+            <span class="bar">
+              <span class="muted">{{ view().length }} stocks</span>
+              <select class="input" style="width:auto" [ngModel]="perPage()" (ngModelChange)="perPage.set(+$event); page.set(1)" aria-label="Stocks per page">
+                <option [value]="20">20 per page</option><option [value]="50">50 per page</option><option [value]="100">100 per page</option>
+              </select>
+            </span>
+            @if (pages() > 1) {
+              <span class="bar">
+                <button type="button" class="pg" (click)="goPage(page() - 1)" [disabled]="page() <= 1" aria-label="Previous page">‹</button>
+                @for (p of pageNumbers(); track p) { <button type="button" class="pg" [class.on]="p === page()" (click)="goPage(p)" [attr.aria-current]="p === page() ? 'page' : null">{{ p }}</button> }
+                <button type="button" class="pg" (click)="goPage(page() + 1)" [disabled]="page() >= pages()" aria-label="Next page">›</button>
+              </span>
             }
           </div>
-        </div>
-      </div>
+          @if (res().missing?.length) { <div class="muted mt-1">No stored prices for {{ res().missing.length }} stock{{ res().missing.length === 1 ? '' : 's' }}.</div> }
+        }
+        @if (res() && res().status !== 'NO_DATA') {
+          <div class="note mt-2">
+            <span>Prices: <span class="tag">{{ res()?.source || meta()?.source || 'Stored candles' }}</span> as of <b>{{ asOf() }}</b></span>
+            @if (lag()?.lag_days > 0) { <span>Delayed {{ lag().lag_days }} days: nothing after {{ lag().cut_off }} is used</span> }
+            <span>Market cap: {{ res().amfi?.loaded ? 'AMFI list as on ' + fmtDay(res().amfi.as_on) : 'AMFI list not loaded yet' }}</span>
+            <span>Sector: NSE industry, where the stock is in a loaded NSE index</span>
+            <span>Qualify Date: first day of the current unbroken run of days the stock met every condition</span>
+          </div>
+        }
+      </section>
 
-      <div class="muted mt-3">For education only. Not a buy or sell call. A scan lists where your own filters are met; it does not recommend anything.</div>
+      <!-- Backtest results, when one was run -->
+      @if (btErr()) { <div class="panel mb-3 text-sm err" role="alert">⚠ {{ btErr() }}</div> }
+      @if (bt(); as b) {
+        <section class="panel mb-3" role="region" aria-label="Backtest results">
+          <div class="sec-h">
+            <h2>Backtest results</h2>
+            <span class="bar"><button type="button" class="ib sm" (click)="btCsv()" [disabled]="!b.dates?.length">CSV</button><button type="button" class="ib sm" (click)="bt.set(null)" aria-label="Close backtest results">✕</button></span>
+          </div>
+          @if (b.status === 'NO_DATA') { <div class="text-sm">ⓘ {{ b.message }}</div> }
+          @else {
+            <div class="muted">{{ b.matches }} times across {{ b.matched_stocks }} of {{ b.checked }} stocks, {{ b.from }} to {{ b.clipped_to || b.to }} · {{ tfName(b.read_timeframe) }} candles
+              @if (b.clipped_to) { · prices for this login end on {{ b.clipped_to }} }
+              @if (b.candles_listed_per_stock_capped) { · some stocks met it on more candles than listed (400 each at most) }</div>
+            <div class="muted">{{ b.note }}</div>
+            <div class="bar mt-2" role="tablist">
+              <button type="button" class="ib sm" [class.primary]="btView === 'dates'" (click)="btView = 'dates'" role="tab" [attr.aria-selected]="btView === 'dates'">By date</button>
+              <button type="button" class="ib sm" [class.primary]="btView === 'stocks'" (click)="btView = 'stocks'" role="tab" [attr.aria-selected]="btView === 'stocks'">By stock</button>
+            </div>
+            @if (btView === 'dates') {
+              @if (!b.dates.length) { <div class="mt-2 text-sm">No stock met the conditions on any candle in this range.</div> }
+              @else {
+                <div class="wrap mt-2" style="max-height:420px"><table class="tbl">
+                  <thead><tr><th class="s1" style="min-width:120px">Candle</th><th class="n">Stocks</th><th>Met on</th></tr></thead>
+                  <tbody>@for (d of b.dates; track d.when) {
+                    <tr><td class="s1" style="min-width:120px">{{ d.when }}</td><td class="n">{{ d.count }}</td>
+                      <td style="white-space:normal;min-width:260px">@for (x of d.stocks; track x.symbol) { <span class="chipx">{{ x.symbol }}</span> }</td></tr>
+                  }</tbody>
+                </table></div>
+              }
+            } @else {
+              <div class="wrap mt-2" style="max-height:420px"><table class="tbl">
+                <thead><tr><th class="s1" style="min-width:110px">Symbol</th><th>Stock Name</th><th class="n">Times met</th><th class="n">Candles checked</th><th>Last met</th></tr></thead>
+                <tbody>@for (x of b.stocks; track x.symbol) {
+                  <tr><td class="s1" style="min-width:110px">{{ x.symbol }}</td><td>{{ x.name }}</td><td class="n">{{ x.times }}{{ x.more ? '+' : '' }}</td><td class="n">{{ x.candles }}</td>
+                    <td>{{ x.problem ? '⚠ ' + x.problem : (x.when.length ? x.when[x.when.length - 1] : '–') }}</td></tr>
+                }</tbody>
+              </table></div>
+            }
+          }
+        </section>
+      }
 
-      <!-- Phone: Run Scan always at hand -->
-      <div class="runbar"><button type="button" class="ib primary" style="width:100%;min-height:46px;font-size:15px" (click)="run()" [disabled]="busy() || !meta()">{{ busy() ? 'Scanning…' : '▶ Run Scan' }}</button></div>
+      <div class="muted mt-3">For education only. Not a buy or sell call. The results list where your own conditions are met; they do not recommend anything.</div>
     </div>
   `,
 })
@@ -545,8 +535,12 @@ export class RuleScannerComponent implements OnInit {
   error = signal<string | null>(null);
   msg = signal<string | null>(null);
   busy = signal(false);
-  showHelp = signal(false);
-  showPlain = signal(true);
+  /** Debug mode (More): the plain-English text, stocks not met, and why each row matched or missed. */
+  debugMode = signal(false);
+  showHistory = signal(false);
+  saving = signal(false);
+  /** Something changed since the strategy was last saved or opened. */
+  dirty = signal(false);
   pasteOpen = signal(false);
   pasteError = signal<string | null>(null);
   pasteText = '';
@@ -567,15 +561,16 @@ export class RuleScannerComponent implements OnInit {
   quickHelpOn = signal(false);
   quickHelpText = '';
   private starterSnap = '';
-  panel = signal<'save' | 'share' | 'alert' | 'backtest' | null>(null);
-  moreOpen = signal(false);
+  panel = signal<'settings' | 'share' | 'backtest' | null>(null);
+  /** The one open drop-down: More, Columns or Export. */
+  menu = signal<'more' | 'cols' | 'export' | null>(null);
   description = '';
   shareChoice = 'none';
   alertInfo = signal<any>(null);
   alertHistory = signal<any[]>([]);
   alertMsg = signal<string | null>(null);
   alertBusy = signal(false);
-  alert: any = { universe: 'NIFTY50', symbolsText: '', schedule: 'CANDLE', run_at: '16:00', delay_seconds: 20, notify: true, telegram: false, active: true };
+  alert: any = this.defaultAlert();
   today = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
   btFrom = new Date(Date.now() + 5.5 * 3600e3 - 30 * 86400e3).toISOString().slice(0, 10);
   btTo = this.today;
@@ -592,7 +587,6 @@ export class RuleScannerComponent implements OnInit {
   universe = 'NIFTY50';
   symbolsText = '';
   search = '';
-  showAll = false;
   sortKey: SortKey = 'sr';
   sortDir: 1 | -1 = 1;
   open = new Set<string>();
@@ -603,11 +597,67 @@ export class RuleScannerComponent implements OnInit {
   private moduleReady = false;
 
   @HostListener('document:keydown.escape')
-  escMenu(): void { this.moreOpen.set(false); }
+  escMenu(): void { this.menu.set(null); }
 
   @HostListener('document:click', ['$event'])
   closeMenu(e: MouseEvent): void {
-    if (this.moreOpen() && !(e.target as HTMLElement)?.closest?.('.more')) this.moreOpen.set(false);
+    const open = this.menu();
+    if (open && !(e.target as HTMLElement)?.closest?.(`[data-menu="${open}"]`)) this.menu.set(null);
+  }
+
+  toggleMenu(k: 'more' | 'cols' | 'export'): void { this.menu.set(this.menu() === k ? null : k); }
+
+  @ViewChild('nameBox') nameBox?: ElementRef<HTMLInputElement>;
+  @ViewChild('results') resultsBox?: ElementRef<HTMLElement>;
+
+  markDirty(): void { this.dirty.set(true); }
+
+  openPanel(p: 'settings' | 'share' | 'backtest'): void { this.panel.set(this.panel() === p ? null : p); }
+
+  rename(): void {
+    setTimeout(() => { const el = this.nameBox?.nativeElement; el?.focus(); el?.select(); }, 0);
+  }
+
+  /** Test on one stock: the whole set of conditions, judged by the server on one stock. */
+  testWhole(): void {
+    if (this.protectedId()) { this.msg.set('⚠ The conditions of this strategy are not shown, so they cannot be tested one stock at a time.'); return; }
+    this.openDebug(this.rule.condition);
+  }
+
+  exportResults(): void { this.csv(); }
+
+  /** The markets offered in the setup line; both, when the server sent no list. */
+  segmentChoices(): Array<{ code: string; label: string; usable?: boolean }> {
+    const s = this.meta()?.segments;
+    return Array.isArray(s) && s.length ? s.map((x: any) => ({ code: x.code, label: x.label || x.code, usable: x.usable }))
+      : [{ code: 'CASH', label: 'Cash' }, { code: 'FUTURES', label: 'Futures' }];
+  }
+
+  setSegment(code: string): void {
+    if (code === this.rule.segment) return;
+    this.rule = { ...this.rule, segment: code };
+    this.changed();
+  }
+
+  /** "all", "any" or "at least N": how the top group joins its conditions, read from the rule itself. */
+  topWord(): string {
+    const g = this.rule?.condition;
+    if (!g) return 'all';
+    const live = (g.items || []).filter((x: any) => x.enabled !== false);
+    if (g.op === 'OR' && Number.isInteger(g.atLeast) && g.atLeast > 1) return 'at least ' + g.atLeast;
+    if (live.length > 1 && g.items.every((_: any, i: number) => i === 0 || (g.joins?.[i] ?? g.op) === 'OR') && g.op === 'OR') return 'any';
+    return 'all';
+  }
+
+  /** The conditions read only daily (or longer) candles. */
+  dailyOnly(): boolean {
+    const t = this.ctx.tfs.find(x => x.code === this.baseTf());
+    return (t?.length_minutes ?? 1440) >= 1440;
+  }
+
+  private defaultAlert(): any {
+    return { name: '', notify_when: 'NEW', schedule: 'CANDLE', run_at: '16:00', delay_seconds: 20, active_until: '',
+      notify: true, telegram: false, email: false, market_hours_only: false, active: false };
   }
 
   ngOnInit(): void {
@@ -689,6 +739,7 @@ export class RuleScannerComponent implements OnInit {
     this.future = [];
     if (JSON.parse(this.lastSnap).segment !== this.rule.segment) this.setTfs(this.meta());
     this.lastSnap = s;
+    this.dirty.set(true);
     this.recheck();
   }
 
@@ -794,7 +845,7 @@ export class RuleScannerComponent implements OnInit {
     this.changed();
     const n = r.clauses.length;
     this.msg.set(`✓ Added ${n} filter${n === 1 ? '' : 's'}${fresh ? ' (in place of the example filter)' : ''}${r.problems.length ? '; some words were not understood, see above' : ''}.`);
-    if (go && !r.problems.length) this.run();
+    if (go && !r.problems.length) void this.runScan();
   }
 
   // ------------------------------------------------------------------ debug one filter or group
@@ -851,8 +902,8 @@ export class RuleScannerComponent implements OnInit {
     } else { this.name = 'Untitled scan'; this.description = ''; this.shareChoice = 'none'; this.owner = this.auth.currentUser()?.name || 'me'; }
     if (!v.startsWith('s:')) { this.protectedId.set(null); this.protectedNote.set(null); }
     this.alertInfo.set(null); this.alertHistory.set([]); this.alertMsg.set(null); this.bt.set(null); this.btErr.set(null);
-    if (this.panel() === 'save' || this.panel() === 'share') this.panel.set(null);
-    if (this.panel() === 'alert') this.loadAlert();
+    this.alert = this.defaultAlert();
+    if (this.panel() === 'share') this.panel.set(null);
     const next = def ? JSON.parse(JSON.stringify(def)) : this.starterRule();
     next.condition ??= newGroupNode(); next.baseFilter ??= newGroupNode();
     if (next.universe && next.universe !== 'ALL') this.universe = next.universe;
@@ -865,11 +916,8 @@ export class RuleScannerComponent implements OnInit {
     this.lastSnap = this.snap();
     this.res.set(null);
     this.recheck();
-  }
-
-  openExamples(): void {
-    this.msg.set('Pick a ready-made scan from the list under "Open a scan".');
-    document.getElementById('scan-pick')?.focus();
+    this.dirty.set(false);
+    this.loadAlert();
   }
 
   checkName(): boolean {
@@ -877,27 +925,93 @@ export class RuleScannerComponent implements OnInit {
     return true;
   }
 
-  save(): void {
-    const name = this.name.trim();
-    if (!name || name === 'Untitled scan') { this.msg.set('⚠ Give the scan a name first.'); return; }
-    if (!this.checkName()) return;
+  /**
+   * Saves the strategy: an update when it is mine, otherwise a new one in My strategies (a library or
+   * shared strategy is saved as my own copy). An unnamed strategy is named after the moment it is saved,
+   * so the one main button never stops at a name; Rename changes it. Resolves false with the reason shown.
+   */
+  private async saveStrategy(): Promise<boolean> {
+    let name = this.name.trim();
+    if (!name || name === 'Untitled scan') {
+      name = 'Strategy ' + new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
+      this.name = name;
+    }
+    if (!this.checkName()) return false;
     this.recheck();
+    if (!this.rule.condition.items.length) { this.msg.set('⚠ Add at least one condition.'); return false; }
+    if (this.ruleProblems().length) { this.msg.set('⚠ ' + this.ruleProblems()[0]); return false; }
     const def = { ...this.rule, universe: this.universe === 'SINGLE' ? 'SINGLE' : this.universe };
     const description = this.description.trim();
-    if (FORBIDDEN.test(description)) { this.msg.set('⚠ ' + WORD_MESSAGE); return; }
+    if (FORBIDDEN.test(description)) { this.msg.set('⚠ ' + WORD_MESSAGE); return false; }
     const req = this.savedId ? this.api.put<any>(`/rules/strategies/${this.savedId}`, { name, description, definition: def })
       : this.api.post<any>('/rules/strategies', { name, description, definition: def });
-    req.subscribe({
-      next: r => {
-        this.saved.set(r.data.list);
-        const mine = (r.data.list?.mine || []).find((s: any) => s.id === r.data.id) || (r.data.list?.mine || []).find((s: any) => s.name === name);
-        if (mine) { this.savedId = mine.id; this.pick.set('s:' + mine.id); }
-        this.panel.set(null);
-        this.msg.set(`✓ Saved "${name}". It works on the Chart and for alerts too.`);
-        if (mine && this.saved()?.can_share && this.shareChoice !== (mine.shared || 'none')) this.share(true);
-      },
-      error: e => this.msg.set('⚠ ' + (e?.error?.message || 'The scan could not be saved.')),
-    });
+    try {
+      const r = await firstValueFrom(req);
+      this.saved.set(r.data.list);
+      const mine = (r.data.list?.mine || []).find((s: any) => s.id === r.data.id) || (r.data.list?.mine || []).find((s: any) => s.name === name);
+      if (mine) { this.savedId = mine.id; this.pick.set('s:' + mine.id); }
+      this.dirty.set(false);
+      if (mine && this.saved()?.can_share && this.shareChoice !== (mine.shared || 'none')) this.share(true);
+      return true;
+    } catch (e: any) {
+      this.msg.set('⚠ ' + (e?.error?.message || 'The strategy could not be saved.'));
+      return false;
+    }
+  }
+
+  /**
+   * The one main button: save, run, then the alert (on when its switch is on; an alert that exists is
+   * saved with its switch either way, so switching it off here really switches it off), then Results.
+   * A strategy this login cannot save (a protected one, or a role without saving) is only run, and says so.
+   */
+  async saveAndRun(): Promise<void> {
+    this.menu.set(null);
+    this.msg.set(null);
+    const canSave = !!this.meta()?.can_save && !this.protectedId();
+    let savedOk = false;
+    if (canSave) {
+      this.saving.set(true);
+      savedOk = await this.saveStrategy();
+      this.saving.set(false);
+      if (!savedOk) return;
+    }
+    await this.runScan();
+    let alertNote = '';
+    if (savedOk) alertNote = await this.syncAlert();
+    const parts = [savedOk ? `✓ Saved "${this.name}" and ran it.` : canSave ? '' : 'ⓘ Ran without saving: ' + (this.protectedId() ? 'this strategy belongs to the platform.' : 'your role cannot save strategies.')];
+    if (alertNote) parts.push(alertNote);
+    this.msg.set(parts.filter(Boolean).join(' '));
+    setTimeout(() => this.resultsBox?.nativeElement.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+  }
+
+  /** Saves the alert after a save; returns a sentence for the status line ('' when there is nothing to say). */
+  private async syncAlert(): Promise<string> {
+    const id = this.alertId();
+    if (!id) return '';
+    try {
+      const info = (await firstValueFrom(this.api.get<any>(`/rules/strategies/${id}/alert`))).data;
+      this.alertInfo.set(info);
+      if (!this.alert.active && !info.alert) return '';
+      if (!info.can_alert) return this.alert.active ? 'ⓘ The alert was not turned on: your role cannot create alerts.' : '';
+      const r = await firstValueFrom(this.api.put<any>(`/rules/strategies/${id}/alert`, this.alertBody()));
+      this.alertInfo.set(r.data);
+      this.alertMsg.set(null);
+      this.loadHistory(id);
+      return this.alert.active ? 'Alert on: ' + (r.data.alert?.when || '') + '.' : 'Alert off.';
+    } catch (e: any) {
+      const why = e?.error?.message || 'The alert could not be saved.';
+      this.alertMsg.set('⚠ ' + why);
+      return '⚠ The alert was not saved: ' + why;
+    }
+  }
+
+  private alertBody(): any {
+    const a = this.alert;
+    const body: any = { universe: this.universe, schedule: a.schedule, run_at: a.run_at, delay_seconds: a.delay_seconds,
+      notify: !!a.notify, telegram: !!a.telegram, email: !!a.email, active: !!a.active, name: (a.name || '').trim(),
+      notify_when: a.notify_when, active_until: a.active_until || '', market_hours_only: !!a.market_hours_only };
+    if (this.universe === 'SINGLE') body.symbols = this.symbolsText.split(/[\s,]+/).map(x => x.trim().toUpperCase()).filter(Boolean).slice(0, 100);
+    return body;
   }
 
   /** The opened saved scan (mine or shared with me), or null for a new or library scan. */
@@ -917,15 +1031,8 @@ export class RuleScannerComponent implements OnInit {
   dayOnly(t: string): string { return String(t || '').replace(/ 00:00$/, ''); }
   tfName(code: string): string { return this.ctx.tfs.find(t => t.code === code)?.label || code; }
 
-  openSave(): void {
-    if (this.panel() === 'save') { this.panel.set(null); return; }
-    if (!this.checkName()) return;
-    this.panel.set('save');
-  }
-
   openShare(): void {
-    if (!this.savedId) { this.msg.set('⚠ Save the scan first, then share it.'); return; }
-    this.shareChoice = this.current()?.shared || 'none';
+    if (this.savedId) this.shareChoice = this.current()?.shared || 'none';
     this.panel.set('share');
   }
 
@@ -994,23 +1101,21 @@ export class RuleScannerComponent implements OnInit {
 
   // ------------------------------------------------------------------ alerts
 
-  openAlert(): void {
-    if (this.panel() === 'alert') { this.panel.set(null); return; }
-    this.panel.set('alert');
-    this.loadAlert();
-  }
-
+  /** The opened strategy's alert, into the Alert section; a strategy with none starts with the switch off. */
   loadAlert(): void {
     this.alertMsg.set(null);
     const id = this.alertId();
     if (!id) { this.alertInfo.set(null); return; }
     this.api.get<any>(`/rules/strategies/${id}/alert`).subscribe({
       next: r => {
+        if (this.alertId() !== id) return;   // another strategy was opened meanwhile
         const d = r.data;
         this.alertInfo.set(d);
         const a = d.alert;
-        this.alert = a ? { universe: a.universe, symbolsText: (a.symbols || []).join(', '), schedule: a.schedule, run_at: a.run_at || '16:00', delay_seconds: a.delay_seconds, notify: a.notify, telegram: a.telegram, active: a.active }
-          : { universe: this.universe, symbolsText: this.symbolsText, schedule: 'CANDLE', run_at: '16:00', delay_seconds: 20, notify: true, telegram: false, active: true };
+        this.alert = a ? { name: a.name || '', notify_when: a.notify_when || 'NEW', schedule: a.schedule, run_at: a.run_at || '16:00',
+            delay_seconds: a.delay_seconds, active_until: a.active_until || '', notify: a.notify, telegram: a.telegram, email: !!a.email,
+            market_hours_only: !!a.market_hours_only, active: a.active }
+          : this.defaultAlert();
         if (a) this.loadHistory(id); else this.alertHistory.set([]);
       },
       error: e => this.alertMsg.set('⚠ ' + (e?.error?.message || 'The alert could not be opened.')),
@@ -1019,19 +1124,6 @@ export class RuleScannerComponent implements OnInit {
 
   private loadHistory(id: number): void {
     this.api.get<any>(`/rules/strategies/${id}/alert/history`).subscribe({ next: r => this.alertHistory.set(r.data.rows || []), error: () => this.alertHistory.set([]) });
-  }
-
-  saveAlert(): void {
-    const id = this.alertId();
-    if (!id) return;
-    const body: any = { universe: this.alert.universe, schedule: this.alert.schedule, run_at: this.alert.run_at, delay_seconds: this.alert.delay_seconds,
-      notify: this.alert.notify, telegram: this.alert.telegram, active: this.alert.active };
-    if (this.alert.universe === 'SINGLE') body.symbols = String(this.alert.symbolsText || '').split(/[\s,]+/).map((x: string) => x.trim().toUpperCase()).filter(Boolean).slice(0, 100);
-    this.alertBusy.set(true);
-    this.api.put<any>(`/rules/strategies/${id}/alert`, body).subscribe({
-      next: r => { this.alertBusy.set(false); this.alertInfo.set(r.data); this.alertMsg.set('✓ Alert saved. ' + (r.data.alert?.when || '')); this.loadHistory(id); },
-      error: e => { this.alertBusy.set(false); this.alertMsg.set('⚠ ' + (e?.error?.message || 'The alert could not be saved.')); },
-    });
   }
 
   checkAlert(): void {
@@ -1134,17 +1226,28 @@ export class RuleScannerComponent implements OnInit {
     }
   }
 
-  moveCol(k: OptCol, by: number): void {
-    const next = [...this.cols()];
-    const i = next.indexOf(k), j = i + by;
-    if (i < 0 || j < 0 || j >= next.length) return;
-    [next[i], next[j]] = [next[j], next[i]];
-    this.saveCols(next);
-  }
-
   resetCols(): void { this.saveCols(OPT_COLS.map(c => c.key)); }
 
   colLabel(k: OptCol): string { return OPT_COLS.find(c => c.key === k)?.label ?? k; }
+  colTitle(k: OptCol): string { return OPT_COLS.find(c => c.key === k)?.title ?? ''; }
+
+  /** A yyyy-MM-dd day as "18 Dec 2026"; read as a calendar day, so no time zone can move it. */
+  fmtDay(d: string | null | undefined): string {
+    if (!d || !/^\d{4}-\d{2}-\d{2}/.test(d)) return '–';
+    return new Date(d.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  }
+
+  /** What a cell shows, as text: the same words on screen, in Copy, CSV and Excel. */
+  cellText(r: any, k: OptCol): string {
+    switch (k) {
+      case 'sector': return r.sector || '';
+      case 'close': return r.close == null ? '' : String(r.close);
+      case 'change_pct': return r.change_pct == null ? '' : String(r.change_pct);
+      case 'market_cap': return r.market_cap || (this.res()?.amfi?.loaded ? '' : 'Not loaded');
+      case 'qualify_date': return r.qualify_date ? (r.qualify_limited ? 'on or before ' : '') + r.qualify_date : '';
+      case 'run_date': return r.run_date || this.res()?.run_date || '';
+    }
+  }
 
   /**
    * The shared builder handed back an edited rule.
@@ -1173,8 +1276,8 @@ export class RuleScannerComponent implements OnInit {
     this.changed();
   }
 
-  /** Sr. + Symbol + the chosen columns + Result (when shown) + Why: what a full-width row spans. */
-  span(): number { return 2 + this.cols().length + (this.showAll ? 1 : 0) + 1; }
+  /** Symbol + the chosen columns + Result and Why (Debug mode): what a full-width row spans. */
+  span(): number { return 1 + this.cols().length + (this.debugMode() ? 2 : 0); }
   private favKey(): string { return this.pick() || 'new'; }
   isFav(): boolean { return this.favs().includes(this.favKey()); }
   toggleFav(): void {
@@ -1186,21 +1289,26 @@ export class RuleScannerComponent implements OnInit {
 
   // ------------------------------------------------------------------ run
 
-  run(): void {
+  /** Runs the conditions on the chosen stocks; the outcome (rows or the reason) lands in Results. */
+  async runScan(): Promise<void> {
     this.recheck();
-    const blocking = this.ruleProblems().length || [...this.ctx.problems.values()].some(p => p.length);
     const guarded = this.protectedId();
-    if (!guarded && !this.rule.condition.items.length) { this.msg.set('⚠ Add at least one filter.'); return; }
-    if (!guarded && blocking && this.ruleProblems().length) { this.msg.set('⚠ ' + this.ruleProblems()[0]); return; }
-    // A protected scan is run by id: the server reads its filters and the browser never has them.
+    if (!guarded && !this.rule.condition.items.length) { this.error.set('Add at least one condition.'); this.res.set(null); return; }
+    if (!guarded && this.ruleProblems().length) { this.error.set(this.ruleProblems()[0]); this.res.set(null); return; }
+    // A protected strategy is run by id: the server reads its conditions and the browser never has them.
     const body: any = guarded ? { strategy_id: guarded, universe: this.universe }
                               : { definition: this.rule, universe: this.universe };
     if (this.universe === 'SINGLE') body.symbols = this.symbolsText.split(/[\s,]+/).map(s => s.trim().toUpperCase()).filter(Boolean).slice(0, 100);
-    this.busy.set(true); this.msg.set(null); this.error.set(null); this.open.clear(); this.page.set(1);
-    this.api.post<any>('/rules/scan', body).subscribe({
-      next: r => { this.res.set(r.data); this.busy.set(false); },
-      error: e => { this.busy.set(false); this.res.set(null); this.error.set(e?.error?.message || 'The scan could not be run. Try again in a moment.'); },
-    });
+    this.busy.set(true); this.error.set(null); this.open.clear(); this.page.set(1);
+    try {
+      const r = await firstValueFrom(this.api.post<any>('/rules/scan', body));
+      this.res.set(r.data);
+    } catch (e: any) {
+      this.res.set(null);
+      this.error.set(e?.error?.message || 'The strategy could not be run. Try again in a moment.');
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   // ------------------------------------------------------------------ results
@@ -1212,7 +1320,7 @@ export class RuleScannerComponent implements OnInit {
   view(): any[] {
     const r = this.res();
     if (!r?.rows) return [];
-    let rows = r.rows.filter((x: any) => this.showAll || x.met).map((x: any, i: number) => ({ ...x, sr: i + 1 }));
+    let rows = r.rows.filter((x: any) => this.debugMode() || x.met).map((x: any, i: number) => ({ ...x, sr: i + 1 }));
     const q = this.search.trim().toLowerCase();
     if (q) rows = rows.filter((x: any) => x.symbol.toLowerCase().includes(q) || String(x.name || '').toLowerCase().includes(q));
     const k = this.sortKey, d = this.sortDir;
@@ -1234,7 +1342,7 @@ export class RuleScannerComponent implements OnInit {
     return Array.from({ length: to - from + 1 }, (_, i) => from + i);
   }
 
-  sortBy(k: SortKey): void { if (this.sortKey === k) this.sortDir = this.sortDir === 1 ? -1 : 1; else { this.sortKey = k; this.sortDir = k === 'change_pct' || k === 'volume' ? -1 : 1; } }
+  sortBy(k: SortKey): void { if (this.sortKey === k) this.sortDir = this.sortDir === 1 ? -1 : 1; else { this.sortKey = k; this.sortDir = k === 'change_pct' || k === 'close' || k === 'qualify_date' ? -1 : 1; } }
   arrow(k: SortKey): string { return this.sortKey === k ? (this.sortDir === 1 ? ' ▲' : ' ▼') : ''; }
   ariaSort(k: SortKey): string { return this.sortKey === k ? (this.sortDir === 1 ? 'ascending' : 'descending') : 'none'; }
   /** The "why" text is pinned to the left of the scrolling table, so it may be no wider than the part on screen. */
@@ -1271,15 +1379,13 @@ export class RuleScannerComponent implements OnInit {
    * from the one they arranged.
    */
   private tableLines(): string[][] {
-    const cell = (r: any, k: OptCol): string => {
-      const v = k === 'name' ? (r.name ?? '') : r[k];
-      return v == null ? '' : String(v);
-    };
     const keys = this.cols();
-    return [['Sr.', 'Symbol', ...keys.map(k => this.colLabel(k)), 'Result'],
-      ...this.view().map(r => [String(r.sr), r.symbol, ...keys.map(k => cell(r, k)),
-        r.problem ? 'Not judged' : r.met ? 'Condition met' : 'Condition not met'])];
+    const debug = this.debugMode();
+    return [['Symbol', ...keys.map(k => this.colLabel(k)), ...(debug ? ['Result'] : [])],
+      ...this.view().map(r => [r.symbol, ...keys.map(k => this.cellText(r, k)),
+        ...(debug ? [r.problem ? 'Not judged' : r.met ? 'Met' : 'Not met'] : [])])];
   }
+
 
   copyTable(): void { this.copyText(this.tableLines().map(l => l.join('\t')).join('\n')); }
 

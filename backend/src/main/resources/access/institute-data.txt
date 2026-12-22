@@ -370,6 +370,8 @@ GET     /api/rules/markers/{id}/alert/preview              lagged scanner
 POST    /api/rules/markers/{id}/alert/check                lagged scanner
 POST    /api/rules/scan                                    lagged scanner
 POST    /api/rules/backtest                                lagged scanner
+GET     /api/rules/amfi                                    none
+POST    /api/rules/amfi                                    none
 GET     /api/qualified-stocks/workbench/context             none
 GET     /api/qualified-stocks/workbench/template            none
 POST    /api/qualified-stocks/workbench/uploads/check       none

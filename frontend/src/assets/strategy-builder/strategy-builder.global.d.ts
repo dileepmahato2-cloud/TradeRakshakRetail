@@ -26,7 +26,9 @@ interface Window {
       timeframes?: Array<{ code: string; label?: string; usable?: boolean; note?: string; first?: string | null; last?: string | null }>;
       /** Markets a scan may run in; omitted, both are offered. */
       segments?: Array<{ code: string; label?: string; usable?: boolean; note?: string }>;
-    }): { update(patch: { value?: any; baseTf?: string; theme?: 'light' | 'dark'; showUniverse?: boolean; limits?: any }): void; unmount(): void };
+      /** The simplified Strategy Builder page: the page owns the segment picker; no plain-English box. */
+      simple?: boolean;
+    }): { update(patch: { value?: any; baseTf?: string; theme?: 'light' | 'dark'; showUniverse?: boolean; limits?: any; timeframes?: any[]; segments?: any[] }): void; unmount(): void };
     ruleTools: {
       emptyRule(tf?: string): any;
       ruleText(rule: any, baseTf: string): string;

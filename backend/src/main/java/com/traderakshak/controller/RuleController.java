@@ -42,6 +42,27 @@ public class RuleController {
     private final DataLagService dataLag;
     private final PermissionService permissions;
     private final com.traderakshak.service.insights.WordsRejectionLog wordsLog;
+    private final AmfiMarketCapService amfi;
+
+    // ── AMFI market-cap list (administrators) ──
+
+    /** The AMFI list in force: its date, size and how many NSE stocks it matches; or that none is loaded. */
+    @GetMapping("/amfi")
+    public ResponseEntity<ApiResponse<Object>> amfiStatus(@AuthenticationPrincipal User u) {
+        return run(amfi::status);
+    }
+
+    /** Uploads AMFI's file (xlsx, xls or csv) with the date it is as on; it becomes the list in force. */
+    @PostMapping(value = "/amfi", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<Object>> amfiUpload(@AuthenticationPrincipal User u,
+                                                          @RequestParam("file") org.springframework.web.multipart.MultipartFile file,
+                                                          @RequestParam("as_on") String asOn) {
+        return run(() -> {
+            byte[] bytes;
+            try { bytes = file.getBytes(); } catch (java.io.IOException e) { throw new IllegalArgumentException("The file could not be read."); }
+            return amfi.upload(u, bytes, file.getOriginalFilename(), asOn);
+        });
+    }
 
     /** The engine's catalogue (indicators, functions, comparators, library), this login's limits and switches, data source and lag. */
     @GetMapping("/meta")
