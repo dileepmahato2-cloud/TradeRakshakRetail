@@ -533,6 +533,19 @@ GET     /api/data/centre/brokers                          data_warehouse.view
 GET     /api/data/centre/history                          data_warehouse.view
 GET     /api/data/centre/maintenance                      data_warehouse.view
 POST    /api/data/centre/maintenance/optimise             data_warehouse.edit
+# Market capitalisation, Data Warehouse section 11. Loading data is also limited to administrators in the controller.
+GET     /api/market-cap                                   data_warehouse.view
+GET     /api/market-cap/backfill                          data_warehouse.view
+POST    /api/market-cap/backfill/fetch                    data_warehouse.edit
+POST    /api/market-cap/backfill/stop                     data_warehouse.edit
+POST    /api/market-cap/backfill/upload                   data_warehouse.edit
+POST    /api/market-cap/backfill/scan-drop                data_warehouse.edit
+POST    /api/market-cap/recompute                         data_warehouse.edit
+GET     /api/market-cap/{symbol}                          data_warehouse.view
+GET     /api/segments                                     data_warehouse.view
+# ^ the switch itself is Super Admin only, checked in SegmentController as well
+PATCH   /api/segments/{code}                              system.view
+POST    /api/segments/{code}/test-run                     system.view
 GET     /api/data/centre/backup-schedule                  data_warehouse.view
 PUT     /api/data/centre/backup-schedule                  data_warehouse.edit
 GET     /api/data/**                                      data_warehouse.view
