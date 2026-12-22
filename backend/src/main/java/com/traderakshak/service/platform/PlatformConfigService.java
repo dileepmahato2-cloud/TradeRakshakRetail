@@ -129,6 +129,33 @@ public class PlatformConfigService {
 
     /** Switch a segment on or off, or mark whether scans can run in it. Super Admin only. */
     public void setSegment(User actor, String exchange, String code, Boolean enabled, Boolean scansReady, String note) {
+        setSegment(actor, exchange, code, enabled, scansReady, note, null);
+    }
+
+    /**
+     * As above, with the reason the person gave (kept in the audit log).
+     *
+     * <p>Switching a segment ON is refused unless it has a market-cap file reader, a validation source and a
+     * passed test run: a segment that cannot be checked must not start producing figures. Switching off is
+     * always allowed. Both the System Settings switch and PATCH /api/segments come through here, so there is
+     * one rule for one setting.
+     */
+    public void setSegment(User actor, String exchange, String code, Boolean enabled, Boolean scansReady, String note, String reason) {
+        if (Boolean.TRUE.equals(enabled)) {
+            List<Map<String, Object>> cur = jdbc.queryForList("SELECT is_enabled, mcap_reader, mcap_validation_source, mcap_test_passed_at"
+                + " FROM market_segment WHERE exchange_code = ? AND code = ?", exchange, code);
+            if (cur.isEmpty()) throw new IllegalArgumentException("No such segment: " + exchange + " " + code);
+            Map<String, Object> c = cur.get(0);
+            if (!truth(c.get("is_enabled"))) {
+                List<String> missing = new ArrayList<>();
+                if (c.get("mcap_reader") == null) missing.add("no file reader");
+                if (c.get("mcap_validation_source") == null) missing.add("no validation source");
+                if (c.get("mcap_test_passed_at") == null) missing.add("no passed test run");
+                if (!missing.isEmpty())
+                    throw new com.traderakshak.exception.TradeRakshakException("E401", exchange + " " + code + " cannot be switched on: it has "
+                        + String.join(", ", missing) + ". Nothing was changed.");
+            }
+        }
         int n = jdbc.update("UPDATE market_segment SET is_enabled = COALESCE(?, is_enabled),"
             + " scans_ready = COALESCE(?, scans_ready), note = COALESCE(?, note),"
             + " updated_at = now(), updated_by = ? WHERE exchange_code = ? AND code = ?",
@@ -137,7 +164,7 @@ public class PlatformConfigService {
         invalidate();
         audit.record(actor, "MARKET_SEGMENT_CHANGED", "market_segment", null, exchange + " " + code, null,
             Map.of("exchange", exchange, "code", code, "enabled", String.valueOf(enabled),
-                   "scans_ready", String.valueOf(scansReady)));
+                   "scans_ready", String.valueOf(scansReady), "reason", reason == null ? "" : reason));
     }
 
     public void invalidate() {

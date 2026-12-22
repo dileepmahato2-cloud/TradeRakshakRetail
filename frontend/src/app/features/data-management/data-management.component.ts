@@ -5,6 +5,7 @@ import { HttpClient } from '@angular/common/http';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { environment } from '../../../environments/environment';
+import { MarketCapSectionComponent } from './market-cap/market-cap-section.component';
 
 type WarehouseRow = {
   dataType: string;
@@ -48,7 +49,7 @@ export type DwSection =
   | 'overview' | 'exchange' | 'instruments' | 'technical' | 'fundamental'
   | 'import' | 'monitor' | 'quality' | 'manual' | 'cleaning'
   | 'backup' | 'restore' | 'api' | 'history'
-  | 'backfill' | 'maintenance' | 'brokers';
+  | 'backfill' | 'maintenance' | 'brokers' | 'marketcap';
 
 /** A business centre (D:\System Devlopment logic for data wherehouse.txt): one entry in the top
  *  navigation, holding one or more of the views above. */
@@ -60,7 +61,7 @@ export interface DwCentre {
 @Component({
   selector: 'app-data-management',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, MarketCapSectionComponent],
   styles: [`
     /* Business centres: card grid and the second row of tabs inside a centre. */
     .dc-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; }
@@ -229,7 +230,7 @@ export interface DwCentre {
     </div>
   </div>
 
-  <!-- The ten business centres. Each centre holds one or more of the views below; a centre with
+  <!-- The eleven business centres. Each centre holds one or more of the views below; a centre with
        more than one shows them as a second row of tabs. -->
   <div class="dw-nav">
     @for (c of visibleCentres(); track c.key) {
@@ -2586,6 +2587,10 @@ export interface DwCentre {
     </div>
   }
 
+  @if (dwSection === 'marketcap') {
+    <app-market-cap-section></app-market-cap-section>
+  }
+
   @if (dwSection === 'history') {
     <div class="panel" style="margin-top:6px; padding:12px 14px;">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
@@ -3058,6 +3063,8 @@ export class DataManagementComponent implements OnInit, OnDestroy {
       subs: [{ key: 'brokers', label: 'Brokers' }] },
     { key: 'audit', num: 10, label: 'Audit & History Center', hint: 'Who changed what and when; imported, deleted and restored by; backfill, API and error history.',
       subs: [{ key: 'history', label: 'Audit & history' }] },
+    { key: 'marketcap', num: 11, label: 'Market Capitalisation', hint: 'Market cap of every NSE company from NSE\'s daily file, checked against NSE\'s own figure; six-month ranking with AMFI\'s official category beside ours; backfill and segment switches.',
+      subs: [{ key: 'marketcap', label: 'Market cap' }] },
   ];
   dwCentre = 'overview';
 

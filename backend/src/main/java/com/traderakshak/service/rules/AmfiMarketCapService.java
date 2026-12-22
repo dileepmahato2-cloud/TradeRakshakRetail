@@ -129,12 +129,16 @@ public class AmfiMarketCapService {
         try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(bytes))) {
             Sheet sh = wb.getSheetAt(0);
             DataFormatter fmt = new DataFormatter(Locale.ROOT);
+            // AMFI's file computes "Sr. No." as RANK(J) and "Average of All Exchanges" as AVERAGE(E,G,I), and the
+            // June 2026 file was saved without those results for many rows. Reading only the saved value gave
+            // blank ranks and averages, so AMFI's own formulas are evaluated here.
+            org.apache.poi.ss.usermodel.FormulaEvaluator eval = wb.getCreationHelper().createFormulaEvaluator();
             List<List<String>> out = new ArrayList<>();
             for (Row row : sh) {
                 List<String> r = new ArrayList<>();
                 for (int k = 0; k < Math.max(0, row.getLastCellNum()); k++) {
                     Cell c = row.getCell(k);
-                    r.add(c == null ? "" : fmt.formatCellValue(c).trim());
+                    r.add(c == null ? "" : formatted(fmt, eval, c));
                 }
                 out.add(r);
                 if (out.size() > MAX_ROWS + 100) break;
@@ -144,6 +148,15 @@ public class AmfiMarketCapService {
             throw e;
         } catch (Exception e) {
             throw new IllegalArgumentException("The file could not be read as an Excel workbook. Upload AMFI's .xlsx file, or save it as .csv.");
+        }
+    }
+
+    /** The cell's value, evaluating a formula whose result the file did not save; blank when it cannot be worked out. */
+    private static String formatted(DataFormatter fmt, org.apache.poi.ss.usermodel.FormulaEvaluator eval, Cell c) {
+        try {
+            return fmt.formatCellValue(c, eval).trim();
+        } catch (RuntimeException e) {
+            return c.getCellType() == org.apache.poi.ss.usermodel.CellType.FORMULA ? "" : fmt.formatCellValue(c).trim();
         }
     }
 

@@ -6,7 +6,8 @@ const match = (url: string) =>
 
 describe('strategyModuleMatcher', () => {
   it('takes the Strategy Builder and its screens', () => {
-    expect(match('/strategy-builder')!.posParams).toBeUndefined();
+    // The bare address belongs to the screener's own route (see the matcher's comment), so it is not claimed here.
+    expect(match('/strategy-builder')).toBeNull();
     for (const s of ['strategies', 'create', 'backtest', 'runs', 'results', 'compare', 'optimize', 'paper']) {
       expect(match('/strategy-builder/' + s)!.posParams!['screen'].path).withContext(s).toBe(s);
     }
