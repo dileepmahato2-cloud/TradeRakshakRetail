@@ -56,6 +56,8 @@ type Tab = 'companies' | 'detail' | 'backfill' | 'segments';
     .d { height:30px; border-radius:5px; font-size:10.5px; display:flex; align-items:center; justify-content:center; border:1px solid; }
     .d.LOADED { background:var(--success-soft); border-color:var(--success-border); color:var(--success-text); }
     .d.MISSING { background:var(--surface-raised); border-color:var(--border-strong); color:var(--text-muted); border-style:dashed; }
+    table.gaps { width:100%; border-collapse:collapse; font-size:13px; }
+    table.gaps th, table.gaps td { text-align:left; padding:6px 10px; border-bottom:1px solid var(--border); white-space:nowrap; }
     .d.FAILED { background:var(--danger-soft); border-color:var(--danger-border); color:var(--danger-text); }
     .mon { font-size:12px; color:var(--text-muted); margin:10px 0 4px; }
     .two { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
@@ -192,23 +194,39 @@ type Tab = 'companies' | 'detail' | 'backfill' | 'segments';
   @if (tab === 'backfill' && segment) {
     @if (bfLoading && !bf) { <div class="state">Loading the calendar…</div> }
     @if (bfError) { <div class="msg err">{{ bfError }}</div> }
+    <div class="bar" style="margin-bottom:10px;">
+      <label>From <input type="date" [(ngModel)]="bfFrom" [max]="bfTo || null"></label>
+      <label>To <input type="date" [(ngModel)]="bfTo" [min]="bfFrom || null"></label>
+      <button class="btn btn-secondary" [disabled]="bfLoading || !bfFrom || !bfTo" (click)="showPeriod()">Show gaps</button>
+      <button class="btn btn-secondary" [disabled]="bfLoading" (click)="sixMonths()">Ranking period</button>
+    </div>
     @if (bf) {
       <div class="grid" style="margin-bottom:10px;">
         <div class="kv"><span>Trading days {{ bf.from }} to {{ bf.to }}</span><b>{{ bf.days.length }}</b></div>
-        <div class="kv"><span>Loaded and validated</span><b class="ok">{{ bf.loaded }}</b></div>
-        <div class="kv"><span>Missing</span><b>{{ bf.missing }}</b></div>
-        <div class="kv"><span>Failed validation</span><b class="bad">{{ bf.failed }}</b></div>
+        <div class="kv"><span>Stored and validated</span><b class="ok">{{ bf.loaded }}</b></div>
+        <div class="kv"><span>Not stored</span><b>{{ bf.missing }}</b></div>
+        <div class="kv"><span>Partly stored (files in, failed a check)</span><b class="bad">{{ bf.failed }}</b></div>
       </div>
-      <div class="mut" style="font-size:12px;">Weekends and NSE holidays (from our holiday calendar) are left out. Hover a day for its reason.</div>
-      @for (m of months(); track m.key) {
-        <div class="mon">{{ m.label }}</div>
-        <div class="days">@for (d of m.days; track d.date) { <div class="d {{ d.status }}" [title]="d.date + ': ' + (d.reason || d.status)">{{ +d.date.slice(8) }}</div> }</div>
+      @if (gaps().length === 0) {
+        <div class="state">Every trading day from {{ bf.from }} to {{ bf.to }} is stored and validated.</div>
+      } @else {
+        <div class="mut" style="font-size:12px;">Only the days that need loading are listed. Weekends and NSE holidays (from our holiday calendar) are left out.</div>
+        <div class="tw" style="max-height:360px;">
+          <table class="gaps">
+            <thead><tr><th>Date</th><th>Day</th><th>State</th><th>Why</th></tr></thead>
+            <tbody>@for (d of gaps(); track d.date) {
+              <tr><td>{{ d.date }}</td><td>{{ weekday(d.date) }}</td>
+                <td><span class="d {{ d.status }}" style="display:inline-flex;height:auto;padding:2px 8px;">{{ d.status === 'FAILED' ? 'Partly stored' : 'Not stored' }}</span></td>
+                <td class="mut">{{ d.reason || (d.status === 'MISSING' ? 'No NSE file received for this day.' : '') }}</td></tr>
+            }</tbody>
+          </table>
+        </div>
       }
       <div class="two" style="margin-top:14px;">
         <div class="panel" style="padding:12px;">
           <b>1. Fetch missing days from NSE</b>
           <p class="mut" style="font-size:12.5px;">Asks NSE's public archive for the missing days only, one at a time. If NSE refuses a file the day stays Missing with the reason; upload it instead.</p>
-          <div class="bar"><label>From <input type="date" [(ngModel)]="bfFrom"></label><label>To <input type="date" [(ngModel)]="bfTo"></label></div>
+          <div class="mut" style="font-size:12px;">For the period above: {{ bfFrom }} to {{ bfTo }}.</div>
           @if (canLoad) {
             <div class="bar"><button class="btn btn-primary" [disabled]="busy || running()" (click)="startFetch()">Fetch missing days</button>
               @if (running()) { <button class="btn btn-secondary" style="color:var(--danger-text);" (click)="stopFetch()">Stop</button> }</div>
@@ -411,7 +429,9 @@ export class MarketCapSectionComponent implements OnInit, OnDestroy {
   loadBackfill(quiet = false): void {
     if (!this.segment) return;
     if (!quiet) { this.bfLoading = true; this.bfError = ''; }
-    this.api.get<any>('/market-cap/backfill', { segment: this.segment }).subscribe({
+    const p: Record<string, string> = { segment: this.segment };
+    if (this.bfFrom && this.bfTo) { p['from'] = this.bfFrom; p['to'] = this.bfTo; }
+    this.api.get<any>('/market-cap/backfill', p).subscribe({
       next: r => {
         this.bf = r?.data; this.bfLoading = false;
         if (!this.bfFrom) this.bfFrom = this.bf?.from; if (!this.bfTo) this.bfTo = this.bf?.to;
@@ -420,6 +440,20 @@ export class MarketCapSectionComponent implements OnInit, OnDestroy {
       error: e => { this.bfLoading = false; this.bfError = errorText(e, 'Could not load the calendar.'); },
     });
   }
+
+  /** Only the days that need loading: not stored at all, or files in but a check failed (so nothing was released). */
+  gaps(): any[] {
+    return (this.bf?.days || []).filter((d: any) => d.status !== 'LOADED');
+  }
+
+  weekday(date: string): string {
+    return new Date(date + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short' });
+  }
+
+  showPeriod(): void { this.loadBackfill(); }
+
+  /** Back to the server's default: the six-month period the ranking averages over. */
+  sixMonths(): void { this.bfFrom = ''; this.bfTo = ''; this.loadBackfill(); }
 
   months(): { key: string; label: string; days: any[] }[] {
     const out: { key: string; label: string; days: any[] }[] = [];

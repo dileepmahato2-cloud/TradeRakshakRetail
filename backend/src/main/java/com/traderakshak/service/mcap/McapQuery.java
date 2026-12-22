@@ -101,6 +101,8 @@ public class McapQuery {
         LocalDate today = LocalDate.now(McapIntake.IST);
         if (to == null) to = today;
         if (from == null) from = McapRules.periodStart(to);
+        if (from.isAfter(to)) throw new McapService.Refused("E400", "The From date is after the To date.");
+        if (from.plusYears(5).isBefore(to)) throw new McapService.Refused("E400", "Choose a period of five years or less.");
         Map<LocalDate, String> status = new HashMap<>();
         Map<LocalDate, String> why = new HashMap<>();
         for (Map<String, Object> r : rows(

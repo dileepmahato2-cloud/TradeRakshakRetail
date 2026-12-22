@@ -100,6 +100,27 @@ describe('MarketCapSectionComponent', () => {
     expect(fixture.nativeElement.querySelector('.msg.err button')?.textContent).toContain('Try again');
   });
 
+  it('Backfill asks for the chosen period and lists only days not stored or partly stored', () => {
+    http.expectOne(r => r.url.endsWith('/market-cap')).flush({ success: true, data: { run: null, rows: [], total: 0 } });
+    c.go('backfill');
+    http.expectOne(r => r.url.endsWith('/market-cap/backfill')).flush({ success: true, data: { from: '2026-07-01', to: '2026-12-22', days: [], job: null } });
+    c.bfFrom = '2026-12-01'; c.bfTo = '2026-12-05';
+    c.showPeriod();
+    const req = http.expectOne(r => r.url.endsWith('/market-cap/backfill'));
+    expect(req.request.params.get('from')).toBe('2026-12-01');
+    expect(req.request.params.get('to')).toBe('2026-12-05');
+    // The real state of the local database on 22 Dec 2026: only 4 Dec loaded.
+    req.flush({ success: true, data: { from: '2026-12-01', to: '2026-12-05', loaded: 1, missing: 3, failed: 1, job: null, days: [
+      { date: '2026-12-01', status: 'MISSING' }, { date: '2026-12-02', status: 'MISSING' },
+      { date: '2026-12-03', status: 'FAILED', reason: 'E302: Coverage 99.249% is below 99.5%' },
+      { date: '2026-12-04', status: 'LOADED' }, { date: '2026-12-05', status: 'MISSING' }] } });
+    fixture.detectChanges();
+    expect(c.gaps().map(d => d.date)).toEqual(['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-05']);
+    const text: string = fixture.nativeElement.textContent;
+    expect(text).toContain('Partly stored');
+    expect(text).not.toContain('2026-12-04');
+  });
+
   it('says plainly when nothing has been released yet', () => {
     http.expectOne(r => r.url.endsWith('/market-cap')).flush({ success: true, data: { run: null, rows: [], total: 0 } });
     fixture.detectChanges();
