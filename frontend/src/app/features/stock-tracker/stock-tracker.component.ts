@@ -231,11 +231,9 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
     .uploaded-toolbar-left, .uploaded-toolbar-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; min-width:0; }
     .uploaded-toolbar-actions { gap:6px; justify-content:flex-end; }
     /* See the comment on .uploaded-table-wrap in the template. */
-    @media (max-width:900px) {
-      .uploaded-table-wrap { overflow-x:auto; -webkit-overflow-scrolling:touch; }
-      .uploaded-table-wrap > table { table-layout:auto !important; min-width:860px; }
-      .uploaded-table-wrap th, .uploaded-table-wrap td { white-space:nowrap; }
-    }
+    .uploaded-table-wrap { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    .uploaded-table-wrap > table { min-width:1400px; }
+    .uploaded-table-wrap th, .uploaded-table-wrap td { white-space:nowrap; }
   `],
   template: `
 <div class="st-page" style="min-height:100vh; padding:16px 20px;">
@@ -585,13 +583,12 @@ const SESSION_CLOSE_MINUTES = 15 * 60 + 30;
       </div>
     }
 
-    <!-- Fits the page on a desktop; scrolls sideways on a phone.
-         table-layout:fixed divides the width equally between the columns, which is right on a
-         wide screen and unusable on a narrow one - fourteen columns across 380px is 27px each,
-         so every heading and price wrapped into an unreadable stack. Below 900px the wrapper
-         turns into a scroller and the table is given a sensible minimum instead. -->
+    <!-- Fills the panel when it is wide enough and scrolls sideways when it is not, every column on one line.
+         It used table-layout:fixed with a scroller only below a 900px window, but what matters is the panel's
+         width: with the sidebar open a 1,200px window left 672px for sixteen columns, 53px each, and the dates,
+         prices and badges printed over one another (found by starting the build, 22 Dec 2026). -->
     <div class="uploaded-table-wrap">
-      <table style="width:100%; border-collapse:collapse; table-layout:fixed;">
+      <table style="width:100%; border-collapse:collapse;">
         <thead>
           <tr>
             <th class="tbl-hdr" style="width:32px; text-align:center;">
