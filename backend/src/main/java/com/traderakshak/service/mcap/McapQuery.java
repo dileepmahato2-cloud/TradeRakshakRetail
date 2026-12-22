@@ -22,7 +22,7 @@ public class McapQuery {
 
     /** The released run shown for a date: the newest released day on or before it. */
     public Map<String, Object> releasedRun(String seg, LocalDate date) {
-        List<Map<String, Object>> r = jdbc.queryForList(
+        List<Map<String, Object>> r = rows(
             "SELECT id, trade_date, finished_at, rows_stored, coverage_pct, max_diff_pct FROM mcap_run WHERE segment_code = ? AND status = 'RELEASED'"
                 + (date == null ? "" : " AND trade_date <= ?") + " ORDER BY trade_date DESC LIMIT 1",
             date == null ? new Object[]{seg} : new Object[]{seg, Date.valueOf(date)});
@@ -62,12 +62,12 @@ public class McapQuery {
         Integer total = jdbc.queryForObject("SELECT COUNT(*)" + from + where, Integer.class, args.toArray());
         List<Object> pageArgs = new ArrayList<>(args);
         pageArgs.add(size); pageArgs.add(page * size);
-        out.put("rows", jdbc.queryForList(
+        out.put("rows", rows(
             "SELECT d.symbol, d.isin, COALESCE(r.company_name, d.symbol) AS company, d.series, d.close_price, d.last_trade_date,"
                 + " ROUND(d.mcap_rs / 10000000, 2) AS mcap_cr, r.official_category, r.category AS indicative_category, r.rank,"
                 + " CASE r.official_category WHEN 'LARGE' THEN 1 WHEN 'MID' THEN 2 WHEN 'SMALL' THEN 3 ELSE 4 END AS official_order,"
                 + " CAST(? AS DATE) AS run_date" + from + where + " ORDER BY " + col + " " + dir + " NULLS LAST, d.symbol LIMIT ? OFFSET ?",
-            prepend(run.get("trade_date"), pageArgs)));
+            prepend(Date.valueOf((String) run.get("trade_date")), pageArgs)));
         out.put("total", total == null ? 0 : total);
         out.put("page", page);
         out.put("size", size);
@@ -79,7 +79,7 @@ public class McapQuery {
         Map<String, Object> run = releasedRun(seg, null);
         if (run == null) throw new McapService.Refused("E403", "No released day yet in " + seg + ".");
         long runId = ((Number) run.get("id")).longValue();
-        List<Map<String, Object>> d = jdbc.queryForList(
+        List<Map<String, Object>> d = rows(
             "SELECT d.*, ROUND(d.mcap_rs / 10000000, 2) AS mcap_cr, ROUND(d.published_mcap_rs / 10000000, 2) AS published_mcap_cr,"
                 + " r.company_name, r.avg_mcap_cr, r.days, r.period_days, r.period_start, r.basis, r.rank, r.category, r.official_rank,"
                 + " r.official_category, l.as_on AS amfi_as_on"
@@ -89,7 +89,7 @@ public class McapQuery {
         if (d.isEmpty()) throw new McapService.Refused("E404", symbol + " has no market cap on " + run.get("trade_date") + " in " + seg + ".");
         Map<String, Object> out = new LinkedHashMap<>(d.get(0));
         out.put("trade_date", run.get("trade_date"));
-        out.put("validation", jdbc.queryForList(
+        out.put("validation", rows(
             "SELECT code, ours, published, diff_pct, passed, message FROM mcap_validation WHERE run_id = ? AND (isin = ? OR (isin IS NULL AND code IN ('PASS','E302','E303','E304')))"
                 + " ORDER BY passed, code", runId, d.get(0).get("isin")));
         out.put("run", run);
@@ -103,11 +103,11 @@ public class McapQuery {
         if (from == null) from = McapRules.periodStart(to);
         Map<LocalDate, String> status = new HashMap<>();
         Map<LocalDate, String> why = new HashMap<>();
-        for (Map<String, Object> r : jdbc.queryForList(
+        for (Map<String, Object> r : rows(
             "SELECT DISTINCT ON (trade_date) trade_date, status, error_code, message FROM mcap_run WHERE segment_code = ? AND NOT is_test"
                 + " AND trade_date BETWEEN ? AND ? AND status IN ('RELEASED','FAILED')"
                 + " ORDER BY trade_date, (status = 'RELEASED') DESC, started_at DESC", seg, Date.valueOf(from), Date.valueOf(to))) {
-            LocalDate d = ((Date) r.get("trade_date")).toLocalDate();
+            LocalDate d = LocalDate.parse((String) r.get("trade_date"));
             status.put(d, "RELEASED".equals(r.get("status")) ? "LOADED" : "FAILED");
             if (!"RELEASED".equals(r.get("status"))) why.put(d, r.get("error_code") + ": " + r.get("message"));
         }
@@ -130,9 +130,9 @@ public class McapQuery {
         out.put("loaded", loaded);
         out.put("failed", failed);
         out.put("missing", missing);
-        out.put("files", jdbc.queryForList("SELECT id, file_name, file_kind, received_via, received_at, trade_date, status, message, run_id"
+        out.put("files", rows("SELECT id, file_name, file_kind, received_via, received_at, trade_date, status, message, run_id"
             + " FROM mcap_source_file WHERE segment_code = ? ORDER BY received_at DESC, id DESC LIMIT 100", seg));
-        List<Map<String, Object>> job = jdbc.queryForList("SELECT id, status, from_date, to_date, days_total, days_done, days_loaded, days_failed,"
+        List<Map<String, Object>> job = rows("SELECT id, status, from_date, to_date, days_total, days_done, days_loaded, days_failed,"
             + " current_day, stop_requested, message, started_at, finished_at FROM mcap_backfill_job WHERE segment_code = ?"
             + " ORDER BY started_at DESC LIMIT 1", seg);
         out.put("job", job.isEmpty() ? null : job.get(0));
@@ -143,7 +143,7 @@ public class McapQuery {
     /** Every segment with its switch, reader and latest market-cap state. Nothing is hidden. */
     public List<Map<String, Object>> segments() {
         List<Map<String, Object>> out = new ArrayList<>();
-        for (Map<String, Object> s : jdbc.queryForList(
+        for (Map<String, Object> s : rows(
             "SELECT s.exchange_code, s.code, s.label, s.is_enabled AS segment_enabled, e.is_enabled AS exchange_enabled,"
                 + " s.mcap_reader, s.mcap_validation_source, s.mcap_test_passed_at, s.note, e.name AS exchange_name"
                 + " FROM market_segment s JOIN exchange e ON e.code = s.exchange_code ORDER BY s.sort_order, s.code")) {
@@ -170,14 +170,14 @@ public class McapQuery {
     }
 
     private Map<String, Object> rankingSummary(long runId) {
-        return jdbc.queryForMap("SELECT COUNT(*) AS companies, COUNT(*) FILTER (WHERE basis = 'AMFI_AVERAGE') AS amfi_only,"
+        return row("SELECT COUNT(*) AS companies, COUNT(*) FILTER (WHERE basis = 'AMFI_AVERAGE') AS amfi_only,"
             + " MAX(days) AS days, MAX(period_days) AS period_days, MIN(period_start) AS period_start,"
             + " MAX(amfi_list_id) AS amfi_list_id, (SELECT as_on FROM amfi_mcap_list WHERE id = MAX(r.amfi_list_id)) AS amfi_as_on"
             + " FROM mcap_ranking r WHERE run_id = ?", runId);
     }
 
     private Map<String, Object> latestFailure(String seg) {
-        List<Map<String, Object>> f = jdbc.queryForList("SELECT trade_date, error_code, message, finished_at FROM mcap_run"
+        List<Map<String, Object>> f = rows("SELECT trade_date, error_code, message, finished_at FROM mcap_run"
             + " WHERE segment_code = ? AND status = 'FAILED' AND NOT is_test AND trade_date > COALESCE((SELECT MAX(trade_date) FROM mcap_run"
             + " WHERE segment_code = ? AND status = 'RELEASED'), DATE '1900-01-01') ORDER BY trade_date DESC LIMIT 1", seg, seg);
         return f.isEmpty() ? null : f.get(0);
@@ -188,6 +188,34 @@ public class McapQuery {
         l.add(first);
         l.addAll(rest);
         return l.toArray();
+    }
+
+    /**
+     * Database reads for the API, with dates and times turned into text (yyyy-MM-dd, and yyyy-MM-dd HH:mm:ss for
+     * times). This app's JSON mapper writes a java.sql.Date as epoch milliseconds, which showed on screen as
+     * "Trade date 1796322600000".
+     */
+    private List<Map<String, Object>> rows(String sql, Object... args) {
+        List<Map<String, Object>> in = jdbc.queryForList(sql, args);
+        List<Map<String, Object>> out = new ArrayList<>(in.size());
+        for (Map<String, Object> m : in) out.add(text(m));
+        return out;
+    }
+
+    private Map<String, Object> row(String sql, Object... args) {
+        return text(jdbc.queryForMap(sql, args));
+    }
+
+    private static Map<String, Object> text(Map<String, Object> m) {
+        Map<String, Object> out = new LinkedHashMap<>(m.size());
+        for (Map.Entry<String, Object> e : m.entrySet()) {
+            Object v = e.getValue();
+            if (v instanceof java.sql.Date d) v = d.toLocalDate().toString();
+            else if (v instanceof java.sql.Timestamp t) v = t.toLocalDateTime().withNano(0).toString().replace('T', ' ');
+            else if (v instanceof java.time.temporal.TemporalAccessor ta) v = ta.toString().replace('T', ' ');
+            out.put(e.getKey(), v);
+        }
+        return out;
     }
 
     private static String cap(String s) { return s == null || s.isEmpty() ? "" : Character.toUpperCase(s.charAt(0)) + s.substring(1); }
