@@ -29,7 +29,12 @@ public final class QswMessages {
      * @return the messages to post, in order; empty when no stock qualified and {@code postWhenEmpty} is off
      */
     public static List<String> parts(LocalDate day, String strategy, List<Line> lines, boolean postWhenEmpty) {
-        String head = DISCLAIMER + "\n\nDate: " + DAY.format(day) + "\nStrategy: " + strategy;
+        return parts(day, "Strategy", strategy, lines, postWhenEmpty);
+    }
+
+    /** The same format with another heading word: condition-marker alerts say "Rule: <name>". */
+    public static List<String> parts(LocalDate day, String label, String strategy, List<Line> lines, boolean postWhenEmpty) {
+        String head = DISCLAIMER + "\n\nDate: " + DAY.format(day) + "\n" + label + ": " + strategy;
         if (lines.isEmpty()) return postWhenEmpty ? List.of(head + "\n\nNo stock today") : List.of();
         List<String> out = new ArrayList<>();
         int total = (lines.size() + PER_MESSAGE - 1) / PER_MESSAGE;

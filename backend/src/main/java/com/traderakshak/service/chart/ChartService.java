@@ -30,15 +30,15 @@ public class ChartService {
     public static final int MAX_WATCHLIST = 50;
     static final String ATTRIBUTION = "Charts by TradingView Lightweight Charts™ (https://www.tradingview.com/)";
 
-    private final DemoChartDataProvider demo;
+    private final StoredChartDataProvider stored;
     private final DataLagService dataLag;
     private final QswScope scope;
     private final JdbcTemplate jdbc;
     private final AuditLog audit;
     private final ChartBuilderService builder;
 
-    /** The provider in use. One today; a licensed feed is chosen here when it exists. */
-    ChartDataProvider provider() { return demo; }
+    /** The provider in use: the stored broker candles. A licensed feed would be chosen here. */
+    ChartDataProvider provider() { return stored; }
 
     // ── Meta, symbols ────────────────────────────────────────────────────────
 
@@ -57,17 +57,27 @@ public class ChartService {
     }
 
     public List<Map<String, Object>> symbols(String q) {
-        String needle = q == null ? "" : q.trim().toUpperCase(Locale.ROOT);
-        List<Map<String, Object>> out = new ArrayList<>();
-        List<ChartSymbol> all = provider().symbols();
-        // symbols that start with the text first, then names or symbols that contain it
-        for (int pass = 0; pass < 2 && out.size() < 10; pass++)
-            for (ChartSymbol s : all) {
-                if (out.size() >= 10) break;
-                boolean starts = s.symbol().startsWith(needle);
-                boolean contains = s.symbol().contains(needle) || s.name().toUpperCase(Locale.ROOT).contains(needle);
-                if ((pass == 0 && starts) || (pass == 1 && !starts && contains)) out.add(symbolMap(s));
-            }
+        return rank(provider().symbols(), q, 10).stream().map(ChartService::symbolMap).toList();
+    }
+
+    /**
+     * Best matches first: the exact symbol, then symbols starting with the text, then names with a word starting
+     * with it ("motors" finds Tata Motors), then anything containing it. Spaces are ignored in the symbol test,
+     * so "tata mo" also finds TATAMOTORS. Pure, for the test.
+     */
+    static List<ChartSymbol> rank(List<ChartSymbol> all, String q, int max) {
+        String text = q == null ? "" : q.trim().toUpperCase(Locale.ROOT).replaceAll("\\s+", " ");
+        String compact = text.replace(" ", "");
+        List<List<ChartSymbol>> tiers = List.of(new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
+        for (ChartSymbol s : all) {
+            String name = s.name() == null ? "" : s.name().toUpperCase(Locale.ROOT);
+            if (s.symbol().equals(compact)) tiers.get(0).add(s);
+            else if (s.symbol().startsWith(compact)) tiers.get(1).add(s);
+            else if (!text.isEmpty() && (name.startsWith(text) || name.contains(" " + text))) tiers.get(2).add(s);
+            else if (s.symbol().contains(compact) || name.contains(text)) tiers.get(3).add(s);
+        }
+        List<ChartSymbol> out = new ArrayList<>();
+        for (List<ChartSymbol> t : tiers) for (ChartSymbol s : t) { if (out.size() >= max) return out; out.add(s); }
         return out;
     }
 
@@ -76,8 +86,7 @@ public class ChartService {
     }
 
     Optional<ChartSymbol> symbol(String symbol) {
-        String key = symbol == null ? "" : symbol.trim().toUpperCase(Locale.ROOT);
-        return provider().symbols().stream().filter(s -> s.symbol().equals(key)).findFirst();
+        return provider().find(symbol);
     }
 
     // ── Bars ─────────────────────────────────────────────────────────────────
@@ -86,7 +95,7 @@ public class ChartService {
      * The latest moment whose prices this login may see: now for live scope, the end of the cut-off day
      * when a lag applies. Prices dated after the cut-off are never returned.
      */
-    LocalDateTime until(User u) {
+    public LocalDateTime until(User u) {
         DataLagService.Cutoff c = dataLag.cutoffFor(u);
         LocalDateTime now = LocalDateTime.now(DateUtil.IST);
         if (c.lagDays() <= 0) return now;
@@ -284,7 +293,7 @@ public class ChartService {
         DateTimeFormatter f = DateTimeFormatter.ofPattern("d MMM yyyy");
         if (!tf.intraday()) return last.start().toLocalDate().format(f) + (p.lastPartial() ? " (period in progress)" : "");
         LocalDateTime end = last.start().plusMinutes(tf.minutes);
-        LocalDateTime close = last.start().toLocalDate().atTime(DemoChartDataProvider.CLOSE);
+        LocalDateTime close = last.start().toLocalDate().atTime(StoredChartDataProvider.CLOSE);
         if (end.isAfter(close)) end = close;
         return end.format(DateTimeFormatter.ofPattern("d MMM yyyy HH:mm")) + " IST" + (p.lastPartial() ? " (bar in progress)" : "");
     }
@@ -316,17 +325,45 @@ public class ChartService {
             audit.record(u, "CHART_VIEW_OTHERS_WATCHLIST", "chart", null, "watchlist", inst, Map.of("owner_id", who));
         }
         List<Map<String, Object>> items = new ArrayList<>();
+        // The viewer's cut-off, not the owner's: an institute login sees the lagged close however it reached the list.
+        LocalDateTime until = until(u);
         for (Map<String, Object> r : jdbc.queryForList(
                 "SELECT symbol FROM chart_watchlist WHERE owner_id = ? ORDER BY sort_order, id", who)) {
             String sym = String.valueOf(r.get("symbol"));
+            Optional<ChartSymbol> s = symbol(sym);
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("symbol", sym);
-            m.put("name", symbol(sym).map(ChartSymbol::name).orElse(null));
-            m.put("available", symbol(sym).isPresent());
+            m.put("name", s.map(ChartSymbol::name).orElse(null));
+            m.put("exchange", s.map(ChartSymbol::exchange).orElse(null));
+            m.put("available", s.isPresent());
+            m.putAll(quote(s.isPresent() ? provider().recentDays(sym, until, 2) : List.of(), until));
             items.add(m);
         }
-        return Map.of("owner_id", who, "read_only", !own, "items", items);
+        return Map.of("owner_id", who, "read_only", !own, "items", items, "source", provider().label(),
+            "data_lag", dataLag.cutoffFor(u).toMap());
     }
+
+    /**
+     * Last price, change against the previous session's close, and the day's volume, from the last two daily bars.
+     * Nothing is filled in: no bar = all null with status NO_DATA, one bar = no change (status NO_PREVIOUS).
+     * {@code in_progress} = the last day is the session still open (a live login during market hours).
+     */
+    static Map<String, Object> quote(List<ChartBar> days, LocalDateTime until) {
+        Map<String, Object> q = new LinkedHashMap<>();
+        ChartBar last = days.isEmpty() ? null : days.get(days.size() - 1);
+        ChartBar prev = days.size() < 2 ? null : days.get(days.size() - 2);
+        q.put("last", last == null ? null : last.close());
+        q.put("change", last == null || prev == null ? null : round2(last.close() - prev.close()));
+        q.put("change_pct", last == null || prev == null || prev.close() == 0 ? null : round2((last.close() - prev.close()) / prev.close() * 100));
+        q.put("volume", last == null ? null : last.volume());
+        q.put("as_of", last == null ? null : last.start().toLocalDate().toString());
+        q.put("in_progress", last != null && last.start().toLocalDate().equals(until.toLocalDate())
+            && until.toLocalTime().isBefore(StoredChartDataProvider.CLOSE));
+        q.put("quote_status", last == null ? "NO_DATA" : prev == null ? "NO_PREVIOUS" : "OK");
+        return q;
+    }
+
+    private static double round2(double v) { return Math.round(v * 100.0) / 100.0; }
 
     public Map<String, Object> addToWatchlist(User u, String symbol) {
         ChartSymbol s = symbol(symbol).orElseThrow(() -> new IllegalArgumentException("Pick a stock from the suggestions."));
@@ -345,7 +382,7 @@ public class ChartService {
     }
 
     /** The symbols on someone's watchlist, in their order (alerts check these). */
-    List<String> watchlistSymbols(long ownerId) {
+    public List<String> watchlistSymbols(long ownerId) {
         return jdbc.queryForList("SELECT symbol FROM chart_watchlist WHERE owner_id = ? ORDER BY sort_order, id", String.class, ownerId);
     }
 
@@ -355,7 +392,7 @@ public class ChartService {
     public record Loaded(ChartSymbol symbol, ChartTimeframe tf, List<ChartBar> bars, int from, boolean lastPartial) {}
 
     /** The same cut-off and data source as the bars the screen shows. */
-    Loaded load(User u, String symbol, String timeframe, String before, Integer count, int warm) {
+    public Loaded load(User u, String symbol, String timeframe, String before, Integer count, int warm) {
         ChartTimeframe tf = ChartTimeframe.of(timeframe);
         ChartSymbol s = symbol(symbol).orElseThrow(() -> new IllegalArgumentException(
             "No data for \"" + (symbol == null ? "" : symbol.trim()) + "\". Pick a stock from the suggestions."));
@@ -366,6 +403,21 @@ public class ChartService {
         return new Loaded(s, tf, bars, Math.max(0, bars.size() - n), p.lastPartial());
     }
 
-    String sourceLabel() { return provider().label(); }
-    boolean demoData() { return provider().demo(); }
+    /** Stored candles of one width (1D, 5m, 1h ...) as this login may see them (the data lag applies). */
+    public record StoredLoaded(ChartSymbol symbol, List<ChartBar> bars, boolean lastPartial) {}
+
+    public StoredLoaded loadStored(User u, String symbol, String code, int count) { return loadStored(u, symbol, code, count, null); }
+
+    /** As above, ending at {@code before} when that is earlier than this login may see (a backtest by date). */
+    public StoredLoaded loadStored(User u, String symbol, String code, int count, LocalDateTime before) {
+        ChartSymbol s = symbol(symbol).orElseThrow(() -> new IllegalArgumentException(
+            "No data for \"" + (symbol == null ? "" : symbol.trim()) + "\"."));
+        LocalDateTime end = until(u);
+        if (before != null && before.isBefore(end)) end = before;
+        Page p = provider().storedBars(s.symbol(), code, end, Math.max(1, Math.min(MAX_INDICATOR_BARS, count)));
+        return p == null ? new StoredLoaded(s, List.of(), false) : new StoredLoaded(s, p.bars() == null ? List.of() : p.bars(), p.lastPartial());
+    }
+
+    public String sourceLabel() { return provider().label(); }
+    public boolean demoData() { return provider().demo(); }
 }

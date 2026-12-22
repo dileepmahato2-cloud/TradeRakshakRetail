@@ -131,7 +131,7 @@ public class SbMarketData {
 
     // ── Stocks ───────────────────────────────────────────────────────────────
 
-    List<String> universe(String id, List<String> picked) {
+    public List<String> universe(String id, List<String> picked) {
         String index = INDEX.get(id);
         if (index != null) return jdbc.queryForList("SELECT DISTINCT UPPER(TRIM(symbol)) FROM stock_index_membership WHERE index_key=? AND COALESCE(is_active,1)=1 ORDER BY 1", String.class, index);
         if ("FNO".equals(id)) return jdbc.queryForList("SELECT DISTINCT UPPER(TRIM(underlying_symbol)) FROM dhan_instruments WHERE exchange_segment='NSE_FNO' "
