@@ -2,7 +2,7 @@ import { HttpInterceptorFn, HttpRequest } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, switchMap, throwError } from 'rxjs';
-import { AuthService } from '../services/auth.service';
+import { AuthService, QUIET_AUTH } from '../services/auth.service';
 
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AuthService);
@@ -16,7 +16,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         router.navigateByUrl('/two-factor');
         return throwError(() => err);
       }
-      if (err.status !== 401 || !shouldAutoLogout(req.url)) {
+      if (err.status !== 401 || !shouldAutoLogout(req.url) || req.context.get(QUIET_AUTH)) {
         return throwError(() => err);
       }
       // Nobody is signed in (public pages: certificate check, sign-up from a referral link):

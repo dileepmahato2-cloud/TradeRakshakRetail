@@ -1,11 +1,14 @@
 import { Injectable, signal } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpContextToken } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { map, tap } from 'rxjs/operators';
 import { Observable, of, shareReplay, throwError } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { environment } from '../../../environments/environment';
 import { ScreenCacheService } from './screen-cache.service';
+
+/** Set on a request whose 401 the caller handles itself: the error interceptor then neither signs out nor opens /login. */
+export const QUIET_AUTH = new HttpContextToken<boolean>(() => false);
 
 export interface AuthUser {
   token: string; refreshToken: string;
@@ -69,6 +72,12 @@ export class AuthService {
   logout() {
     // Sent with the token still in place: the server ends this session. Nothing to end without one.
     if (this.getToken()) this.http.post(`${this.API}/auth/logout`, {}).pipe(catchError(() => of(null))).subscribe();
+    this.forgetSession();
+    this.router.navigate(['/login']);
+  }
+
+  /** Drops the stored sign-in on this browser only, without telling the server or changing page. */
+  forgetSession() {
     localStorage.removeItem(this.TOKEN_KEY);
     localStorage.removeItem(this.REFRESH_KEY);
     localStorage.removeItem(this.USER_KEY);
@@ -76,7 +85,16 @@ export class AuthService {
     // Screens painted from memory must not survive into the next user's session.
     this.screenCache.clear();
     this.currentUser.set(null);
-    this.router.navigate(['/login']);
+  }
+
+  /** True while a stored token (access or refresh) has not reached its expiry. Unreadable = expired. */
+  tokenAlive(token: string | null): boolean {
+    if (!token) return false;
+    try {
+      const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      const exp = JSON.parse(atob(part + '='.repeat((4 - part.length % 4) % 4))).exp;
+      return typeof exp === 'number' && exp * 1000 > Date.now() + 5000;
+    } catch { return false; }
   }
 
   getRefreshToken(): string | null { return localStorage.getItem(this.REFRESH_KEY); }
@@ -88,13 +106,14 @@ export class AuthService {
    * Exchanges the stored refresh token for a new access token. Emits the new token, or
    * errors if there is nothing to refresh with (caller then logs out).
    */
-  refreshSession(): Observable<string> {
+  refreshSession(quiet = false): Observable<string> {
     if (this.refresh$) return this.refresh$;
     const refreshToken = this.getRefreshToken();
     if (!refreshToken) return throwError(() => new Error('No refresh token'));
 
     this.refresh$ = this.http
-      .post<ApiResponse<AuthUser>>(`${this.API}/auth/refresh`, { refreshToken })
+      .post<ApiResponse<AuthUser>>(`${this.API}/auth/refresh`, { refreshToken },
+        { context: new HttpContext().set(QUIET_AUTH, quiet) })
       .pipe(
         map(res => {
           if (!res.success || !res.data?.token) throw new Error('Refresh rejected');

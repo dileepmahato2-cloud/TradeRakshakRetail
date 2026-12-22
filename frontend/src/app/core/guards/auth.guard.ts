@@ -1,5 +1,7 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
+import { of } from 'rxjs';
+import { catchError, map } from 'rxjs/operators';
 import { AuthService } from '../services/auth.service';
 
 export const authGuard: CanActivateFn = () => {
@@ -16,7 +18,17 @@ export const authGuard: CanActivateFn = () => {
  * whose Sign in button opens /login. A full page load, because /site is not an Angular page.
  */
 export const websiteGuard: CanActivateFn = () => {
-  if (inject(AuthService).isLoggedIn()) return true;
-  window.location.assign('/site');
-  return false;
+  const auth = inject(AuthService);
+  const toWebsite = () => { window.location.assign('/site'); return false; };
+  // A token merely being stored is not enough: a browser that signed in days ago kept
+  // an expired one and never saw the website.
+  if (auth.tokenAlive(auth.getToken())) return true;
+  if (!auth.tokenAlive(auth.getRefreshToken())) {
+    if (auth.isLoggedIn()) auth.forgetSession();
+    return toWebsite();
+  }
+  // Access token expired, refresh token still good: renew quietly; refused = signed out.
+  return auth.refreshSession(true).pipe(
+    map(() => true),
+    catchError(() => { auth.forgetSession(); return of(toWebsite()); }));
 };
