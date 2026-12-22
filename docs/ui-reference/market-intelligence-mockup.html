@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Health Score and Support &amp; Resistance – TradeRakshak Market Health</title>
+<style>
+:root{
+  --bg:#eef3f9;--card:#ffffff;--border:#dbe4ef;--ink:#0f1b2d;--muted:#5b6b80;--label:#475569;
+  --blue:#1f6fd8;--track:#e8eef6;--down:#b91c1c;--up:#15803d;--needle:#0f1b2d;
+  /* Health score gauge band tokens */
+  --red:#dc2626;--pink:#f0b4b4;--brown:#b45309;--tealL:#9fd8cc;--tealD:#0f766e;
+}
+[data-theme=dark]{
+  --bg:#0b1220;--card:#111a2b;--border:#22304a;--ink:#e6edf7;--muted:#9aa9bd;--label:#a8b5c8;
+  --track:#1c2840;--down:#f87171;--up:#4ade80;--needle:#e6edf7;--pink:#d98c8c;--tealL:#6fbfb0;--tealD:#14a08f;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:Inter,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+button{font:inherit}
+
+.nocall{margin:12px 0 0;font-size:13px;font-weight:600;color:var(--label);text-align:center}
+.seg{display:flex;gap:6px;margin-bottom:12px}
+.seg button{flex:1;border:1px solid var(--border);background:var(--card);color:var(--label);border-radius:999px;padding:7px 0;font-size:14px;font-weight:600;cursor:pointer}
+.seg button[aria-selected=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+.srpick select{width:100%;padding:10px 12px;border-radius:12px;border:1px solid var(--border);background:var(--card);color:var(--ink);font-size:16px;margin-bottom:10px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.lv{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:10px 0;border-bottom:1px solid var(--border)}
+.lv:last-child{border-bottom:0}
+.lv .side{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.lv.res .side{color:var(--down)} .lv.sup .side{color:var(--up)}
+.lv .price{font-size:18px;font-weight:700;text-align:right}
+.lv .meta{color:var(--muted);font-size:13px}
+.lv .dist{color:var(--muted);font-size:13px;text-align:right}
+.lv .rate{grid-column:1/3;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--label)}
+.lv .rate .bar{flex:1;height:8px}
+.lv.close{background:var(--track);border-radius:12px;padding:10px 12px;border:0;margin:6px 0}
+.lv.close .side{color:var(--label)}
+.lv.none{color:var(--muted);font-size:14px}
+
+/* Header (mirrors the Market Health header) */
+header.top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;padding:12px 14px;background:var(--card);border-bottom:1px solid var(--border)}
+.top h1{font-size:20px;margin:0 0 0 4px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.iconbtn{width:40px;height:40px;flex:none;border-radius:50%;border:1px solid var(--border);background:var(--card);color:var(--ink);display:grid;place-items:center;cursor:pointer;position:relative;padding:0}
+.plain{border:0;background:none;width:32px}
+.pill{border:1px solid var(--border);border-radius:999px;padding:8px 12px;font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--label);background:var(--track);white-space:nowrap}
+.badge{position:absolute;top:-5px;right:-5px;background:var(--red);color:#fff;border-radius:50%;width:18px;height:18px;font-size:11px;display:grid;place-items:center;font-weight:700}
+
+main{max-width:560px;margin:0 auto;padding:8px 12px 100px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:22px;margin:12px 0}
+.card-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-bottom:14px;border-bottom:1px solid var(--border);margin-bottom:14px}
+.card-head h2{font-size:19px;margin:0}
+.card-head .aside{color:var(--muted);font-size:15px;text-align:right}
+.chg{font-size:15px;white-space:nowrap}
+.chg.down{color:var(--down)}.chg.up{color:var(--up)}
+.placeholder{border:2px dashed var(--border);background:transparent;color:var(--muted);text-align:center;font-size:14px;padding:18px}
+
+/* Health Score card */
+.gauge-wrap{text-align:center}
+.gauge-wrap svg{width:100%;max-width:340px;height:auto;display:block;margin:0 auto}
+#needle{transform-box:view-box;transition:transform .6s ease-out}
+.bigval{font-size:54px;font-weight:800;letter-spacing:-.01em;margin:-10px 0 2px}
+.zone-line{font-size:16px;font-weight:600}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:0}
+.guide{color:var(--muted);font-size:15px;margin:8px 8px 0;line-height:1.4}
+.asof{color:var(--muted);font-size:13px;margin-top:6px}
+details{margin-top:16px;color:var(--muted);font-size:15px;text-align:left}
+summary{cursor:pointer;color:var(--muted)}
+details ul{padding-left:20px;line-height:1.45;margin:8px 0 0}
+details li{margin:4px 0}
+details b{color:var(--label)}
+.more{display:inline-block;margin-top:14px;color:var(--blue);text-decoration:none;font-size:15px;font-weight:600}
+
+/* This week (mirrors the moving-average ladder) */
+.ladder-row{display:grid;grid-template-columns:64px 1fr 64px 62px;align-items:center;gap:12px;padding:9px 0;font-size:16px}
+.ladder-row .day{color:var(--label)}
+.bar{height:16px;border-radius:999px;background:var(--track);overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--blue);border-radius:999px}
+.ladder-row .v{font-weight:700;text-align:right}
+.ladder-row .d{text-align:right;font-size:14px}
+.ladder-row.off{color:var(--muted)}
+.note{color:var(--muted);font-size:14px;line-height:1.45;margin-top:8px}
+
+/* Score factors (mirrors the stat cards) */
+.section-title{font-size:13px;font-weight:700;letter-spacing:.09em;color:var(--label);margin:24px 4px 0;text-transform:uppercase}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+.stat{background:var(--card);border:1px solid var(--border);border-left:5px solid var(--c);border-radius:16px;padding:16px 16px 10px}
+.stat .lbl{font-size:12.5px;font-weight:700;letter-spacing:.09em;color:var(--label);text-transform:uppercase;min-height:32px}
+.stat .num{font-size:34px;font-weight:800;margin:6px 0 4px}
+.stat .sub{color:var(--muted);font-size:13.5px;line-height:1.35;min-height:36px}
+.stat svg{width:100%;height:44px;margin-top:4px;display:block}
+
+/* Score breakdown (mirrors the score breakdown) */
+.bd-row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;font-size:16px}
+.bd-row .pts{white-space:nowrap}
+.bd-total{border-top:1px solid var(--border);margin-top:6px;padding-top:12px;font-weight:700}
+
+/* Score history */
+.chips{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+.chip{border:1px solid var(--border);background:var(--card);color:var(--label);border-radius:999px;padding:5px 12px;font-size:13px;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+#hist svg{width:100%;height:auto;display:block;touch-action:pan-y}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--muted);margin-top:8px}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:var(--k);vertical-align:-1px}
+.tip{font-size:13px;color:var(--label);min-height:20px;margin-top:8px}
+
+.disclaimer{color:var(--muted);font-size:13px;text-align:center;padding:16px 8px 4px;line-height:1.45;border-top:1px solid var(--border);margin-top:18px}
+.sample{font-size:12px;color:var(--muted);text-align:center;margin:4px 0 0}
+
+nav.bottom{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--border);display:grid;grid-template-columns:repeat(5,1fr);padding:8px 0 12px;z-index:5}
+nav.bottom a{color:var(--muted);text-decoration:none;font-size:12.5px;display:flex;flex-direction:column;align-items:center;gap:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+nav.bottom a.active{color:var(--blue)}
+@media (prefers-reduced-motion:reduce){#needle{transition:none}}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <button class="iconbtn plain" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+  <h1>Market Health</h1>
+  <button class="iconbtn" id="themeBtn" aria-label="Switch light or dark theme"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
+  <span class="pill">&#9632; CLOSED</span>
+  <button class="iconbtn" aria-label="Notifications"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="badge">1</span></button>
+</header>
+
+<main>
+  <!-- Health Score card (replaces the old points-based card) -->
+  <section class="card" id="scoreCard" aria-labelledby="scoreTitle">
+    <div class="card-head">
+      <h2 id="scoreTitle">Health Score</h2>
+      <span class="chg mono" id="scoreChange"></span>
+    </div>
+    <div class="gauge-wrap">
+      <div id="gauge"></div>
+      <div class="bigval" id="scoreValue"></div>
+      <div class="zone-line" id="zoneLine"></div>
+      <div class="guide" id="guideLine"></div>
+      <div class="asof" id="asOf"></div>
+      <details>
+        <summary>How to read the zones</summary>
+        <ul>
+          <li><b>Extreme Fear (below 30):</b> sentiment is at an extreme low; the market may be oversold.</li>
+          <li><b>Fear (30 to 50):</b> investors are cautious. Rising out of Extreme Fear means fear is easing; falling from Greed means fear is building.</li>
+          <li><b>Greed (50 to 70):</b> investors are confident. Rising from Fear means greed is building; falling from Extreme Greed means greed is cooling.</li>
+          <li><b>Extreme Greed (above 70):</b> sentiment is at an extreme high; the market may be overbought.</li>
+          <li>A very high Health Score is a caution sign, not a good one. The score compares today with the last 45 trading days.</li>
+        </ul>
+      </details>
+      <a class="more" href="#scoreDetails">View score details &darr;</a>
+      <p class="nocall">Not a buy or sell call. For information only.</p>
+    </div>
+  </section>
+
+  <!-- Health Score detail blocks -->
+  <div id="scoreDetails"></div>
+  <section class="card" aria-labelledby="weekTitle">
+    <div class="card-head">
+      <h2 id="weekTitle">This week</h2>
+      <span class="aside" id="weekAside">score by day</span>
+    </div>
+    <div id="weekRows"></div>
+    <div class="note">Each row is that day's closing Health Score. The arrow shows the change from the trading day before.</div>
+  </section>
+
+  <div class="section-title">Score factors</div>
+  <div class="grid" id="factorGrid"></div>
+
+  <section class="card" aria-labelledby="bdTitle">
+    <div class="card-head">
+      <h2 id="bdTitle">Score breakdown</h2>
+      <span class="aside">points earned of each part</span>
+    </div>
+    <div id="bdRows"></div>
+    <details>
+      <summary>How each part is scored</summary>
+      <p style="margin:8px 0 0;line-height:1.45">Each part is worth 16.7 points (equal weight). A part's 0&ndash;100 score compares today's value with its last 45 trading days; points = score &divide; 6.</p>
+      <ul id="bdHow"></ul>
+    </details>
+  </section>
+
+  <section class="card" aria-labelledby="histTitle">
+    <div class="card-head">
+      <h2 id="histTitle">Score history</h2>
+      <span class="aside" id="histAsOf"></span>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div id="hist"></div>
+    <div class="tip mono" id="tip">Tap or hover the chart for a day's values</div>
+    <div class="legend">
+      <span style="--k:var(--blue)">Nifty 500 / Health Score</span>
+      <span style="--k:var(--tealD)">Extreme Greed, market topped out</span>
+      <span style="--k:var(--red)">Extreme Fear, market bottomed out</span>
+    </div>
+    <div class="note">Markers are placed after the fact. Past patterns do not predict future moves.</div>
+  </section>
+
+  <!-- Existing blocks, unchanged -->
+  <section class="card placeholder">Existing moving-average ladder, breadth stat cards and sectors stay here</section>
+
+  <!-- Support & resistance -->
+  <section class="card" id="srCard" aria-labelledby="srTitle">
+    <div class="card-head">
+      <h2 id="srTitle">Support &amp; resistance</h2>
+      <span class="aside" id="srAsOf"></span>
+    </div>
+    <div class="seg" role="tablist" id="srGroups"></div>
+    <label class="srpick"><span class="sr-only">Instrument</span><select id="srSelect"></select></label>
+    <div id="srRows"></div>
+    <div class="note">Only levels that held at least 70% of the time in our own backtest on this instrument are shown, with the number of past tests. Hold rates are measured on past data, not a forecast.</div>
+    <p class="nocall">Not a buy or sell call. For information only.</p>
+  </section>
+
+  <div class="disclaimer"><b>Investments in the securities market are subject to market risks. Read all related documents carefully before investing.</b><br>&#9888; The existing TradeRakshak disclaimer follows here.</div>
+  <p class="sample">Sample data for layout only &ndash; not real market values.</p>
+</main>
+
+<nav class="bottom" aria-label="Main">
+  <a href="#"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg>Paper Portfolio</a>
+  <a href="#"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</a>
+  <a href="#" class="active"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>Market Health</a>
+  <a href="#"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18M7 15l3-5 3 3 4-7"/></svg>Chart</a>
+  <a href="#"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>More</a>
+</nav>
+
+<script>
+/* ============================================================
+   Health Score and Support & Resistance – TradeRakshak Market Health page
+   Data shapes follow the HLD/LLD API (/v1/health-score/..., /v1/levels/...).
+   Set API_BASE to load real data (Health Score and levels endpoints); left null, the page uses sample data.
+   ============================================================ */
+const API_BASE = null; // e.g. '/v1' – then /health-score/current, /health-score/week, /health-score/history, /levels/...
+
+const ZONES = {
+  EXTREME_FEAR:  { name: 'Extreme Fear',  colour: 'var(--red)'   },
+  FEAR:          { name: 'Fear',          colour: 'var(--pink)'  },
+  GREED:         { name: 'Greed',         colour: 'var(--tealL)' },
+  EXTREME_GREED: { name: 'Extreme Greed', colour: 'var(--tealD)' }
+};
+const TRAJECTORY = {
+  EXTREME_FEAR:  { line: 'sentiment is at an extreme low',  guide: 'historically, phases like this have come near market bottoms.' },
+  FEAR_RISING:   { line: 'fear is building',                guide: 'fear may deepen before it eases.' },
+  FEAR_EASING:   { line: 'fear is easing',                  guide: 'fear is fading from an extreme low.' },
+  GREED_RISING:  { line: 'greed is building',               guide: 'be cautious about adding fresh positions.' },
+  GREED_EASING:  { line: 'greed is cooling',                guide: 'greed is fading from an extreme; patience is suggested.' },
+  EXTREME_GREED: { line: 'sentiment is at an extreme high', guide: 'historically, phases like this have come near market tops.' },
+  FEAR:          { line: 'investors are cautious',          guide: 'watch which way the score moves next.' },
+  GREED:         { line: 'investors are confident',         guide: 'watch which way the score moves next.' }
+};
+
+/* ---------- Logic (mirrors the LLD; the server is the source of truth) ---------- */
+const r1 = v => Math.round(v * 10) / 10;
+function zoneOf(v) {
+  const r = r1(v);
+  if (r < 30) return 'EXTREME_FEAR';
+  if (r < 50) return 'FEAR';
+  if (r <= 70) return 'GREED';
+  return 'EXTREME_GREED';
+}
+function cameFrom(zone, olderNewestFirst) {
+  for (const d of olderNewestFirst) if (d.zone !== zone) return d.zone;
+  return null;
+}
+function trajectory(zone, prev) {
+  if (zone === 'EXTREME_FEAR' || zone === 'EXTREME_GREED') return zone;
+  if (zone === 'FEAR') {
+    if (prev === 'EXTREME_FEAR') return 'FEAR_EASING';
+    if (prev === 'GREED' || prev === 'EXTREME_GREED') return 'FEAR_RISING';
+  }
+  if (zone === 'GREED') {
+    if (prev === 'EXTREME_GREED') return 'GREED_EASING';
+    if (prev === 'FEAR' || prev === 'EXTREME_FEAR') return 'GREED_RISING';
+  }
+  return zone;
+}
+function detectMarkers(s, maxGap = 5) {
+  const out = [];
+  const kinds = [
+    ['TOP',    r => r1(r.score) > 70, (a, b) => a > b],
+    ['BOTTOM', r => r1(r.score) < 30, (a, b) => a < b]
+  ];
+  for (const [type, hit, better] of kinds) {
+    const runs = []; let start = -1;
+    s.forEach((r, i) => {
+      if (hit(r)) { if (start < 0) start = i; }
+      else if (start >= 0) { runs.push([start, i - 1]); start = -1; }
+    });
+    if (start >= 0) runs.push([start, s.length - 1]);
+    const merged = [];
+    for (const run of runs) {
+      const last = merged[merged.length - 1];
+      if (last && run[0] - last[1] - 1 <= maxGap) last[1] = run[1]; else merged.push([...run]);
+    }
+    for (const [a, b] of merged) {
+      let best = -1;
+      for (let i = a; i <= b; i++) if (hit(s[i]) && (best < 0 || better(s[i].score, s[best].score))) best = i;
+      out.push({ type, d: s[best].d, i: best, open: b === s.length - 1 });
+    }
+  }
+  return out;
+}
+
+/* ---------- Sample data (layout only, not real market values) ---------- */
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function tradingDaysBack(endISO, n) {
+  const out = []; const d = new Date(endISO + 'T00:00:00Z');
+  while (out.length < n) { const wd = d.getUTCDay(); if (wd !== 0 && wd !== 6) out.push(d.toISOString().slice(0, 10)); d.setUTCDate(d.getUTCDate() - 1); }
+  return out.reverse();
+}
+function buildSample() {
+  const rnd = mulberry32(7);
+  const gauss = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+  const days = tradingDaysBack('2026-12-18', 760);
+  let m = 50, n = 16000; const series = [];
+  days.forEach(d => {
+    const prev = m;
+    m = Math.max(3, Math.min(97, 50 + 0.95 * (m - 50) + 4.5 * gauss()));
+    n = n * Math.exp(0.00035 + 0.0016 * (m - prev) / 4.5 + 0.006 * gauss());
+    series.push({ d, score: m, nifty: n });
+  });
+  [47.1, 48.2, 51.7, 55.0, 61.3, 57.86].forEach((v, k) => { series[series.length - 6 + k].score = v; });
+  series.forEach(r => { r.zone = zoneOf(r.score); });
+
+  const spark = (end, seed) => { const g = mulberry32(seed); const a = [end]; for (let i = 1; i < 20; i++) a.unshift(Math.max(2, Math.min(98, a[0] + (g() - 0.5) * 14))); return a; };
+  const components = [
+    { code: 'FII',            name: 'FII activity',      score: 93.32, raw: 'net long 38.0% of index futures', how: 'FII long contracts as a share of all FII index-futures contracts. Higher means greedier.' },
+    { code: 'VOL_SKEW',       name: 'Volatility & skew', score: 63.10, raw: 'VIX 13.2 · skew 3.1',             how: 'India VIX and option skew (from Nifty 50 options, as Nifty 500 has none), each scored and then averaged. Lower volatility means greedier.' },
+    { code: 'MOMENTUM',       name: 'Momentum',          score: 30.85, raw: 'EMA30 vs EMA90 +1.2%',            how: 'Gap between the 30-day and 90-day exponential averages of Nifty 500. Higher means greedier.' },
+    { code: 'BREADTH',        name: 'Market breadth',    score: 59.87, raw: 'Arms index 0.95',                 how: 'Arms index for Nifty 500 stocks: advance/decline ratio divided by advancing/declining volume. Lower means greedier.' },
+    { code: 'PRICE_STRENGTH', name: 'Price strength',    score: 65.54, raw: '+12 pts near highs vs lows',      how: 'Share of Nifty 500 stocks within 5% of their 52-week high minus share within 5% of their low. Higher means greedier.' },
+    { code: 'GOLD',           name: 'Gold demand',       score: 34.46, raw: 'gold vs Nifty 500 +0.8% in 10 days',  how: "Gold's 10-day return minus Nifty 500's. Higher means more fear." }
+  ].map((c, i) => ({ ...c, zone: zoneOf(c.score), series: spark(c.score, 100 + i) }));
+
+  const last = series[series.length - 1], prev = series[series.length - 2];
+  const older = series.slice(0, -1).reverse();
+  const from = cameFrom(last.zone, older);
+  const current = {
+    tradeDate: last.d, value: last.score, zone: last.zone, trajectory: trajectory(last.zone, from),
+    previous: { tradeDate: prev.d, value: prev.score, zone: prev.zone }, components
+  };
+  const weekDays = series.slice(-5);
+  const week = { items: weekDays.map(r => {
+    const i = series.indexOf(r);
+    return { tradeDate: r.d, value: r.score, zone: r.zone, status: 'PUBLISHED', change: r.score - series[i - 1].score };
+  }) };
+  return { current, week, history: { series, markers: detectMarkers(series) } };
+}
+
+async function loadData() {
+  if (!API_BASE) return buildSample();
+  const get = p => fetch(API_BASE + p).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+  const [current, week, history] = await Promise.all([get('/health-score/current'), get('/health-score/week'), get('/health-score/history')]);
+  return { current, week, history };
+}
+
+/* ---------- Rendering ---------- */
+const $ = id => document.getElementById(id);
+const fmt1 = v => r1(v).toFixed(1);
+const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dayName = iso => DOW[new Date(iso + 'T00:00:00Z').getUTCDay()];
+const shortDate = iso => `${Number(iso.slice(8))} ${MON[Number(iso.slice(5, 7)) - 1]}`;
+const changeHTML = (delta, sinceIso) => {
+  const d = r1(delta);
+  const cls = d < 0 ? 'down' : d > 0 ? 'up' : '';
+  const arrow = d < 0 ? '&#9660;' : d > 0 ? '&#9650;' : '&#9644;';
+  return `<span class="chg mono ${cls}">${arrow} ${Math.abs(d).toFixed(1)}${sinceIso ? ' since ' + sinceIso : ''}</span>`;
+};
+
+function polar(cx, cy, r, deg) { const a = deg * Math.PI / 180; return [cx + r * Math.sin(a), cy - r * Math.cos(a)]; }
+function arcPath(cx, cy, r, d0, d1) {
+  const [x0, y0] = polar(cx, cy, r, d0), [x1, y1] = polar(cx, cy, r, d1);
+  return `M${x0.toFixed(2)} ${y0.toFixed(2)} A${r} ${r} 0 ${d1 - d0 > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+}
+const needleDeg = v => -90 + 1.8 * v;
+
+function renderGauge(value, zone) {
+  const cx = 170, cy = 172, r = 130, w = 30;
+  const bands = [[0, 30, 'var(--red)'], [30, 50, 'var(--pink)'], [50, 70, 'var(--tealL)'], [70, 100, 'var(--tealD)']];
+  let s = `<svg viewBox="0 0 340 214" role="img" aria-label="Health Score ${fmt1(value)}, ${ZONES[zone].name} zone">`;
+  for (const [a, b, c] of bands) s += `<path d="${arcPath(cx, cy, r, needleDeg(a), needleDeg(b))}" stroke="${c}" stroke-width="${w}" fill="none"/>`;
+  s += `<g id="needle" style="transform-origin:${cx}px ${cy}px;transform:rotate(-90deg)"><line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy - (r - 34)}" stroke="var(--needle)" stroke-width="7" stroke-linecap="round"/></g>`;
+  s += `<circle cx="${cx}" cy="${cy}" r="11" fill="var(--needle)"/>`;
+  s += `<text x="${cx - r}" y="${cy + 34}" text-anchor="middle" font-size="16" fill="var(--muted)">0</text>`;
+  s += `<text x="${cx + r}" y="${cy + 34}" text-anchor="middle" font-size="16" fill="var(--muted)">100</text></svg>`;
+  $('gauge').innerHTML = s;
+  requestAnimationFrame(() => requestAnimationFrame(() => { $('needle').style.transform = `rotate(${needleDeg(value)}deg)`; }));
+}
+
+function renderScoreCard(c) {
+  $('scoreChange').outerHTML = changeHTML(c.value - c.previous.value, c.previous.tradeDate).replace('class="chg', 'id="scoreChange" class="chg');
+  renderGauge(c.value, c.zone);
+  $('scoreValue').textContent = fmt1(c.value);
+  const t = TRAJECTORY[c.trajectory] || TRAJECTORY[c.zone];
+  $('zoneLine').innerHTML = `<span class="dot" style="background:${ZONES[c.zone].colour}"></span>${ZONES[c.zone].name} zone &middot; ${t.line}`;
+  $('guideLine').textContent = `Illustrative reading, not advice: ${t.guide}`;
+  $('asOf').textContent = `as of ${c.tradeDate} close · end-of-day value`;
+}
+
+function renderWeek(w) {
+  $('weekAside').textContent = `Week of ${shortDate(w.items[0].tradeDate)} · score by day`;
+  $('weekRows').innerHTML = w.items.map(it => {
+    if (it.status === 'HOLIDAY') return `<div class="ladder-row off"><span class="day">${dayName(it.tradeDate)}</span><span>Holiday</span><span></span><span></span></div>`;
+    if (it.value == null) return `<div class="ladder-row off"><span class="day">${dayName(it.tradeDate)}</span><div class="bar"></div><span class="v mono">&mdash;</span><span></span></div>`;
+    return `<div class="ladder-row"><span class="day">${dayName(it.tradeDate)}</span><div class="bar" title="${ZONES[it.zone].name}"><i style="width:${Math.max(2, it.value)}%"></i></div><span class="v mono">${fmt1(it.value)}</span><span class="d">${changeHTML(it.change)}</span></div>`;
+  }).join('');
+}
+
+function sparkSVG(vals) {
+  const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
+  const pts = vals.map((v, i) => `${(i / (vals.length - 1) * 100).toFixed(2)},${(36 - (v - lo) / span * 32).toFixed(2)}`).join(' ');
+  return `<svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="var(--blue)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
+}
+
+function renderFactors(c) {
+  $('factorGrid').innerHTML = c.components.map(f => `
+    <div class="stat" style="--c:${ZONES[f.zone].colour}" role="group" aria-label="${f.name}, score ${fmt1(f.score)}, ${ZONES[f.zone].name}">
+      <div class="lbl">${f.name}</div>
+      <div class="num">${fmt1(f.score)}</div>
+      <div class="sub">${f.raw}</div>
+      ${f.series ? sparkSVG(f.series) : ''}
+    </div>`).join('');
+}
+
+function renderBreakdown(c) {
+  const max = 100 / c.components.length;
+  $('bdRows').innerHTML = c.components.map(f =>
+    `<div class="bd-row"><span>${f.name}</span><span class="pts mono">${(f.score / c.components.length).toFixed(1)} / ${max.toFixed(1)}</span></div>`
+  ).join('') + `<div class="bd-row bd-total"><span>Health Score</span><span class="pts mono">${fmt1(c.value)} / 100</span></div>`
+    + `<div class="note">Parts are rounded, so they can add up to 0.1 more or less than the total.</div>`;
+  $('bdHow').innerHTML = c.components.map(f => `<li><b>${f.name}:</b> ${f.how}</li>`).join('');
+}
+
+/* History: Nifty 500 (top) and Health Score (bottom) on one date axis, with top/bottom markers */
+const RANGES = [['1M', 21], ['6M', 126], ['1Y', 252], ['3Y', 756], ['All', Infinity]];
+let HIST = null, histRange = '1Y';
+function renderChips() {
+  $('chips').innerHTML = RANGES.map(([k]) => `<button class="chip" aria-pressed="${k === histRange}" data-k="${k}">${k}</button>`).join('');
+  $('chips').querySelectorAll('.chip').forEach(b => b.onclick = () => { histRange = b.dataset.k; renderChips(); renderHistory(); });
+}
+function renderHistory() {
+  const n = RANGES.find(r => r[0] === histRange)[1];
+  const all = HIST.series, start = Math.max(0, all.length - n), s = all.slice(start);
+  const W = 520, L = 8, R = 52, T = 10, NH = 140, GAP = 18, MH = 110, AX = 22;
+  const mTop = T + NH + GAP, H = mTop + MH + AX;
+  const x = i => L + i / Math.max(1, s.length - 1) * (W - L - R);
+  const nLo = Math.min(...s.map(r => r.nifty)), nHi = Math.max(...s.map(r => r.nifty));
+  const yN = v => T + NH - (v - nLo) / (nHi - nLo || 1) * NH;
+  const yM = v => mTop + MH - v / 100 * MH;
+
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Nifty 500 and Health Score history, ${histRange}">`;
+  const line = s.map((r, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${yN(r.nifty).toFixed(1)}`).join('');
+  svg += `<path d="${line}L${x(s.length - 1).toFixed(1)} ${T + NH}L${x(0).toFixed(1)} ${T + NH}Z" fill="var(--blue)" fill-opacity=".08"/>`;
+  svg += `<path d="${line}" fill="none" stroke="var(--blue)" stroke-width="1.6"/>`;
+  svg += `<text x="${W - R + 4}" y="${T + 10}" font-size="10" fill="var(--muted)">Nifty 500</text>`;
+
+  svg += `<rect x="${L}" y="${mTop}" width="${W - L - R}" height="${MH}" fill="none" stroke="var(--border)"/>`;
+  svg += `<line x1="${L}" x2="${W - R}" y1="${yM(70)}" y2="${yM(70)}" stroke="var(--tealD)" stroke-dasharray="3 3"/>`;
+  svg += `<line x1="${L}" x2="${W - R}" y1="${yM(30)}" y2="${yM(30)}" stroke="var(--red)" stroke-dasharray="3 3"/>`;
+  svg += `<text x="${W - R + 4}" y="${yM(70) + 4}" font-size="10" fill="var(--muted)">70</text><text x="${W - R + 4}" y="${yM(30) + 4}" font-size="10" fill="var(--muted)">30</text><text x="${W - R + 4}" y="${mTop + 10}" font-size="10" fill="var(--muted)">Score</text>`;
+  const segColour = v => v > 70 ? 'var(--tealD)' : v < 30 ? 'var(--red)' : 'var(--blue)';
+  let segs = '';
+  for (let i = 1; i < s.length; i++) {
+    const c = segColour((s[i - 1].score + s[i].score) / 2);
+    segs += `<line x1="${x(i - 1).toFixed(1)}" y1="${yM(s[i - 1].score).toFixed(1)}" x2="${x(i).toFixed(1)}" y2="${yM(s[i].score).toFixed(1)}" stroke="${c}" stroke-width="1.4"/>`;
+  }
+  svg += segs;
+
+  for (const mk of HIST.markers) {
+    if (mk.i < start) continue;
+    const i = mk.i - start, c = mk.type === 'TOP' ? 'var(--tealD)' : 'var(--red)';
+    svg += `<line x1="${x(i)}" x2="${x(i)}" y1="${yN(s[i].nifty)}" y2="${yM(s[i].score)}" stroke="var(--muted)" stroke-dasharray="2 3" stroke-opacity=".6"/>`;
+    svg += `<circle cx="${x(i)}" cy="${yN(s[i].nifty)}" r="5" fill="${c}" stroke="var(--card)" stroke-width="2"><title>${mk.type === 'TOP' ? 'Market topped out' : 'Market bottomed out'} · ${mk.d}</title></circle>`;
+  }
+
+  const ticks = 4;
+  for (let k = 0; k <= ticks; k++) {
+    const i = Math.round(k / ticks * (s.length - 1)), d = s[i].d;
+    const label = n <= 126 ? shortDate(d) : `${MON[Number(d.slice(5, 7)) - 1]} ${d.slice(2, 4)}`;
+    svg += `<text x="${x(i)}" y="${H - 6}" font-size="10" fill="var(--muted)" text-anchor="${k === 0 ? 'start' : k === ticks ? 'end' : 'middle'}">${label}</text>`;
+  }
+  svg += `<line id="cross" x1="0" x2="0" y1="${T}" y2="${mTop + MH}" stroke="var(--label)" stroke-opacity="0"/></svg>`;
+  $('hist').innerHTML = svg;
+  $('histAsOf').textContent = `as of ${all[all.length - 1].d}`;
+
+  const el = $('hist').querySelector('svg'), cross = $('cross');
+  const show = ev => {
+    const p = ev.touches ? ev.touches[0] : ev;
+    const box = el.getBoundingClientRect();
+    const px = (p.clientX - box.left) / box.width * W;
+    const i = Math.max(0, Math.min(s.length - 1, Math.round((px - L) / (W - L - R) * (s.length - 1))));
+    cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('stroke-opacity', '.5');
+    const r = s[i];
+    $('tip').textContent = `${r.d} · Nifty 500 ${Math.round(r.nifty).toLocaleString('en-IN')} · Score ${fmt1(r.score)} (${ZONES[r.zone].name})`;
+  };
+  el.addEventListener('mousemove', show);
+  el.addEventListener('touchstart', show, { passive: true });
+  el.addEventListener('touchmove', show, { passive: true });
+}
+
+/* ---------- Support & resistance (sample data; real data from /v1/levels/...) ---------- */
+const INSTRUMENTS = [
+  ['NSE', 'NIFTY50', 'Nifty 50', 'INR', 24850], ['NSE', 'NIFTYNXT50', 'Nifty Next 50', 'INR', 68200],
+  ['NSE', 'NIFTY100', 'Nifty 100', 'INR', 25600], ['NSE', 'NIFTY200', 'Nifty 200', 'INR', 13900],
+  ['NSE', 'NIFTY500', 'Nifty 500', 'INR', 22800], ['NSE', 'MIDCAP150', 'Nifty Midcap 150', 'INR', 21400],
+  ['NSE', 'SMALLCAP250', 'Nifty Smallcap 250', 'INR', 16700], ['NSE', 'BANKNIFTY', 'Nifty Bank', 'INR', 53900],
+  ['NSE', 'FINNIFTY', 'Nifty Financial Services', 'INR', 25700], ['NSE', 'NIFTYAUTO', 'Nifty Auto', 'INR', 24100],
+  ['NSE', 'NIFTYIT', 'Nifty IT', 'INR', 41800], ['NSE', 'NIFTYPHARMA', 'Nifty Pharma', 'INR', 22300],
+  ['NSE', 'NIFTYFMCG', 'Nifty FMCG', 'INR', 56900], ['NSE', 'NIFTYMETAL', 'Nifty Metal', 'INR', 9400],
+  ['NSE', 'NIFTYREALTY', 'Nifty Realty', 'INR', 1010], ['NSE', 'NIFTYENERGY', 'Nifty Energy', 'INR', 36200],
+  ['NSE', 'NIFTYMEDIA', 'Nifty Media', 'INR', 1850], ['NSE', 'NIFTYPSUBANK', 'Nifty PSU Bank', 'INR', 7100],
+  ['NSE', 'NIFTYPVTBANK', 'Nifty Private Bank', 'INR', 26800], ['NSE', 'NIFTYHEALTH', 'Nifty Healthcare', 'INR', 14300],
+  ['NSE', 'NIFTYCONSDUR', 'Nifty Consumer Durables', 'INR', 38600], ['NSE', 'NIFTYOILGAS', 'Nifty Oil & Gas', 'INR', 11600],
+  ['MCX', 'MCX_GOLD', 'Gold (MCX)', 'INR', 77800], ['MCX', 'MCX_SILVER', 'Silver (MCX)', 'INR', 91200],
+  ['MCX', 'MCX_CRUDE', 'Crude Oil (MCX)', 'INR', 6050], ['MCX', 'MCX_NATGAS', 'Natural Gas (MCX)', 'INR', 285],
+  ['MCX', 'MCX_COPPER', 'Copper (MCX)', 'INR', 812],
+  ['GLOBAL', 'SPX', 'S&P 500 (US)', 'USD', 6120], ['GLOBAL', 'NDX', 'Nasdaq 100 (US)', 'USD', 21900],
+  ['GLOBAL', 'DJI', 'Dow Jones Industrial Average (US)', 'USD', 43800], ['GLOBAL', 'UKX', 'FTSE 100 (UK)', 'GBP', 8350],
+  ['GLOBAL', 'DAX', 'DAX (Germany)', 'EUR', 20300], ['GLOBAL', 'NKY', 'Nikkei 225 (Japan)', 'JPY', 39500],
+  ['GLOBAL', 'HSI', 'Hang Seng (Hong Kong)', 'HKD', 20100]
+].map(([group, code, name, currency, close]) => ({ group, code, name, currency, close }));
+const GROUP_LABEL = { NSE: 'NSE', MCX: 'MCX', GLOBAL: 'Global' };
+const KINDS = ['Swing', 'Swing', 'Pivot', 'Prior week', 'Prior month'];
+const hashCode = str => [...str].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 7);
+
+function sampleLevels(inst) {
+  const g = mulberry32(hashCode(inst.code));
+  const atrPct = inst.group === 'MCX' ? 0.015 : 0.009;
+  const a = inst.close * atrPct;
+  const mk = (side, rank) => {
+    const dist = (0.6 + g() * 0.9 + (rank - 1) * (1.1 + g())) * a;
+    const price = side === 'RESISTANCE' ? inst.close + dist : inst.close - dist;
+    return { rank, price, distancePct: (price / inst.close - 1) * 100, holdRate: 0.70 + g() * 0.12,
+             tests: 30 + Math.floor(g() * 70), kind: KINDS[Math.floor(g() * KINDS.length)] };
+  };
+  const nRes = g() < 0.15 ? 1 : 2, nSup = g() < 0.12 ? (g() < 0.5 ? 0 : 1) : 2;
+  return {
+    instrument: inst, asOf: inst.group === 'GLOBAL' ? '2026-12-18' : '2026-12-18', close: inst.close, atr: a,
+    resistance: Array.from({ length: nRes }, (_, i) => mk('RESISTANCE', i + 1)),
+    support: Array.from({ length: nSup }, (_, i) => mk('SUPPORT', i + 1))
+  };
+}
+async function loadLevels(code) {
+  if (!API_BASE) return sampleLevels(INSTRUMENTS.find(i => i.code === code));
+  const r = await fetch(`${API_BASE}/levels/${encodeURIComponent(code)}`); if (!r.ok) throw new Error(r.status); return r.json();
+}
+
+let srGroup = 'NSE', srCode = 'NIFTY50';
+function money(v, cur) {
+  const loc = cur === 'INR' ? 'en-IN' : 'en-US';
+  return v.toLocaleString(loc, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (cur === 'INR' ? '' : ' ' + cur);
+}
+function levelRow(lv, side, cur) {
+  const cls = side === 'RESISTANCE' ? 'res' : 'sup';
+  const label = (side === 'RESISTANCE' ? 'Resistance ' : 'Support ') + lv.rank;
+  const pct = Math.round(lv.holdRate * 100);
+  const sign = lv.distancePct > 0 ? '+' : '';
+  return `<div class="lv ${cls}" role="group" aria-label="${label}, ${money(lv.price, cur)}, held ${pct}% of ${lv.tests} tests">
+    <span class="side">${label}</span><span class="price mono">${money(lv.price, cur)}</span>
+    <span class="meta">${lv.kind}</span><span class="dist mono">${sign}${lv.distancePct.toFixed(2)}%</span>
+    <span class="rate"><span class="bar"><i style="width:${pct}%"></i></span>held ${pct}% of ${lv.tests} tests</span></div>`;
+}
+function renderGroups() {
+  $('srGroups').innerHTML = Object.keys(GROUP_LABEL).map(gk =>
+    `<button role="tab" aria-selected="${gk === srGroup}" data-g="${gk}">${GROUP_LABEL[gk]}</button>`).join('');
+  $('srGroups').querySelectorAll('button').forEach(b => b.onclick = () => {
+    srGroup = b.dataset.g; srCode = INSTRUMENTS.find(i => i.group === srGroup).code; renderGroups(); renderLevels();
+  });
+  $('srSelect').innerHTML = INSTRUMENTS.filter(i => i.group === srGroup)
+    .map(i => `<option value="${i.code}" ${i.code === srCode ? 'selected' : ''}>${i.name}</option>`).join('');
+  $('srSelect').onchange = e => { srCode = e.target.value; renderLevels(); };
+}
+async function renderLevels() {
+  const d = await loadLevels(srCode), cur = d.instrument.currency;
+  const res = [...d.resistance].sort((x, y) => y.rank - x.rank);
+  let html = '';
+  if (!d.resistance.length) html += '<div class="lv none">No resistance clears 70% right now.</div>';
+  else if (d.resistance.length === 1) html += '<div class="lv none">Only one resistance clears 70% right now.</div>';
+  html += res.map(lv => levelRow(lv, 'RESISTANCE', cur)).join('');
+  html += `<div class="lv close"><span class="side">Last close</span><span class="price mono">${money(d.close, cur)}</span><span class="meta">${d.instrument.name}</span><span class="dist">${d.asOf}</span></div>`;
+  html += d.support.map(lv => levelRow(lv, 'SUPPORT', cur)).join('');
+  if (!d.support.length) html += '<div class="lv none">No support clears 70% right now.</div>';
+  else if (d.support.length === 1) html += '<div class="lv none">Only one support clears 70% right now.</div>';
+  $('srRows').innerHTML = html;
+  $('srAsOf').textContent = `as of ${d.asOf} close`;
+}
+renderGroups(); renderLevels();
+
+/* Theme toggle, same control as the page header */
+$('themeBtn').onclick = () => {
+  const root = document.documentElement;
+  root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+};
+
+loadData().then(({ current, week, history }) => {
+  renderScoreCard(current);
+  renderWeek(week);
+  renderFactors(current);
+  renderBreakdown(current);
+  HIST = history; renderChips(); renderHistory();
+}).catch(err => {
+  $('scoreCard').insertAdjacentHTML('beforeend', `<p class="note">Health Score could not load (${err.message}). Showing nothing rather than an old value.</p>`);
+});
+</script>
+</body>
+</html>

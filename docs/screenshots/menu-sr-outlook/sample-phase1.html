@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TradeRakshak – Phase 1 sample (new menus, index levels, Stock Outlook)</title>
+<style>
+:root{--bg:#0b1220;--nav:#0e1829;--card:#131f32;--raised:#1a283f;--border:#29374c;--text:#e8eef8;--text2:#cbd7e8;--muted:#aabbd0;--faint:#8a9cb6;
+--info:#38bdf8;--up:#2dd4bf;--down:#fb7185;--warn:#fbbf24;--ana:#a78bfa;--primary:#2563eb;--soft:#0f2a44;--softb:#1f5f8a;--warnsoft:#2b2210}
+:root[data-theme="light"]{--bg:#f3f6fb;--nav:#ffffff;--card:#ffffff;--raised:#f1f5fb;--border:#d6deea;--text:#0f1b2d;--text2:#24344d;--muted:#475569;--faint:#5f6e84;
+--info:#146bd9;--up:#087e5d;--down:#c83353;--warn:#a16207;--ana:#6d28d9;--soft:#e8f0fc;--softb:#b9cff2;--warnsoft:#fff7e0}
+*{box-sizing:border-box}
+body{margin:0;overflow-x:hidden;background:var(--bg);color:var(--text);font:14px/1.5 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.shell{display:flex;min-height:100vh}
+aside{width:232px;flex:none;background:var(--nav);border-right:1px solid var(--border);padding:14px 10px}
+.brand{font-weight:800;font-size:17px;padding:4px 10px 14px}
+.grp{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);padding:12px 10px 4px}
+.nl{display:block;padding:7px 10px;border-radius:8px;color:var(--text2);text-decoration:none;font-size:13.5px;cursor:pointer;border:1px solid transparent}
+.nl.sub{padding-left:26px;font-size:13px}
+.nl.on{background:var(--soft);border-color:var(--softb);color:var(--text);box-shadow:inset 3px 0 0 var(--info)}
+.nl .new{font-size:9.5px;color:var(--ana);border:1px solid var(--ana);border-radius:99px;padding:0 6px;margin-left:6px}
+main{flex:1;min-width:0;padding:18px 22px 90px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.top h1{font-size:22px;margin:0}
+.crumb{font-size:12px;color:var(--faint)}
+.btn{border:1px solid var(--border);background:var(--raised);color:var(--text);border-radius:8px;padding:6px 12px;font-size:12.5px;cursor:pointer}
+.btn.pri{background:var(--primary);border-color:var(--primary);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:14px}
+.c4{grid-column:span 4}.c6{grid-column:span 6}.c8{grid-column:span 8}.c12{grid-column:span 12}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;min-width:0}
+.ch{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid var(--border)}
+.ct{font-weight:700;font-size:13.5px}
+.cb{padding:12px 14px}
+.muted{color:var(--muted)}.faint{color:var(--faint)}.small{font-size:12px}
+.na{border:1px dashed var(--border);border-radius:10px;padding:14px;color:var(--muted);font-size:12.5px;background:var(--raised)}
+.na b{color:var(--text)}
+.old{border:1px dashed var(--border);border-radius:10px;padding:12px;color:var(--faint);font-size:12px;
+background:repeating-linear-gradient(135deg,transparent 0 8px,rgba(148,163,184,.06) 8px 16px)}
+.tag{display:inline-block;font-size:10.5px;border-radius:99px;padding:1px 8px;border:1px solid var(--border);color:var(--muted)}
+.tag.new{color:var(--ana);border-color:var(--ana)}.tag.moved{color:var(--info);border-color:var(--info)}
+.disc{font-size:11.5px;color:var(--faint);margin-top:8px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:12px;overflow-x:auto}
+.tab{padding:8px 12px;font-size:13px;color:var(--muted);border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap;background:none;border-top:0;border-left:0;border-right:0}
+.tab.on{color:var(--text);border-bottom-color:var(--info);font-weight:600}
+.pill{display:flex;gap:6px;flex-wrap:wrap;min-width:0;flex:1 1 260px}
+.pill button{border:1px solid var(--border);background:var(--raised);color:var(--muted);border-radius:99px;padding:3px 10px;font-size:12px;cursor:pointer}
+.pill button.on{background:var(--soft);color:var(--text);border-color:var(--softb)}
+input[type=text],input[type=date],select{background:var(--raised);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 9px;font-size:12.5px}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th{text-align:left;font-size:11.5px;color:var(--muted);font-weight:600;padding:8px 9px;background:var(--raised);border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:8px 9px;border-bottom:1px solid var(--border);white-space:nowrap}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+th.new,td.new{background:rgba(167,139,250,.08);border-left:2px solid var(--ana)}
+.ok{color:var(--up);font-weight:600}.bad{color:var(--down);font-weight:600}
+.picker{position:relative}
+.plist{max-height:260px;overflow:auto;border:1px solid var(--border);border-radius:10px;margin-top:6px;background:var(--raised)}
+.pg{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);padding:8px 10px 2px;position:sticky;top:0;background:var(--raised)}
+.pi{padding:5px 10px;font-size:12.5px;cursor:pointer;display:flex;justify-content:space-between;gap:8px}
+.pi:hover,.pi.on{background:var(--soft)}
+.pi .d{font-size:11px;color:var(--faint)}
+.lvl{display:flex;justify-content:space-between;padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-top:6px;font-size:12.5px}
+.status{display:flex;gap:8px;flex-wrap:wrap}
+.st{border:1px solid var(--border);border-radius:8px;padding:7px 10px;font-size:12px;background:var(--raised)}
+.st b{display:block;font-size:12.5px}
+.drop{border:2px dashed var(--border);border-radius:10px;padding:18px;text-align:center;color:var(--muted);font-size:12.5px}
+.note{border-left:3px solid var(--warn);background:var(--warnsoft);padding:8px 12px;border-radius:6px;font-size:12px;color:var(--text2);margin-bottom:12px}
+.foot{font-size:11.5px;color:var(--faint);border-top:1px solid var(--border);margin-top:18px;padding-top:10px}
+.bottomnav{display:none}
+.screen{display:none}.screen.on{display:block}
+.legend{font-size:11.5px;color:var(--faint);margin:-4px 0 12px}
+@media (max-width:820px){
+  aside{display:none}
+  main{padding:12px 12px 90px}
+  .c4,.c6,.c8{grid-column:span 12}
+  .bottomnav{display:flex;position:fixed;left:0;right:0;bottom:0;background:var(--nav);border-top:1px solid var(--border);justify-content:space-around;padding:6px 0 10px;z-index:5}
+  .bottomnav a{display:flex;flex-direction:column;align-items:center;font-size:10.5px;color:var(--muted);text-decoration:none;cursor:pointer;gap:2px}
+  .bottomnav a.on{color:var(--info)}
+  .bottomnav svg{width:20px;height:20px}
+}
+</style>
+</head>
+<body>
+<div class="shell">
+<aside aria-label="Main menu">
+  <div class="brand">TradeRakshak</div>
+  <div class="grp">Dashboard</div>
+  <a class="nl" onclick="show('home')" data-s="home">Home</a>
+  <a class="nl" data-s="x">Paper Portfolio</a>
+  <div class="grp">Market Intelligence</div>
+  <a class="nl" onclick="show('sector')" data-s="sector">Sector Strength <span class="new">new</span></a>
+  <a class="nl" data-s="x">Chart</a>
+  <a class="nl" data-s="x">FII / DII</a>
+  <a class="nl" data-s="x">Events Calendar</a>
+  <a class="nl" data-s="x">Data Warehouse</a>
+  <a class="nl sub" onclick="show('data')" data-s="data">Market Data Upload &amp; Backfill <span class="new">new</span></a>
+  <a class="nl" data-s="x">Sector Performance</a>
+  <a class="nl" data-s="x">Historical Analysis</a>
+  <div class="grp">Screening &amp; Strategy</div>
+  <a class="nl" data-s="x">Qualified Stocks</a>
+  <a class="nl" data-s="x">Stock Upload</a>
+  <a class="nl sub" data-s="x">Upload Stock</a>
+  <a class="nl sub" onclick="show('eligible')" data-s="eligible">Eligible Stock</a>
+  <a class="nl sub" data-s="x">Top 5 Qualified Stocks</a>
+  <div style="margin-top:16px;padding:0 10px" class="small faint">"Market Health Checkup" is no longer a menu item: it is the top section of Home.</div>
+  <div style="padding:14px 10px 0"><button class="btn" onclick="flip()">Light / dark</button></div>
+</aside>
+
+<main>
+<!-- ══════════════ HOME ══════════════ -->
+<section class="screen" id="s-home">
+  <div class="top"><div><div class="crumb">Home · route /home (and /)</div><h1>Market Health Checkup</h1></div>
+  <span class="tag moved">moved here from the old Market Health Checkup menu</span></div>
+  <div class="legend">Purple border = new in this update · dashed grey = existing block, moved unchanged · dashed box = not available until its data exists</div>
+
+  <div class="grid">
+    <div class="card c4"><div class="ch"><span class="ct">Health Score</span><span class="tag new">new · Phase 3</span></div>
+      <div class="cb"><div class="na"><b>Not available yet.</b><br>The six-factor Health Score needs FII participant open interest, option skew and gold prices, which the app does not load yet. Until then the existing score card below stays in place.</div>
+      <div class="disc">Not a buy or sell call. For information only.</div></div></div>
+
+    <div class="card c4"><div class="ch"><span class="ct">This week</span><span class="tag new">Phase 3</span></div>
+      <div class="cb"><div class="na">Shown with the Health Score.</div></div></div>
+
+    <div class="card c4"><div class="ch"><span class="ct">Sector Strength</span><span class="tag new">Phase 2</span></div>
+      <div class="cb"><div class="na"><b>Not ranked yet.</b><br>Needs NSE's industry classification file and the Sector Strength run. Top 3 industries for the next week will show here.</div>
+      <div class="disc">Not a buy or sell call. For information only.</div></div></div>
+
+    <div class="card c6"><div class="ch"><span class="ct">Health score, condition and breakdown</span><span class="tag moved">existing</span></div>
+      <div class="cb"><div class="old">Today's Overview: score banner, Strong Buy … Strong Sell bands, signal conflicts, score breakdown. Moved here unchanged from /market-breadth.</div></div></div>
+
+    <div class="card c6"><div class="ch"><span class="ct">Moving-average ladder · breadth</span><span class="tag moved">existing</span></div>
+      <div class="cb"><div class="old">Moving-average ladder, Advance / decline, New 52-week highs and lows, Volume participation, Composite RSI (14). Unchanged.</div></div></div>
+
+    <!-- Support & resistance -->
+    <div class="card c12"><div class="ch"><span class="ct">Support &amp; resistance</span><span class="small faint" id="srAsOf">as of 2026-12-22 close</span></div>
+      <div class="cb">
+        <div class="tabs" role="tablist">
+          <button class="tab on" onclick="srTab(this,'nse')">NSE</button>
+          <button class="tab" onclick="srTab(this,'mcx')">MCX</button>
+          <button class="tab" onclick="srTab(this,'glb')">Global</button>
+        </div>
+        <div id="sr-nse" class="grid">
+          <div class="c4">
+            <label class="small muted" for="q">Index · every NSE index (<span id="cnt"></span> in today's file)</label>
+            <input id="q" type="text" placeholder="Type to search, e.g. Defence" style="width:100%;margin-top:4px" oninput="renderPicker()">
+            <div class="plist" id="plist"></div>
+          </div>
+          <div class="c8" id="srOut"></div>
+        </div>
+        <div id="sr-mcx" style="display:none"><div class="na"><b>No data source configured yet.</b> Gold, Silver, Crude Oil, Natural Gas and Copper near-month futures need an MCX price feed (question Q3 in the plan).</div></div>
+        <div id="sr-glb" style="display:none"><div class="na"><b>No data source configured yet.</b> S&amp;P 500, Nasdaq 100, Dow Jones and the other global indices need a price feed (Q3).</div></div>
+        <div class="disc">Only levels that held at least 70% of the time in at least 30 past tests in our own backtest are shown. Hold rates describe the past, not a forecast.<br>Not a buy or sell call. For information only.</div>
+      </div></div>
+
+    <div class="card c12"><div class="ch"><span class="ct">History · Alerts · Coverage · Download</span><span class="tag moved">existing, collapsed</span></div>
+      <div class="cb"><div class="old">The other four tabs of the old page, folded here (Q7). Unchanged.</div></div></div>
+  </div>
+  <div class="old" style="margin-top:14px">Existing Home sections follow: Your paper account · Market conditions · Events in the next 7 days · Go to.</div>
+  <div class="foot">Investments in the securities market are subject to market risks. Read all related documents carefully before investing.</div>
+</section>
+
+<!-- ══════════════ SECTOR STRENGTH ══════════════ -->
+<section class="screen" id="s-sector">
+  <div class="top"><div><div class="crumb">Sector Strength · route /sector-strength</div><h1>Sector Strength</h1></div>
+  <span class="tag new">new menu</span></div>
+  <div class="note">No Sector Strength run exists yet. It needs NSE's industry classification (none on file: every stock's industry is "Unknown") and daily delivery figures (0 rows stored). Upload them in Data Warehouse → Market Data Upload &amp; Backfill; the first ranking needs about 250 trading days of prices.</div>
+  <div class="grid">
+    <div class="card c6"><div class="ch"><span class="ct">Rotation chart</span></div><div class="cb"><div class="na">Each NSE Industry as a dot: right = ahead of the market, up = lead growing. Appears after the first run.</div></div></div>
+    <div class="card c6"><div class="ch"><span class="ct">Watch list</span></div><div class="cb"><div class="na">Top 5 for the next week, and Industries in Emerging.</div></div></div>
+    <div class="card c12"><div class="ch"><span class="ct">All industries</span></div><div class="cb"><div class="na">Rank, Industry, stage, next-week and next-month score, 1M and 3M vs market, breadth, volume ×, delivery change, liquid stocks. Every column sortable.</div></div></div>
+    <div class="card c12"><div class="ch"><span class="ct">Track record</span></div><div class="cb"><div class="na">Top 3 hit rate vs chance, average edge, days tested. The ranking is a filter, not a buy signal.</div></div></div>
+  </div>
+  <div class="disc">Not a buy or sell call. For information only.</div>
+  <div class="foot">Investments in the securities market are subject to market risks. Read all related documents carefully before investing.</div>
+</section>
+
+<!-- ══════════════ ELIGIBLE STOCK ══════════════ -->
+<section class="screen" id="s-eligible">
+  <div class="top"><div><div class="crumb">Stock Upload → Eligible Stock · route /stock-upload/eligible</div><h1>Eligible Stock 0–5%</h1></div></div>
+  <div class="tabs"><button class="tab on">Eligible Stock 0–5%</button><button class="tab" title="Only for the Super Admin and logins granted STOCK_PICKS">Stock Picks 🔒</button></div>
+  <div class="small muted" style="margin-bottom:10px">Session 2026-12-04 · CLOSE · selection conditions unchanged (all eight) · <b>new:</b> Stock Outlook column</div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+    <span class="small muted">Stock Outlook</span>
+    <div class="pill"><button class="on">All stages</button><button>Ahead of market</button><button>Leading</button><button>Weakening</button><button>Emerging</button><button>Lagging</button><button>Not ranked</button></div>
+    <label class="small muted">Day <input type="date" value="2026-12-04"></label>
+    <button class="btn">Refresh</button>
+  </div>
+  <div class="card"><div class="scroll">
+    <table style="min-width:1250px">
+      <thead><tr>
+        <th class="num">#</th><th>Symbol</th><th>Type</th><th>Sector</th><th class="num">Base</th><th class="num">Prev Close</th><th class="num">Close</th>
+        <th class="num">Elig. Return %</th><th class="num">RSI(14)</th><th class="num">Month Return %</th><th class="num">SMA 50</th><th>… other existing columns</th><th>Status</th>
+        <th class="new">Stock Outlook <span class="faint" style="font-weight:400">· no run yet</span></th><th class="new">Label (admin view)</th>
+      </tr></thead>
+      <tbody id="eligRows"></tbody>
+    </table>
+  </div></div>
+  <div class="small faint" style="margin-top:8px">Real list: login superadmin, session 2026-12-04, 4 stocks, same order as today (RS 55D, then volume ratio). Values from the stored record of that day; SMA 50 is "-" because that record predates the SMA 50 rule.<br>
+  Once industries are uploaded and Sector Strength has run, a cell reads e.g. "Leading · #1 of 42" with the Industry name under it; a regular login sees neutral wording and no Label column.</div>
+  <div class="disc">Not a buy or sell call. For information only.</div>
+</section>
+
+<!-- ══════════════ DATA WAREHOUSE ══════════════ -->
+<section class="screen" id="s-data">
+  <div class="top"><div><div class="crumb">Data Warehouse → Market Data Upload &amp; Backfill · route /data-warehouse/market-data · Super Admin, Admin</div><h1>Market Data Upload &amp; Backfill</h1></div>
+  <span class="tag new">new page</span></div>
+  <div class="card" style="margin-bottom:14px"><div class="ch"><span class="ct">Latest data stored</span><span class="small faint">read from the database</span></div>
+    <div class="cb status">
+      <div class="st"><b>Equity bhavcopy</b><span class="ok">2026-12-21</span> · 3,397 stocks</div>
+      <div class="st"><b>Index close</b><span class="ok">2026-12-22</span> · 169 indices</div>
+      <div class="st"><b>Delivery</b><span class="bad">none stored</span></div>
+      <div class="st"><b>F&amp;O bhavcopy</b><span class="muted">not loaded by the app yet</span></div>
+      <div class="st"><b>Participant OI</b><span class="muted">not loaded by the app yet</span></div>
+    </div></div>
+  <div class="grid">
+    <div class="card c6"><div class="ch"><span class="ct">Delivery file (sec_bhavdata_full)</span></div><div class="cb">
+      <div class="drop">Drop CSV or ZIP files here, or browse<br><span class="small faint">The date inside each file (DATE1) must match its name; that date's rows are replaced in one step</span></div>
+      <div style="margin-top:8px" class="small muted">If data exists: <select><option>Replace that date</option><option>Skip</option></select></div></div></div>
+    <div class="card c6"><div class="ch"><span class="ct">Industry classification</span></div><div class="cb">
+      <div class="drop">Drop NSE's classification CSV here, or browse<br><span class="small faint">Columns: symbol, ISIN, company, macro sector, sector, industry, basic industry</span></div>
+      <div style="margin-top:8px" class="small"><span class="bad">Current: none on file.</span> <span class="muted">Every stock is unclassified, so no Industry can be ranked.</span></div></div></div>
+    <div class="card c12"><div class="ch"><span class="ct">Backfill past dates</span><span class="small faint">one trading day at a time, about 1.2 s between NSE requests</span></div><div class="cb">
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+        <label class="small muted">From <input type="date" value="2021-12-22"></label>
+        <label class="small muted">To <input type="date" value="2026-12-22"></label>
+        <span class="small muted">Files:</span>
+        <label class="small"><input type="checkbox"> Equity bhavcopy</label>
+        <label class="small"><input type="checkbox"> F&amp;O bhavcopy</label>
+        <label class="small"><input type="checkbox" checked> Index close</label>
+        <label class="small"><input type="checkbox"> Participant OI</label>
+        <label class="small"><input type="checkbox"> Delivery</label>
+        <label class="small"><input type="checkbox" checked> Skip dates already loaded</label>
+      </div>
+      <div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn">Preview</button><span class="small muted">Preview lists the trading days and files before anything starts.</span><button class="btn pri">Start backfill</button></div>
+      <div class="scroll" style="margin-top:12px"><table style="min-width:640px"><thead><tr><th>Job</th><th>Range</th><th>Files</th><th>Progress</th><th>Status</th><th>Action</th></tr></thead>
+      <tbody><tr><td colspan="6" class="muted">No backfill jobs yet.</td></tr></tbody></table></div></div></div>
+    <div class="card c12"><div class="ch"><span class="ct">Upload history</span><span class="small faint">last 30 days</span></div><div class="cb">
+      <div class="scroll"><table style="min-width:640px"><thead><tr><th>Uploaded</th><th>File type</th><th>Trade date</th><th class="num">Rows</th><th>By</th><th>Result</th><th>Note</th></tr></thead>
+      <tbody><tr><td colspan="7" class="muted">No uploads yet.</td></tr></tbody></table></div></div></div>
+  </div>
+</section>
+</main>
+</div>
+
+<nav class="bottomnav" aria-label="Quick navigation">
+  <a data-s="x"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 17l6-6 4 4 8-8"/></svg>Portfolio</a>
+  <a onclick="show('home')" data-s="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 11l9-8 9 8v10H3z"/></svg>Home</a>
+  <a onclick="show('sector')" data-s="sector"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Sectors</a>
+  <a data-s="x"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4v16h16M8 14l3-3 3 2 5-6"/></svg>Chart</a>
+  <a onclick="show('eligible')" data-s="eligible"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h16M4 17h16"/></svg>More</a>
+</nav>
+
+<script src="idx.js"></script>
+<script>
+const ELIG=[
+ ["EPACKPEB","Equity Stock","Metals & Mining",208.23,197.18,213.27,2.42,54.08,6.87],
+ ["IVALUE","Equity Stock","I.T",235.52,227.49,239.65,1.75,61.80,4.27],
+ ["SHK","Equity Stock","Chemicals",138.76,132.55,140.04,0.92,64.04,3.78],
+ ["STAR","Equity Stock","Healthcare",986.20,970.60,988.80,0.26,47.80,0.86]];
+const f2=v=>v.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+document.getElementById('eligRows').innerHTML=ELIG.map((r,i)=>`<tr><td class="num">${i+1}</td><td><b>${r[0]}</b></td><td>${r[1]}</td><td>${r[2]}</td>
+<td class="num">${f2(r[3])}</td><td class="num">${f2(r[4])}</td><td class="num">${f2(r[5])}</td><td class="num">${f2(r[6])}</td><td class="num">${f2(r[7])}</td><td class="num">${f2(r[8])}</td><td class="num">-</td><td class="faint">…</td>
+<td class="ok">ELIGIBLE</td><td class="new">Not ranked<div class="small faint">No NSE Industry on file</div></td><td class="new">Unconfirmed</td></tr>`).join('');
+
+// Proposed category rule (to be confirmed): names decide the group, as NSE groups them on its index pages.
+const FIXED=/G-Sec|G-sec|BHARAT Bond|1D Rate/;
+const STRAT=/Alpha|Momentum|Quality|Value|Low[- ]Volatility|Equal|Dividend|High Beta|Leverage|Inverse|Arbitrage|Futures|Multifactor|Growth 50|Flexicap|Equal-Cap|Shariah|Dividend Points|USD|Liquid 15|50:50|50:25:25|Growth Sectors/;
+const BROAD=/^(NIFTY|Nifty) ?(50|100|200|500|1000|Next 50|Next 100|Midcap 50|Midcap 100|Midcap 150|Smallcap 50|Smallcap 100|Smallcap 250|Smallcap 500|Microcap 250|MidSmallcap 400|LargeMidcap 250|Total Market|Midcap Select|SME EMERGE|India VIX)$|^India VIX$|^NIFTY (Midcap 100|Smallcap 100|LargeMidcap 250|SME EMERGE)$/;
+const SECT=/^Nifty (Auto|Bank|IT|Pharma|FMCG|Metal|Realty|Media|Energy|PSU Bank|Private Bank|Financial Services|Financial Services 25\/50|Financial Services Ex-Bank|Healthcare Index|Consumer Durables|Oil & Gas|Chemicals|Cement|Capital Goods|Capital Markets|Insurance|NBFC|Power|Telecommunications|Construction|Housing Finance|Hospitals|Retail|MidSmall Financial Services|MidSmall Healthcare|MidSmall IT & Telecom|500 ?Healthcare|Nifty500 Healthcare)$|^Nifty500 Healthcare$/;
+function cat(n){ if(FIXED.test(n))return 'Fixed income (not in the spec: hidden by default)'; if(BROAD.test(n))return 'Broad'; if(SECT.test(n))return 'Sectoral'; if(STRAT.test(n))return 'Strategy'; return 'Thematic'; }
+const ORDER=['Broad','Sectoral','Thematic','Strategy','Fixed income (not in the spec: hidden by default)'];
+let sel='Nifty 50';
+document.getElementById('cnt').textContent=IDX.length;
+function renderPicker(){
+  const q=document.getElementById('q').value.toLowerCase();
+  const g={};IDX.filter(r=>r[0].toLowerCase().includes(q)).forEach(r=>{(g[cat(r[0])]??=[]).push(r)});
+  document.getElementById('plist').innerHTML=ORDER.filter(k=>g[k]).map(k=>`<div class="pg">${k} · ${g[k].length}</div>`+g[k].map(r=>
+    `<div class="pi ${r[0]===sel?'on':''}" onclick="pick('${r[0].replace(/'/g,"\\'")}')"><span>${r[0]}</span><span class="d">${r[2]?r[2]+' days':'no high/low'}</span></div>`).join('')).join('')||'<div class="pi muted">No index matches.</div>';
+}
+function pick(n){sel=n;renderPicker();renderLevels();}
+function renderLevels(){
+  const r=IDX.find(x=>x[0]===sel);const out=document.getElementById('srOut');
+  const close=sel==='Nifty 50'?'<div class="lvl"><span class="muted">Last close · 2026-12-22</span><b>25,465.20</b></div>':'';
+  if(!r[2]) out.innerHTML=`<div class="ct">${sel}</div>${close}<div class="na" style="margin-top:8px"><b>No levels.</b> NSE's file gives this index no high and low, so ATR cannot be measured and every day is skipped.</div>`;
+  else out.innerHTML=`<div class="ct">${sel}</div>${close}<div class="na" style="margin-top:8px"><b>Not enough history yet: ${r[2]} of 60 trading days stored.</b><br>Levels start at 60 days (pooled NSE-index hold rates until this index has 30 tests of its own). The 5-year backfill of the index close file fills this in.</div>
+  <div class="small faint" style="margin-top:8px">When levels exist, up to two resistances above and two supports below the close are listed, each with price, distance %, kind (swing, pivot, prior week or month), and "held X% of N tests".</div>`;
+}
+function srTab(b,k){document.querySelectorAll('#s-home .tabs .tab').forEach(t=>t.classList.remove('on'));b.classList.add('on');['nse','mcx','glb'].forEach(x=>document.getElementById('sr-'+x).style.display=x===k?'':'none');}
+function show(s){document.querySelectorAll('.screen').forEach(e=>e.classList.toggle('on',e.id==='s-'+s));document.querySelectorAll('[data-s]').forEach(e=>e.classList.toggle('on',e.dataset.s===s));scrollTo(0,0);location.hash=s;}
+function flip(){const h=document.documentElement;h.dataset.theme=h.dataset.theme==='light'?'dark':'light';}
+if(location.search.includes("light"))flip();renderPicker();renderLevels();show((location.hash||'#home').slice(1));
+</script>
+</body>
+</html>

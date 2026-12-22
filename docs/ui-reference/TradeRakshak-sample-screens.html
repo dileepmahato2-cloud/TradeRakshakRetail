@@ -1,0 +1,824 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TradeRakshak – Market Health Checkup sample screens</title>
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;background:#cfd8e3;color:#0f1b2d}
+.bar{position:sticky;top:0;z-index:2;background:#0f1b2d;color:#fff;padding:10px 16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.bar b{margin-right:10px;font-size:15px}
+.bar button{border:1px solid #334155;background:#1e293b;color:#e2e8f0;border-radius:999px;padding:8px 14px;font-size:13px;font-weight:600;cursor:pointer}
+.bar button[aria-selected=true]{background:#1f6fd8;border-color:#1f6fd8;color:#fff}
+.bar span{margin-left:auto;font-size:12px;color:#94a3b8}
+iframe{display:none;border:0;background:#eef3f9}
+iframe.on{display:block}
+.phone{width:390px;height:3300px;margin:24px auto;box-shadow:0 10px 40px rgba(15,27,45,.25);border-radius:24px}
+.wide{width:100%}
+</style></head><body>
+<div class="bar" role="tablist" aria-label="Screens"><b>Sample screens</b><button role="tab" data-k="home" onclick="show('home')">Home (phone)</button><button role="tab" data-k="sector" onclick="show('sector')">Sector Strength</button><button role="tab" data-k="eligible" onclick="show('eligible')">Eligible Stock 0–5%</button><button role="tab" data-k="picks" onclick="show('picks')">Stock Picks</button><button role="tab" data-k="data" onclick="show('data')">Data Warehouse · Upload &amp; Backfill</button><button role="tab" data-k="access" onclick="show('access')">Super Admin · Access</button><span>Sample data · not a buy or sell call</span></div>
+<iframe id="f-home" title="Home (phone)" class="phone" srcdoc="&lt;!doctype html&gt;&lt;html lang=&quot;en&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width,initial-scale=1&quot;&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap&quot;&gt;
+&lt;style&gt;
+body{margin:0}
+a{color:#1f6fd8;text-decoration:none}a:hover{color:#174fa0}
+.card{background:#fff;border:1px solid #dbe4ef;border-radius:18px;padding:18px}
+.head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding-bottom:12px;border-bottom:1px solid #dbe4ef;margin-bottom:12px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700}
+.bar{height:12px;border-radius:999px;background:#e8eef6;overflow:hidden;flex:1}
+.stat{background:#fff;border:1px solid #dbe4ef;border-radius:14px;padding:12px;border-left-width:5px}
+&lt;/style&gt;
+&lt;/head&gt;&lt;body&gt;
+&lt;div style=&quot;width:390px;min-height:3300px;background:#eef3f9;font-family:Inter,system-ui,sans-serif;color:#0f1b2d;display:flex;flex-direction:column&quot;&gt;
+  &lt;header style=&quot;display:flex;align-items:center;gap:8px;padding:12px 14px;background:#fff;border-bottom:1px solid #dbe4ef&quot;&gt;
+    &lt;button aria-label=&quot;Menu&quot; style=&quot;border:0;background:none;padding:6px;color:#0f1b2d&quot;&gt;&lt;svg width=&quot;22&quot; height=&quot;22&quot; viewBox=&quot;0 0 24 24&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;2.2&quot; stroke-linecap=&quot;round&quot; aria-hidden=&quot;true&quot;&gt;&lt;path d=&quot;M4 6h16M4 12h16M4 18h16&quot;/&gt;&lt;/svg&gt;&lt;/button&gt;
+    &lt;div style=&quot;flex:1;font-size:17px;font-weight:700&quot;&gt;Home&lt;/div&gt;
+    &lt;span style=&quot;font-size:11px;font-weight:700;letter-spacing:.08em;color:#475569;background:#e8eef6;border:1px solid #dbe4ef;border-radius:999px;padding:6px 10px&quot;&gt;CLOSED&lt;/span&gt;
+    &lt;button aria-label=&quot;Notifications&quot; style=&quot;width:44px;height:44px;border-radius:50%;border:1px solid #dbe4ef;background:#fff;color:#0f1b2d;display:grid;place-items:center&quot;&gt;&lt;svg width=&quot;18&quot; height=&quot;18&quot; viewBox=&quot;0 0 24 24&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;2&quot; aria-hidden=&quot;true&quot;&gt;&lt;path d=&quot;M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8&quot;/&gt;&lt;path d=&quot;M10 20a2 2 0 0 0 4 0&quot;/&gt;&lt;/svg&gt;&lt;/button&gt;
+  &lt;/header&gt;
+
+  &lt;main style=&quot;padding:12px;display:flex;flex-direction:column;gap:12px&quot;&gt;
+    &lt;h2 style=&quot;margin:6px 4px 0;font-size:12px;letter-spacing:.09em;color:#475569;text-transform:uppercase&quot;&gt;Market Health Checkup&lt;/h2&gt;
+    &lt;section class=&quot;card&quot;&gt;
+      &lt;div class=&quot;head&quot;&gt;&lt;h1 style=&quot;margin:0;font-size:18px&quot;&gt;Health Score&lt;/h1&gt;&lt;span class=&quot;mono&quot; style=&quot;font-size:13px;color:#b91c1c&quot;&gt;&amp;#9660; 3.4 since 2026-12-17&lt;/span&gt;&lt;/div&gt;
+      &lt;div style=&quot;text-align:center&quot;&gt;
+        &lt;svg width=&quot;300&quot; height=&quot;190&quot; viewBox=&quot;0 0 300 190&quot; role=&quot;img&quot; aria-label=&quot;Health Score 57.9, Greed zone&quot; style=&quot;display:block;margin:0 auto&quot;&gt;
+          &lt;path d=&quot;M30 150 A120 120 0 0 1 79.47 52.92&quot; stroke=&quot;#dc2626&quot; stroke-width=&quot;26&quot; fill=&quot;none&quot;/&gt;
+          &lt;path d=&quot;M79.47 52.92 A120 120 0 0 1 150 30&quot; stroke=&quot;#f0b4b4&quot; stroke-width=&quot;26&quot; fill=&quot;none&quot;/&gt;
+          &lt;path d=&quot;M150 30 A120 120 0 0 1 220.53 52.92&quot; stroke=&quot;#9fd8cc&quot; stroke-width=&quot;26&quot; fill=&quot;none&quot;/&gt;
+          &lt;path d=&quot;M220.53 52.92 A120 120 0 0 1 270 150&quot; stroke=&quot;#0f766e&quot; stroke-width=&quot;26&quot; fill=&quot;none&quot;/&gt;
+          &lt;line x1=&quot;150&quot; y1=&quot;150&quot; x2=&quot;172.1&quot; y2=&quot;62.8&quot; stroke=&quot;#0f1b2d&quot; stroke-width=&quot;7&quot; stroke-linecap=&quot;round&quot;/&gt;
+          &lt;circle cx=&quot;150&quot; cy=&quot;150&quot; r=&quot;10&quot; fill=&quot;#0f1b2d&quot;/&gt;
+          &lt;text x=&quot;30&quot; y=&quot;180&quot; text-anchor=&quot;middle&quot; font-size=&quot;14&quot; fill=&quot;#5b6b80&quot;&gt;0&lt;/text&gt;
+          &lt;text x=&quot;270&quot; y=&quot;180&quot; text-anchor=&quot;middle&quot; font-size=&quot;14&quot; fill=&quot;#5b6b80&quot;&gt;100&lt;/text&gt;
+        &lt;/svg&gt;
+        &lt;div style=&quot;font-size:50px;font-weight:800;margin-top:-8px&quot;&gt;57.9&lt;/div&gt;
+        &lt;div style=&quot;font-size:15px;font-weight:600;display:flex;justify-content:center;align-items:center;gap:6px&quot;&gt;&lt;span style=&quot;width:10px;height:10px;border-radius:50%;background:#9fd8cc;display:inline-block&quot;&gt;&lt;/span&gt;Greed zone · greed is building&lt;/div&gt;
+        &lt;p style=&quot;color:#5b6b80;font-size:14px;line-height:1.4;margin:8px 4px 0&quot;&gt;Illustrative reading, not advice: be cautious about adding fresh positions.&lt;/p&gt;
+        &lt;p style=&quot;color:#5b6b80;font-size:12px;margin:6px 0 0&quot;&gt;as of 2026-12-18 close · end-of-day value&lt;/p&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;return false&quot; style=&quot;display:inline-block;margin-top:12px;font-size:14px;font-weight:600&quot;&gt;How to read the zones ›&lt;/a&gt;
+        &lt;p style=&quot;margin:10px 0 0;font-size:12px;font-weight:600;color:#475569&quot;&gt;Not a buy or sell call. For information only.&lt;/p&gt;
+      &lt;/div&gt;
+    &lt;/section&gt;
+
+    &lt;section class=&quot;card&quot;&gt;
+      &lt;div class=&quot;head&quot;&gt;&lt;h2 style=&quot;margin:0;font-size:17px&quot;&gt;This week&lt;/h2&gt;&lt;span style=&quot;font-size:13px;color:#5b6b80&quot;&gt;score by day&lt;/span&gt;&lt;/div&gt;
+      &lt;div style=&quot;display:flex;flex-direction:column;gap:12px;font-size:15px&quot;&gt;
+        &lt;div style=&quot;display:flex;align-items:center;gap:10px&quot;&gt;&lt;span style=&quot;width:36px;color:#475569&quot;&gt;Mon&lt;/span&gt;&lt;div class=&quot;bar&quot;&gt;&lt;div style=&quot;width:48%;height:100%;background:#1f6fd8;border-radius:999px&quot;&gt;&lt;/div&gt;&lt;/div&gt;&lt;span class=&quot;mono&quot; style=&quot;width:44px;text-align:right;font-weight:700&quot;&gt;48.2&lt;/span&gt;&lt;span class=&quot;mono&quot; style=&quot;width:52px;text-align:right;font-size:13px;color:#15803d&quot;&gt;&amp;#9650; 1.1&lt;/span&gt;&lt;/div&gt;
+        &lt;div style=&quot;display:flex;align-items:center;gap:10px&quot;&gt;&lt;span style=&quot;width:36px;color:#475569&quot;&gt;Tue&lt;/span&gt;&lt;div class=&quot;bar&quot;&gt;&lt;div style=&quot;width:52%;height:100%;background:#1f6fd8;border-radius:999px&quot;&gt;&lt;/div&gt;&lt;/div&gt;&lt;span class=&quot;mono&quot; style=&quot;width:44px;text-align:right;font-weight:700&quot;&gt;51.7&lt;/span&gt;&lt;span class=&quot;mono&quot; style=&quot;width:52px;text-align:right;font-size:13px;color:#15803d&quot;&gt;&amp;#9650; 3.5&lt;/span&gt;&lt;/div&gt;
+        &lt;div style=&quot;display:flex;align-items:center;gap:10px&quot;&gt;&lt;span style=&quot;width:36px;color:#475569&quot;&gt;Wed&lt;/span&gt;&lt;div class=&quot;bar&quot;&gt;&lt;div style=&quot;width:55%;height:100%;background:#1f6fd8;border-radius:999px&quot;&gt;&lt;/div&gt;&lt;/div&gt;&lt;span class=&quot;mono&quot; style=&quot;width:44px;text-align:right;font-weight:700&quot;&gt;55.0&lt;/span&gt;&lt;span class=&quot;mono&quot; style=&quot;width:52px;text-align:right;font-size:13px;color:#15803d&quot;&gt;&amp;#9650; 3.3&lt;/span&gt;&lt;/div&gt;
+        &lt;div style=&quot;display:flex;align-items:center;gap:10px&quot;&gt;&lt;span style=&quot;width:36px;color:#475569&quot;&gt;Thu&lt;/span&gt;&lt;div class=&quot;bar&quot;&gt;&lt;div style=&quot;width:61%;height:100%;background:#1f6fd8;border-radius:999px&quot;&gt;&lt;/div&gt;&lt;/div&gt;&lt;span class=&quot;mono&quot; style=&quot;width:44px;text-align:right;font-weight:700&quot;&gt;61.3&lt;/span&gt;&lt;span class=&quot;mono&quot; style=&quot;width:52px;text-align:right;font-size:13px;color:#15803d&quot;&gt;&amp;#9650; 6.3&lt;/span&gt;&lt;/div&gt;
+        &lt;div style=&quot;display:flex;align-items:center;gap:10px&quot;&gt;&lt;span style=&quot;width:36px;color:#475569&quot;&gt;Fri&lt;/span&gt;&lt;div class=&quot;bar&quot;&gt;&lt;div style=&quot;width:58%;height:100%;background:#1f6fd8;border-radius:999px&quot;&gt;&lt;/div&gt;&lt;/div&gt;&lt;span class=&quot;mono&quot; style=&quot;width:44px;text-align:right;font-weight:700&quot;&gt;57.9&lt;/span&gt;&lt;span class=&quot;mono&quot; style=&quot;width:52px;text-align:right;font-size:13px;color:#b91c1c&quot;&gt;&amp;#9660; 3.4&lt;/span&gt;&lt;/div&gt;
+      &lt;/div&gt;
+    &lt;/section&gt;
+
+    &lt;h2 style=&quot;margin:8px 4px 0;font-size:12px;letter-spacing:.09em;color:#475569;text-transform:uppercase&quot;&gt;Score factors&lt;/h2&gt;
+    &lt;div style=&quot;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px&quot;&gt;
+      &lt;div class=&quot;stat&quot; style=&quot;border-left-color:#0f766e&quot;&gt;&lt;div style=&quot;font-size:11px;font-weight:700;letter-spacing:.08em;color:#475569&quot;&gt;FII ACTIVITY&lt;/div&gt;&lt;div style=&quot;font-size:28px;font-weight:800;margin:4px 0&quot;&gt;93.3&lt;/div&gt;&lt;div style=&quot;font-size:12px;color:#5b6b80&quot;&gt;net long 38.0%&lt;/div&gt;&lt;svg viewBox=&quot;0 0 100 30&quot; preserveAspectRatio=&quot;none&quot; style=&quot;width:100%;height:30px;margin-top:6px&quot; aria-hidden=&quot;true&quot;&gt;&lt;polyline points=&quot;0,24 15,20 30,22 45,14 60,12 75,9 100,4&quot; fill=&quot;none&quot; stroke=&quot;#1f6fd8&quot; stroke-width=&quot;2&quot; vector-effect=&quot;non-scaling-stroke&quot;/&gt;&lt;/svg&gt;&lt;/div&gt;
+      &lt;div class=&quot;stat&quot; style=&quot;border-left-color:#9fd8cc&quot;&gt;&lt;div style=&quot;font-size:11px;font-weight:700;letter-spacing:.08em;color:#475569&quot;&gt;VOLATILITY &amp;amp; SKEW&lt;/div&gt;&lt;div style=&quot;font-size:28px;font-weight:800;margin:4px 0&quot;&gt;63.1&lt;/div&gt;&lt;div style=&quot;font-size:12px;color:#5b6b80&quot;&gt;VIX 13.2 · skew 3.1&lt;/div&gt;&lt;svg viewBox=&quot;0 0 100 30&quot; preserveAspectRatio=&quot;none&quot; style=&quot;width:100%;height:30px;margin-top:6px&quot; aria-hidden=&quot;true&quot;&gt;&lt;polyline points=&quot;0,18 15,22 30,16 45,18 60,12 75,14 100,11&quot; fill=&quot;none&quot; stroke=&quot;#1f6fd8&quot; stroke-width=&quot;2&quot; vector-effect=&quot;non-scaling-stroke&quot;/&gt;&lt;/svg&gt;&lt;/div&gt;
+      &lt;div class=&quot;stat&quot; style=&quot;border-left-color:#f0b4b4&quot;&gt;&lt;div style=&quot;font-size:11px;font-weight:700;letter-spacing:.08em;color:#475569&quot;&gt;MOMENTUM&lt;/div&gt;&lt;div style=&quot;font-size:28px;font-weight:800;margin:4px 0&quot;&gt;30.9&lt;/div&gt;&lt;div style=&quot;font-size:12px;color:#5b6b80&quot;&gt;EMA30 vs EMA90 +1.2%&lt;/div&gt;&lt;svg viewBox=&quot;0 0 100 30&quot; preserveAspectRatio=&quot;none&quot; style=&quot;width:100%;height:30px;margin-top:6px&quot; aria-hidden=&quot;true&quot;&gt;&lt;polyline points=&quot;0,6 15,8 30,12 45,10 60,16 75,20 100,22&quot; fill=&quot;none&quot; stroke=&quot;#1f6fd8&quot; stroke-width=&quot;2&quot; vector-effect=&quot;non-scaling-stroke&quot;/&gt;&lt;/svg&gt;&lt;/div&gt;
+      &lt;div class=&quot;stat&quot; style=&quot;border-left-color:#9fd8cc&quot;&gt;&lt;div style=&quot;font-size:11px;font-weight:700;letter-spacing:.08em;color:#475569&quot;&gt;MARKET BREADTH&lt;/div&gt;&lt;div style=&quot;font-size:28px;font-weight:800;margin:4px 0&quot;&gt;59.9&lt;/div&gt;&lt;div style=&quot;font-size:12px;color:#5b6b80&quot;&gt;Arms index 0.95&lt;/div&gt;&lt;svg viewBox=&quot;0 0 100 30&quot; preserveAspectRatio=&quot;none&quot; style=&quot;width:100%;height:30px;margin-top:6px&quot; aria-hidden=&quot;true&quot;&gt;&lt;polyline points=&quot;0,20 15,14 30,18 45,12 60,16 75,10 100,13&quot; fill=&quot;none&quot; stroke=&quot;#1f6fd8&quot; stroke-width=&quot;2&quot; vector-effect=&quot;non-scaling-stroke&quot;/&gt;&lt;/svg&gt;&lt;/div&gt;
+      &lt;div class=&quot;stat&quot; style=&quot;border-left-color:#9fd8cc&quot;&gt;&lt;div style=&quot;font-size:11px;font-weight:700;letter-spacing:.08em;color:#475569&quot;&gt;PRICE STRENGTH&lt;/div&gt;&lt;div style=&quot;font-size:28px;font-weight:800;margin:4px 0&quot;&gt;65.5&lt;/div&gt;&lt;div style=&quot;font-size:12px;color:#5b6b80&quot;&gt;+12 pts highs vs lows&lt;/div&gt;&lt;svg viewBox=&quot;0 0 100 30&quot; preserveAspectRatio=&quot;none&quot; style=&quot;width:100%;height:30px;margin-top:6px&quot; aria-hidden=&quot;true&quot;&gt;&lt;polyline points=&quot;0,22 15,20 30,16 45,17 60,12 75,10 100,9&quot; fill=&quot;none&quot; stroke=&quot;#1f6fd8&quot; stroke-width=&quot;2&quot; vector-effect=&quot;non-scaling-stroke&quot;/&gt;&lt;/svg&gt;&lt;/div&gt;
+      &lt;div class=&quot;stat&quot; style=&quot;border-left-color:#f0b4b4&quot;&gt;&lt;div style=&quot;font-size:11px;font-weight:700;letter-spacing:.08em;color:#475569&quot;&gt;GOLD DEMAND&lt;/div&gt;&lt;div style=&quot;font-size:28px;font-weight:800;margin:4px 0&quot;&gt;34.5&lt;/div&gt;&lt;div style=&quot;font-size:12px;color:#5b6b80&quot;&gt;gold vs Nifty 500 +0.8%&lt;/div&gt;&lt;svg viewBox=&quot;0 0 100 30&quot; preserveAspectRatio=&quot;none&quot; style=&quot;width:100%;height:30px;margin-top:6px&quot; aria-hidden=&quot;true&quot;&gt;&lt;polyline points=&quot;0,12 15,14 30,10 45,16 60,18 75,15 100,20&quot; fill=&quot;none&quot; stroke=&quot;#1f6fd8&quot; stroke-width=&quot;2&quot; vector-effect=&quot;non-scaling-stroke&quot;/&gt;&lt;/svg&gt;&lt;/div&gt;
+    &lt;/div&gt;
+
+    &lt;section class=&quot;card&quot;&gt;
+      &lt;div class=&quot;head&quot;&gt;&lt;h2 style=&quot;margin:0;font-size:17px&quot;&gt;Score breakdown&lt;/h2&gt;&lt;span style=&quot;font-size:13px;color:#5b6b80&quot;&gt;points of each part&lt;/span&gt;&lt;/div&gt;
+      &lt;div style=&quot;display:flex;flex-direction:column;gap:10px;font-size:15px&quot;&gt;
+        &lt;div style=&quot;display:flex;justify-content:space-between&quot;&gt;&lt;span&gt;FII activity&lt;/span&gt;&lt;span class=&quot;mono&quot;&gt;15.6 / 16.7&lt;/span&gt;&lt;/div&gt;
+        &lt;div style=&quot;display:flex;justify-content:space-between&quot;&gt;&lt;span&gt;Volatility &amp;amp; skew&lt;/span&gt;&lt;span class=&quot;mono&quot;&gt;10.5 / 16.7&lt;/span&gt;&lt;/div&gt;
+        &lt;div style=&quot;display:flex;justify-content:space-between&quot;&gt;&lt;span&gt;Momentum&lt;/span&gt;&lt;span class=&quot;mono&quot;&gt;5.1 / 16.7&lt;/span&gt;&lt;/div&gt;
+        &lt;div style=&quot;display:flex;justify-content:space-between&quot;&gt;&lt;span&gt;Market breadth&lt;/span&gt;&lt;span class=&quot;mono&quot;&gt;10.0 / 16.7&lt;/span&gt;&lt;/div&gt;
+        &lt;div style=&quot;display:flex;justify-content:space-between&quot;&gt;&lt;span&gt;Price strength&lt;/span&gt;&lt;span class=&quot;mono&quot;&gt;10.9 / 16.7&lt;/span&gt;&lt;/div&gt;
+        &lt;div style=&quot;display:flex;justify-content:space-between&quot;&gt;&lt;span&gt;Gold demand&lt;/span&gt;&lt;span class=&quot;mono&quot;&gt;5.7 / 16.7&lt;/span&gt;&lt;/div&gt;
+        &lt;div style=&quot;display:flex;justify-content:space-between;border-top:1px solid #dbe4ef;padding-top:10px;font-weight:700&quot;&gt;&lt;span&gt;Health Score&lt;/span&gt;&lt;span class=&quot;mono&quot;&gt;57.9 / 100&lt;/span&gt;&lt;/div&gt;
+      &lt;/div&gt;
+      &lt;a href=&quot;#&quot; onclick=&quot;return false&quot; style=&quot;display:inline-block;margin-top:12px;font-size:14px;font-weight:600&quot;&gt;How each part is scored ›&lt;/a&gt;
+    &lt;/section&gt;
+
+    &lt;section class=&quot;card&quot;&gt;
+      &lt;div class=&quot;head&quot;&gt;&lt;h2 style=&quot;margin:0;font-size:17px&quot;&gt;Score history&lt;/h2&gt;&lt;span style=&quot;font-size:13px;color:#5b6b80&quot;&gt;as of 2026-12-18&lt;/span&gt;&lt;/div&gt;
+      &lt;div style=&quot;display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap&quot;&gt;
+        &lt;button style=&quot;border:1px solid #dbe4ef;background:#fff;color:#475569;border-radius:999px;padding:6px 12px;font-size:13px&quot;&gt;1M&lt;/button&gt;
+        &lt;button style=&quot;border:1px solid #dbe4ef;background:#fff;color:#475569;border-radius:999px;padding:6px 12px;font-size:13px&quot;&gt;6M&lt;/button&gt;
+        &lt;button style=&quot;border:1px solid #1f6fd8;background:#1f6fd8;color:#fff;border-radius:999px;padding:6px 12px;font-size:13px&quot;&gt;1Y&lt;/button&gt;
+        &lt;button style=&quot;border:1px solid #dbe4ef;background:#fff;color:#475569;border-radius:999px;padding:6px 12px;font-size:13px&quot;&gt;3Y&lt;/button&gt;
+        &lt;button style=&quot;border:1px solid #dbe4ef;background:#fff;color:#475569;border-radius:999px;padding:6px 12px;font-size:13px&quot;&gt;All&lt;/button&gt;
+      &lt;/div&gt;
+      &lt;svg viewBox=&quot;0 0 340 210&quot; role=&quot;img&quot; aria-label=&quot;Nifty 500 and Health Score over one year&quot; style=&quot;width:100%;height:auto;display:block&quot;&gt;
+        &lt;polyline points=&quot;0,90 30,80 60,85 90,60 120,55 150,70 180,62 210,45 240,50 270,38 300,44 340,40&quot; fill=&quot;none&quot; stroke=&quot;#1f6fd8&quot; stroke-width=&quot;1.8&quot;/&gt;
+        &lt;text x=&quot;336&quot; y=&quot;20&quot; text-anchor=&quot;end&quot; font-size=&quot;10&quot; fill=&quot;#5b6b80&quot;&gt;Nifty 500&lt;/text&gt;
+        &lt;circle cx=&quot;120&quot; cy=&quot;55&quot; r=&quot;5&quot; fill=&quot;#0f766e&quot; stroke=&quot;#fff&quot; stroke-width=&quot;2&quot;/&gt;
+        &lt;circle cx=&quot;150&quot; cy=&quot;70&quot; r=&quot;5&quot; fill=&quot;#dc2626&quot; stroke=&quot;#fff&quot; stroke-width=&quot;2&quot;/&gt;
+        &lt;rect x=&quot;0&quot; y=&quot;110&quot; width=&quot;340&quot; height=&quot;90&quot; fill=&quot;none&quot; stroke=&quot;#dbe4ef&quot;/&gt;
+        &lt;line x1=&quot;0&quot; x2=&quot;340&quot; y1=&quot;137&quot; y2=&quot;137&quot; stroke=&quot;#0f766e&quot; stroke-dasharray=&quot;3 3&quot;/&gt;
+        &lt;line x1=&quot;0&quot; x2=&quot;340&quot; y1=&quot;173&quot; y2=&quot;173&quot; stroke=&quot;#dc2626&quot; stroke-dasharray=&quot;3 3&quot;/&gt;
+        &lt;polyline points=&quot;0,160 30,150 60,145 90,140 120,128 150,178 180,160 210,150 240,145 270,152 300,156 340,148&quot; fill=&quot;none&quot; stroke=&quot;#1f6fd8&quot; stroke-width=&quot;1.6&quot;/&gt;
+        &lt;text x=&quot;306&quot; y=&quot;133&quot; font-size=&quot;10&quot; fill=&quot;#5b6b80&quot;&gt;70&lt;/text&gt;
+        &lt;text x=&quot;306&quot; y=&quot;169&quot; font-size=&quot;10&quot; fill=&quot;#5b6b80&quot;&gt;30&lt;/text&gt;
+      &lt;/svg&gt;
+      &lt;p style=&quot;font-size:12px;color:#5b6b80;margin:8px 0 0&quot;&gt;Markers are placed after the fact. Past patterns do not predict future moves.&lt;/p&gt;
+    &lt;/section&gt;
+
+    &lt;div style=&quot;border:2px dashed #c8d4e3;border-radius:18px;padding:16px;text-align:center;color:#5b6b80;font-size:14px&quot;&gt;Moving-average ladder and breadth cards (existing, unchanged)&lt;/div&gt;
+
+    &lt;section class=&quot;card&quot;&gt;
+      &lt;div class=&quot;head&quot;&gt;&lt;h2 style=&quot;margin:0;font-size:17px&quot;&gt;Support &amp;amp; resistance&lt;/h2&gt;&lt;span style=&quot;font-size:13px;color:#5b6b80&quot;&gt;as of 2026-12-18&lt;/span&gt;&lt;/div&gt;
+      &lt;div style=&quot;display:flex;gap:6px;margin-bottom:10px&quot;&gt;
+        &lt;button style=&quot;flex:1;border:1px solid #1f6fd8;background:#1f6fd8;color:#fff;border-radius:999px;padding:8px 0;font-size:14px;font-weight:600&quot;&gt;NSE&lt;/button&gt;
+        &lt;button style=&quot;flex:1;border:1px solid #dbe4ef;background:#fff;color:#475569;border-radius:999px;padding:8px 0;font-size:14px;font-weight:600&quot;&gt;MCX&lt;/button&gt;
+        &lt;button style=&quot;flex:1;border:1px solid #dbe4ef;background:#fff;color:#475569;border-radius:999px;padding:8px 0;font-size:14px;font-weight:600&quot;&gt;Global&lt;/button&gt;
+      &lt;/div&gt;
+      &lt;label style=&quot;display:block;font-size:12px;color:#475569;margin-bottom:4px&quot; for=&quot;inst&quot;&gt;Index (every NSE index)&lt;/label&gt;
+      &lt;input id=&quot;inst&quot; value=&quot;Nifty 50&quot; aria-describedby=&quot;inst-hint&quot; style=&quot;box-sizing:border-box;width:100%;padding:10px;border:1px solid #dbe4ef;border-radius:12px;font-size:15px;background:#fff;color:#0f1b2d;font-family:inherit&quot;&gt;
+      &lt;div id=&quot;inst-hint&quot; style=&quot;font-size:12px;color:#5b6b80;margin:4px 0 6px&quot;&gt;Type to search · Broad, Sectoral, Thematic, Strategy&lt;/div&gt;
+      &lt;div style=&quot;display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px&quot;&gt;
+        &lt;span class=&quot;chip&quot; style=&quot;background:#1f6fd8;color:#fff&quot;&gt;Nifty 50&lt;/span&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e8eef6;color:#475569&quot;&gt;Nifty Bank&lt;/span&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e8eef6;color:#475569&quot;&gt;Nifty IT&lt;/span&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e8eef6;color:#475569&quot;&gt;Nifty India Defence&lt;/span&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e8eef6;color:#475569&quot;&gt;Nifty200 Momentum 30&lt;/span&gt;
+      &lt;/div&gt;
+      &lt;div style=&quot;display:flex;flex-direction:column&quot;&gt;
+        &lt;div style=&quot;padding:10px 0;border-bottom:1px solid #dbe4ef&quot;&gt;&lt;div style=&quot;display:flex;justify-content:space-between&quot;&gt;&lt;span style=&quot;font-size:12px;font-weight:700;color:#b91c1c;letter-spacing:.05em&quot;&gt;RESISTANCE 2&lt;/span&gt;&lt;span class=&quot;mono&quot; style=&quot;font-weight:700&quot;&gt;25,310.50&lt;/span&gt;&lt;/div&gt;&lt;div style=&quot;display:flex;justify-content:space-between;font-size:12px;color:#5b6b80;margin-top:2px&quot;&gt;&lt;span&gt;Prior month high&lt;/span&gt;&lt;span&gt;+1.85%&lt;/span&gt;&lt;/div&gt;&lt;div style=&quot;display:flex;align-items:center;gap:8px;font-size:12px;color:#475569;margin-top:6px&quot;&gt;&lt;div class=&quot;bar&quot; style=&quot;height:7px&quot;&gt;&lt;div style=&quot;width:71%;height:100%;background:#1f6fd8&quot;&gt;&lt;/div&gt;&lt;/div&gt;held 71% of 38 tests&lt;/div&gt;&lt;/div&gt;
+        &lt;div style=&quot;padding:10px 0;border-bottom:1px solid #dbe4ef&quot;&gt;&lt;div style=&quot;display:flex;justify-content:space-between&quot;&gt;&lt;span style=&quot;font-size:12px;font-weight:700;color:#b91c1c;letter-spacing:.05em&quot;&gt;RESISTANCE 1&lt;/span&gt;&lt;span class=&quot;mono&quot; style=&quot;font-weight:700&quot;&gt;25,020.00&lt;/span&gt;&lt;/div&gt;&lt;div style=&quot;display:flex;justify-content:space-between;font-size:12px;color:#5b6b80;margin-top:2px&quot;&gt;&lt;span&gt;Swing · 3 touches&lt;/span&gt;&lt;span&gt;+0.68%&lt;/span&gt;&lt;/div&gt;&lt;div style=&quot;display:flex;align-items:center;gap:8px;font-size:12px;color:#475569;margin-top:6px&quot;&gt;&lt;div class=&quot;bar&quot; style=&quot;height:7px&quot;&gt;&lt;div style=&quot;width:74%;height:100%;background:#1f6fd8&quot;&gt;&lt;/div&gt;&lt;/div&gt;held 74% of 61 tests&lt;/div&gt;&lt;/div&gt;
+        &lt;div style=&quot;padding:10px 12px;margin:6px 0;background:#e8eef6;border-radius:12px;display:flex;justify-content:space-between&quot;&gt;&lt;span style=&quot;font-size:12px;font-weight:700;color:#475569;letter-spacing:.05em&quot;&gt;LAST CLOSE&lt;/span&gt;&lt;span class=&quot;mono&quot; style=&quot;font-weight:700&quot;&gt;24,850.40&lt;/span&gt;&lt;/div&gt;
+        &lt;div style=&quot;padding:10px 0;border-bottom:1px solid #dbe4ef&quot;&gt;&lt;div style=&quot;display:flex;justify-content:space-between&quot;&gt;&lt;span style=&quot;font-size:12px;font-weight:700;color:#15803d;letter-spacing:.05em&quot;&gt;SUPPORT 1&lt;/span&gt;&lt;span class=&quot;mono&quot; style=&quot;font-weight:700&quot;&gt;24,605.00&lt;/span&gt;&lt;/div&gt;&lt;div style=&quot;display:flex;justify-content:space-between;font-size:12px;color:#5b6b80;margin-top:2px&quot;&gt;&lt;span&gt;Swing · 4 touches&lt;/span&gt;&lt;span&gt;−0.99%&lt;/span&gt;&lt;/div&gt;&lt;div style=&quot;display:flex;align-items:center;gap:8px;font-size:12px;color:#475569;margin-top:6px&quot;&gt;&lt;div class=&quot;bar&quot; style=&quot;height:7px&quot;&gt;&lt;div style=&quot;width:72%;height:100%;background:#1f6fd8&quot;&gt;&lt;/div&gt;&lt;/div&gt;held 72% of 47 tests&lt;/div&gt;&lt;/div&gt;
+        &lt;div style=&quot;padding:10px 0;font-size:13px;color:#5b6b80&quot;&gt;Only one support clears 70% right now.&lt;/div&gt;
+      &lt;/div&gt;
+      &lt;p style=&quot;font-size:12px;color:#5b6b80;margin:6px 0 0;line-height:1.4&quot;&gt;Only levels that held at least 70% of the time in our own backtest are shown. Hold rates describe the past, not a forecast.&lt;/p&gt;
+      &lt;p style=&quot;margin:8px 0 0;font-size:12px;font-weight:600;color:#475569;text-align:center&quot;&gt;Not a buy or sell call. For information only.&lt;/p&gt;
+    &lt;/section&gt;
+
+    &lt;section class=&quot;card&quot;&gt;
+      &lt;div class=&quot;head&quot;&gt;&lt;h2 style=&quot;margin:0;font-size:17px&quot;&gt;Sector Strength&lt;/h2&gt;&lt;a href=&quot;#&quot; onclick=&quot;parent.show(&#x27;sector&#x27;);return false&quot; style=&quot;font-size:13px;font-weight:600&quot;&gt;View all ›&lt;/a&gt;&lt;/div&gt;
+      &lt;div style=&quot;display:flex;flex-direction:column;gap:10px;font-size:15px&quot;&gt;
+        &lt;div style=&quot;display:flex;justify-content:space-between;align-items:center&quot;&gt;&lt;span&gt;1 · Pharmaceuticals &amp;amp; Biotech&lt;/span&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;&amp;#9679; Leading&lt;/span&gt;&lt;/div&gt;
+        &lt;div style=&quot;display:flex;justify-content:space-between;align-items:center&quot;&gt;&lt;span&gt;2 · Healthcare Services&lt;/span&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;&amp;#9679; Leading&lt;/span&gt;&lt;/div&gt;
+        &lt;div style=&quot;display:flex;justify-content:space-between;align-items:center&quot;&gt;&lt;span&gt;3 · Aerospace &amp;amp; Defense&lt;/span&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#fdf0e1;color:#9a4a07&quot;&gt;&amp;#9679; Weakening&lt;/span&gt;&lt;/div&gt;
+      &lt;/div&gt;
+      &lt;p style=&quot;font-size:12px;color:#5b6b80;margin:10px 0 0&quot;&gt;Top 3 for the next week, by NSE Industry.&lt;/p&gt;
+    &lt;/section&gt;
+
+    &lt;footer style=&quot;text-align:center;color:#5b6b80;font-size:12px;line-height:1.5;padding:8px 6px 0;border-top:1px solid #dbe4ef&quot;&gt;
+      &lt;b style=&quot;color:#475569&quot;&gt;Investments in the securities market are subject to market risks. Read all related documents carefully before investing.&lt;/b&gt;&lt;br&gt;Other existing Home sections stay below. Existing TradeRakshak disclaimer follows. · Sample data
+    &lt;/footer&gt;
+  &lt;/main&gt;
+
+  &lt;nav aria-label=&quot;Main&quot; style=&quot;margin-top:auto;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:#fff;border-top:1px solid #dbe4ef;padding:8px 0 12px;font-size:11px;text-align:center&quot;&gt;
+    &lt;a href=&quot;#&quot; onclick=&quot;return false&quot; style=&quot;color:#5b6b80&quot;&gt;Portfolio&lt;/a&gt;&lt;a href=&quot;#&quot; onclick=&quot;parent.show(&#x27;home&#x27;);return false&quot; style=&quot;color:#1f6fd8;font-weight:700&quot;&gt;Home&lt;/a&gt;&lt;a href=&quot;#&quot; onclick=&quot;parent.show(&#x27;sector&#x27;);return false&quot; style=&quot;color:#5b6b80&quot;&gt;Sectors&lt;/a&gt;&lt;a href=&quot;#&quot; onclick=&quot;return false&quot; style=&quot;color:#5b6b80&quot;&gt;Chart&lt;/a&gt;&lt;a href=&quot;#&quot; onclick=&quot;return false&quot; style=&quot;color:#5b6b80&quot;&gt;More&lt;/a&gt;
+  &lt;/nav&gt;
+&lt;/div&gt;
+&lt;/body&gt;&lt;/html&gt;"></iframe><iframe id="f-sector" title="Sector Strength" class="wide" srcdoc="&lt;!doctype html&gt;&lt;html lang=&quot;en&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width,initial-scale=1&quot;&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap&quot;&gt;
+&lt;style&gt;
+body{margin:0}
+a{color:#1f6fd8;text-decoration:none}a:hover{color:#174fa0}
+.card{background:#fff;border:1px solid #dbe4ef;border-radius:18px;padding:20px}
+.chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;white-space:nowrap}
+.t{width:100%;min-width:1080px;border-collapse:separate;border-spacing:0;overflow:clip;font-size:14px}
+.t th{text-align:left;font-size:12px;color:#475569;font-weight:700;padding:10px 12px;border-bottom:1px solid #dbe4ef;background:#f6f9fc}
+.t td{padding:10px 12px;border-bottom:1px solid #e8eef6}
+.t tbody tr:last-child td{border-bottom:0}
+.num{text-align:right;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+&lt;/style&gt;
+&lt;/head&gt;&lt;body&gt;
+&lt;div style=&quot;width:100%;min-height:2060px;background:#eef3f9;font-family:Inter,system-ui,sans-serif;color:#0f1b2d&quot;&gt;
+  &lt;header style=&quot;background:#fff;border-bottom:1px solid #dbe4ef&quot;&gt;
+    &lt;div style=&quot;max-width:1400px;margin:0 auto;padding:12px 24px;display:flex;align-items:center;gap:20px;flex-wrap:wrap&quot;&gt;
+      &lt;div style=&quot;font-size:18px;font-weight:800&quot;&gt;TradeRakshak&lt;/div&gt;
+      &lt;nav aria-label=&quot;Main&quot; style=&quot;display:flex;gap:4px;flex-wrap:wrap;flex:1;font-size:14px&quot;&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;parent.show(&#x27;home&#x27;);return false&quot; style=&quot;color:#475569;padding:8px 12px&quot;&gt;Home&lt;/a&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;return false&quot; style=&quot;color:#475569;padding:8px 12px&quot;&gt;Paper Portfolio&lt;/a&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;parent.show(&#x27;sector&#x27;);return false&quot; style=&quot;color:#1f6fd8;font-weight:700;padding:8px 12px;background:#e8f0fc;border-radius:10px&quot;&gt;Sector Strength&lt;/a&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;parent.show(&#x27;picks&#x27;);return false&quot; style=&quot;color:#475569;padding:8px 12px&quot;&gt;Stock Upload&lt;/a&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;parent.show(&#x27;data&#x27;);return false&quot; style=&quot;color:#475569;padding:8px 12px&quot;&gt;Data Warehouse&lt;/a&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;return false&quot; style=&quot;color:#475569;padding:8px 12px&quot;&gt;Chart&lt;/a&gt;
+      &lt;/nav&gt;
+      &lt;span style=&quot;font-size:11px;font-weight:700;letter-spacing:.08em;color:#475569;background:#e8eef6;border:1px solid #dbe4ef;border-radius:999px;padding:6px 10px&quot;&gt;CLOSED&lt;/span&gt;
+      &lt;span style=&quot;font-size:13px;color:#475569&quot;&gt;Admin · R. Sharma&lt;/span&gt;
+    &lt;/div&gt;
+  &lt;/header&gt;
+
+  &lt;main style=&quot;max-width:1400px;margin:0 auto;padding:20px 24px 40px;display:flex;flex-direction:column;gap:16px&quot;&gt;
+
+    &lt;div style=&quot;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap&quot;&gt;
+      &lt;div&gt;
+        &lt;h1 style=&quot;margin:0;font-size:28px&quot;&gt;Sector Strength&lt;/h1&gt;
+        &lt;p style=&quot;margin:6px 0 0;color:#5b6b80;font-size:14px&quot;&gt;NSE industries ranked against the median NSE stock · as of 2026-12-18 close · 11 industries shown of 42 ranked&lt;/p&gt;
+      &lt;/div&gt;
+      &lt;div style=&quot;display:flex;gap:8px;align-items:center;flex-wrap:wrap&quot;&gt;
+        &lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;&amp;#9679; Leading&lt;/span&gt;
+        &lt;span class=&quot;chip&quot; style=&quot;background:#fdf0e1;color:#9a4a07&quot;&gt;&amp;#9679; Weakening&lt;/span&gt;
+        &lt;span class=&quot;chip&quot; style=&quot;background:#e6eefc;color:#1d4ed8&quot;&gt;&amp;#9679; Emerging&lt;/span&gt;
+        &lt;span class=&quot;chip&quot; style=&quot;background:#fde8ea;color:#b4162c&quot;&gt;&amp;#9679; Lagging&lt;/span&gt;
+        &lt;button style=&quot;margin-left:8px;border:1px solid #dbe4ef;background:#fff;color:#0f1b2d;border-radius:10px;padding:10px 14px;font-weight:600;font-size:14px&quot;&gt;Recalculate (admin)&lt;/button&gt;
+      &lt;/div&gt;
+    &lt;/div&gt;
+
+    &lt;div style=&quot;display:flex;gap:16px;flex-wrap:wrap&quot;&gt;
+      &lt;section class=&quot;card&quot; style=&quot;flex:999 1 620px;min-width:0&quot;&gt;
+        &lt;h2 style=&quot;margin:0 0 4px;font-size:17px&quot;&gt;Rotation chart&lt;/h2&gt;
+        &lt;p style=&quot;margin:0 0 10px;font-size:13px;color:#5b6b80&quot;&gt;Right = ahead of the market · up = lead growing over 5 days. Tap a dot for details.&lt;/p&gt;
+        &lt;svg viewBox=&quot;0 0 620 380&quot; role=&quot;img&quot; aria-label=&quot;Rotation chart of 11 NSE industries by strength and momentum&quot; style=&quot;width:100%;height:auto;display:block&quot;&gt;
+          &lt;rect x=&quot;271&quot; y=&quot;20&quot; width=&quot;309&quot; height=&quot;160&quot; fill=&quot;#e3f5ec&quot;/&gt;
+          &lt;rect x=&quot;271&quot; y=&quot;180&quot; width=&quot;309&quot; height=&quot;160&quot; fill=&quot;#fdf0e1&quot;/&gt;
+          &lt;rect x=&quot;40&quot; y=&quot;20&quot; width=&quot;231&quot; height=&quot;160&quot; fill=&quot;#e6eefc&quot;/&gt;
+          &lt;rect x=&quot;40&quot; y=&quot;180&quot; width=&quot;231&quot; height=&quot;160&quot; fill=&quot;#fde8ea&quot;/&gt;
+          &lt;text x=&quot;568&quot; y=&quot;40&quot; text-anchor=&quot;end&quot; font-size=&quot;13&quot; font-weight=&quot;700&quot; fill=&quot;#0b6b3a&quot;&gt;Leading&lt;/text&gt;
+          &lt;text x=&quot;568&quot; y=&quot;330&quot; text-anchor=&quot;end&quot; font-size=&quot;13&quot; font-weight=&quot;700&quot; fill=&quot;#9a4a07&quot;&gt;Weakening&lt;/text&gt;
+          &lt;text x=&quot;52&quot; y=&quot;40&quot; font-size=&quot;13&quot; font-weight=&quot;700&quot; fill=&quot;#1d4ed8&quot;&gt;Emerging&lt;/text&gt;
+          &lt;text x=&quot;52&quot; y=&quot;330&quot; font-size=&quot;13&quot; font-weight=&quot;700&quot; fill=&quot;#b4162c&quot;&gt;Lagging&lt;/text&gt;
+          &lt;line x1=&quot;271&quot; y1=&quot;20&quot; x2=&quot;271&quot; y2=&quot;340&quot; stroke=&quot;#94a3b8&quot;/&gt;
+          &lt;line x1=&quot;40&quot; y1=&quot;180&quot; x2=&quot;580&quot; y2=&quot;180&quot; stroke=&quot;#94a3b8&quot;/&gt;
+          &lt;text x=&quot;310&quot; y=&quot;364&quot; text-anchor=&quot;middle&quot; font-size=&quot;12&quot; fill=&quot;#475569&quot;&gt;Strength vs market (pts) →&lt;/text&gt;
+          &lt;text x=&quot;20&quot; y=&quot;180&quot; font-size=&quot;12&quot; fill=&quot;#475569&quot; transform=&quot;rotate(-90 20 180)&quot; text-anchor=&quot;middle&quot;&gt;Momentum →&lt;/text&gt;
+          &lt;circle cx=&quot;518&quot; cy=&quot;84&quot; r=&quot;7&quot; fill=&quot;#0b8a4a&quot;/&gt;&lt;text x=&quot;514&quot; y=&quot;70&quot; text-anchor=&quot;end&quot; font-size=&quot;12&quot; fill=&quot;#0f1b2d&quot;&gt;Pharma &amp;amp; Biotech&lt;/text&gt;
+          &lt;circle cx=&quot;468&quot; cy=&quot;116&quot; r=&quot;7&quot; fill=&quot;#0b8a4a&quot;/&gt;&lt;text x=&quot;478&quot; y=&quot;120&quot; font-size=&quot;12&quot; fill=&quot;#0f1b2d&quot;&gt;Healthcare Services&lt;/text&gt;
+          &lt;circle cx=&quot;387&quot; cy=&quot;108&quot; r=&quot;7&quot; fill=&quot;#0b8a4a&quot;/&gt;&lt;text x=&quot;380&quot; y=&quot;98&quot; text-anchor=&quot;end&quot; font-size=&quot;12&quot; fill=&quot;#0f1b2d&quot;&gt;Auto Components&lt;/text&gt;
+          &lt;circle cx=&quot;449&quot; cy=&quot;228&quot; r=&quot;7&quot; fill=&quot;#c2620c&quot;/&gt;&lt;text x=&quot;459&quot; y=&quot;232&quot; font-size=&quot;12&quot; fill=&quot;#0f1b2d&quot;&gt;Aerospace &amp;amp; Defense&lt;/text&gt;
+          &lt;circle cx=&quot;318&quot; cy=&quot;284&quot; r=&quot;7&quot; fill=&quot;#c2620c&quot;/&gt;&lt;text x=&quot;328&quot; y=&quot;288&quot; font-size=&quot;12&quot; fill=&quot;#0f1b2d&quot;&gt;IT – Software&lt;/text&gt;
+          &lt;circle cx=&quot;210&quot; cy=&quot;100&quot; r=&quot;7&quot; fill=&quot;#2563eb&quot;/&gt;&lt;text x=&quot;200&quot; y=&quot;90&quot; text-anchor=&quot;end&quot; font-size=&quot;12&quot; fill=&quot;#0f1b2d&quot;&gt;Ferrous Metals&lt;/text&gt;
+          &lt;circle cx=&quot;244&quot; cy=&quot;140&quot; r=&quot;7&quot; fill=&quot;#2563eb&quot;/&gt;&lt;text x=&quot;234&quot; y=&quot;156&quot; text-anchor=&quot;end&quot; font-size=&quot;12&quot; fill=&quot;#0f1b2d&quot;&gt;Capital Markets&lt;/text&gt;
+          &lt;circle cx=&quot;187&quot; cy=&quot;204&quot; r=&quot;7&quot; fill=&quot;#d0243a&quot;/&gt;&lt;text x=&quot;197&quot; y=&quot;208&quot; font-size=&quot;12&quot; fill=&quot;#0f1b2d&quot;&gt;Cement&lt;/text&gt;
+          &lt;circle cx=&quot;160&quot; cy=&quot;228&quot; r=&quot;7&quot; fill=&quot;#d0243a&quot;/&gt;&lt;text x=&quot;170&quot; y=&quot;242&quot; font-size=&quot;12&quot; fill=&quot;#0f1b2d&quot;&gt;Banks&lt;/text&gt;
+          &lt;circle cx=&quot;125&quot; cy=&quot;268&quot; r=&quot;7&quot; fill=&quot;#d0243a&quot;/&gt;&lt;text x=&quot;135&quot; y=&quot;282&quot; font-size=&quot;12&quot; fill=&quot;#0f1b2d&quot;&gt;Finance&lt;/text&gt;
+          &lt;circle cx=&quot;94&quot; cy=&quot;196&quot; r=&quot;7&quot; fill=&quot;#d0243a&quot;/&gt;&lt;text x=&quot;84&quot; y=&quot;212&quot; text-anchor=&quot;end&quot; font-size=&quot;12&quot; fill=&quot;#0f1b2d&quot;&gt;Power&lt;/text&gt;
+        &lt;/svg&gt;
+      &lt;/section&gt;
+
+      &lt;section class=&quot;card&quot; style=&quot;flex:1 1 320px;display:flex;flex-direction:column;gap:14px&quot;&gt;
+        &lt;h2 style=&quot;margin:0;font-size:17px&quot;&gt;Watch list&lt;/h2&gt;
+        &lt;div&gt;
+          &lt;div style=&quot;font-size:12px;font-weight:700;letter-spacing:.08em;color:#475569;margin-bottom:8px&quot;&gt;TOP 5 FOR NEXT WEEK&lt;/div&gt;
+          &lt;div style=&quot;display:flex;flex-direction:column;gap:10px;font-size:14px&quot;&gt;
+            &lt;div style=&quot;display:flex;justify-content:space-between;align-items:center;gap:8px&quot;&gt;&lt;span&gt;1 · Pharmaceuticals &amp;amp; Biotech&lt;/span&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;Leading · 88&lt;/span&gt;&lt;/div&gt;
+            &lt;div style=&quot;display:flex;justify-content:space-between;align-items:center;gap:8px&quot;&gt;&lt;span&gt;2 · Healthcare Services&lt;/span&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;Leading · 83&lt;/span&gt;&lt;/div&gt;
+            &lt;div style=&quot;display:flex;justify-content:space-between;align-items:center;gap:8px&quot;&gt;&lt;span&gt;3 · Auto Components&lt;/span&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;Leading · 77&lt;/span&gt;&lt;/div&gt;
+            &lt;div style=&quot;display:flex;justify-content:space-between;align-items:center;gap:8px&quot;&gt;&lt;span&gt;4 · Aerospace &amp;amp; Defense&lt;/span&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#fdf0e1;color:#9a4a07&quot;&gt;Weakening · 61&lt;/span&gt;&lt;/div&gt;
+            &lt;div style=&quot;display:flex;justify-content:space-between;align-items:center;gap:8px&quot;&gt;&lt;span&gt;5 · Ferrous Metals&lt;/span&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e6eefc;color:#1d4ed8&quot;&gt;Emerging · 58&lt;/span&gt;&lt;/div&gt;
+          &lt;/div&gt;
+        &lt;/div&gt;
+        &lt;div&gt;
+          &lt;div style=&quot;font-size:12px;font-weight:700;letter-spacing:.08em;color:#475569;margin-bottom:8px&quot;&gt;EMERGING (WATCH)&lt;/div&gt;
+          &lt;div style=&quot;display:flex;flex-direction:column;gap:10px;font-size:14px&quot;&gt;
+            &lt;div style=&quot;display:flex;justify-content:space-between&quot;&gt;&lt;span&gt;Ferrous Metals&lt;/span&gt;&lt;span style=&quot;color:#5b6b80&quot;&gt;momentum +1.0&lt;/span&gt;&lt;/div&gt;
+            &lt;div style=&quot;display:flex;justify-content:space-between&quot;&gt;&lt;span&gt;Capital Markets&lt;/span&gt;&lt;span style=&quot;color:#5b6b80&quot;&gt;momentum +0.5&lt;/span&gt;&lt;/div&gt;
+          &lt;/div&gt;
+        &lt;/div&gt;
+        &lt;p style=&quot;margin:auto 0 0;font-size:12px;color:#5b6b80&quot;&gt;Emerging uses 5 days of momentum and can flip back to Lagging within a week.&lt;/p&gt;
+      &lt;/section&gt;
+    &lt;/div&gt;
+
+    &lt;section class=&quot;card&quot;&gt;
+      &lt;div style=&quot;display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:12px&quot;&gt;
+        &lt;h2 style=&quot;margin:0;font-size:17px&quot;&gt;All industries&lt;/h2&gt;
+        &lt;span style=&quot;font-size:13px;color:#5b6b80&quot;&gt;Sort by any column · scores are 0–100 ranks against other industries&lt;/span&gt;
+      &lt;/div&gt;
+      &lt;div style=&quot;overflow-x:auto;border:1px solid #dbe4ef;border-radius:14px&quot;&gt;
+        &lt;table class=&quot;t&quot;&gt;
+          &lt;thead&gt;&lt;tr&gt;
+            &lt;th scope=&quot;col&quot; style=&quot;width:5%&quot;&gt;Rank&lt;/th&gt;&lt;th scope=&quot;col&quot; style=&quot;width:20%&quot;&gt;Industry&lt;/th&gt;&lt;th scope=&quot;col&quot; style=&quot;width:10%&quot;&gt;Stage&lt;/th&gt;
+            &lt;th scope=&quot;col&quot; class=&quot;num&quot; style=&quot;width:7%&quot;&gt;Week&lt;/th&gt;&lt;th scope=&quot;col&quot; class=&quot;num&quot; style=&quot;width:7%&quot;&gt;Month&lt;/th&gt;
+            &lt;th scope=&quot;col&quot; class=&quot;num&quot; style=&quot;width:8%&quot;&gt;1M vs mkt&lt;/th&gt;&lt;th scope=&quot;col&quot; class=&quot;num&quot; style=&quot;width:8%&quot;&gt;3M vs mkt&lt;/th&gt;
+            &lt;th scope=&quot;col&quot; class=&quot;num&quot; style=&quot;width:8%&quot;&gt;Breadth&lt;/th&gt;&lt;th scope=&quot;col&quot; class=&quot;num&quot; style=&quot;width:7%&quot;&gt;5d chg&lt;/th&gt;
+            &lt;th scope=&quot;col&quot; class=&quot;num&quot; style=&quot;width:7%&quot;&gt;Volume&lt;/th&gt;&lt;th scope=&quot;col&quot; class=&quot;num&quot; style=&quot;width:7%&quot;&gt;Delivery&lt;/th&gt;&lt;th scope=&quot;col&quot; class=&quot;num&quot; style=&quot;width:6%&quot;&gt;Stocks&lt;/th&gt;
+          &lt;/tr&gt;&lt;/thead&gt;
+          &lt;tbody&gt;
+            &lt;tr&gt;&lt;td&gt;1&lt;/td&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left;font-weight:600&quot;&gt;Pharmaceuticals &amp;amp; Biotechnology&lt;/th&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;Leading&lt;/span&gt;&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;88&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;91&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#15803d&quot;&gt;+5.2&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#15803d&quot;&gt;+7.6&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;72%&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#15803d&quot;&gt;+4&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;1.34×&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#15803d&quot;&gt;+2.1&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;41&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;td&gt;2&lt;/td&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left;font-weight:600&quot;&gt;Healthcare Services&lt;/th&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;Leading&lt;/span&gt;&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;83&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;85&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#15803d&quot;&gt;+4.0&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#15803d&quot;&gt;+6.2&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;70%&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#15803d&quot;&gt;+3&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;1.21×&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#15803d&quot;&gt;+1.4&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;18&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;td&gt;3&lt;/td&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left;font-weight:600&quot;&gt;Auto Components&lt;/th&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;Leading&lt;/span&gt;&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;77&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;72&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#15803d&quot;&gt;+2.4&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#15803d&quot;&gt;+3.6&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;64%&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#15803d&quot;&gt;+5&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;1.15×&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#15803d&quot;&gt;+0.8&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;33&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;td&gt;4&lt;/td&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left;font-weight:600&quot;&gt;Aerospace &amp;amp; Defense&lt;/th&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#fdf0e1;color:#9a4a07&quot;&gt;Weakening&lt;/span&gt;&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;61&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;74&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#15803d&quot;&gt;+3.1&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#15803d&quot;&gt;+6.1&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;61%&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#b91c1c&quot;&gt;−6&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;0.96×&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#b91c1c&quot;&gt;−0.4&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;9&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;td&gt;5&lt;/td&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left;font-weight:600&quot;&gt;Ferrous Metals&lt;/th&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e6eefc;color:#1d4ed8&quot;&gt;Emerging&lt;/span&gt;&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;58&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;40&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#15803d&quot;&gt;+0.6&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#b91c1c&quot;&gt;−3.8&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;49%&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#15803d&quot;&gt;+8&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;1.12×&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#15803d&quot;&gt;+0.9&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;14&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;td&gt;6&lt;/td&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left;font-weight:600&quot;&gt;Capital Markets&lt;/th&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e6eefc;color:#1d4ed8&quot;&gt;Emerging&lt;/span&gt;&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;55&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;43&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#15803d&quot;&gt;+0.8&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#b91c1c&quot;&gt;−2.2&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;52%&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#15803d&quot;&gt;+6&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;1.08×&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#15803d&quot;&gt;+0.6&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;22&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;td&gt;7&lt;/td&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left;font-weight:600&quot;&gt;IT – Software&lt;/th&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#fdf0e1;color:#9a4a07&quot;&gt;Weakening&lt;/span&gt;&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;44&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;52&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#b91c1c&quot;&gt;−0.4&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#15803d&quot;&gt;+2.8&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;41%&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#b91c1c&quot;&gt;−10&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;0.88×&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#b91c1c&quot;&gt;−1.2&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;37&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;td&gt;8&lt;/td&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left;font-weight:600&quot;&gt;Cement &amp;amp; Cement Products&lt;/th&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#fde8ea;color:#b4162c&quot;&gt;Lagging&lt;/span&gt;&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;38&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;33&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#b91c1c&quot;&gt;−1.6&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#b91c1c&quot;&gt;−2.8&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;38%&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#b91c1c&quot;&gt;−2&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;0.92×&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#b91c1c&quot;&gt;−0.3&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;15&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;td&gt;9&lt;/td&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left;font-weight:600&quot;&gt;Banks&lt;/th&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#fde8ea;color:#b4162c&quot;&gt;Lagging&lt;/span&gt;&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;31&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;30&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#b91c1c&quot;&gt;−2.0&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#b91c1c&quot;&gt;−3.8&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;34%&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#b91c1c&quot;&gt;−4&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;0.94×&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#b91c1c&quot;&gt;−0.6&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;28&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;td&gt;10&lt;/td&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left;font-weight:600&quot;&gt;Finance&lt;/th&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#fde8ea;color:#b4162c&quot;&gt;Lagging&lt;/span&gt;&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;24&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;22&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#b91c1c&quot;&gt;−3.0&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#b91c1c&quot;&gt;−4.6&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;29%&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#b91c1c&quot;&gt;−7&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;0.87×&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#b91c1c&quot;&gt;−1.1&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;52&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;td&gt;11&lt;/td&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left;font-weight:600&quot;&gt;Power&lt;/th&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#fde8ea;color:#b4162c&quot;&gt;Lagging&lt;/span&gt;&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;21&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;18&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#b91c1c&quot;&gt;−4.2&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#b91c1c&quot;&gt;−5.0&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;26%&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#b91c1c&quot;&gt;−3&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;0.90×&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#b91c1c&quot;&gt;−0.8&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;19&lt;/td&gt;&lt;/tr&gt;
+          &lt;/tbody&gt;
+        &lt;/table&gt;
+      &lt;/div&gt;
+    &lt;/section&gt;
+
+    &lt;div style=&quot;display:flex;gap:16px;flex-wrap:wrap&quot;&gt;
+      &lt;section class=&quot;card&quot; style=&quot;flex:1 1 520px;min-width:0&quot;&gt;
+        &lt;div style=&quot;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px&quot;&gt;
+          &lt;h2 style=&quot;margin:0;font-size:17px&quot;&gt;Pharmaceuticals &amp;amp; Biotechnology&lt;/h2&gt;
+          &lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;Leading · rank 1 · Confirmed (admin view)&lt;/span&gt;
+        &lt;/div&gt;
+        &lt;div style=&quot;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px&quot;&gt;
+          &lt;div style=&quot;background:#f6f9fc;border-radius:12px;padding:12px&quot;&gt;&lt;div style=&quot;font-size:12px;color:#475569&quot;&gt;Strength&lt;/div&gt;&lt;div style=&quot;font-size:20px;font-weight:800&quot;&gt;+6.4&lt;/div&gt;&lt;div style=&quot;font-size:12px;color:#5b6b80&quot;&gt;rank 100&lt;/div&gt;&lt;/div&gt;
+          &lt;div style=&quot;background:#f6f9fc;border-radius:12px;padding:12px&quot;&gt;&lt;div style=&quot;font-size:12px;color:#475569&quot;&gt;Momentum&lt;/div&gt;&lt;div style=&quot;font-size:20px;font-weight:800&quot;&gt;+1.2&lt;/div&gt;&lt;div style=&quot;font-size:12px;color:#5b6b80&quot;&gt;rank 94&lt;/div&gt;&lt;/div&gt;
+          &lt;div style=&quot;background:#f6f9fc;border-radius:12px;padding:12px&quot;&gt;&lt;div style=&quot;font-size:12px;color:#475569&quot;&gt;Breadth&lt;/div&gt;&lt;div style=&quot;font-size:20px;font-weight:800&quot;&gt;72%&lt;/div&gt;&lt;div style=&quot;font-size:12px;color:#5b6b80&quot;&gt;+4 in 5 days&lt;/div&gt;&lt;/div&gt;
+          &lt;div style=&quot;background:#f6f9fc;border-radius:12px;padding:12px&quot;&gt;&lt;div style=&quot;font-size:12px;color:#475569&quot;&gt;Volume&lt;/div&gt;&lt;div style=&quot;font-size:20px;font-weight:800&quot;&gt;1.34×&lt;/div&gt;&lt;div style=&quot;font-size:12px;color:#5b6b80&quot;&gt;5d vs 50d&lt;/div&gt;&lt;/div&gt;
+          &lt;div style=&quot;background:#f6f9fc;border-radius:12px;padding:12px&quot;&gt;&lt;div style=&quot;font-size:12px;color:#475569&quot;&gt;Delivery&lt;/div&gt;&lt;div style=&quot;font-size:20px;font-weight:800&quot;&gt;+2.1&lt;/div&gt;&lt;div style=&quot;font-size:12px;color:#5b6b80&quot;&gt;pts vs 50d&lt;/div&gt;&lt;/div&gt;
+          &lt;div style=&quot;background:#f6f9fc;border-radius:12px;padding:12px&quot;&gt;&lt;div style=&quot;font-size:12px;color:#475569&quot;&gt;Liquid stocks&lt;/div&gt;&lt;div style=&quot;font-size:20px;font-weight:800&quot;&gt;41&lt;/div&gt;&lt;div style=&quot;font-size:12px;color:#5b6b80&quot;&gt;of 63 listed&lt;/div&gt;&lt;/div&gt;
+        &lt;/div&gt;
+        &lt;div style=&quot;font-size:12px;font-weight:700;letter-spacing:.08em;color:#475569;margin-bottom:8px&quot;&gt;STRONGEST STOCKS (3-MONTH RETURN)&lt;/div&gt;
+        &lt;div style=&quot;display:flex;flex-direction:column;gap:8px;font-size:14px&quot;&gt;
+          &lt;div style=&quot;display:flex;justify-content:space-between&quot;&gt;&lt;span&gt;STK07&lt;/span&gt;&lt;span class=&quot;num&quot; style=&quot;color:#15803d&quot;&gt;+18.4%&lt;/span&gt;&lt;/div&gt;
+          &lt;div style=&quot;display:flex;justify-content:space-between&quot;&gt;&lt;span&gt;STK19&lt;/span&gt;&lt;span class=&quot;num&quot; style=&quot;color:#15803d&quot;&gt;+15.1%&lt;/span&gt;&lt;/div&gt;
+          &lt;div style=&quot;display:flex;justify-content:space-between&quot;&gt;&lt;span&gt;STK33 &lt;span style=&quot;color:#5b6b80;font-size:12px&quot;&gt;· Illiquid, not counted&lt;/span&gt;&lt;/span&gt;&lt;span class=&quot;num&quot; style=&quot;color:#15803d&quot;&gt;+14.0%&lt;/span&gt;&lt;/div&gt;
+        &lt;/div&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;return false&quot; style=&quot;display:inline-block;margin-top:12px;font-size:14px;font-weight:600&quot;&gt;Show all 63 stocks ›&lt;/a&gt;
+      &lt;/section&gt;
+
+      &lt;section class=&quot;card&quot; style=&quot;flex:1 1 420px;min-width:0&quot;&gt;
+        &lt;h2 style=&quot;margin:0 0 4px;font-size:17px&quot;&gt;Track record&lt;/h2&gt;
+        &lt;p style=&quot;margin:0 0 12px;font-size:13px;color:#5b6b80&quot;&gt;Every past day scored with data known that day, then checked 5 and 20 sessions later. Filled from this app&#x27;s own back-test and live record.&lt;/p&gt;
+        &lt;table class=&quot;t&quot; style=&quot;min-width:0&quot;&gt;
+          &lt;thead&gt;&lt;tr&gt;&lt;th scope=&quot;col&quot; style=&quot;width:52%&quot;&gt;Measure&lt;/th&gt;&lt;th scope=&quot;col&quot; class=&quot;num&quot; style=&quot;width:24%&quot;&gt;Next week&lt;/th&gt;&lt;th scope=&quot;col&quot; class=&quot;num&quot; style=&quot;width:24%&quot;&gt;Next month&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+          &lt;tbody&gt;
+            &lt;tr&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left;font-weight:500&quot;&gt;Top 3 beat the market&lt;/th&gt;&lt;td class=&quot;num&quot;&gt;[XX]%&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;[XX]%&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left;font-weight:500&quot;&gt;Any industry, by chance&lt;/th&gt;&lt;td class=&quot;num&quot;&gt;[XX]%&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;[XX]%&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left;font-weight:500&quot;&gt;Top 3, average vs market&lt;/th&gt;&lt;td class=&quot;num&quot;&gt;[±X.XX]%&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;[±X.XX]%&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left;font-weight:500&quot;&gt;Bottom 3, average vs market&lt;/th&gt;&lt;td class=&quot;num&quot;&gt;[±X.XX]%&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;[±X.XX]%&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left;font-weight:500&quot;&gt;Emerging beat the market&lt;/th&gt;&lt;td class=&quot;num&quot;&gt;[XX]%&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;[XX]%&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left;font-weight:500&quot;&gt;Days tested&lt;/th&gt;&lt;td class=&quot;num&quot;&gt;[N]&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;[N]&lt;/td&gt;&lt;/tr&gt;
+          &lt;/tbody&gt;
+        &lt;/table&gt;
+        &lt;p style=&quot;margin:12px 0 0;padding:10px 12px;background:#f6f9fc;border-radius:10px;font-size:13px;font-weight:600;color:#475569&quot;&gt;The ranking is a filter, not a buy signal.&lt;/p&gt;
+      &lt;/section&gt;
+    &lt;/div&gt;
+
+    &lt;footer style=&quot;text-align:center;color:#5b6b80;font-size:13px;line-height:1.6;padding-top:8px;border-top:1px solid #dbe4ef&quot;&gt;
+      &lt;div style=&quot;font-weight:600;color:#475569&quot;&gt;Not a buy or sell call. For information only.&lt;/div&gt;
+      &lt;b style=&quot;color:#475569&quot;&gt;Investments in the securities market are subject to market risks. Read all related documents carefully before investing.&lt;/b&gt;&lt;br&gt;Sample data · STK numbers are placeholders
+    &lt;/footer&gt;
+  &lt;/main&gt;
+&lt;/div&gt;
+&lt;/body&gt;&lt;/html&gt;"></iframe><iframe id="f-eligible" title="Eligible Stock 0–5%" class="wide" srcdoc="&lt;!doctype html&gt;&lt;html lang=&quot;en&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width,initial-scale=1&quot;&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap&quot;&gt;
+&lt;style&gt;
+body{margin:0}
+a{color:#1f6fd8;text-decoration:none}a:hover{color:#174fa0}
+.card{background:#fff;border:1px solid #dbe4ef;border-radius:18px;padding:20px}
+.chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;white-space:nowrap}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font-size:13px}
+.t th{text-align:left;font-size:12px;color:#475569;font-weight:700;padding:10px;border-bottom:1px solid #dbe4ef;background:#f6f9fc;white-space:nowrap}
+.t td{padding:10px;border-bottom:1px solid #e8eef6;white-space:nowrap;vertical-align:middle}
+.t tbody tr:last-child td{border-bottom:0}
+.num{text-align:right;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.old{color:#94a3b8;background:repeating-linear-gradient(135deg,#f8fafc 0 6px,#f1f5f9 6px 12px)}
+.t th.new,.t td.new{background:#f2f7ff;border-left:2px solid #1f6fd8}
+.ind{font-size:11px;color:#5b6b80;margin-top:3px}
+.btn{border:1px solid #dbe4ef;background:#fff;color:#0f1b2d;border-radius:10px;padding:9px 12px;font-weight:600;font-size:14px}
+&lt;/style&gt;
+&lt;/head&gt;&lt;body&gt;
+&lt;div style=&quot;width:100%;min-height:700px;background:#eef3f9;font-family:Inter,system-ui,sans-serif;color:#0f1b2d&quot;&gt;
+  &lt;header style=&quot;background:#fff;border-bottom:1px solid #dbe4ef&quot;&gt;
+    &lt;div style=&quot;max-width:1400px;margin:0 auto;padding:12px 24px;display:flex;align-items:center;gap:20px;flex-wrap:wrap&quot;&gt;
+      &lt;div style=&quot;font-size:18px;font-weight:800&quot;&gt;TradeRakshak&lt;/div&gt;
+      &lt;nav aria-label=&quot;Main&quot; style=&quot;display:flex;gap:4px;flex-wrap:wrap;flex:1;font-size:14px&quot;&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;parent.show(&#x27;home&#x27;);return false&quot; style=&quot;color:#475569;padding:8px 12px&quot;&gt;Home&lt;/a&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;return false&quot; style=&quot;color:#475569;padding:8px 12px&quot;&gt;Paper Portfolio&lt;/a&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;parent.show(&#x27;sector&#x27;);return false&quot; style=&quot;color:#475569;padding:8px 12px&quot;&gt;Sector Strength&lt;/a&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;parent.show(&#x27;eligible&#x27;);return false&quot; style=&quot;color:#1f6fd8;font-weight:700;padding:8px 12px;background:#e8f0fc;border-radius:10px&quot;&gt;Stock Upload&lt;/a&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;parent.show(&#x27;data&#x27;);return false&quot; style=&quot;color:#475569;padding:8px 12px&quot;&gt;Data Warehouse&lt;/a&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;return false&quot; style=&quot;color:#475569;padding:8px 12px&quot;&gt;Chart&lt;/a&gt;
+      &lt;/nav&gt;
+      &lt;span style=&quot;font-size:13px;color:#475569&quot;&gt;Admin · R. Sharma&lt;/span&gt;
+    &lt;/div&gt;
+  &lt;/header&gt;
+
+  &lt;main style=&quot;max-width:1400px;margin:0 auto;padding:20px 24px 40px;display:flex;flex-direction:column;gap:16px&quot;&gt;
+    &lt;nav aria-label=&quot;Stock Upload&quot; style=&quot;display:flex;gap:8px;flex-wrap:wrap&quot;&gt;
+      &lt;a href=&quot;#&quot; onclick=&quot;return false&quot; style=&quot;padding:10px 18px;border-radius:999px;border:1px solid #dbe4ef;background:#fff;color:#475569;font-weight:600;font-size:14px&quot;&gt;Stock List Upload&lt;/a&gt;
+      &lt;a href=&quot;#&quot; onclick=&quot;parent.show(&#x27;eligible&#x27;);return false&quot; style=&quot;padding:10px 18px;border-radius:999px;background:#1f6fd8;color:#fff;font-weight:600;font-size:14px&quot;&gt;Eligible Stock&lt;/a&gt;
+    &lt;/nav&gt;
+    &lt;nav aria-label=&quot;Eligible Stock&quot; style=&quot;display:flex;gap:24px;border-bottom:1px solid #dbe4ef&quot;&gt;
+      &lt;a href=&quot;#&quot; onclick=&quot;parent.show(&#x27;eligible&#x27;);return false&quot; style=&quot;padding:10px 4px;font-size:14px;color:#1f6fd8;border-bottom:3px solid #1f6fd8;font-weight:700&quot;&gt;Eligible Stock 0–5%&lt;/a&gt;
+      &lt;a href=&quot;#&quot; onclick=&quot;parent.show(&#x27;picks&#x27;);return false&quot; style=&quot;padding:10px 4px;font-size:14px;color:#475569;border-bottom:3px solid transparent;font-weight:600&quot;&gt;Stock Picks&lt;/a&gt;
+    &lt;/nav&gt;
+
+    &lt;div style=&quot;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap&quot;&gt;
+      &lt;div&gt;
+        &lt;h1 style=&quot;margin:0;font-size:28px&quot;&gt;Eligible Stock 0–5%&lt;/h1&gt;
+        &lt;p style=&quot;margin:6px 0 0;color:#5b6b80;font-size:14px&quot;&gt;List date 2026-12-18 · selection conditions unchanged · new: Stock Outlook column (sector strength of each stock&#x27;s NSE Industry)&lt;/p&gt;
+      &lt;/div&gt;
+      &lt;div style=&quot;display:flex;gap:8px;flex-wrap:wrap;align-items:center&quot;&gt;
+        &lt;label for=&quot;stg&quot; style=&quot;font-size:13px;color:#475569&quot;&gt;Stock Outlook&lt;/label&gt;
+        &lt;select id=&quot;stg&quot; style=&quot;padding:9px 12px;border:1px solid #dbe4ef;border-radius:10px;font-size:14px;background:#fff;color:#0f1b2d&quot;&gt;&lt;option&gt;All stages&lt;/option&gt;&lt;option&gt;Ahead of market&lt;/option&gt;&lt;option&gt;Leading&lt;/option&gt;&lt;option&gt;Weakening&lt;/option&gt;&lt;option&gt;Emerging&lt;/option&gt;&lt;option&gt;Lagging&lt;/option&gt;&lt;option&gt;Not ranked&lt;/option&gt;&lt;/select&gt;
+        &lt;button class=&quot;btn&quot;&gt;Export&lt;/button&gt;
+      &lt;/div&gt;
+    &lt;/div&gt;
+
+    &lt;section class=&quot;card&quot;&gt;
+      &lt;div style=&quot;overflow-x:auto;border:1px solid #dbe4ef;border-radius:14px&quot;&gt;
+        &lt;table class=&quot;t&quot; style=&quot;min-width:1180px&quot;&gt;
+          &lt;thead&gt;&lt;tr&gt;
+            &lt;th scope=&quot;col&quot; style=&quot;width:4%&quot;&gt;#&lt;/th&gt;
+            &lt;th scope=&quot;col&quot; style=&quot;width:10%&quot;&gt;Symbol&lt;/th&gt;
+            &lt;th scope=&quot;col&quot; class=&quot;old&quot; style=&quot;width:44%&quot;&gt;Existing columns of this section (unchanged)&lt;/th&gt;
+            &lt;th scope=&quot;col&quot; class=&quot;new&quot; style=&quot;width:28%&quot;&gt;Stock Outlook &lt;span class=&quot;chip&quot; style=&quot;background:#1f6fd8;color:#fff;margin-left:6px&quot;&gt;NEW&lt;/span&gt;&lt;div style=&quot;font-weight:500;font-size:11px;color:#5b6b80;margin-top:3px&quot;&gt;as of 18 Dec · 42 industries ranked&lt;/div&gt;&lt;/th&gt;
+            &lt;th scope=&quot;col&quot; style=&quot;width:14%&quot;&gt;Label (admin view)&lt;/th&gt;
+          &lt;/tr&gt;&lt;/thead&gt;
+          &lt;tbody&gt;
+            &lt;tr&gt;&lt;td&gt;1&lt;/td&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left&quot;&gt;STK07&lt;/th&gt;&lt;td class=&quot;old&quot;&gt;…&lt;/td&gt;&lt;td class=&quot;new&quot;&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;Leading · #1 of 42&lt;/span&gt;&lt;div class=&quot;ind&quot;&gt;Pharmaceuticals &amp;amp; Biotechnology&lt;/div&gt;&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;Confirmed&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;td&gt;2&lt;/td&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left&quot;&gt;STK24&lt;/th&gt;&lt;td class=&quot;old&quot;&gt;…&lt;/td&gt;&lt;td class=&quot;new&quot;&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;Leading · #3 of 42&lt;/span&gt;&lt;div class=&quot;ind&quot;&gt;Auto Components&lt;/div&gt;&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;Confirmed&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;td&gt;3&lt;/td&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left&quot;&gt;STK31&lt;/th&gt;&lt;td class=&quot;old&quot;&gt;…&lt;/td&gt;&lt;td class=&quot;new&quot;&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#fdf0e1;color:#9a4a07&quot;&gt;Weakening · #4 of 42&lt;/span&gt;&lt;div class=&quot;ind&quot;&gt;Aerospace &amp;amp; Defense&lt;/div&gt;&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;Confirmed · smaller size&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;td&gt;4&lt;/td&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left&quot;&gt;STK42&lt;/th&gt;&lt;td class=&quot;old&quot;&gt;…&lt;/td&gt;&lt;td class=&quot;new&quot;&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e6eefc;color:#1d4ed8&quot;&gt;Emerging · #5 of 42&lt;/span&gt;&lt;div class=&quot;ind&quot;&gt;Ferrous Metals&lt;/div&gt;&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#fff7e6;color:#8a5a00&quot;&gt;Watch&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;td&gt;5&lt;/td&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left&quot;&gt;STK63&lt;/th&gt;&lt;td class=&quot;old&quot;&gt;…&lt;/td&gt;&lt;td class=&quot;new&quot;&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#fde8ea;color:#b4162c&quot;&gt;Lagging · #9 of 42&lt;/span&gt;&lt;div class=&quot;ind&quot;&gt;Banks&lt;/div&gt;&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#fde8ea;color:#b4162c&quot;&gt;Skip&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;td&gt;6&lt;/td&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left&quot;&gt;STK81&lt;/th&gt;&lt;td class=&quot;old&quot;&gt;…&lt;/td&gt;&lt;td class=&quot;new&quot;&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;Leading · #2 of 42&lt;/span&gt;&lt;div class=&quot;ind&quot;&gt;Healthcare Services · stock not counted (thin trading)&lt;/div&gt;&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;Confirmed&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;td&gt;7&lt;/td&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left&quot;&gt;STK77&lt;/th&gt;&lt;td class=&quot;old&quot;&gt;…&lt;/td&gt;&lt;td class=&quot;new&quot;&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#eef2f6;color:#475569&quot;&gt;Not ranked&lt;/span&gt;&lt;div class=&quot;ind&quot;&gt;No NSE Industry on file&lt;/div&gt;&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#eef2f6;color:#475569&quot;&gt;Unconfirmed&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;
+          &lt;/tbody&gt;
+        &lt;/table&gt;
+      &lt;/div&gt;
+      &lt;div style=&quot;display:flex;gap:16px;flex-wrap:wrap;margin-top:14px&quot;&gt;
+        &lt;div style=&quot;flex:1 1 380px;background:#f6f9fc;border-radius:12px;padding:12px 14px;font-size:13px;color:#475569;line-height:1.5&quot;&gt;&lt;b style=&quot;color:#0f1b2d&quot;&gt;Regular user sees:&lt;/b&gt; the same rows and Stock Outlook column, but no Label column, and neutral wording in the tooltip (for example &quot;Sector ahead of market, gaining&quot;).&lt;/div&gt;
+        &lt;div style=&quot;flex:1 1 380px;background:#f6f9fc;border-radius:12px;padding:12px 14px;font-size:13px;color:#475569;line-height:1.5&quot;&gt;&lt;b style=&quot;color:#0f1b2d&quot;&gt;Tap a Stock Outlook cell:&lt;/b&gt; Strength +6.4 · Momentum +1.2 · Breadth 72% · link to the Industry on Sector Strength.&lt;/div&gt;
+      &lt;/div&gt;
+      &lt;p style=&quot;margin:12px 0 0;font-size:13px;font-weight:600;color:#475569;text-align:center&quot;&gt;Not a buy or sell call. For information only.&lt;/p&gt;
+    &lt;/section&gt;
+    &lt;p style=&quot;margin:0;text-align:center;font-size:12px;color:#5b6b80&quot;&gt;Sample data · STK numbers are placeholders · the striped column stands for this section&#x27;s existing columns, which stay as they are today&lt;/p&gt;
+  &lt;/main&gt;
+&lt;/div&gt;
+&lt;/body&gt;&lt;/html&gt;"></iframe><iframe id="f-picks" title="Stock Picks" class="wide" srcdoc="&lt;!doctype html&gt;&lt;html lang=&quot;en&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width,initial-scale=1&quot;&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap&quot;&gt;
+&lt;style&gt;
+body{margin:0}
+a{color:#1f6fd8;text-decoration:none}a:hover{color:#174fa0}
+.card{background:#fff;border:1px solid #dbe4ef;border-radius:18px;padding:20px}
+.chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;white-space:nowrap}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font-size:13px}
+.t th{text-align:left;font-size:12px;color:#475569;font-weight:700;padding:10px;border-bottom:1px solid #dbe4ef;background:#f6f9fc;white-space:nowrap}
+.t td{padding:10px;border-bottom:1px solid #e8eef6;white-space:nowrap}
+.t tbody tr:last-child td{border-bottom:0}
+.num{text-align:right;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.btn{border:1px solid #dbe4ef;background:#fff;color:#0f1b2d;border-radius:10px;padding:10px 14px;font-weight:600;font-size:14px;display:inline-flex;align-items:center;gap:8px}
+.btnp{border:1px solid #1f6fd8;background:#1f6fd8;color:#fff}
+&lt;/style&gt;
+&lt;/head&gt;&lt;body&gt;
+&lt;div style=&quot;width:100%;min-height:1500px;background:#eef3f9;font-family:Inter,system-ui,sans-serif;color:#0f1b2d&quot;&gt;
+  &lt;header style=&quot;background:#fff;border-bottom:1px solid #dbe4ef&quot;&gt;
+    &lt;div style=&quot;max-width:1400px;margin:0 auto;padding:12px 24px;display:flex;align-items:center;gap:20px;flex-wrap:wrap&quot;&gt;
+      &lt;div style=&quot;font-size:18px;font-weight:800&quot;&gt;TradeRakshak&lt;/div&gt;
+      &lt;nav aria-label=&quot;Main&quot; style=&quot;display:flex;gap:4px;flex-wrap:wrap;flex:1;font-size:14px&quot;&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;parent.show(&#x27;home&#x27;);return false&quot; style=&quot;color:#475569;padding:8px 12px&quot;&gt;Home&lt;/a&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;return false&quot; style=&quot;color:#475569;padding:8px 12px&quot;&gt;Paper Portfolio&lt;/a&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;parent.show(&#x27;sector&#x27;);return false&quot; style=&quot;color:#475569;padding:8px 12px&quot;&gt;Sector Strength&lt;/a&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;parent.show(&#x27;picks&#x27;);return false&quot; style=&quot;color:#1f6fd8;font-weight:700;padding:8px 12px;background:#e8f0fc;border-radius:10px&quot;&gt;Stock Upload&lt;/a&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;parent.show(&#x27;data&#x27;);return false&quot; style=&quot;color:#475569;padding:8px 12px&quot;&gt;Data Warehouse&lt;/a&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;return false&quot; style=&quot;color:#475569;padding:8px 12px&quot;&gt;Chart&lt;/a&gt;
+      &lt;/nav&gt;
+      &lt;span style=&quot;font-size:13px;color:#475569&quot;&gt;Super Admin · D. Mahato&lt;/span&gt;
+    &lt;/div&gt;
+  &lt;/header&gt;
+
+  &lt;main style=&quot;max-width:1400px;margin:0 auto;padding:20px 24px 40px;display:flex;flex-direction:column;gap:16px&quot;&gt;
+    &lt;nav aria-label=&quot;Stock Upload&quot; style=&quot;display:flex;gap:8px;flex-wrap:wrap&quot;&gt;
+      &lt;a href=&quot;#&quot; onclick=&quot;return false&quot; style=&quot;padding:10px 18px;border-radius:999px;border:1px solid #dbe4ef;background:#fff;color:#475569;font-weight:600;font-size:14px&quot;&gt;Stock List Upload&lt;/a&gt;
+      &lt;a href=&quot;#&quot; onclick=&quot;parent.show(&#x27;picks&#x27;);return false&quot; style=&quot;padding:10px 18px;border-radius:999px;background:#1f6fd8;color:#fff;font-weight:600;font-size:14px&quot;&gt;Eligible Stock&lt;/a&gt;
+    &lt;/nav&gt;
+    &lt;nav aria-label=&quot;Eligible Stock&quot; style=&quot;display:flex;gap:24px;border-bottom:1px solid #dbe4ef&quot;&gt;
+      &lt;a href=&quot;#&quot; onclick=&quot;parent.show(&#x27;eligible&#x27;);return false&quot; style=&quot;padding:10px 4px;font-size:14px;color:#475569;border-bottom:3px solid transparent;font-weight:600&quot;&gt;Eligible Stock 0–5%&lt;/a&gt;
+      &lt;a href=&quot;#&quot; onclick=&quot;parent.show(&#x27;picks&#x27;);return false&quot; style=&quot;padding:10px 4px;font-size:14px;color:#1f6fd8;border-bottom:3px solid #1f6fd8;font-weight:700&quot;&gt;Stock Picks&lt;/a&gt;
+    &lt;/nav&gt;
+
+    &lt;div style=&quot;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap&quot;&gt;
+      &lt;div&gt;
+        &lt;h1 style=&quot;margin:0;font-size:28px&quot;&gt;Stock Picks&lt;/h1&gt;
+        &lt;p style=&quot;margin:6px 0 0;color:#5b6b80;font-size:14px&quot;&gt;Each pick is held for 22 trading days from its run date, then closed at that day&#x27;s close. Win = return of 0% or more.&lt;/p&gt;
+      &lt;/div&gt;
+      &lt;span class=&quot;chip&quot; style=&quot;background:#fdf0e1;color:#9a4a07;padding:6px 12px&quot;&gt;Visible to Super Admin and users with Stock Picks access&lt;/span&gt;
+    &lt;/div&gt;
+
+    &lt;section class=&quot;card&quot; style=&quot;display:flex;gap:16px;align-items:center;flex-wrap:wrap&quot;&gt;
+      &lt;div style=&quot;flex:1 1 360px&quot;&gt;
+        &lt;h2 style=&quot;margin:0 0 4px;font-size:17px&quot;&gt;Upload picks&lt;/h2&gt;
+        &lt;p style=&quot;margin:0;font-size:13px;color:#5b6b80&quot;&gt;CSV or Excel. Required: symbol, run_date. Optional: strategy (default RSI 45), market_cap, volume_prediction. Entry price, volume, delivery, RSI, SMA and sector stage are filled in by the system.&lt;/p&gt;
+      &lt;/div&gt;
+      &lt;label for=&quot;up&quot; style=&quot;flex:1 1 320px;border:2px dashed #c8d4e3;border-radius:14px;padding:14px;display:flex;align-items:center;gap:12px;color:#475569;font-size:14px;cursor:pointer&quot;&gt;
+        &lt;svg width=&quot;22&quot; height=&quot;22&quot; viewBox=&quot;0 0 24 24&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;2&quot; stroke-linecap=&quot;round&quot; aria-hidden=&quot;true&quot;&gt;&lt;path d=&quot;M12 16V4M7 9l5-5 5 5&quot;/&gt;&lt;path d=&quot;M4 16v4h16v-4&quot;/&gt;&lt;/svg&gt;
+        &lt;span&gt;Drop file here or &lt;b style=&quot;color:#1f6fd8&quot;&gt;browse&lt;/b&gt;&lt;/span&gt;
+        &lt;input id=&quot;up&quot; type=&quot;file&quot; style=&quot;display:none&quot;&gt;
+      &lt;/label&gt;
+      &lt;div style=&quot;display:flex;gap:8px&quot;&gt;
+        &lt;button class=&quot;btn&quot;&gt;&lt;svg width=&quot;16&quot; height=&quot;16&quot; viewBox=&quot;0 0 24 24&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;2&quot; stroke-linecap=&quot;round&quot; aria-hidden=&quot;true&quot;&gt;&lt;path d=&quot;M12 4v12M7 11l5 5 5-5&quot;/&gt;&lt;path d=&quot;M4 20h16&quot;/&gt;&lt;/svg&gt;Template&lt;/button&gt;
+        &lt;button class=&quot;btn btnp&quot;&gt;Upload&lt;/button&gt;
+      &lt;/div&gt;
+    &lt;/section&gt;
+
+    &lt;section class=&quot;card&quot; style=&quot;padding:14px 18px&quot;&gt;
+      &lt;div style=&quot;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:14px&quot;&gt;
+        &lt;span style=&quot;font-weight:700;color:#475569&quot;&gt;Since run date, by sector stage:&lt;/span&gt;
+        &lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a;padding:6px 12px&quot;&gt;Leading · 6 picks · avg +3.8% · 5/6 up&lt;/span&gt;
+        &lt;span class=&quot;chip&quot; style=&quot;background:#fdf0e1;color:#9a4a07;padding:6px 12px&quot;&gt;Weakening · 3 picks · avg +1.2% · 2/3 up&lt;/span&gt;
+        &lt;span class=&quot;chip&quot; style=&quot;background:#e6eefc;color:#1d4ed8;padding:6px 12px&quot;&gt;Emerging · 2 picks · avg −0.6% · 1/2 up&lt;/span&gt;
+        &lt;span class=&quot;chip&quot; style=&quot;background:#fde8ea;color:#b4162c;padding:6px 12px&quot;&gt;Lagging · 4 picks · avg −2.9% · 1/4 up&lt;/span&gt;
+      &lt;/div&gt;
+    &lt;/section&gt;
+
+    &lt;section class=&quot;card&quot;&gt;
+      &lt;div style=&quot;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px&quot;&gt;
+        &lt;h2 style=&quot;margin:0;font-size:17px&quot;&gt;Pick list&lt;/h2&gt;
+        &lt;div style=&quot;display:flex;gap:8px;flex-wrap:wrap&quot;&gt;
+          &lt;label for=&quot;st&quot; style=&quot;position:absolute;left:-9999px&quot;&gt;Status&lt;/label&gt;
+          &lt;select id=&quot;st&quot; style=&quot;padding:9px 12px;border:1px solid #dbe4ef;border-radius:10px;font-size:14px;background:#fff;color:#0f1b2d&quot;&gt;&lt;option&gt;All statuses&lt;/option&gt;&lt;option&gt;Open&lt;/option&gt;&lt;option&gt;Closed&lt;/option&gt;&lt;/select&gt;
+          &lt;label for=&quot;sg&quot; style=&quot;position:absolute;left:-9999px&quot;&gt;Stage&lt;/label&gt;
+          &lt;select id=&quot;sg&quot; style=&quot;padding:9px 12px;border:1px solid #dbe4ef;border-radius:10px;font-size:14px;background:#fff;color:#0f1b2d&quot;&gt;&lt;option&gt;All stages&lt;/option&gt;&lt;option&gt;Leading&lt;/option&gt;&lt;option&gt;Weakening&lt;/option&gt;&lt;option&gt;Emerging&lt;/option&gt;&lt;option&gt;Lagging&lt;/option&gt;&lt;/select&gt;
+          &lt;button class=&quot;btn&quot;&gt;Export&lt;/button&gt;
+        &lt;/div&gt;
+      &lt;/div&gt;
+      &lt;div style=&quot;overflow-x:auto;border:1px solid #dbe4ef;border-radius:14px&quot;&gt;
+        &lt;table class=&quot;t&quot; style=&quot;min-width:1340px&quot;&gt;
+          &lt;thead&gt;&lt;tr&gt;
+            &lt;th scope=&quot;col&quot; style=&quot;width:3%&quot;&gt;#&lt;/th&gt;&lt;th scope=&quot;col&quot; style=&quot;width:8%&quot;&gt;Symbol&lt;/th&gt;&lt;th scope=&quot;col&quot; style=&quot;width:8%&quot;&gt;Run date&lt;/th&gt;&lt;th scope=&quot;col&quot; style=&quot;width:7%&quot;&gt;Market cap&lt;/th&gt;
+            &lt;th scope=&quot;col&quot; style=&quot;width:13%&quot;&gt;Sector&lt;/th&gt;&lt;th scope=&quot;col&quot; style=&quot;width:11%&quot;&gt;Stock Outlook&lt;/th&gt;&lt;th scope=&quot;col&quot; class=&quot;num&quot; style=&quot;width:7%&quot;&gt;Volume&lt;/th&gt;
+            &lt;th scope=&quot;col&quot; class=&quot;num&quot; style=&quot;width:6%&quot;&gt;Delivery %&lt;/th&gt;&lt;th scope=&quot;col&quot; style=&quot;width:7%&quot;&gt;Vol. pred.&lt;/th&gt;&lt;th scope=&quot;col&quot; class=&quot;num&quot; style=&quot;width:5%&quot;&gt;RSI 14&lt;/th&gt;
+            &lt;th scope=&quot;col&quot; class=&quot;num&quot; style=&quot;width:6%&quot;&gt;SMA 60&lt;/th&gt;&lt;th scope=&quot;col&quot; class=&quot;num&quot; style=&quot;width:6%&quot;&gt;Return&lt;/th&gt;&lt;th scope=&quot;col&quot; style=&quot;width:7%&quot;&gt;Status&lt;/th&gt;&lt;th scope=&quot;col&quot; style=&quot;width:6%&quot;&gt;Label&lt;/th&gt;
+          &lt;/tr&gt;&lt;/thead&gt;
+          &lt;tbody&gt;
+            &lt;tr&gt;&lt;td&gt;1&lt;/td&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left&quot;&gt;STK07&lt;/th&gt;&lt;td&gt;2026-11-20&lt;/td&gt;&lt;td&gt;Large&lt;/td&gt;&lt;td&gt;Pharma &amp;amp; Biotech&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;Leading #1&lt;/span&gt;&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;18.4L&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;54.2&lt;/td&gt;&lt;td&gt;High&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;46.1&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;1,842.0&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#15803d&quot;&gt;+6.8%&lt;/td&gt;&lt;td&gt;Day 22 · Win&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;Confirmed&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;td&gt;2&lt;/td&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left&quot;&gt;STK19&lt;/th&gt;&lt;td&gt;2026-11-26&lt;/td&gt;&lt;td&gt;Mid&lt;/td&gt;&lt;td&gt;Healthcare Services&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;Leading #2&lt;/span&gt;&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;6.1L&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;48.7&lt;/td&gt;&lt;td&gt;Medium&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;44.3&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;912.5&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#15803d&quot;&gt;+4.1%&lt;/td&gt;&lt;td&gt;Day 17 · Open&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;Confirmed&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;td&gt;3&lt;/td&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left&quot;&gt;STK24&lt;/th&gt;&lt;td&gt;2026-12-01&lt;/td&gt;&lt;td&gt;Small&lt;/td&gt;&lt;td&gt;Auto Components&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;Leading #3&lt;/span&gt;&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;3.9L&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;41.0&lt;/td&gt;&lt;td&gt;High&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;45.8&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;388.2&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#15803d&quot;&gt;+2.3%&lt;/td&gt;&lt;td&gt;Day 14 · Open&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;Confirmed&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;td&gt;4&lt;/td&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left&quot;&gt;STK31&lt;/th&gt;&lt;td&gt;2026-12-03&lt;/td&gt;&lt;td&gt;Mid&lt;/td&gt;&lt;td&gt;Aerospace &amp;amp; Defense&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#fdf0e1;color:#9a4a07&quot;&gt;Weakening #4&lt;/span&gt;&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;9.7L&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;38.6&lt;/td&gt;&lt;td&gt;Low&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;47.2&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;2,410.0&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#15803d&quot;&gt;+0.9%&lt;/td&gt;&lt;td&gt;Day 12 · Open&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;Confirmed · smaller size&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;td&gt;5&lt;/td&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left&quot;&gt;STK42&lt;/th&gt;&lt;td&gt;2026-12-05&lt;/td&gt;&lt;td&gt;Small&lt;/td&gt;&lt;td&gt;Ferrous Metals&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e6eefc;color:#1d4ed8&quot;&gt;Emerging #5&lt;/span&gt;&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;12.2L&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;33.9&lt;/td&gt;&lt;td&gt;Medium&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;43.5&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;156.4&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#b91c1c&quot;&gt;−1.4%&lt;/td&gt;&lt;td&gt;Day 10 · Open&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#fff7e6;color:#8a5a00&quot;&gt;Watch&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;td&gt;6&lt;/td&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left&quot;&gt;STK56&lt;/th&gt;&lt;td&gt;2026-12-08&lt;/td&gt;&lt;td&gt;Large&lt;/td&gt;&lt;td&gt;IT – Software&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#fdf0e1;color:#9a4a07&quot;&gt;Weakening #7&lt;/span&gt;&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;22.6L&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;51.3&lt;/td&gt;&lt;td&gt;Low&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;45.0&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;1,505.7&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#b91c1c&quot;&gt;−0.7%&lt;/td&gt;&lt;td&gt;Day 9 · Open&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;Confirmed · smaller size&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;td&gt;7&lt;/td&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left&quot;&gt;STK63&lt;/th&gt;&lt;td&gt;2026-12-10&lt;/td&gt;&lt;td&gt;Mid&lt;/td&gt;&lt;td&gt;Banks&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#fde8ea;color:#b4162c&quot;&gt;Lagging #9&lt;/span&gt;&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;15.0L&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;44.8&lt;/td&gt;&lt;td&gt;Medium&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;44.9&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;702.3&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#b91c1c&quot;&gt;−3.2%&lt;/td&gt;&lt;td&gt;Day 7 · Open&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#fde8ea;color:#b4162c&quot;&gt;Skip&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;td&gt;8&lt;/td&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left&quot;&gt;STK70&lt;/th&gt;&lt;td&gt;2026-12-12&lt;/td&gt;&lt;td&gt;Small&lt;/td&gt;&lt;td&gt;Finance&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#fde8ea;color:#b4162c&quot;&gt;Lagging #10&lt;/span&gt;&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;4.4L&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;29.5&lt;/td&gt;&lt;td&gt;Low&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;42.7&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;94.8&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#b91c1c&quot;&gt;−4.6%&lt;/td&gt;&lt;td&gt;Day 5 · Open&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#fde8ea;color:#b4162c&quot;&gt;Skip&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;td&gt;9&lt;/td&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left&quot;&gt;STK77&lt;/th&gt;&lt;td&gt;2026-12-17&lt;/td&gt;&lt;td&gt;Mid&lt;/td&gt;&lt;td&gt;Unclassified&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#eef2f6;color:#475569&quot;&gt;Unconfirmed&lt;/span&gt;&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;2.1L&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;–&lt;/td&gt;&lt;td&gt;–&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;45.4&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;–&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;+0.2%&lt;/td&gt;&lt;td&gt;Day 2 · Open&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#eef2f6;color:#475569&quot;&gt;Unconfirmed&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;
+          &lt;/tbody&gt;
+        &lt;/table&gt;
+      &lt;/div&gt;
+      &lt;p style=&quot;margin:10px 0 0;font-size:12px;color:#5b6b80&quot;&gt;Sector, stage and rank are taken from the session before the run date and never change afterwards. Label column is shown only to Admin and users granted action labels.&lt;/p&gt;
+    &lt;/section&gt;
+
+    &lt;section class=&quot;card&quot;&gt;
+      &lt;div style=&quot;display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:14px&quot;&gt;
+        &lt;h2 style=&quot;margin:0;font-size:17px&quot;&gt;Strategy fit · RSI 45&lt;/h2&gt;
+        &lt;span style=&quot;font-size:13px;color:#5b6b80&quot;&gt;Closed picks only · 22-trading-day result · 62 picks since 2026-06-01&lt;/span&gt;
+      &lt;/div&gt;
+      &lt;div style=&quot;display:flex;gap:16px;flex-wrap:wrap&quot;&gt;
+        &lt;div style=&quot;flex:2 1 460px;min-width:0&quot;&gt;
+          &lt;div style=&quot;font-size:12px;font-weight:700;letter-spacing:.08em;color:#475569;margin-bottom:8px&quot;&gt;BY SECTOR STAGE AT RUN DATE&lt;/div&gt;
+          &lt;div style=&quot;border:1px solid #dbe4ef;border-radius:14px;overflow:hidden&quot;&gt;
+            &lt;table class=&quot;t&quot;&gt;
+              &lt;thead&gt;&lt;tr&gt;&lt;th scope=&quot;col&quot; style=&quot;width:28%&quot;&gt;Stage&lt;/th&gt;&lt;th scope=&quot;col&quot; class=&quot;num&quot; style=&quot;width:18%&quot;&gt;Picks&lt;/th&gt;&lt;th scope=&quot;col&quot; class=&quot;num&quot; style=&quot;width:18%&quot;&gt;Win rate&lt;/th&gt;&lt;th scope=&quot;col&quot; class=&quot;num&quot; style=&quot;width:18%&quot;&gt;Avg return&lt;/th&gt;&lt;th scope=&quot;col&quot; class=&quot;num&quot; style=&quot;width:18%&quot;&gt;Median&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+              &lt;tbody&gt;
+                &lt;tr&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left&quot;&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;Leading&lt;/span&gt;&lt;/th&gt;&lt;td class=&quot;num&quot;&gt;21&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;71%&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#15803d&quot;&gt;+3.9%&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#15803d&quot;&gt;+3.1%&lt;/td&gt;&lt;/tr&gt;
+                &lt;tr&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left&quot;&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#fdf0e1;color:#9a4a07&quot;&gt;Weakening&lt;/span&gt;&lt;/th&gt;&lt;td class=&quot;num&quot;&gt;14&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;57%&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#15803d&quot;&gt;+1.4%&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#15803d&quot;&gt;+0.8%&lt;/td&gt;&lt;/tr&gt;
+                &lt;tr&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left&quot;&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e6eefc;color:#1d4ed8&quot;&gt;Emerging&lt;/span&gt;&lt;/th&gt;&lt;td class=&quot;num&quot;&gt;11&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;45%&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#b91c1c&quot;&gt;−0.3%&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#b91c1c&quot;&gt;−0.6%&lt;/td&gt;&lt;/tr&gt;
+                &lt;tr&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left&quot;&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#fde8ea;color:#b4162c&quot;&gt;Lagging&lt;/span&gt;&lt;/th&gt;&lt;td class=&quot;num&quot;&gt;16&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;31%&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#b91c1c&quot;&gt;−2.7%&lt;/td&gt;&lt;td class=&quot;num&quot; style=&quot;color:#b91c1c&quot;&gt;−2.2%&lt;/td&gt;&lt;/tr&gt;
+              &lt;/tbody&gt;
+            &lt;/table&gt;
+          &lt;/div&gt;
+        &lt;/div&gt;
+        &lt;div style=&quot;flex:1 1 300px;display:flex;flex-direction:column;gap:12px&quot;&gt;
+          &lt;div style=&quot;background:#f6f9fc;border-radius:14px;padding:14px&quot;&gt;
+            &lt;div style=&quot;font-size:12px;font-weight:700;letter-spacing:.08em;color:#475569;margin-bottom:10px&quot;&gt;AHEAD VS BEHIND MARKET&lt;/div&gt;
+            &lt;div style=&quot;display:flex;justify-content:space-between;font-size:14px;margin-bottom:6px&quot;&gt;&lt;span&gt;Ahead (Leading + Weakening)&lt;/span&gt;&lt;b class=&quot;num&quot;&gt;66% · +2.9%&lt;/b&gt;&lt;/div&gt;
+            &lt;div style=&quot;display:flex;justify-content:space-between;font-size:14px&quot;&gt;&lt;span&gt;Behind (Emerging + Lagging)&lt;/span&gt;&lt;b class=&quot;num&quot;&gt;37% · −1.7%&lt;/b&gt;&lt;/div&gt;
+          &lt;/div&gt;
+          &lt;div style=&quot;background:#f6f9fc;border-radius:14px;padding:14px&quot;&gt;
+            &lt;div style=&quot;font-size:12px;font-weight:700;letter-spacing:.08em;color:#475569;margin-bottom:10px&quot;&gt;BY SECTOR RANK&lt;/div&gt;
+            &lt;div style=&quot;display:flex;justify-content:space-between;font-size:14px;margin-bottom:6px&quot;&gt;&lt;span&gt;Rank 1–10&lt;/span&gt;&lt;b class=&quot;num&quot;&gt;68% · +3.2%&lt;/b&gt;&lt;/div&gt;
+            &lt;div style=&quot;display:flex;justify-content:space-between;font-size:14px;margin-bottom:6px&quot;&gt;&lt;span&gt;Rank 11–25&lt;/span&gt;&lt;b class=&quot;num&quot;&gt;50% · +0.4%&lt;/b&gt;&lt;/div&gt;
+            &lt;div style=&quot;display:flex;justify-content:space-between;font-size:14px&quot;&gt;&lt;span&gt;Rank 26+&lt;/span&gt;&lt;b class=&quot;num&quot;&gt;33% · −2.1%&lt;/b&gt;&lt;/div&gt;
+          &lt;/div&gt;
+        &lt;/div&gt;
+      &lt;/div&gt;
+      &lt;p style=&quot;margin:12px 0 0;padding:10px 12px;background:#f6f9fc;border-radius:10px;font-size:13px;color:#475569&quot;&gt;Groups with fewer than 10 closed picks are marked &quot;too few to judge&quot;. Past results do not guarantee future returns.&lt;/p&gt;
+    &lt;/section&gt;
+
+    &lt;footer style=&quot;text-align:center;color:#5b6b80;font-size:13px;line-height:1.6;padding-top:8px;border-top:1px solid #dbe4ef&quot;&gt;
+      &lt;div style=&quot;font-weight:600;color:#475569&quot;&gt;Not a buy or sell call. For information only.&lt;/div&gt;
+      &lt;b style=&quot;color:#475569&quot;&gt;Investments in the securities market are subject to market risks. Read all related documents carefully before investing.&lt;/b&gt;&lt;br&gt;Sample data · STK numbers are placeholders
+    &lt;/footer&gt;
+  &lt;/main&gt;
+&lt;/div&gt;
+&lt;/body&gt;&lt;/html&gt;"></iframe><iframe id="f-data" title="Data Warehouse · Upload &amp; Backfill" class="wide" srcdoc="&lt;!doctype html&gt;&lt;html lang=&quot;en&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width,initial-scale=1&quot;&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap&quot;&gt;
+&lt;style&gt;
+body{margin:0}
+a{color:#1f6fd8;text-decoration:none}a:hover{color:#174fa0}
+.card{background:#fff;border:1px solid #dbe4ef;border-radius:18px;padding:20px}
+.chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;white-space:nowrap}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font-size:14px}
+.t th{text-align:left;font-size:12px;color:#475569;font-weight:700;padding:10px 12px;border-bottom:1px solid #dbe4ef;background:#f6f9fc;white-space:nowrap}
+.t td{padding:10px 12px;border-bottom:1px solid #e8eef6}
+.t tbody tr:last-child td{border-bottom:0}
+.num{text-align:right;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.btn{border:1px solid #dbe4ef;background:#fff;color:#0f1b2d;border-radius:10px;padding:10px 14px;font-weight:600;font-size:14px}
+.btnp{border:1px solid #1f6fd8;background:#1f6fd8;color:#fff}
+.fld{display:flex;flex-direction:column;gap:6px;font-size:13px;color:#475569}
+.fld select,.fld input{padding:10px 12px;border:1px solid #dbe4ef;border-radius:10px;font-size:14px;background:#fff;color:#0f1b2d;font-family:inherit}
+&lt;/style&gt;
+&lt;/head&gt;&lt;body&gt;
+&lt;div style=&quot;width:100%;min-height:1420px;background:#eef3f9;font-family:Inter,system-ui,sans-serif;color:#0f1b2d&quot;&gt;
+  &lt;header style=&quot;background:#fff;border-bottom:1px solid #dbe4ef&quot;&gt;
+    &lt;div style=&quot;max-width:1400px;margin:0 auto;padding:12px 24px;display:flex;align-items:center;gap:20px;flex-wrap:wrap&quot;&gt;
+      &lt;div style=&quot;font-size:18px;font-weight:800&quot;&gt;TradeRakshak&lt;/div&gt;
+      &lt;nav aria-label=&quot;Main&quot; style=&quot;display:flex;gap:4px;flex-wrap:wrap;flex:1;font-size:14px&quot;&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;parent.show(&#x27;home&#x27;);return false&quot; style=&quot;color:#475569;padding:8px 12px&quot;&gt;Home&lt;/a&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;return false&quot; style=&quot;color:#475569;padding:8px 12px&quot;&gt;Paper Portfolio&lt;/a&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;parent.show(&#x27;sector&#x27;);return false&quot; style=&quot;color:#475569;padding:8px 12px&quot;&gt;Sector Strength&lt;/a&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;parent.show(&#x27;picks&#x27;);return false&quot; style=&quot;color:#475569;padding:8px 12px&quot;&gt;Stock Upload&lt;/a&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;parent.show(&#x27;data&#x27;);return false&quot; style=&quot;color:#1f6fd8;font-weight:700;padding:8px 12px;background:#e8f0fc;border-radius:10px&quot;&gt;Data Warehouse&lt;/a&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;return false&quot; style=&quot;color:#475569;padding:8px 12px&quot;&gt;Chart&lt;/a&gt;
+      &lt;/nav&gt;
+      &lt;span style=&quot;font-size:13px;color:#475569&quot;&gt;Admin · R. Sharma&lt;/span&gt;
+    &lt;/div&gt;
+  &lt;/header&gt;
+
+  &lt;main style=&quot;max-width:1400px;margin:0 auto;padding:20px 24px 40px;display:flex;flex-direction:column;gap:16px&quot;&gt;
+    &lt;nav aria-label=&quot;Data Warehouse&quot; style=&quot;display:flex;gap:8px;flex-wrap:wrap&quot;&gt;
+      &lt;a href=&quot;#&quot; onclick=&quot;return false&quot; style=&quot;padding:10px 18px;border-radius:999px;border:1px dashed #94a3b8;background:#fff;color:#475569;font-weight:600;font-size:14px&quot;&gt;Existing Data Warehouse pages&lt;/a&gt;
+      &lt;a href=&quot;#&quot; onclick=&quot;parent.show(&#x27;data&#x27;);return false&quot; style=&quot;padding:10px 18px;border-radius:999px;background:#1f6fd8;color:#fff;font-weight:600;font-size:14px&quot;&gt;Market Data Upload &amp;amp; Backfill&lt;/a&gt;
+    &lt;/nav&gt;
+
+    &lt;div&gt;
+      &lt;h1 style=&quot;margin:0;font-size:28px&quot;&gt;Market Data Upload &amp;amp; Backfill&lt;/h1&gt;
+      &lt;p style=&quot;margin:6px 0 0;color:#5b6b80;font-size:14px&quot;&gt;Part of Data Warehouse. Files go straight into the database. Upload a file the nightly 8:50 PM fetch could not get, load NSE&#x27;s industry classification, or fetch past dates with a backfill.&lt;/p&gt;
+    &lt;/div&gt;
+
+    &lt;section class=&quot;card&quot; style=&quot;padding:14px 18px&quot;&gt;
+      &lt;div style=&quot;display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:14px&quot;&gt;
+        &lt;b style=&quot;color:#475569;margin-right:4px&quot;&gt;Tonight&#x27;s fetch · 2026-12-18:&lt;/b&gt;
+        &lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a;padding:6px 12px&quot;&gt;Equity bhavcopy · loaded&lt;/span&gt;
+        &lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a;padding:6px 12px&quot;&gt;F&amp;amp;O bhavcopy · loaded&lt;/span&gt;
+        &lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a;padding:6px 12px&quot;&gt;Index close · loaded&lt;/span&gt;
+        &lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a;padding:6px 12px&quot;&gt;Participant OI · loaded&lt;/span&gt;
+        &lt;span class=&quot;chip&quot; style=&quot;background:#fde8ea;color:#b4162c;padding:6px 12px&quot;&gt;Delivery · failed after 5 tries&lt;/span&gt;
+      &lt;/div&gt;
+    &lt;/section&gt;
+
+    &lt;div style=&quot;display:flex;gap:16px;flex-wrap:wrap&quot;&gt;
+      &lt;section class=&quot;card&quot; style=&quot;flex:1 1 520px;min-width:0;display:flex;flex-direction:column;gap:14px&quot;&gt;
+        &lt;h2 style=&quot;margin:0;font-size:17px&quot;&gt;Delivery file (sec_bhavdata_full)&lt;/h2&gt;
+        &lt;div style=&quot;display:flex;gap:12px;flex-wrap:wrap&quot;&gt;
+          &lt;label class=&quot;fld&quot; style=&quot;flex:1 1 180px&quot;&gt;Trade date&lt;input type=&quot;date&quot; value=&quot;2026-12-18&quot;&gt;&lt;/label&gt;
+          &lt;label class=&quot;fld&quot; style=&quot;flex:1 1 180px&quot;&gt;If data exists&lt;select&gt;&lt;option&gt;Replace that date&lt;/option&gt;&lt;option&gt;Skip&lt;/option&gt;&lt;/select&gt;&lt;/label&gt;
+        &lt;/div&gt;
+        &lt;label for=&quot;f1&quot; style=&quot;border:2px dashed #c8d4e3;border-radius:14px;padding:22px;display:flex;flex-direction:column;align-items:center;gap:6px;color:#475569;font-size:14px;cursor:pointer;text-align:center&quot;&gt;
+          &lt;svg width=&quot;26&quot; height=&quot;26&quot; viewBox=&quot;0 0 24 24&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;2&quot; stroke-linecap=&quot;round&quot; aria-hidden=&quot;true&quot;&gt;&lt;path d=&quot;M12 16V4M7 9l5-5 5 5&quot;/&gt;&lt;path d=&quot;M4 16v4h16v-4&quot;/&gt;&lt;/svg&gt;
+          &lt;span&gt;Drop the CSV here or &lt;b style=&quot;color:#1f6fd8&quot;&gt;browse&lt;/b&gt;&lt;/span&gt;
+          &lt;span style=&quot;font-size:12px;color:#5b6b80&quot;&gt;Header and date are checked before anything is saved&lt;/span&gt;
+          &lt;input id=&quot;f1&quot; type=&quot;file&quot; style=&quot;display:none&quot;&gt;
+        &lt;/label&gt;
+        &lt;div style=&quot;background:#f6f9fc;border-radius:12px;padding:12px;font-size:13px;display:flex;flex-direction:column;gap:6px&quot;&gt;
+          &lt;div style=&quot;display:flex;justify-content:space-between&quot;&gt;&lt;span style=&quot;color:#475569&quot;&gt;sec_bhavdata_full_18122026.csv&lt;/span&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;Checked&lt;/span&gt;&lt;/div&gt;
+          &lt;div style=&quot;color:#5b6b80&quot;&gt;2,914 rows · 2,402 EQ/BE/BZ · date matches · 0 errors&lt;/div&gt;
+        &lt;/div&gt;
+        &lt;div style=&quot;display:flex;gap:8px;justify-content:flex-end&quot;&gt;&lt;button class=&quot;btn&quot;&gt;Cancel&lt;/button&gt;&lt;button class=&quot;btn btnp&quot;&gt;Load into database&lt;/button&gt;&lt;/div&gt;
+      &lt;/section&gt;
+
+      &lt;section class=&quot;card&quot; style=&quot;flex:1 1 520px;min-width:0;display:flex;flex-direction:column;gap:14px&quot;&gt;
+        &lt;h2 style=&quot;margin:0;font-size:17px&quot;&gt;Industry classification&lt;/h2&gt;
+        &lt;p style=&quot;margin:0;font-size:13px;color:#5b6b80&quot;&gt;Symbol to NSE Industry mapping. Sector Strength groups stocks at the Industry level and needs 5 or more liquid stocks per group.&lt;/p&gt;
+        &lt;label class=&quot;fld&quot;&gt;Effective from&lt;input type=&quot;date&quot; value=&quot;2026-12-01&quot;&gt;&lt;/label&gt;
+        &lt;label for=&quot;f2&quot; style=&quot;border:2px dashed #c8d4e3;border-radius:14px;padding:22px;display:flex;flex-direction:column;align-items:center;gap:6px;color:#475569;font-size:14px;cursor:pointer;text-align:center&quot;&gt;
+          &lt;svg width=&quot;26&quot; height=&quot;26&quot; viewBox=&quot;0 0 24 24&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;2&quot; stroke-linecap=&quot;round&quot; aria-hidden=&quot;true&quot;&gt;&lt;path d=&quot;M12 16V4M7 9l5-5 5 5&quot;/&gt;&lt;path d=&quot;M4 16v4h16v-4&quot;/&gt;&lt;/svg&gt;
+          &lt;span&gt;Drop the CSV here or &lt;b style=&quot;color:#1f6fd8&quot;&gt;browse&lt;/b&gt;&lt;/span&gt;
+          &lt;span style=&quot;font-size:12px;color:#5b6b80&quot;&gt;Columns: symbol, macro_sector, sector, industry, basic_industry&lt;/span&gt;
+          &lt;input id=&quot;f2&quot; type=&quot;file&quot; style=&quot;display:none&quot;&gt;
+        &lt;/label&gt;
+        &lt;div style=&quot;display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#5b6b80&quot;&gt;
+          &lt;span&gt;Current: 2,188 symbols · 42 industries ranked · 31 unmapped&lt;/span&gt;
+          &lt;button class=&quot;btn&quot;&gt;Template&lt;/button&gt;
+        &lt;/div&gt;
+      &lt;/section&gt;
+    &lt;/div&gt;
+
+    &lt;section class=&quot;card&quot;&gt;
+      &lt;div style=&quot;display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:14px&quot;&gt;
+        &lt;h2 style=&quot;margin:0;font-size:17px&quot;&gt;Backfill past dates&lt;/h2&gt;
+        &lt;span style=&quot;font-size:13px;color:#5b6b80&quot;&gt;Runs in the background, one trading day at a time, about 1.2 s between NSE requests&lt;/span&gt;
+      &lt;/div&gt;
+      &lt;div style=&quot;display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end&quot;&gt;
+        &lt;label class=&quot;fld&quot; style=&quot;flex:1 1 160px&quot;&gt;From&lt;input type=&quot;date&quot; value=&quot;2025-01-01&quot;&gt;&lt;/label&gt;
+        &lt;label class=&quot;fld&quot; style=&quot;flex:1 1 160px&quot;&gt;To&lt;input type=&quot;date&quot; value=&quot;2026-12-18&quot;&gt;&lt;/label&gt;
+        &lt;fieldset style=&quot;flex:3 1 520px;border:1px solid #dbe4ef;border-radius:12px;padding:10px 14px;margin:0;display:flex;gap:16px;flex-wrap:wrap;font-size:14px&quot;&gt;
+          &lt;legend style=&quot;font-size:13px;color:#475569;padding:0 4px&quot;&gt;Files&lt;/legend&gt;
+          &lt;label style=&quot;display:flex;gap:6px;align-items:center&quot;&gt;&lt;input type=&quot;checkbox&quot; checked style=&quot;width:18px;height:18px;accent-color:#1f6fd8&quot;&gt;Equity bhavcopy&lt;/label&gt;
+          &lt;label style=&quot;display:flex;gap:6px;align-items:center&quot;&gt;&lt;input type=&quot;checkbox&quot; checked style=&quot;width:18px;height:18px;accent-color:#1f6fd8&quot;&gt;F&amp;amp;O bhavcopy&lt;/label&gt;
+          &lt;label style=&quot;display:flex;gap:6px;align-items:center&quot;&gt;&lt;input type=&quot;checkbox&quot; checked style=&quot;width:18px;height:18px;accent-color:#1f6fd8&quot;&gt;Index close&lt;/label&gt;
+          &lt;label style=&quot;display:flex;gap:6px;align-items:center&quot;&gt;&lt;input type=&quot;checkbox&quot; checked style=&quot;width:18px;height:18px;accent-color:#1f6fd8&quot;&gt;Participant OI&lt;/label&gt;
+          &lt;label style=&quot;display:flex;gap:6px;align-items:center&quot;&gt;&lt;input type=&quot;checkbox&quot; checked style=&quot;width:18px;height:18px;accent-color:#1f6fd8&quot;&gt;Delivery&lt;/label&gt;
+        &lt;/fieldset&gt;
+      &lt;/div&gt;
+      &lt;div style=&quot;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px&quot;&gt;
+        &lt;label style=&quot;display:flex;gap:8px;align-items:center;font-size:14px;color:#475569&quot;&gt;&lt;input type=&quot;checkbox&quot; checked style=&quot;width:18px;height:18px;accent-color:#1f6fd8&quot;&gt;Skip dates already loaded&lt;/label&gt;
+        &lt;div style=&quot;display:flex;gap:8px;align-items:center&quot;&gt;&lt;span style=&quot;font-size:13px;color:#5b6b80&quot;&gt;495 trading days · about 2,475 files&lt;/span&gt;&lt;button class=&quot;btn btnp&quot;&gt;Start backfill&lt;/button&gt;&lt;/div&gt;
+      &lt;/div&gt;
+      &lt;div style=&quot;overflow-x:auto;border:1px solid #dbe4ef;border-radius:14px;margin-top:16px&quot;&gt;
+        &lt;table class=&quot;t&quot; style=&quot;min-width:960px&quot;&gt;
+          &lt;thead&gt;&lt;tr&gt;&lt;th scope=&quot;col&quot; style=&quot;width:10%&quot;&gt;Job&lt;/th&gt;&lt;th scope=&quot;col&quot; style=&quot;width:22%&quot;&gt;Range&lt;/th&gt;&lt;th scope=&quot;col&quot; style=&quot;width:18%&quot;&gt;Files&lt;/th&gt;&lt;th scope=&quot;col&quot; style=&quot;width:28%&quot;&gt;Progress&lt;/th&gt;&lt;th scope=&quot;col&quot; style=&quot;width:12%&quot;&gt;Status&lt;/th&gt;&lt;th scope=&quot;col&quot; style=&quot;width:10%&quot;&gt;Action&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+          &lt;tbody&gt;
+            &lt;tr&gt;&lt;td&gt;#14&lt;/td&gt;&lt;td&gt;2024-01-01 → 2024-12-31&lt;/td&gt;&lt;td&gt;All 5&lt;/td&gt;&lt;td&gt;&lt;div style=&quot;display:flex;align-items:center;gap:10px&quot;&gt;&lt;div style=&quot;flex:1;height:8px;border-radius:999px;background:#e8eef6;overflow:hidden&quot;&gt;&lt;div style=&quot;width:62%;height:100%;background:#1f6fd8&quot;&gt;&lt;/div&gt;&lt;/div&gt;&lt;span class=&quot;num&quot; style=&quot;font-size:13px&quot;&gt;153 / 247 days&lt;/span&gt;&lt;/div&gt;&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e6eefc;color:#1d4ed8&quot;&gt;Running&lt;/span&gt;&lt;/td&gt;&lt;td&gt;&lt;button class=&quot;btn&quot; style=&quot;padding:6px 10px;font-size:13px&quot;&gt;Pause&lt;/button&gt;&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;td&gt;#13&lt;/td&gt;&lt;td&gt;2023-01-01 → 2023-12-31&lt;/td&gt;&lt;td&gt;All 5&lt;/td&gt;&lt;td&gt;&lt;div style=&quot;display:flex;align-items:center;gap:10px&quot;&gt;&lt;div style=&quot;flex:1;height:8px;border-radius:999px;background:#e8eef6;overflow:hidden&quot;&gt;&lt;div style=&quot;width:100%;height:100%;background:#0f766e&quot;&gt;&lt;/div&gt;&lt;/div&gt;&lt;span class=&quot;num&quot; style=&quot;font-size:13px&quot;&gt;245 / 245 days&lt;/span&gt;&lt;/div&gt;&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;Done · 3 gaps&lt;/span&gt;&lt;/td&gt;&lt;td&gt;&lt;button class=&quot;btn&quot; style=&quot;padding:6px 10px;font-size:13px&quot;&gt;Retry gaps&lt;/button&gt;&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;td&gt;#12&lt;/td&gt;&lt;td&gt;2022-07-01 → 2022-12-30&lt;/td&gt;&lt;td&gt;Delivery&lt;/td&gt;&lt;td&gt;&lt;div style=&quot;display:flex;align-items:center;gap:10px&quot;&gt;&lt;div style=&quot;flex:1;height:8px;border-radius:999px;background:#e8eef6;overflow:hidden&quot;&gt;&lt;div style=&quot;width:40%;height:100%;background:#dc2626&quot;&gt;&lt;/div&gt;&lt;/div&gt;&lt;span class=&quot;num&quot; style=&quot;font-size:13px&quot;&gt;51 / 128 days&lt;/span&gt;&lt;/div&gt;&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#fde8ea;color:#b4162c&quot;&gt;Stopped&lt;/span&gt;&lt;/td&gt;&lt;td&gt;&lt;button class=&quot;btn&quot; style=&quot;padding:6px 10px;font-size:13px&quot;&gt;Resume&lt;/button&gt;&lt;/td&gt;&lt;/tr&gt;
+          &lt;/tbody&gt;
+        &lt;/table&gt;
+      &lt;/div&gt;
+    &lt;/section&gt;
+
+    &lt;section class=&quot;card&quot;&gt;
+      &lt;div style=&quot;display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:12px&quot;&gt;
+        &lt;h2 style=&quot;margin:0;font-size:17px&quot;&gt;Upload history&lt;/h2&gt;
+        &lt;span style=&quot;font-size:13px;color:#5b6b80&quot;&gt;Last 30 days&lt;/span&gt;
+      &lt;/div&gt;
+      &lt;div style=&quot;overflow-x:auto;border:1px solid #dbe4ef;border-radius:14px&quot;&gt;
+        &lt;table class=&quot;t&quot; style=&quot;min-width:960px&quot;&gt;
+          &lt;thead&gt;&lt;tr&gt;&lt;th scope=&quot;col&quot; style=&quot;width:16%&quot;&gt;Uploaded&lt;/th&gt;&lt;th scope=&quot;col&quot; style=&quot;width:16%&quot;&gt;File type&lt;/th&gt;&lt;th scope=&quot;col&quot; style=&quot;width:12%&quot;&gt;Trade date&lt;/th&gt;&lt;th scope=&quot;col&quot; class=&quot;num&quot; style=&quot;width:10%&quot;&gt;Rows&lt;/th&gt;&lt;th scope=&quot;col&quot; style=&quot;width:14%&quot;&gt;By&lt;/th&gt;&lt;th scope=&quot;col&quot; style=&quot;width:14%&quot;&gt;Result&lt;/th&gt;&lt;th scope=&quot;col&quot; style=&quot;width:18%&quot;&gt;Note&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+          &lt;tbody&gt;
+            &lt;tr&gt;&lt;td&gt;2026-12-18 22:41&lt;/td&gt;&lt;td&gt;Delivery&lt;/td&gt;&lt;td&gt;2026-12-18&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;2,914&lt;/td&gt;&lt;td&gt;R. Sharma&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;Loaded&lt;/span&gt;&lt;/td&gt;&lt;td&gt;Sector scores re-run&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;td&gt;2026-12-01 10:05&lt;/td&gt;&lt;td&gt;Industry classification&lt;/td&gt;&lt;td&gt;–&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;2,188&lt;/td&gt;&lt;td&gt;D. Mahato&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;Loaded&lt;/span&gt;&lt;/td&gt;&lt;td&gt;31 symbols unmapped&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;td&gt;2026-11-27 21:30&lt;/td&gt;&lt;td&gt;Delivery&lt;/td&gt;&lt;td&gt;2026-11-27&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;0&lt;/td&gt;&lt;td&gt;R. Sharma&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#fde8ea;color:#b4162c&quot;&gt;Rejected&lt;/span&gt;&lt;/td&gt;&lt;td&gt;Date in file is 2026-11-26&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;td&gt;2026-11-20 21:12&lt;/td&gt;&lt;td&gt;Delivery&lt;/td&gt;&lt;td&gt;2026-11-20&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;2,897&lt;/td&gt;&lt;td&gt;R. Sharma&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;Loaded&lt;/span&gt;&lt;/td&gt;&lt;td&gt;Replaced auto-fetch&lt;/td&gt;&lt;/tr&gt;
+          &lt;/tbody&gt;
+        &lt;/table&gt;
+      &lt;/div&gt;
+    &lt;/section&gt;
+    &lt;p style=&quot;margin:0;text-align:center;font-size:12px;color:#5b6b80&quot;&gt;Sample data · Admin and Super Admin only&lt;/p&gt;
+  &lt;/main&gt;
+&lt;/div&gt;
+&lt;/body&gt;&lt;/html&gt;"></iframe><iframe id="f-access" title="Super Admin · Access" class="wide" srcdoc="&lt;!doctype html&gt;&lt;html lang=&quot;en&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width,initial-scale=1&quot;&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap&quot;&gt;
+&lt;style&gt;
+body{margin:0}
+a{color:#1f6fd8;text-decoration:none}a:hover{color:#174fa0}
+.card{background:#fff;border:1px solid #dbe4ef;border-radius:18px;padding:20px}
+.chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;white-space:nowrap}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font-size:14px}
+.t th{text-align:left;font-size:12px;color:#475569;font-weight:700;padding:10px 12px;border-bottom:1px solid #dbe4ef;background:#f6f9fc;white-space:nowrap}
+.t td{padding:10px 12px;border-bottom:1px solid #e8eef6;vertical-align:middle}
+.t tbody tr:last-child td{border-bottom:0}
+.btn{border:1px solid #dbe4ef;background:#fff;color:#0f1b2d;border-radius:10px;padding:10px 14px;font-weight:600;font-size:14px}
+.btnp{border:1px solid #1f6fd8;background:#1f6fd8;color:#fff}
+.sw{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:#475569}
+.sw input{width:18px;height:18px;accent-color:#1f6fd8}
+&lt;/style&gt;
+&lt;/head&gt;&lt;body&gt;
+&lt;div style=&quot;width:100%;min-height:1000px;background:#eef3f9;font-family:Inter,system-ui,sans-serif;color:#0f1b2d&quot;&gt;
+  &lt;header style=&quot;background:#fff;border-bottom:1px solid #dbe4ef&quot;&gt;
+    &lt;div style=&quot;max-width:1400px;margin:0 auto;padding:12px 24px;display:flex;align-items:center;gap:20px;flex-wrap:wrap&quot;&gt;
+      &lt;div style=&quot;font-size:18px;font-weight:800&quot;&gt;TradeRakshak&lt;/div&gt;
+      &lt;nav aria-label=&quot;Main&quot; style=&quot;display:flex;gap:4px;flex-wrap:wrap;flex:1;font-size:14px&quot;&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;parent.show(&#x27;home&#x27;);return false&quot; style=&quot;color:#475569;padding:8px 12px&quot;&gt;Home&lt;/a&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;return false&quot; style=&quot;color:#475569;padding:8px 12px&quot;&gt;Paper Portfolio&lt;/a&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;parent.show(&#x27;sector&#x27;);return false&quot; style=&quot;color:#475569;padding:8px 12px&quot;&gt;Sector Strength&lt;/a&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;parent.show(&#x27;picks&#x27;);return false&quot; style=&quot;color:#475569;padding:8px 12px&quot;&gt;Stock Upload&lt;/a&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;parent.show(&#x27;data&#x27;);return false&quot; style=&quot;color:#475569;padding:8px 12px&quot;&gt;Data Warehouse&lt;/a&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;return false&quot; style=&quot;color:#475569;padding:8px 12px&quot;&gt;Chart&lt;/a&gt;
+        &lt;a href=&quot;#&quot; onclick=&quot;parent.show(&#x27;access&#x27;);return false&quot; style=&quot;color:#1f6fd8;font-weight:700;padding:8px 12px;background:#e8f0fc;border-radius:10px&quot;&gt;User Access&lt;/a&gt;
+      &lt;/nav&gt;
+      &lt;span style=&quot;font-size:13px;color:#475569&quot;&gt;Super Admin · D. Mahato&lt;/span&gt;
+    &lt;/div&gt;
+  &lt;/header&gt;
+
+  &lt;main style=&quot;max-width:1400px;margin:0 auto;padding:20px 24px 40px;display:flex;flex-direction:column;gap:16px&quot;&gt;
+    &lt;div style=&quot;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap&quot;&gt;
+      &lt;div&gt;
+        &lt;h1 style=&quot;margin:0;font-size:28px&quot;&gt;Feature access&lt;/h1&gt;
+        &lt;p style=&quot;margin:6px 0 0;color:#5b6b80;font-size:14px&quot;&gt;Only the Super Admin can grant or remove these. Every change is written to the audit log.&lt;/p&gt;
+      &lt;/div&gt;
+      &lt;div style=&quot;display:flex;gap:8px;flex-wrap:wrap&quot;&gt;
+        &lt;label for=&quot;q&quot; style=&quot;position:absolute;left:-9999px&quot;&gt;Search users&lt;/label&gt;
+        &lt;input id=&quot;q&quot; placeholder=&quot;Search name or email&quot; style=&quot;padding:10px 12px;border:1px solid #dbe4ef;border-radius:10px;font-size:14px;width:240px;font-family:inherit&quot;&gt;
+        &lt;button class=&quot;btn btnp&quot;&gt;Save changes&lt;/button&gt;
+      &lt;/div&gt;
+    &lt;/div&gt;
+
+    &lt;div style=&quot;display:flex;gap:16px;flex-wrap:wrap&quot;&gt;
+      &lt;div class=&quot;card&quot; style=&quot;flex:1 1 300px;padding:16px&quot;&gt;&lt;div style=&quot;font-size:12px;font-weight:700;letter-spacing:.08em;color:#475569&quot;&gt;SECTOR ACTION LABELS&lt;/div&gt;&lt;p style=&quot;margin:6px 0 0;font-size:13px;color:#5b6b80&quot;&gt;Shows Confirmed / Watch / Skip / Unconfirmed on Sector Strength and Stock Picks. Admins have it by default; others need a grant.&lt;/p&gt;&lt;/div&gt;
+      &lt;div class=&quot;card&quot; style=&quot;flex:1 1 300px;padding:16px&quot;&gt;&lt;div style=&quot;font-size:12px;font-weight:700;letter-spacing:.08em;color:#475569&quot;&gt;STOCK PICKS&lt;/div&gt;&lt;p style=&quot;margin:6px 0 0;font-size:13px;color:#5b6b80&quot;&gt;Opens Stock Upload → Stock Picks. Needs a grant for everyone except the Super Admin, Admins included.&lt;/p&gt;&lt;/div&gt;
+    &lt;/div&gt;
+
+    &lt;section class=&quot;card&quot;&gt;
+      &lt;div style=&quot;overflow-x:auto;border:1px solid #dbe4ef;border-radius:14px&quot;&gt;
+        &lt;table class=&quot;t&quot; style=&quot;min-width:960px&quot;&gt;
+          &lt;thead&gt;&lt;tr&gt;&lt;th scope=&quot;col&quot; style=&quot;width:26%&quot;&gt;User&lt;/th&gt;&lt;th scope=&quot;col&quot; style=&quot;width:14%&quot;&gt;Role&lt;/th&gt;&lt;th scope=&quot;col&quot; style=&quot;width:20%&quot;&gt;Action labels&lt;/th&gt;&lt;th scope=&quot;col&quot; style=&quot;width:20%&quot;&gt;Stock Picks&lt;/th&gt;&lt;th scope=&quot;col&quot; style=&quot;width:20%&quot;&gt;Last changed&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+          &lt;tbody&gt;
+            &lt;tr&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left;font-weight:600&quot;&gt;D. Mahato&lt;div style=&quot;font-weight:400;font-size:12px;color:#5b6b80&quot;&gt;owner@traderakshak&lt;/div&gt;&lt;/th&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#1f6fd8;color:#fff&quot;&gt;Super Admin&lt;/span&gt;&lt;/td&gt;&lt;td style=&quot;color:#5b6b80&quot;&gt;Always on&lt;/td&gt;&lt;td style=&quot;color:#5b6b80&quot;&gt;Always on&lt;/td&gt;&lt;td style=&quot;color:#5b6b80&quot;&gt;–&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left;font-weight:600&quot;&gt;R. Sharma&lt;div style=&quot;font-weight:400;font-size:12px;color:#5b6b80&quot;&gt;r.sharma@example.in&lt;/div&gt;&lt;/th&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e6eefc;color:#1d4ed8&quot;&gt;Admin&lt;/span&gt;&lt;/td&gt;&lt;td style=&quot;color:#5b6b80&quot;&gt;On by role&lt;/td&gt;&lt;td&gt;&lt;label class=&quot;sw&quot;&gt;&lt;input type=&quot;checkbox&quot; checked&gt; Granted&lt;/label&gt;&lt;/td&gt;&lt;td&gt;2026-12-02 · D. Mahato&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left;font-weight:600&quot;&gt;P. Iyer&lt;div style=&quot;font-weight:400;font-size:12px;color:#5b6b80&quot;&gt;p.iyer@example.in&lt;/div&gt;&lt;/th&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e6eefc;color:#1d4ed8&quot;&gt;Admin&lt;/span&gt;&lt;/td&gt;&lt;td style=&quot;color:#5b6b80&quot;&gt;On by role&lt;/td&gt;&lt;td&gt;&lt;label class=&quot;sw&quot;&gt;&lt;input type=&quot;checkbox&quot;&gt; Not granted&lt;/label&gt;&lt;/td&gt;&lt;td&gt;–&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left;font-weight:600&quot;&gt;A. Khan&lt;div style=&quot;font-weight:400;font-size:12px;color:#5b6b80&quot;&gt;a.khan@example.in&lt;/div&gt;&lt;/th&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#eef2f6;color:#475569&quot;&gt;User&lt;/span&gt;&lt;/td&gt;&lt;td&gt;&lt;label class=&quot;sw&quot;&gt;&lt;input type=&quot;checkbox&quot; checked&gt; Granted&lt;/label&gt;&lt;/td&gt;&lt;td&gt;&lt;label class=&quot;sw&quot;&gt;&lt;input type=&quot;checkbox&quot; checked&gt; Granted&lt;/label&gt;&lt;/td&gt;&lt;td&gt;2026-12-10 · D. Mahato&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left;font-weight:600&quot;&gt;S. Nair&lt;div style=&quot;font-weight:400;font-size:12px;color:#5b6b80&quot;&gt;s.nair@example.in&lt;/div&gt;&lt;/th&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#eef2f6;color:#475569&quot;&gt;User&lt;/span&gt;&lt;/td&gt;&lt;td&gt;&lt;label class=&quot;sw&quot;&gt;&lt;input type=&quot;checkbox&quot;&gt; Not granted&lt;/label&gt;&lt;/td&gt;&lt;td&gt;&lt;label class=&quot;sw&quot;&gt;&lt;input type=&quot;checkbox&quot;&gt; Not granted&lt;/label&gt;&lt;/td&gt;&lt;td&gt;2026-12-15 · D. Mahato&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;th scope=&quot;row&quot; style=&quot;text-align:left;font-weight:600&quot;&gt;V. Gupta&lt;div style=&quot;font-weight:400;font-size:12px;color:#5b6b80&quot;&gt;v.gupta@example.in&lt;/div&gt;&lt;/th&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#eef2f6;color:#475569&quot;&gt;User&lt;/span&gt;&lt;/td&gt;&lt;td&gt;&lt;label class=&quot;sw&quot;&gt;&lt;input type=&quot;checkbox&quot;&gt; Not granted&lt;/label&gt;&lt;/td&gt;&lt;td&gt;&lt;label class=&quot;sw&quot;&gt;&lt;input type=&quot;checkbox&quot;&gt; Not granted&lt;/label&gt;&lt;/td&gt;&lt;td&gt;–&lt;/td&gt;&lt;/tr&gt;
+          &lt;/tbody&gt;
+        &lt;/table&gt;
+      &lt;/div&gt;
+    &lt;/section&gt;
+
+    &lt;section class=&quot;card&quot;&gt;
+      &lt;h2 style=&quot;margin:0 0 12px;font-size:17px&quot;&gt;Audit log&lt;/h2&gt;
+      &lt;div style=&quot;border:1px solid #dbe4ef;border-radius:14px;overflow-x:auto&quot;&gt;
+        &lt;table class=&quot;t&quot; style=&quot;min-width:860px&quot;&gt;
+          &lt;thead&gt;&lt;tr&gt;&lt;th scope=&quot;col&quot; style=&quot;width:20%&quot;&gt;When&lt;/th&gt;&lt;th scope=&quot;col&quot; style=&quot;width:18%&quot;&gt;By&lt;/th&gt;&lt;th scope=&quot;col&quot; style=&quot;width:18%&quot;&gt;User&lt;/th&gt;&lt;th scope=&quot;col&quot; style=&quot;width:22%&quot;&gt;Permission&lt;/th&gt;&lt;th scope=&quot;col&quot; style=&quot;width:22%&quot;&gt;Change&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+          &lt;tbody&gt;
+            &lt;tr&gt;&lt;td&gt;2026-12-15 18:22&lt;/td&gt;&lt;td&gt;D. Mahato&lt;/td&gt;&lt;td&gt;S. Nair&lt;/td&gt;&lt;td&gt;Stock Picks&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#fde8ea;color:#b4162c&quot;&gt;Removed&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;td&gt;2026-12-10 11:04&lt;/td&gt;&lt;td&gt;D. Mahato&lt;/td&gt;&lt;td&gt;A. Khan&lt;/td&gt;&lt;td&gt;Stock Picks&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;Granted&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;td&gt;2026-12-10 11:03&lt;/td&gt;&lt;td&gt;D. Mahato&lt;/td&gt;&lt;td&gt;A. Khan&lt;/td&gt;&lt;td&gt;Action labels&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;Granted&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;
+            &lt;tr&gt;&lt;td&gt;2026-12-02 09:40&lt;/td&gt;&lt;td&gt;D. Mahato&lt;/td&gt;&lt;td&gt;R. Sharma&lt;/td&gt;&lt;td&gt;Stock Picks&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;chip&quot; style=&quot;background:#e3f5ec;color:#0b6b3a&quot;&gt;Granted&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;
+          &lt;/tbody&gt;
+        &lt;/table&gt;
+      &lt;/div&gt;
+      &lt;p style=&quot;margin:12px 0 0;font-size:12px;color:#5b6b80&quot;&gt;Users without action labels see neutral stage names only; the API never sends them Confirmed / Skip. Sample data.&lt;/p&gt;
+    &lt;/section&gt;
+  &lt;/main&gt;
+&lt;/div&gt;
+&lt;/body&gt;&lt;/html&gt;"></iframe>
+<script>
+function fit(f){try{if(f.classList.contains('wide'))f.style.height=f.contentDocument.documentElement.scrollHeight+'px'}catch(e){}}
+function show(k){document.querySelectorAll('iframe').forEach(f=>{const on=f.id==='f-'+k;f.classList.toggle('on',on);if(on)fit(f)});
+document.querySelectorAll('.bar button').forEach(b=>b.setAttribute('aria-selected',b.dataset.k===k));window.scrollTo(0,0);history.replaceState(null,'','#'+k)}
+document.querySelectorAll('iframe').forEach(f=>f.addEventListener('load',()=>fit(f)));
+window.addEventListener('resize',()=>fit(document.querySelector('iframe.on')));
+show((location.hash||'#home').slice(1));
+</script></body></html>
