@@ -1,10 +1,12 @@
-import { Component, OnInit, computed, signal } from '@angular/core';
+import { Component, OnInit, computed, signal, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
 import { AccessService } from '../../core/services/access.service';
 import { AuthService } from '../../core/services/auth.service';
 import { HealthCheckupComponent } from '../market-health/health-checkup.component';
+import { MarketRefreshService } from '../../core/services/market-refresh.service';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 /**
  * Home: the first page for every login (revamp, UI prototype "role dashboard"). Each block shows
@@ -165,6 +167,9 @@ export class HomeComponent implements OnInit {
     return rows && rows.every(r => r.currentPrice > 0) ? rows.reduce((s, r) => s + Number(r.unrealizedPnl || 0), 0) : null;
   });
 
+
+  /** During the session: refreshed with the market clock (09:15, every minute, once at 15:30), so live prices show without a reload. */
+  private readonly liveTick = inject(MarketRefreshService).ticks.pipe(takeUntilDestroyed()).subscribe(() => this.refreshPrices());
   constructor(private api: ApiService, public access: AccessService, public auth: AuthService) {}
 
   ngOnInit() {
@@ -179,6 +184,17 @@ export class HomeComponent implements OnInit {
       this.api.get<any>('/enterprise/reports/dashboard').subscribe({ next: r => this.report.set(r.data), error: quiet });
     if (this.access.can('events.view'))
       this.api.get<any>('/events').subscribe({ next: r => this.events.set((r.data?.upcoming7Days || []).slice(0, 8)), error: () => this.eventsFailed.set(true) });
+  }
+
+  /** The figures on this page that move with the market: the open positions, the account and the summary. */
+  private refreshPrices(): void {
+    const quiet = () => {};
+    if (this.access.can('dashboard.view'))
+      this.api.get<any>('/home/summary').subscribe({ next: r => this.summary.set(r.data), error: quiet });
+    if (this.access.can('trading.view')) {
+      this.api.get<any>('/trading/demo-account').subscribe({ next: r => this.demo.set(r.data), error: quiet });
+      this.api.get<any>('/trading/positions/open').subscribe({ next: r => this.open.set(r.data || []), error: quiet });
+    }
   }
 
   greeting(): string {

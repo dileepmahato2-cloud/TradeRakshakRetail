@@ -36,6 +36,9 @@ import java.util.zip.ZipInputStream;
 @RequiredArgsConstructor
 public class DataFetchEngine {
 
+    /** One warehouse import at a time across every fetch worker (see the import call). */
+    private static final Object IMPORT_TURN = new Object();
+
     private final DataImportService importService;
     private final AppConfigService appConfig;
     private final PlatformTransactionManager transactionManager;
@@ -529,7 +532,14 @@ public class DataFetchEngine {
         // Section 4 & 5: Import with transaction isolation
         try {
             long importStart = System.currentTimeMillis();
-            Map<String, Object> importResult = importService.importWarehouseText(dataType, content, day.toString(), successSource != null ? successSource : source);
+            // Downloads run in parallel; the imports take turns. Each day's import upserts every stock's
+            // stock_master row inside one transaction, so two days imported at once locked the same
+            // ~3,400 rows, waited on each other past the lock timeout, and one whole day was rolled back
+            // ("Transaction silently rolled back"): 4 of 6 days of 14-22 Dec 2026 were lost that way.
+            Map<String, Object> importResult;
+            synchronized (IMPORT_TURN) {
+                importResult = importService.importWarehouseText(dataType, content, day.toString(), successSource != null ? successSource : source);
+            }
             long importMs = System.currentTimeMillis() - importStart;
             totalImportMs.addAndGet(importMs);
             totalImports.incrementAndGet();

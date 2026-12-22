@@ -3,6 +3,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
+import { MarketRefreshService } from '../../core/services/market-refresh.service';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 type Scope = 'holdings' | 'watchlist' | 'all';
 interface Row {
@@ -178,12 +180,16 @@ export class StockReturnsComponent implements OnInit {
   sortKey = signal<string>('symbol');
   sortAsc = signal(true);
 
+
+  /** During the session: refreshed with the market clock (09:15, every minute, once at 15:30), so live prices show without a reload. */
+  private readonly liveTick = inject(MarketRefreshService).ticks.pipe(takeUntilDestroyed()).subscribe(() => this.load(true));
   ngOnInit(): void { this.load(); }
 
   setScope(s: Scope): void { this.scope.set(s); this.page.set(1); this.load(); }
 
-  load(): void {
-    this.busy.set(true);
+  /** silent: the market clock's reload, which keeps the table on screen without the working line. */
+  load(silent = false): void {
+    if (!silent) this.busy.set(true);
     this.error.set(null);
     this.api.get<any>('/portfolio/returns', { scope: this.scope() }).subscribe({
       next: r => {

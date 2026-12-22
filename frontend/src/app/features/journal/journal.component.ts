@@ -1,4 +1,4 @@
-import { Component, OnInit, HostListener, ViewChild, signal } from '@angular/core';
+import { Component, OnInit, HostListener, ViewChild, signal, inject } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -8,6 +8,8 @@ import { AccessService } from '../../core/services/access.service';
 import { environment } from '../../../environments/environment';
 import { EquityCurveComponent } from './equity-curve.component';
 import { TradeFormComponent } from './trade-form.component';
+import { MarketRefreshService } from '../../core/services/market-refresh.service';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 /** One page each under the Trade Journal menu; the route's data says which. */
 type JournalView = 'all' | 'open' | 'record' | 'sync';
@@ -687,6 +689,9 @@ export class JournalComponent implements OnInit {
   }
 
   /** Each page loads only what it shows. */
+
+  /** During the session: refreshed with the market clock (09:15, every minute, once at 15:30), so live prices show without a reload. */
+  private readonly liveTick = inject(MarketRefreshService).ticks.pipe(takeUntilDestroyed()).subscribe(() => this.refreshAll());
   ngOnInit(): void { this.refreshAll(); }
 
   private params(): any {

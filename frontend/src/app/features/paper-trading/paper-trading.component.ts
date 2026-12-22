@@ -1,10 +1,12 @@
-import { Component, OnInit, signal } from '@angular/core';
+import { Component, OnInit, signal, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
 import { DataLagService } from '../../core/services/data-lag.service';
 import { InrPipe, PctPipe, PnlClassPipe } from '../../shared/pipes/inr.pipe';
+import { MarketRefreshService } from '../../core/services/market-refresh.service';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 @Component({
   selector: 'app-portfolio',
@@ -501,6 +503,9 @@ export class PortfolioComponent implements OnInit {
   /** Institute logins: the server sets the fill price to the delayed close (the browser's copy is display only). */
   get delayed(): boolean { return this.dataLag.isInstitute(); }
 
+
+  /** During the session: refreshed with the market clock (09:15, every minute, once at 15:30), so live prices show without a reload. */
+  private readonly liveTick = inject(MarketRefreshService).ticks.pipe(takeUntilDestroyed()).subscribe(() => { if (this.detailId != null) this.loadDetail(this.detailId); });
   ngOnInit() { this.dataLag.load(); this.loadPortfolios(); }
 
   loadPortfolios() {
@@ -514,7 +519,10 @@ export class PortfolioComponent implements OnInit {
     });
   }
 
+  private detailId: number | null = null;
+
   loadDetail(id: number) {
+    this.detailId = id;
     this.api.get<any>(`/enterprise/portfolios/${id}`).subscribe({
       next: r => { this.detail = r.data; this.loading.set(false); },
       error: () => this.loading.set(false)

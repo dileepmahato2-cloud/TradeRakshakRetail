@@ -2,6 +2,8 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
+import { MarketRefreshService } from '../../core/services/market-refresh.service';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 interface Slice { name: string; invested: number; current: number; weight_pct: number; pnl: number; }
 interface Item extends Slice {
@@ -211,10 +213,14 @@ export class PortfolioAllocationComponent implements OnInit {
   sortKey = signal('current');
   sortAsc = signal(false);
 
+
+  /** During the session: refreshed with the market clock (09:15, every minute, once at 15:30), so live prices show without a reload. */
+  private readonly liveTick = inject(MarketRefreshService).ticks.pipe(takeUntilDestroyed()).subscribe(() => this.load(true));
   ngOnInit(): void { this.load(); }
 
-  load(): void {
-    this.busy.set(true);
+  /** silent: the market clock's reload, which keeps the table on screen without the working line. */
+  load(silent = false): void {
+    if (!silent) this.busy.set(true);
     this.error.set(null);
     this.api.get<any>('/portfolio/allocation').subscribe({
       next: r => {

@@ -87,4 +87,47 @@ describe('MarketRefreshService', () => {
     jasmine.clock().uninstall();
     done();
   });
+
+  describe('a hidden tab', () => {
+    let hidden = false;
+    beforeEach(() => {
+      hidden = false;
+      spyOnProperty(document, 'hidden', 'get').and.callFake(() => hidden);
+      jasmine.clock().install();
+      jasmine.clock().mockDate(new Date(2026, 11, 22, 10, 0, 0));
+    });
+    afterEach(() => jasmine.clock().uninstall());
+
+    it('skips minute ticks while hidden and catches up once when shown again', () => {
+      const s2 = new MarketRefreshService();
+      const seen: string[] = [];
+      s2.ticks.subscribe(t => seen.push(t));
+      s2.setMarketStatus('OPEN');
+      jasmine.clock().tick(60_000);
+      expect(seen).withContext('open, then one minute tick while visible').toEqual(['open', 'interval']);
+
+      hidden = true;
+      jasmine.clock().tick(180_000);
+      expect(seen.length).withContext('three minutes hidden: no refreshes').toBe(2);
+
+      hidden = false;
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(seen).withContext('one catch-up the moment the reader comes back').toEqual(['open', 'interval', 'interval']);
+      s2.ngOnDestroy();
+    });
+
+    it('does not catch up after the close', () => {
+      const s2 = new MarketRefreshService();
+      const seen: string[] = [];
+      s2.ticks.subscribe(t => seen.push(t));
+      s2.setMarketStatus('OPEN');
+      hidden = true;
+      jasmine.clock().tick(120_000);
+      s2.setMarketStatus('CLOSED');
+      hidden = false;
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(seen).toEqual(['open', 'close']);
+      s2.ngOnDestroy();
+    });
+  });
 });

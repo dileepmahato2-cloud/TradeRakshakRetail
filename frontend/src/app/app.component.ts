@@ -13,6 +13,8 @@ import { DataLagService } from './core/services/data-lag.service';
 import { SyncBannerComponent } from './shared/sync-banner.component';
 import { PopBoxComponent } from './shared/pop-box.component';
 import { ThemeService, ThemeChoice } from './core/services/theme.service';
+import { MarketRefreshService } from './core/services/market-refresh.service';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 @Component({
   selector: 'app-root',
@@ -396,6 +398,7 @@ export class AppComponent implements OnDestroy {
   /** Distributor applications waiting for a decision, next to Registrations in the menu. */
   regPending = signal(0);
   private api = inject(ApiService);
+  private marketClock = inject(MarketRefreshService);
 
   @HostListener('window:tr-registrations-changed')
   loadRegPending(): void {
@@ -448,6 +451,12 @@ export class AppComponent implements OnDestroy {
     // The brand comes with the access info; signing out returns to the platform's look.
     effect(() => { const info: any = this.access.info(); this.brands.set(this.auth.currentUser() ? info?.brand : null); }, { allowSignalWrites: true });
     effect(() => { this.access.info(); this.loadRegPending(); }, { allowSignalWrites: true });
+    // The one market clock every live screen listens to. The server's LIVE mode already knows NSE holidays,
+    // and is never LIVE for a delayed login, which has no live prices to refresh to.
+    effect(() => {
+      const d = this.dataLag.info();
+      this.marketClock.setMarketStatus(this.auth.currentUser() && d?.mode === 'LIVE' ? 'OPEN' : 'CLOSED');
+    });
     // Ask the server for this login's data scope whenever the login changes.
     effect(() => { if (this.auth.currentUser()) this.dataLag.load(); else this.dataLag.load(true); }, { allowSignalWrites: true });
     // A drawer left open across a route change would cover the page the user just asked for.

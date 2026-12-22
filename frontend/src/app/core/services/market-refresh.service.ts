@@ -35,6 +35,23 @@ export class MarketRefreshService implements OnDestroy {
   private readonly tick$ = new Subject<'open' | 'interval' | 'close'>();
   private timer: any = null;
   private lastStatus: string | null = null;
+  /** A tick that fell while the tab was hidden; delivered when the reader comes back. */
+  private missed = false;
+
+  constructor() {
+    // A hidden tab does not refresh (nobody is looking, and 2,500 background tabs polling every minute
+    // is load for nothing); the moment it is shown again during the session it catches up at once.
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && this.missed && this.isOpen) { this.missed = false; this.tick$.next('interval'); }
+      });
+    }
+  }
+
+  private emitInterval(): void {
+    if (typeof document !== 'undefined' && document.hidden) { this.missed = true; return; }
+    this.tick$.next('interval');
+  }
 
   /** Fires on the open, every minute while open, and once on the close. */
   get ticks(): Observable<'open' | 'interval' | 'close'> {
@@ -80,8 +97,8 @@ export class MarketRefreshService implements OnDestroy {
     this.stop();
     const msToNextMinute = 60000 - (Date.now() % 60000);
     this.timer = setTimeout(() => {
-      this.tick$.next('interval');
-      this.timer = setInterval(() => this.tick$.next('interval'), 60000);
+      this.emitInterval();
+      this.timer = setInterval(() => this.emitInterval(), 60000);
     }, msToNextMinute);
   }
 

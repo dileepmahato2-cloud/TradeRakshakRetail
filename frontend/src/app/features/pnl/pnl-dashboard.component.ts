@@ -1,7 +1,9 @@
-import { Component, OnInit, signal } from '@angular/core';
+import { Component, OnInit, signal, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/services/api.service';
+import { MarketRefreshService } from '../../core/services/market-refresh.service';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 /**
  * Profit and Loss dashboard — specification section 10.
@@ -353,6 +355,9 @@ export class PnlDashboardComponent implements OnInit {
 
   constructor(private api: ApiService) {}
 
+
+  /** During the session: refreshed with the market clock (09:15, every minute, once at 15:30), so live prices show without a reload. */
+  private readonly liveTick = inject(MarketRefreshService).ticks.pipe(takeUntilDestroyed()).subscribe(() => { this.load(); this.loadOpen(); });
   ngOnInit(): void { this.load(); this.loadOpen(); this.loadAudit(); }
 
   load(): void {
