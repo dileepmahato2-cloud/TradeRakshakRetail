@@ -113,7 +113,10 @@ export const routes: Routes = [
       { path: 'portfolio/returns',    data: { perm: 'portfolio.view' }, loadComponent: () => import('./features/portfolio/stock-returns.component').then(m => m.StockReturnsComponent) },
 
       // ── Stock Upload & Performance Tracker
-      { path: 'stock-tracker', data: { perm: 'stock_upload.view' }, loadComponent: () => import('./features/stock-tracker/stock-tracker.component').then(m => m.StockTrackerComponent) },
+      // Stock Upload & Performance (2026-12-22): three pages, one route, so switching keeps the same
+      // component and its data. /stock-tracker alone (old links, bookmarks) opens Upload Stock.
+      { path: 'stock-tracker', pathMatch: 'full', redirectTo: 'stock-tracker/upload' },
+      { path: 'stock-tracker/:view', data: { perm: 'stock_upload.view' }, loadComponent: () => import('./features/stock-tracker/stock-tracker.component').then(m => m.StockTrackerComponent) },
 
       // ── Stock Tracker Dashboard (separate from upload)
       { path: 'tracker-dashboard', data: { perm: 'stock_upload.view' }, loadComponent: () => import('./features/tracker-dashboard/tracker-dashboard.component').then(m => m.TrackerDashboardComponent) },
