@@ -52,6 +52,22 @@ class AdminScreenFilesTest {
             (forAdmins ? admin : open).add(s.group(1));
         }
         admin.removeAll(open);
+        admin.addAll(EMBEDDED);
         assertEquals(admin, new TreeSet<>(AdminScreenFiles.components()));
+    }
+
+    /**
+     * Administrator screens shown inside an open page rather than on a route of their own: Home's Market Health
+     * Checkup (Prompt 4), which holds Market Intelligence. They must be loaded with @defer, so they sit in a
+     * script file of their own; imported directly, the open page's file would be withheld from everyone else.
+     */
+    static final Set<String> EMBEDDED = Set.of("app-health-checkup", "app-market-intel");
+
+    @Test
+    void embeddedAdminScreensAreDeferred() throws Exception {
+        String home = Files.readString(APP.resolve("features/home/home.component.ts"));
+        assertTrue(home.matches("(?s).*@defer[^{]*\\{\\s*<app-health-checkup>.*"), "Home must load app-health-checkup with @defer");
+        assertFalse(home.replaceAll("(?s)@defer[^{]*\\{\\s*<app-health-checkup></app-health-checkup>\\s*}", "").contains("<app-health-checkup"),
+            "app-health-checkup is used outside its @defer block");
     }
 }

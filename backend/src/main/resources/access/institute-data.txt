@@ -121,6 +121,19 @@ GET     /api/facilitator/students                          none
 GET     /api/tracker/intel                                 lagged market_intel
 GET     /api/tracker/intel/export                          lagged market_intel_export
 
+# Market Health Checkup on Home, Sector Strength, Stock Outlook (Prompt 4): every date is capped at the cut-off
+# (MarketHealthController.capped); levels are the last stored day on or before it; the track record is withheld.
+GET     /api/v1/health-score/current                       lagged health_score
+GET     /api/v1/health-score/week                          lagged health_score
+GET     /api/v1/health-score/history                       lagged health_score
+GET     /api/v1/meta                                       none
+GET     /api/v1/levels/instruments                         none
+GET     /api/v1/levels/{code}                              lagged index_levels
+GET     /api/v1/sectors/outlook                            lagged sector_strength
+GET     /api/v1/sectors/detail                             lagged sector_strength
+GET     /api/v1/sectors/track-record                       lagged sector_strength
+GET     /api/v1/sectors/stock-outlook                      lagged stock_outlook
+
 # Phase 3: second sign-in step, own two-factor, Institute Admin grants to own people (no market data)
 POST    /api/auth/mfa/verify                               none
 GET     /api/auth/signup/options                           none

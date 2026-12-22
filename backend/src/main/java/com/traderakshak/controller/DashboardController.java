@@ -101,7 +101,7 @@ public class DashboardController {
         result.put("market_closed", !mktDate.equals(DateUtil.today()) ||
                                      java.time.LocalDate.now().getDayOfWeek().getValue() >= 6);
 
-        // ── Support & Resistance — Sahi App Logic ─────────────────────────────
+        // ── Support & Resistance ─────────────────────────────
         try {
             result.put("support_resistance", srService.getAllIndicesSR());
         } catch (Exception e) {

@@ -19,7 +19,6 @@ app-fno-volume-sell
 app-indicator-settings
 app-institute-ceiling
 app-institutes
-app-market-breadth
 app-market-intel
 app-ml-engine
 app-notification-settings
@@ -46,3 +45,7 @@ app-kill-switch
 app-telegram-alerts
 app-registrations-desk
 app-demo-desk
+app-sector-strength
+app-market-data
+# Shown inside Home behind tracker.view, loaded with @defer (AdminScreenFilesTest.EMBEDDED):
+app-health-checkup

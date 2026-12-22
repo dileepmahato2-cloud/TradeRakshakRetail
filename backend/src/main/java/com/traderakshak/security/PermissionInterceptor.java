@@ -40,7 +40,8 @@ public class PermissionInterceptor implements HandlerInterceptor {
      * they already use; these came with the roles, so nobody uses them yet, and they hold other people's accounts.
      */
     private static final List<String> NEW_WITH_ROLES = List.of("/api/institute/", "/api/institutes", "/api/facilitator/",
-        "/api/qualified-stocks", "/api/login-activity", "/api/audit-log", "/api/access/", "/api/sb/");
+        "/api/qualified-stocks", "/api/login-activity", "/api/audit-log", "/api/access/", "/api/sb/",
+        "/api/v1/", "/api/stock-picks", "/api/admin/market-data/", "/api/admin/uploads/", "/api/admin/sectors/", "/api/admin/levels/");
 
     static boolean ours(HandlerMethod h) { return h.getBeanType().getName().startsWith("com.traderakshak."); }
 

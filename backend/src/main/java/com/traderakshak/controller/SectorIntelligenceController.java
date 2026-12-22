@@ -22,7 +22,7 @@ public class SectorIntelligenceController {
     private final SectorTrendService sectorService;
 
     @GetMapping
-    @Operation(summary = "All sectors — BRD §11 Sahi App methodology")
+    @Operation(summary = "All sectors — BRD §11 methodology")
     public ResponseEntity<ApiResponse<Map<String, Object>>> allSectors(
             @AuthenticationPrincipal User user) {
 

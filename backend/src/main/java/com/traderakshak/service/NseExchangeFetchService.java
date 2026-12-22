@@ -546,6 +546,14 @@ public class NseExchangeFetchService {
         return requestText(url);
     }
 
+    /**
+     * One file from NSE's public archive, through the same handshake (cookies, warm-up, browser headers).
+     * Used by the Market Data Upload & Backfill loaders; ZIP files are returned as received.
+     */
+    public byte[] fetchArchiveBytes(String url) throws Exception {
+        return requestBytes(url);
+    }
+
     private byte[] requestBytes(String url) throws Exception {
         HttpClient client = client();
         warmup(client, url);
@@ -592,7 +600,12 @@ public class NseExchangeFetchService {
     private void warmup(HttpClient client, String url) {
         try {
             String host = URI.create(url).getHost();
-            String home = host != null && host.contains("niftyindices") ? "https://www.niftyindices.com/" : "https://www.nseindia.com/";
+            URI u = URI.create(url);
+            // NSE hosts warm up at their home page; any other host (a test server) at its own root, so a
+            // test never reaches NSE.
+            String home = host != null && host.contains("niftyindices") ? "https://www.niftyindices.com/"
+                : host != null && host.endsWith("nseindia.com") ? "https://www.nseindia.com/"
+                : u.getScheme() + "://" + u.getAuthority() + "/";
             client.send(baseRequest(home).GET().build(), HttpResponse.BodyHandlers.discarding());
         } catch (Exception ignored) {}
     }

@@ -184,6 +184,15 @@ public class IndexHistoryFetchService {
         return out;
     }
 
+    /**
+     * Loads one day's index close file that the caller has already downloaded (Market Data Upload &
+     * Backfill). Same parser and upsert as the hourly fetch; returns the rows written (0 = empty file).
+     */
+    public int loadCsv(String csv, LocalDate day) {
+        List<Map<String, Object>> rows = parse(csv, day);
+        return rows.isEmpty() ? 0 : write(rows);
+    }
+
     /** Upserts on the table's existing (symbol, trade_date) key, so a re-run corrects rather than duplicates. */
     private int write(List<Map<String, Object>> rows) {
         return new TransactionTemplate(transactionManager).execute(tx -> {

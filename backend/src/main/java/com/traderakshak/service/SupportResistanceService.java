@@ -4,7 +4,7 @@ import com.traderakshak.service.scanner.ScanIndicators;
 
 // =============================================================================
 // SupportResistanceService — TradeRakshak™ v11.4
-// Implements Sahi App S&R logic:
+// Implements the classic S&R logic:
 //   1. Classic Pivot Points (Floor Trader's Pivot) — Daily / Weekly / Monthly
 //   2. Fibonacci Retracement levels
 //   3. Fractal-based S&R (Bill Williams)
@@ -205,7 +205,7 @@ public class SupportResistanceService {
         allLevels.addAll(psychologicalLevels(cmp, ref.key()));
         allLevels.addAll(volumeProfileLevels(closes, volumes));
 
-        // ── Cluster nearby levels (Sahi logic: merge levels within 0.2% band) ──
+        // ── Cluster nearby levels (merge levels within 0.2% band) ──
         List<Map<String, Object>> clustered = clusterLevels(allLevels, cmp);
 
         // ── Score each level ──────────────────────────────────────────────────
@@ -225,7 +225,7 @@ public class SupportResistanceService {
             .sorted(Comparator.comparingDouble(l -> toDouble(l.get("price"))))
             .collect(Collectors.toList());
 
-        // ── Nearest S&R (most actionable — Sahi highlights these) ────────────
+        // ── Nearest S&R (most actionable) ────────────
         Map<String, Object> nearestSupport    = supports.isEmpty() ? null : supports.get(0);
         Map<String, Object> nearestResistance = resistances.isEmpty() ? null : resistances.get(0);
 
@@ -247,7 +247,7 @@ public class SupportResistanceService {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    //  1. DAILY PIVOT POINTS (Floor Trader Classic — as used by Sahi)
+    //  1. DAILY PIVOT POINTS (Floor Trader Classic)
     //     PP  = (H + L + C) / 3
     //     R1  = 2×PP − L    S1 = 2×PP − H
     //     R2  = PP + (H−L)  S2 = PP − (H−L)
@@ -332,7 +332,7 @@ public class SupportResistanceService {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    //  4. FIBONACCI RETRACEMENT (Sahi uses last major swing — 52w high/low)
+    //  4. FIBONACCI RETRACEMENT (last major swing — 52w high/low)
     //     Levels: 23.6%, 38.2%, 50%, 61.8%, 78.6%
     // ─────────────────────────────────────────────────────────────────────────
     private List<Map<String, Object>> fibRetracementLevels(
@@ -425,7 +425,7 @@ public class SupportResistanceService {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    //  6. PSYCHOLOGICAL ROUND NUMBERS (Sahi highlights these prominently)
+    //  6. PSYCHOLOGICAL ROUND NUMBERS
     //     Nifty: every 500 / 100 points
     //     BankNifty: every 1000 / 500 points
     //     FinNifty: every 500 / 100
@@ -535,7 +535,7 @@ public class SupportResistanceService {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    //  CLUSTER MERGER — merge levels within 0.2% of each other (Sahi logic)
+    //  CLUSTER MERGER — merge levels within 0.2% of each other
     // ─────────────────────────────────────────────────────────────────────────
     private List<Map<String, Object>> clusterLevels(
             List<Map<String, Object>> raw, double cmp) {
@@ -608,7 +608,7 @@ public class SupportResistanceService {
 
     // ─────────────────────────────────────────────────────────────────────────
     //  LEVEL STRENGTH SCORING
-    //  Sahi app grades each level: VERY STRONG / STRONG / MODERATE / WEAK
+    //  Each level is graded: VERY STRONG / STRONG / MODERATE / WEAK
     //  Formula: base_strength × confluence_bonus × recency_factor
     // ─────────────────────────────────────────────────────────────────────────
     private void scoreLevelStrength(Map<String, Object> level,

@@ -11,7 +11,7 @@ package com.traderakshak.service;
 //   3. Auto-refresh current prices every 5 min during market hours
 //   4. Compute return% = ((current - base) / base) * 100
 //   5. Filter eligible stocks: return >= 0% AND return <= 8%
-//   6. Run 13-factor configurable Sahi-style ranking engine
+//   6. Run 13-factor configurable ranking engine
 //   7. Generate Top-10 with sector diversification (max 2 per sector)
 //   8. Store daily snapshots — never overwrite historical data
 //   9. Generate return distribution curve data
@@ -3121,7 +3121,7 @@ public class StockTrackerService {
     }
 
     // ==========================================================================
-    //  RANKING ENGINE (Sahi-style, 13 configurable factors)
+    //  RANKING ENGINE (13 configurable factors)
     // ==========================================================================
 
     @Transactional

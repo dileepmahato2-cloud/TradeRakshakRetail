@@ -4,7 +4,7 @@ import com.traderakshak.util.UserMessage;
 
 // =============================================================================
 // SupportResistanceController — TradeRakshak™ v11.4
-// Dedicated REST endpoints for S&R engine (Sahi App logic)
+// Dedicated REST endpoints for S&R engine
 //
 // Routes:
 //   GET /sr/indices       → all 4 indices (NIFTY50, BANKNIFTY, FINNIFTY, NIFTY500)
@@ -32,7 +32,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/sr")
 @RequiredArgsConstructor
-@Tag(name = "Support & Resistance", description = "Sahi-logic S&R engine: Pivot + Fib + Fractal + Volume Profile for major NSE indices")
+@Tag(name = "Support & Resistance", description = "S&R engine: Pivot + Fib + Fractal + Volume Profile for major NSE indices")
 public class SupportResistanceController {
 
     private final SupportResistanceService srService;
@@ -43,7 +43,7 @@ public class SupportResistanceController {
                description = "Returns NIFTY50, BANKNIFTY, FINNIFTY, NIFTY500 S&R levels " +
                              "computed via Pivot (Daily/Weekly/Monthly) + Fibonacci + Fractal + Volume Profile + Psychological levels. " +
                              "Each level includes grade (VERY STRONG/STRONG/MODERATE/WEAK), confluence count, " +
-                             "proximity to CMP, and touch count — identical to Sahi App logic.")
+                             "proximity to CMP, and touch count.")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getAllIndices(
             @AuthenticationPrincipal User user) {
         try {

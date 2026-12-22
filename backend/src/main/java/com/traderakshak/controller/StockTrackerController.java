@@ -52,7 +52,7 @@ import java.util.stream.Collectors;
 @RestController
 @RequestMapping("/tracker")
 @RequiredArgsConstructor
-@Tag(name = "Stock Tracker", description = "Stock Upload & Performance Tracker — Sahi-style ranking engine")
+@Tag(name = "Stock Tracker", description = "Stock Upload & Performance Tracker — configurable ranking engine")
 public class StockTrackerController {
 
     private final StockTrackerService trackerService;
@@ -433,7 +433,7 @@ public class StockTrackerController {
 
     // ── Run Ranking Engine ──────────────────────────────────────────────────────
     @PostMapping("/rank")
-    @Operation(summary = "Run Sahi-style 13-factor ranking engine manually")
+    @Operation(summary = "Run the 13-factor ranking engine manually")
     public ResponseEntity<ApiResponse<Map<String, Object>>> runRanking(
             @AuthenticationPrincipal User user) {
         Map<String, Object> result = trackerService.runRankingEngine(

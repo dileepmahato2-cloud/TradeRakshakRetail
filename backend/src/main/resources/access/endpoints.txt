@@ -598,6 +598,32 @@ GET     /api/demo-desk                                  demo_desk.view
 GET     /api/demo-desk/{id}/history                     demo_desk.view
 PUT     /api/demo-desk/{id}                             demo_desk.view
 
+# ── Market Health Checkup on Home, Sector Strength, Stock Picks, Market Data (Prompt 4) ──────────
+GET     /api/v1/health-score/current                      tracker.view
+GET     /api/v1/health-score/week                         tracker.view
+GET     /api/v1/health-score/history                      tracker.view
+GET     /api/v1/meta                                      tracker.view
+GET     /api/v1/levels/instruments                        tracker.view
+GET     /api/v1/levels/{code}                             tracker.view
+GET     /api/v1/sectors/outlook                           tracker.view
+GET     /api/v1/sectors/track-record                      tracker.view
+GET     /api/v1/sectors/stock-outlook                     stock_upload.view|tracker.view
+GET     /api/v1/sectors/detail                            tracker.view
+GET     /api/v1/sectors/strategy-fit                      stock_picks.view
+POST    /api/stock-picks/upload                           stock_picks.view
+GET     /api/stock-picks                                  stock_picks.view
+GET     /api/stock-picks/results                          stock_picks.view
+GET     /api/admin/market-data/coverage                   data_warehouse.edit
+POST    /api/admin/market-data/backfill                   data_warehouse.edit
+GET     /api/admin/market-data/backfill/{id}              data_warehouse.edit
+POST    /api/admin/market-data/backfill/{id}/stop         data_warehouse.edit
+POST    /api/admin/market-data/backfill/{id}/resume       data_warehouse.edit
+POST    /api/admin/uploads/delivery                       data_warehouse.edit
+POST    /api/admin/uploads/industry-classification        data_warehouse.edit
+POST    /api/admin/sectors/recalculate                    data_warehouse.edit
+GET     /api/admin/levels/instruments                     data_warehouse.edit
+PUT     /api/admin/levels/instruments/{code}/hidden       data_warehouse.edit
+
 GET     /api/api/admin/**                                 system.view
 *       /api/api/admin/**                                 system.edit
 GET     /api/admin/**                                     system.view

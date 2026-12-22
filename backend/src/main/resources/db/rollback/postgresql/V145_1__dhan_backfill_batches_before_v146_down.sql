@@ -1,0 +1,2 @@
+-- Nothing to undo: V145_1 only creates a table that SymbolSchemaGuard creates anyway, and on existing
+-- databases it did nothing. Dropping it would lose backfill history.

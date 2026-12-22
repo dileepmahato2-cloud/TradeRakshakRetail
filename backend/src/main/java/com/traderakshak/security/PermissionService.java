@@ -170,7 +170,19 @@ public class PermissionService {
         if (actor.isSuperAdmin()) return s.permissions.keySet();
         Set<String> mine = effective(s, roleOf(actor), actor.getId(), actor.getInstitutionId());
         mine.remove(EDIT);
+        mine.removeAll(SUPER_ADMIN_GRANTS);
         return mine;
+    }
+
+    /**
+     * Permissions only the Super Admin may give or take away (Prompt 4): Stock Picks and the sector action
+     * labels. An Admin, institute or template holding one still cannot pass it on.
+     */
+    public static final Set<String> SUPER_ADMIN_GRANTS = Set.of("stock_picks.view", "sector_labels.view");
+
+    private static void requireSuperFor(User actor, String code) {
+        if (SUPER_ADMIN_GRANTS.contains(code) && !actor.isSuperAdmin())
+            throw new TradeRakshakException("ACL-006", "Only the Super Admin can give or remove this permission: " + code);
     }
 
     /** True when this login holds at least one administrator function, given to them on the Permissions screen. */
@@ -461,6 +473,7 @@ public class PermissionService {
         Set<String> ceiling = s.ceilings.get(actor.getInstitutionId());
         overrides.forEach((c, allow) -> {
             Permission p = Boolean.TRUE.equals(allow) ? givable(s, role, c) : known(s, c);
+            requireSuperFor(actor, c);
             if (Boolean.TRUE.equals(allow) && (!mine.contains(c) || (ceiling != null && !ceiling.contains(c))))
                 throw new TradeRakshakException("ACL-004", p.label + " is not held by your institute, so it cannot be passed on.");
         });
@@ -504,6 +517,7 @@ public class PermissionService {
         for (String c : wanted) {
             known(s, c);
             if (c.equals("permissions.edit")) throw new TradeRakshakException("ACL-002", "Changing permissions stays with the Super Admin.");
+            requireSuperFor(actor, c);
             if (!mine.contains(c)) throw new TradeRakshakException("ACL-004", "You cannot put a permission you do not hold into a template: " + c);
         }
         jdbc.update("DELETE FROM acl_template_permissions WHERE template_code=?", code);
@@ -528,6 +542,7 @@ public class PermissionService {
         Set<String> mine = of(actor);
         for (String c : wanted) {
             Permission p = givable(s, "STAFF", c);
+            requireSuperFor(actor, c);
             if (!mine.contains(c)) throw new TradeRakshakException("ACL-004", "You do not hold " + p.label + " (" + c + "), so you cannot give it.");
         }
         Set<String> fromRole = s.roles.getOrDefault("STAFF", Set.of());
