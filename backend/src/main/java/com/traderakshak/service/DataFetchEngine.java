@@ -189,6 +189,19 @@ public class DataFetchEngine {
             ctx.fail("DW012", ErrorCode.DW012.description, ErrorCode.DW012);
             return ctx.result(startMs);
         }
+        // Refuse a data type this engine has no file for, instead of fetching the equity bhavcopy
+        // in its place (Task 4, R2): Option Chain, FII/DII, Corporate Actions and Fundamentals all
+        // fell through to the catch-all URL case and downloaded the wrong file.
+        if (urlCaseFor(type, source) == null) {
+            ctx.status = "failed";
+            ctx.errorCode = "DATA-SOURCE";
+            ctx.message = (dataType == null ? "This data type" : dataType) + " cannot be fetched from " + source
+                + ". Supported from NSE here: Daily Bhavcopy (OHLCV), F&O Bhavcopy, Delivery Volume (NSE MTO); "
+                + "Option Chain and FII/DII use their own NSE handler. Use Manual upload for the rest.";
+            ctx.step("Not Supported", ctx.message);
+            ctx.steps.get(ctx.steps.size() - 1).put("status", "failed");
+            return ctx.result(startMs);
+        }
         ctx.complete("Validate Inputs");
 
         // Section 7 & 8: Incremental Fetch - separate trading days, skip existing
@@ -544,6 +557,22 @@ public class DataFetchEngine {
     //  SECTION 17: SMART URL LIST BUILDER (Symbol Grouping by Exchange)
     // ═══════════════════════════════════════════════════════════════════════════
 
+    /**
+     * Which file list a data type and source use: "delivery", "fo", "snapshot", "daily", or null
+     * when this engine has no file for the pair (Task 4). There is no catch-all: an unknown type
+     * used to fetch the equity bhavcopy.
+     */
+    static String urlCaseFor(String type, String primarySource) {
+        String t = type == null ? "" : type.toLowerCase(Locale.ROOT);
+        String src = primarySource == null ? "" : primarySource.toUpperCase(Locale.ROOT);
+        if (t.contains("option") || t.contains("fii") || t.contains("dii")) return null;   // NseExchangeFetchService
+        if (t.contains("delivery") || src.contains("MTO")) return "delivery";
+        if (t.contains("f&o") || t.contains("fo ") || t.contains("derivative")) return "fo";
+        if (t.contains("52w") || t.contains("ath") || t.contains("snapshot")) return "snapshot";
+        if (t.contains("bhavcopy") || t.contains("ohlcv")) return "daily";
+        return null;
+    }
+
     private List<SourceUrl> buildSmartUrlList(String type, String primarySource, LocalDate day) {
         String yyyy = String.valueOf(day.getYear());
         String mon = day.format(MONTH_FMT).toUpperCase(Locale.ROOT);
@@ -552,19 +581,23 @@ public class DataFetchEngine {
         String dmy = day.format(DDMMYYYY);
 
         List<SourceUrl> urls = new ArrayList<>();
+        String urlCase = urlCaseFor(type, primarySource);
+        if (urlCase == null) {
+            throw new UnsupportedOperationException("Not supported: " + type + " from " + primarySource + ".");
+        }
 
-        if (type.contains("delivery") || primarySource.toUpperCase(Locale.ROOT).contains("MTO")) {
+        if ("delivery".equals(urlCase)) {
             urls.add(new SourceUrl("NSE", "https://nsearchives.nseindia.com/archives/equities/mto/MTO_" + dmy + ".DAT"));
             urls.add(new SourceUrl("NSE Archive", "https://archives.nseindia.com/archives/equities/mto/MTO_" + dmy + ".DAT"));
             urls.add(new SourceUrl("NSE BhavData", "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_" + dmy + ".csv"));
-        } else if (type.contains("f&o") || type.contains("fo ") || type.contains("derivative")) {
+        } else if ("fo".equals(urlCase)) {
             urls.add(new SourceUrl("NSE", "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_" + ymd + "_F_0000.csv.zip"));
             urls.add(new SourceUrl("NSE Archive", "https://archives.nseindia.com/content/historical/DERIVATIVES/" + yyyy + "/" + mon + "/fo" + ddMonYear + "bhav.csv.zip"));
             urls.add(new SourceUrl("NSE Legacy", "https://nsearchives.nseindia.com/archives/fo/bhav/fo" + ddMonYear + "bhav.csv.zip"));
-        } else if (type.contains("52w") || type.contains("ath") || type.contains("snapshot")) {
+        } else if ("snapshot".equals(urlCase)) {
             urls.add(new SourceUrl("NSE", "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_" + ymd + "_F_0000.csv.zip"));
             urls.add(new SourceUrl("NSE Archive", "https://archives.nseindia.com/content/historical/EQUITIES/" + yyyy + "/" + mon + "/cm" + ddMonYear + "bhav.csv.zip"));
-        } else {
+        } else {   // "daily": Daily Bhavcopy (OHLCV)
             urls.add(new SourceUrl("NSE", "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_" + ymd + "_F_0000.csv.zip"));
             urls.add(new SourceUrl("NSE Archive", "https://archives.nseindia.com/content/historical/EQUITIES/" + yyyy + "/" + mon + "/cm" + ddMonYear + "bhav.csv.zip"));
             urls.add(new SourceUrl("NSE Legacy", "https://nsearchives.nseindia.com/archives/equities/bhavcopy/pr/PR" + dmy + ".zip"));
@@ -700,6 +733,35 @@ public class DataFetchEngine {
         } catch (Exception e) {
             log.debug("Could not save fetch log: {}", e.getMessage());
         }
+    }
+
+    /**
+     * The latest fetch of each data type for one user: status, rows saved, reason and time.
+     * Read by the Broker fetch rows so their result survives a refresh and a restart (Task 1).
+     */
+    public Map<String, Object> lastRunsByDataType(Long userId) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        try {
+            List<?> rows = em.createNativeQuery(
+                "SELECT DISTINCT ON (data_type) data_type, source, status, rows_imported, message, created_at, from_date, to_date " +
+                "FROM data_fetch_logs WHERE user_id = :uid ORDER BY data_type, created_at DESC")
+                .setParameter("uid", userId).getResultList();
+            for (Object o : rows) {
+                Object[] r = (Object[]) o;
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("source", r[1]);
+                item.put("status", r[2]);
+                item.put("rowsSaved", r[3]);
+                item.put("reason", r[4]);
+                item.put("lastRunAt", r[5] == null ? "" : String.valueOf(r[5]));
+                item.put("fromDate", r[6]);
+                item.put("toDate", r[7]);
+                out.put(String.valueOf(r[0]), item);
+            }
+        } catch (Exception e) {
+            log.debug("Could not read last fetch runs: {}", e.getMessage());
+        }
+        return out;
     }
 
     @SuppressWarnings("unchecked")

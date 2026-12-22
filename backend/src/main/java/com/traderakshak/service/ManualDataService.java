@@ -485,7 +485,12 @@ public class ManualDataService {
             if (!row.containsKey("exchange") || str(row.get("exchange"), "").isEmpty()) {
                 row.put("exchange", upper(str(exchange, "NSE")));
             }
-            row.put("entryKind", "CORRECTION");
+            // A missing session is a NEW_RECORD, a stored one a CORRECTION (Task 6, R8). Every row
+            // used to be CORRECTION, so a session missing from the data could not be added by file:
+            // apply() refused it with "No record exists ... to correct". The lookup runs before the
+            // entry is saved, and a failed lookup stops the whole upload (see recordExists).
+            Boolean exists = technical && canLookUp(row) ? recordExists(row) : null;
+            row.put("entryKind", entryKindFor(technical, exists));
             row.put("batchId", batchId);
             row.put("rowNumber", fileRow);
 
@@ -506,13 +511,14 @@ public class ManualDataService {
             }
             if (rowValid) valid++; else invalid++;
 
-            if (technical && rowValid && recordExists(row)) existing++;
+            if (technical && rowValid && Boolean.TRUE.equals(exists)) existing++;
 
             Map<String, Object> rep = new LinkedHashMap<>();
             rep.put("row_number", fileRow);
             rep.put("symbol", row.get("symbol"));
             rep.put("entry_code", created == null ? null : created.get("entry_code"));
             rep.put("valid", rowValid);
+            rep.put("entry_kind", row.get("entryKind"));
             rep.put("duplicate_in_file", dupInFile);
             rep.put("errors", created == null ? null : created.get("validation_errors"));
             rowReports.add(rep);
@@ -555,7 +561,26 @@ public class ManualDataService {
             .setParameter(1, n.longValue()).setParameter(2, extra).executeUpdate();
     }
 
-    private boolean recordExists(Map<String, Object> row) {
+    /** NEW_RECORD when no candle is stored for the row's session, else CORRECTION (Task 6). */
+    static String entryKindFor(boolean technical, Boolean exists) {
+        if (!technical) return "CORRECTION";
+        return Boolean.FALSE.equals(exists) ? "NEW_RECORD" : "CORRECTION";
+    }
+
+    /** A row whose symbol and date can be looked up; anything else fails validation anyway. */
+    static boolean canLookUp(Map<String, Object> row) {
+        return !str(row.get("symbol"), "").isEmpty()
+            && str(row.get("trade_date"), "").matches("\\d{4}-\\d{2}-\\d{2}");
+    }
+
+    /**
+     * Is a candle stored for this row's session?
+     *
+     * <p>A failed lookup used to answer "no", which counted a stored session as new. It now stops
+     * the upload: the batch is rolled back and the user is told why, rather than drafting rows
+     * whose kind was guessed (Task 6).
+     */
+    boolean recordExists(Map<String, Object> row) {
         try {
             Object n = em.createNativeQuery(
                 "SELECT count(*) FROM broker_market_candles"
@@ -567,8 +592,136 @@ public class ManualDataService {
                 .getSingleResult();
             return ((Number) n).longValue() > 0;
         } catch (Exception e) {
-            return false;
+            throw new IllegalStateException("Could not check whether " + upper(str(row.get("symbol"), ""))
+                + " on " + str(row.get("trade_date"), "") + " is already stored, so the upload was stopped and "
+                + "nothing was saved. Try again; if it repeats, the database may be unavailable.", e);
         }
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════════
+    //  Batch actions (Task 6, R8 / MU-5): one action for every valid row of an upload
+    // ═══════════════════════════════════════════════════════════════════════════
+
+    /** Submit every valid draft of a batch. Invalid rows stay as drafts with their reasons. */
+    @Transactional
+    public Map<String, Object> submitBatch(Long userId, long batchId) {
+        Map<String, Object> batch = requireBatch(batchId);
+        List<Long> drafts = batchEntryIds(batchId, "DRAFT", true);
+        if (drafts.isEmpty()) {
+            throw new IllegalStateException("Batch " + batch.get("batch_code") + " has no valid draft rows to submit.");
+        }
+        int submitted = 0;
+        for (Long id : drafts) { submit(userId, id); submitted++; }
+        int leftInvalid = batchEntryIds(batchId, "DRAFT", false).size();
+        em.createNativeQuery(
+            "UPDATE dw_manual_batch SET status='SUBMITTED', submitted_by=?2, submitted_at=CURRENT_TIMESTAMP,"
+          + " updated_at=CURRENT_TIMESTAMP WHERE id=?1")
+            .setParameter(1, batchId).setParameter(2, userId).executeUpdate();
+        Map<String, Object> out = batchSummary(batchId);
+        out.put("submitted_rows", submitted);
+        out.put("invalid_rows_left_as_drafts", leftInvalid);
+        return out;
+    }
+
+    /**
+     * Approve or reject every submitted row of a batch. The person who uploaded the batch or
+     * submitted it cannot approve it: refused here, on the server, even for Super Admin (MU-6).
+     */
+    @Transactional
+    public Map<String, Object> reviewBatch(Long approverId, long batchId, boolean approve, String remarks) {
+        Map<String, Object> batch = requireBatch(batchId);
+        if (approve) {
+            String mc = ManualDataValidator.makerCheckerRefusal(true,
+                longOrNull(batch.get("created_by")), longOrNull(batch.get("submitted_by")), approverId);
+            if (mc != null) throw new IllegalStateException(mc.replace("this change", "this batch"));
+        }
+        List<Long> submitted = batchEntryIds(batchId, "SUBMITTED", true);
+        if (submitted.isEmpty()) {
+            throw new IllegalStateException("Batch " + batch.get("batch_code") + " has no submitted rows to review.");
+        }
+        int done = 0;
+        for (Long id : submitted) { review(approverId, id, approve, remarks); done++; }
+        em.createNativeQuery(
+            "UPDATE dw_manual_batch SET status=?3, reviewed_by=?2, reviewed_at=CURRENT_TIMESTAMP,"
+          + " updated_at=CURRENT_TIMESTAMP WHERE id=?1")
+            .setParameter(1, batchId).setParameter(2, approverId).setParameter(3, approve ? "APPROVED" : "REJECTED")
+            .executeUpdate();
+        Map<String, Object> out = batchSummary(batchId);
+        out.put(approve ? "approved_rows" : "rejected_rows", done);
+        return out;
+    }
+
+    /**
+     * Apply every approved row of a batch. A row that is refused (for example, a new session that
+     * someone has stored meanwhile) is reported with its line number and stays APPROVED; the
+     * other rows are applied.
+     */
+    @Transactional
+    public Map<String, Object> applyBatch(Long userId, long batchId) {
+        Map<String, Object> batch = requireBatch(batchId);
+        List<Long> approved = batchEntryIds(batchId, "APPROVED", true);
+        if (approved.isEmpty()) {
+            throw new IllegalStateException("Batch " + batch.get("batch_code") + " has no approved rows to apply.");
+        }
+        int applied = 0;
+        List<Map<String, Object>> refused = new ArrayList<>();
+        for (Long id : approved) {
+            try {
+                apply(userId, id);
+                applied++;
+            } catch (IllegalStateException | IllegalArgumentException ex) {
+                Map<String, Object> e = byId(id);
+                Map<String, Object> r = new LinkedHashMap<>();
+                r.put("row_number", e == null ? null : e.get("row_number"));
+                r.put("symbol", e == null ? null : e.get("symbol"));
+                r.put("reason", ex.getMessage());
+                refused.add(r);
+            }
+        }
+        em.createNativeQuery(
+            "UPDATE dw_manual_batch SET status=?3, applied_by=?2, applied_at=CURRENT_TIMESTAMP,"
+          + " imported_rows=COALESCE(imported_rows,0)+?4, updated_at=CURRENT_TIMESTAMP WHERE id=?1")
+            .setParameter(1, batchId).setParameter(2, userId)
+            .setParameter(3, refused.isEmpty() ? "IMPORTED" : (applied > 0 ? "PARTIALLY_IMPORTED" : "APPROVED"))
+            .setParameter(4, applied)
+            .executeUpdate();
+        Map<String, Object> out = batchSummary(batchId);
+        out.put("applied_rows", applied);
+        out.put("refused_rows", refused);
+        return out;
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Long> batchEntryIds(long batchId, String status, boolean valid) {
+        List<Object> ids = em.createNativeQuery(
+            "SELECT id FROM dw_manual_entry WHERE batch_id = ?1 AND status = ?2"
+          + " AND (validation_status = 'VALID') = ?3 ORDER BY row_number, id")
+            .setParameter(1, batchId).setParameter(2, status).setParameter(3, valid).getResultList();
+        List<Long> out = new ArrayList<>(ids.size());
+        for (Object o : ids) out.add(((Number) o).longValue());
+        return out;
+    }
+
+    @SuppressWarnings("unchecked")
+    Map<String, Object> batchSummary(long batchId) {
+        List<Object[]> rows = em.createNativeQuery(
+            "SELECT id, batch_code, created_by, submitted_by, reviewed_by, applied_by, status,"
+          + " total_rows, new_rows, existing_rows, duplicate_rows, invalid_rows, imported_rows"
+          + " FROM dw_manual_batch WHERE id = ?1")
+            .setParameter(1, batchId).getResultList();
+        if (rows.isEmpty()) return null;
+        Object[] r = rows.get(0);
+        String[] names = {"id", "batch_code", "created_by", "submitted_by", "reviewed_by", "applied_by", "status",
+                          "total_rows", "new_rows", "existing_rows", "duplicate_rows", "invalid_rows", "imported_rows"};
+        Map<String, Object> out = new LinkedHashMap<>();
+        for (int i = 0; i < names.length && i < r.length; i++) out.put(names[i], r[i]);
+        return out;
+    }
+
+    private Map<String, Object> requireBatch(long batchId) {
+        Map<String, Object> b = batchSummary(batchId);
+        if (b == null) throw new IllegalArgumentException("No manual upload batch with id " + batchId + ".");
+        return b;
     }
 
     /** The CSV template for a data type, header only. */

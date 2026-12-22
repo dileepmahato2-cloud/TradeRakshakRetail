@@ -135,7 +135,8 @@ public class DataCentreService {
         if (!exists("dhan_historical_jobs")) return null;
         List<Map<String, Object>> r = jdbc.queryForList("SELECT id, status, total_instruments, processed_instruments, successful_instruments, "
             + "skipped_instruments, failed_instruments, imported_candles, total_chunks, processed_chunks, failed_chunks, from_date, to_date, "
-            + "current_symbol, message, started_at, completed_at, updated_at FROM dhan_historical_jobs ORDER BY id DESC LIMIT 1");
+            + "current_symbol, message, started_at, completed_at, updated_at, COALESCE(already_complete_instruments, 0) AS already_complete_instruments "
+            + "FROM dhan_historical_jobs ORDER BY id DESC LIMIT 1");
         if (r.isEmpty()) return null;
         Map<String, Object> j = r.get(0);
         Map<String, Object> m = new LinkedHashMap<>();
@@ -145,7 +146,9 @@ public class DataCentreService {
         m.put("total", total);
         m.put("processed", done);
         m.put("pct", total > 0 ? Math.round(done * 1000.0 / total) / 10.0 : null);
+        // Task 7: "completed" is stocks actually updated; stocks that already held the range are counted apart.
         m.put("completed", num(j.get("successful_instruments")));
+        m.put("already_complete", num(j.get("already_complete_instruments")));
         m.put("pending", Math.max(0, total - done));
         m.put("skipped", num(j.get("skipped_instruments")));
         m.put("failed", num(j.get("failed_instruments")));
@@ -409,7 +412,8 @@ public class DataCentreService {
             + "action, target_name AS what, detail::text AS detail FROM audit_log WHERE action ~ ('^' || ?) ORDER BY at DESC LIMIT 100",
             pattern.replace("%", ".*")) : List.of());
         out.put("backfills", exists("dhan_historical_jobs") ? jdbc.queryForList(
-            "SELECT j.id, j.status, j.from_date, j.to_date, j.total_instruments, j.successful_instruments, j.failed_instruments, j.skipped_instruments, "
+            "SELECT j.id, j.status, j.from_date, j.to_date, j.total_instruments, j.successful_instruments, "
+            + "COALESCE(j.already_complete_instruments, 0) AS already_complete_instruments, j.failed_instruments, j.skipped_instruments, "
             + "j.imported_candles, LEFT(j.started_at, 16) AS started_at, LEFT(j.completed_at, 16) AS completed_at, u.name AS started_by "
             + "FROM dhan_historical_jobs j LEFT JOIN users u ON u.id = j.user_id ORDER BY j.id DESC LIMIT 30") : List.of());
         out.put("operations", exists("dw_operation") ? jdbc.queryForList(
