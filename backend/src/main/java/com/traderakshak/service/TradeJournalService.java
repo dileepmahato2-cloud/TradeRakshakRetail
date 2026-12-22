@@ -884,7 +884,7 @@ public class TradeJournalService {
      *   <li>Futures and options need an expiry, not before the entry date; options also need
      *       CE/PE and a strike.</li>
      *   <li>The exit date is not before the entry date (nor after expiry); an exit date needs an
-     *       exit price.</li>
+     *       exit price. It may be a past, today's or a future date.</li>
      * </ul>
      *
      * @param requireNotes false for the live preview, which runs while the form is half filled
@@ -970,8 +970,6 @@ public class TradeJournalService {
         if (exitPrice != null && exitDate == null && exitDateIn.isBlank()) exitDate = today;
         if (exitDate != null && entryDate != null && exitDate.isBefore(entryDate))
             err.put("exitDate", "Exit date cannot be before the entry date.");
-        else if (exitDate != null && exitDate.isAfter(today))
-            err.put("exitDate", "Exit date cannot be in the future.");
         else if (exitDate != null && expiry != null && exitDate.isAfter(expiry))
             err.put("exitDate", "Exit date cannot be after expiry - an expired contract settles on its own.");
 

@@ -114,4 +114,21 @@ class ManualTradeValidationTest {
         var err = TradeJournalService.validate(r, TODAY, true, new TradeJournalService.ManualTrade[1]);
         assertTrue(err.containsKey("exitPrice"));
     }
+    @Test
+    void exitDateMayBePastTodayOrFuture() {
+        for (String d : new String[]{"2026-12-05", "2026-12-10", "2026-12-24"})   // past, TODAY, future
+            assertFalse(TradeJournalService.validate(withExit(d), TODAY, true, new TradeJournalService.ManualTrade[1]).containsKey("exitDate"), d);
+        // Still refused: an exit before the entry date.
+        assertEquals("Exit date cannot be before the entry date.",
+            TradeJournalService.validate(withExit("2026-11-30"), TODAY, true, new TradeJournalService.ManualTrade[1]).get("exitDate"));
+    }
+
+    private static Map<String, Object> withExit(String day) {
+        Map<String, Object> r = base();
+        r.put("segment", "EQUITY");
+        r.put("quantity", 10);
+        r.put("exitPrice", 130);
+        r.put("exitDate", day);
+        return r;
+    }
 }
