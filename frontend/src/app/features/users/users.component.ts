@@ -29,7 +29,7 @@ import { environment } from '../../../environments/environment';
     .input,.select{width:100%;background:var(--surface-sunken);border:1px solid var(--border-strong);border-radius:6px;color:var(--tx-ffffff, #fff);padding:8px 10px;font-size:12px}
     .btn{border:0;border-radius:6px;padding:8px 14px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
     .btn-primary{background:var(--primary);color:#fff}.btn-primary:hover{background:var(--primary-hover)}
-    .btn-secondary{background:var(--border);color:var(--text-2);border:1px solid var(--border-strong)}
+    .btn-secondary{background:var(--surface-raised);color:var(--text-2);border:1px solid var(--border-strong)}
     .btn-danger{background:var(--bg-dc2626, #dc2626);color:#fff}
     .btn:disabled{opacity:.45;cursor:not-allowed}
     .btn-sm{padding:5px 10px;font-size:11px}
@@ -53,7 +53,7 @@ import { environment } from '../../../environments/environment';
     .search-bar .input,.search-bar .select{width:auto;min-width:150px}
     .empty{text-align:center;padding:40px 20px;color:var(--text-faint)}
     .pager{display:flex;align-items:center;justify-content:space-between;padding:10px 0;font-size:11px;color:var(--text-muted)}
-    .pager button{background:var(--border);color:var(--text-2);border:1px solid var(--border-strong);border-radius:4px;padding:4px 10px;font-size:11px;cursor:pointer}
+    .pager button{background:var(--surface-raised);color:var(--text-2);border:1px solid var(--border-strong);border-radius:4px;padding:4px 10px;font-size:11px;cursor:pointer}
     .pager button:disabled{opacity:.4;cursor:not-allowed}
     .actions{display:flex;gap:8px;flex-wrap:wrap}
     .text-blue{color:var(--tx-60a5fa, #60a5fa)}.text-green{color:var(--tx-34d399, #34d399)}.text-red{color:var(--tx-f87171, #f87171)}.text-amber{color:var(--tx-fbbf24, #fbbf24)}.text-purple{color:var(--tx-a78bfa, #a78bfa)}

@@ -23,7 +23,7 @@ import { BrandService } from '../../core/services/brand.service';
     .row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
     @media (max-width:520px){.row2{grid-template-columns:minmax(0,1fr)}}
     .sw{width:42px;height:34px;padding:0;border:1px solid var(--border);border-radius:8px;background:none}
-    .err{color:var(--tx-dc2626, #DC2626)}.ok{color:var(--tx-0f766e, #0F766E)}
+    .err{color:var(--tx-dc2626, #DC2626)}.ok{color:var(--success-text)}
     .pv{border:1px solid var(--border);border-radius:14px;overflow:hidden;background:var(--surface)}
     .pv-top{display:flex;align-items:center;gap:10px;padding:10px 12px;font-weight:700}
     .pv-body{display:grid;grid-template-columns:150px 1fr;min-height:260px}

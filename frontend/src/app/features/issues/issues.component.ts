@@ -10,7 +10,7 @@ import { ApiService } from '../../core/services/api.service';
   styles: [`
     :host { display:block; min-height:100vh; background:var(--bg); color:var(--text); }
     .page { padding:20px; }
-    .alert { border:1px solid var(--bd-9a6a19, #9a6a19); background:var(--border); color:var(--tx-fbbf24, #fbbf24); border-radius:6px; padding:12px 16px; margin-bottom:18px; }
+    .alert { border:1px solid var(--warning-border); background:var(--warning-soft); color:var(--warning-text); border-radius:6px; padding:12px 16px; margin-bottom:18px; }
     .title { font-size:28px; font-weight:900; color:var(--tx-ffffff, #fff); margin:0 0 18px; }
     .info { border:1px solid var(--bd-1d5a9e, #1d5a9e); background:var(--primary-soft); color:var(--tx-5fb0ff, #5fb0ff); padding:12px 16px; border-radius:7px; margin-bottom:20px; }
     .grid { display:grid; grid-template-columns:minmax(320px, 1fr) minmax(320px, 1fr); gap:20px; }

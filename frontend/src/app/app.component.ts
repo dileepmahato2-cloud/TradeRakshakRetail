@@ -187,11 +187,11 @@ import { ThemeService, ThemeChoice } from './core/services/theme.service';
         </button>
         <span class="lg:hidden text-gold font-bold text-[15px]" [ngClass]="pageTitle ? 'hidden sm:inline' : ''">{{ instBrand()?.shortName || instBrand()?.displayName || 'TradeRakshak' }}</span>
         @if (pageTitle) {
-          <span class="hidden sm:inline lg:hidden text-slate-600" aria-hidden="true">/</span>
+          <span class="hidden sm:inline lg:hidden text-slate-500" aria-hidden="true">/</span>
           <h1 class="text-[15px] lg:text-[16px] font-semibold tracking-[-0.01em] text-[color:var(--text)] truncate min-w-0">{{ pageTitle }}</h1>
         }
         <div class="ml-auto flex items-center gap-2 sm:gap-3 pl-2">
-          <!-- Theme: Light / Dark / System, remembered in this browser. -->
+          <!-- Theme: Dark / Light / High contrast / System, remembered in this browser (also in Settings > Profile). -->
           <div class="relative" (click)="$event.stopPropagation()">
             <button type="button" class="theme-btn" (click)="themeMenuOpen = !themeMenuOpen"
                     [attr.aria-expanded]="themeMenuOpen" aria-haspopup="menu"
@@ -419,13 +419,14 @@ export class AppComponent implements OnDestroy {
   private routerSub: Subscription;
 
   readonly themeOptions: { value: ThemeChoice; label: string; hint: string }[] = [
-    { value: 'light',  label: 'Light',  hint: 'Soft white, for daytime' },
-    { value: 'dark',   label: 'Dark',   hint: 'The original dark navy' },
-    { value: 'system', label: 'System', hint: 'Follow this device' },
+    { value: 'dark',     label: 'Dark',          hint: 'Trading terminal, the default' },
+    { value: 'light',    label: 'Light',         hint: 'Soft white, for daytime' },
+    { value: 'contrast', label: 'High contrast', hint: 'Black, white and bright lines' },
+    { value: 'system',   label: 'System',        hint: 'Light or dark, as this device' },
   ];
   themeMenuOpen = false;
 
-  themeLabel(c: ThemeChoice): string { return this.themeOptions.find(o => o.value === c)?.label || 'Light'; }
+  themeLabel(c: ThemeChoice): string { return this.themeOptions.find(o => o.value === c)?.label || 'Dark'; }
 
   chooseTheme(c: ThemeChoice): void { this.theme.set(c); this.themeMenuOpen = false; }
 

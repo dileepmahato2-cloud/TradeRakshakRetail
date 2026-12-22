@@ -111,7 +111,7 @@ const ALL_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
                 <span>Min plan: <strong class="text-slate-300">{{ f[12] }}</strong></span>
                 <span>Roles: <strong class="text-slate-300">{{ f[13] }}</strong></span>
                 <span>HTTP: <strong class="text-slate-300">{{ f[15] }}</strong></span>
-                @if (f[18]) { <span class="text-slate-600">Updated: {{ f[18] | slice:0:10 }}</span> }
+                @if (f[18]) { <span class="text-slate-500">Updated: {{ f[18] | slice:0:10 }}</span> }
               </div>
             </div>
 

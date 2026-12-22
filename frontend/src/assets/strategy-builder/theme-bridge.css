@@ -8,7 +8,7 @@
 :root {
   --trsb-primary:          var(--primary);        /* filled buttons, switches, progress */
   --trsb-primary-text:     var(--primary-text);   /* links, active menu, outlines: readable on the page */
-  --trsb-on-primary:       var(--text);           /* dark theme: near-white, as on the app's own buttons */
+  --trsb-on-primary:       #ffffff;               /* white on the blue fill: 5.2:1 (near-white was 4.4:1) */
   --trsb-surface:          var(--surface);
   --trsb-page-bg:          var(--bg);
   --trsb-text:             var(--text);

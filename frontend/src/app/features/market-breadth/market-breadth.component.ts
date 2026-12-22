@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
 import { RealtimeService } from '../../core/services/realtime.service';
-import { ThemeService } from '../../core/services/theme.service';
+import { ThemeService, withAlpha } from '../../core/services/theme.service';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
 import { Chart, registerables } from 'chart.js';
@@ -838,13 +838,12 @@ export class MarketBreadthComponent implements OnInit, OnDestroy {
 
   /** Axis and legend text for the current theme. */
   private chartInk(strong = false): string {
-    const light = this.theme.applied() === 'light';
-    return strong ? (light ? '#334155' : '#cbd5e1') : (light ? '#56657a' : '#94a3b8');
+    return strong ? this.theme.cssVar('--text-2', '#cbd7e8') : this.theme.chartPalette().text;
   }
 
   /** Grid lines for the current theme. */
   private chartGrid(): string {
-    return this.theme.applied() === 'light' ? '#e6ebf2' : '#1e2a3b';
+    return this.theme.chartPalette().grid;
   }
 
   /**
@@ -1295,8 +1294,8 @@ export class MarketBreadthComponent implements OnInit, OnDestroy {
             data: posData,
             tension: 0.35,
             borderWidth: 2,
-            borderColor: '#22c55e',
-            backgroundColor: 'rgba(34,197,94,0.1)',
+            borderColor: this.theme.chartPalette().up,
+            backgroundColor: withAlpha(this.theme.chartPalette().up, .1),
             fill: true,
             pointRadius: 2
           },
@@ -1305,8 +1304,8 @@ export class MarketBreadthComponent implements OnInit, OnDestroy {
             data: negData,
             tension: 0.35,
             borderWidth: 2,
-            borderColor: '#ef4444',
-            backgroundColor: 'rgba(239,68,68,0.1)',
+            borderColor: this.theme.chartPalette().down,
+            backgroundColor: withAlpha(this.theme.chartPalette().down, .1),
             fill: true,
             pointRadius: 2
           }
@@ -1352,10 +1351,10 @@ export class MarketBreadthComponent implements OnInit, OnDestroy {
           tension: 0.35,
           fill: true,
           borderWidth: 2,
-          borderColor: '#60a5fa',
-          backgroundColor: 'rgba(96,165,250,0.12)',
+          borderColor: this.theme.chartPalette().line,
+          backgroundColor: withAlpha(this.theme.chartPalette().line, .12),
           pointRadius: 2,
-          pointBackgroundColor: '#60a5fa'
+          pointBackgroundColor: this.theme.chartPalette().line
         }]
       },
       options: {

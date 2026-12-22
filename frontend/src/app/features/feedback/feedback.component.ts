@@ -12,7 +12,7 @@ import { environment } from '../../../environments/environment';
   styles: [`
     :host { display:block; min-height:100vh; background:var(--bg); color:var(--text); }
     .page { padding:20px; }
-    .alert { border:1px solid var(--bd-9a6a19, #9a6a19); background:var(--border); color:var(--tx-fbbf24, #fbbf24); border-radius:6px; padding:12px 16px; margin-bottom:18px; }
+    .alert { border:1px solid var(--warning-border); background:var(--warning-soft); color:var(--warning-text); border-radius:6px; padding:12px 16px; margin-bottom:18px; }
     .title { font-size:28px; font-weight:900; color:var(--tx-ffffff, #fff); margin:0 0 24px; }
     .grid { display:grid; grid-template-columns:minmax(320px, 1fr) minmax(320px, 1fr); gap:20px; }
     .card { background:var(--card-bg); border:1px solid var(--border); border-radius:var(--radius-lg); box-shadow:var(--shadow-card); padding:24px; min-height:430px; }
@@ -23,7 +23,7 @@ import { environment } from '../../../environments/environment';
     .row { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
     .btn { border:0; border-radius:7px; padding:12px 18px; font-weight:800; cursor:pointer; }
     .btn-primary { background:var(--primary); color:#fff; }
-    .btn-secondary { background:var(--border); color:var(--text-2); border:1px solid var(--border-strong); }
+    .btn-secondary { background:var(--surface-raised); color:var(--text-2); border:1px solid var(--border-strong); }
     .btn:disabled { opacity:.5; cursor:not-allowed; }
     .feedback-item { border:1px solid var(--border); border-radius:7px; padding:14px; margin-bottom:10px; background:var(--surface); }
     .muted { color:var(--text-muted); font-size:13px; }

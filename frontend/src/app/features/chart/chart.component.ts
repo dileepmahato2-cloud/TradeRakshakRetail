@@ -1049,12 +1049,8 @@ export class ChartComponent implements AfterViewInit, OnDestroy {
   }
 
   private colors() {
-    const dark = this.theme.applied() === 'dark';
-    return dark
-      ? { bg: '#0f172a', text: '#cbd5e1', grid: 'rgba(148,163,184,.10)', border: 'rgba(148,163,184,.25)', up: '#22c55e', down: '#ef4444', line: '#60a5fa',
-          areaTop: 'rgba(96,165,250,.35)', areaBottom: 'rgba(96,165,250,0)', volUp: 'rgba(34,197,94,.35)', volDown: 'rgba(239,68,68,.35)', cross: '#94a3b8' }
-      : { bg: '#ffffff', text: '#334155', grid: 'rgba(100,116,139,.12)', border: 'rgba(100,116,139,.3)', up: '#16a34a', down: '#dc2626', line: '#2563eb',
-          areaTop: 'rgba(37,99,235,.28)', areaBottom: 'rgba(37,99,235,0)', volUp: 'rgba(22,163,74,.35)', volDown: 'rgba(220,38,38,.35)', cross: '#64748b' };
+    // The theme's tokens (global.css --chart-*), so dark, light and high contrast all reach the canvas.
+    return this.theme.chartPalette();
   }
 
   private applyTheme(_: string): void {

@@ -110,7 +110,7 @@ export class RuleBuilderComponent implements AfterViewInit, OnChanges, OnDestroy
   private gone = false;
 
   constructor() {
-    effect(() => { const t = this.theme.applied(); this.mounted?.update({ theme: t }); });
+    effect(() => { const t = this.theme.applied(); this.mounted?.update({ theme: t === 'light' ? 'light' : 'dark' }); });
   }
 
   ngAfterViewInit(): void { void this.open(); }
@@ -121,7 +121,7 @@ export class RuleBuilderComponent implements AfterViewInit, OnChanges, OnDestroy
     if (this.gone || this.mounted) return;
     this.mounted = window.TradeRakshakStrategyBuilder.mountRuleBuilder(this.host.nativeElement, {
       value: this.value ?? undefined, baseTf: engineTf(this.baseTf), showUniverse: this.showUniverse,
-      theme: this.theme.applied(), limits: this.limits ? { maxClauses: this.limits.max_clauses } : undefined,
+      theme: this.theme.isDark() ? 'dark' : 'light', limits: this.limits ? { maxClauses: this.limits.max_clauses } : undefined,
       onChange: (rule: any) => this.changed.emit(rule),
       onDebug: this.debug.observed ? (node: any) => this.debug.emit(node) : undefined,
       onCopyText: this.copyText.observed ? (text: string) => this.copyText.emit(text) : undefined,

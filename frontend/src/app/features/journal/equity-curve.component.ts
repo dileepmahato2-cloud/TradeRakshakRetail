@@ -253,7 +253,7 @@ export class EquityCurveComponent implements OnInit, OnDestroy {
 
   /** Categorical slots 1-4 in fixed order: the colour follows the trade type, never its rank. */
   segColor(s: string): string {
-    const light = this.theme.applied() === 'light';
+    const light = !this.theme.isDark();
     const map: Record<string, string> = light
       ? { EQUITY: '#257de0', FUTURES: '#f47230', OPTIONS: '#00b894', PAPER: '#f2a600' }
       : { EQUITY: '#338ced', FUTURES: '#e76624', OPTIONS: '#00a888', PAPER: '#d28e05' };
@@ -290,13 +290,14 @@ export class EquityCurveComponent implements OnInit, OnDestroy {
     this.chart?.destroy(); this.chart = undefined;
     if (!el || !pts.length || !this.hasPoints()) return;
 
-    const light = this.theme.applied() === 'light';
-    const ink = light ? '#56657a' : '#94a3b8';
-    const grid = light ? '#e9edf3' : '#1e2a3b';
-    const zero = light ? '#94a3b8' : '#64748b';
+    const light = !this.theme.isDark();
+    const c = this.theme.chartPalette();
+    const ink = c.text;
+    const grid = c.grid;
+    const zero = c.cross;
     const latest = Number(this.data?.latest ?? 0);
-    const up = light ? '#15803d' : '#34d399';
-    const down = light ? '#dc2626' : '#f87171';
+    const up = c.up;
+    const down = c.down;
     const line = latest < 0 ? down : up;
     const labels = pts.map(p => this.dayLabel(p.date));
     const segs = CATEGORIES.filter(s => pts.some(p => p.segments && s in p.segments));

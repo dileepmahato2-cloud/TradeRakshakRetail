@@ -25,7 +25,7 @@ interface Panel { kind: 'list' | 'user' | 'thread' | 'demo'; crumbs: string[]; k
     .numbtn{background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;text-align:left}
     .numbtn:hover .big,.numbtn:hover .lnk,.lnk:hover{text-decoration:underline}
     .numbtn:focus-visible,.lnk:focus-visible{outline:2px solid var(--primary);outline-offset:2px;border-radius:4px}
-    .lnk{background:none;border:0;padding:0;color:var(--primary);font:inherit;cursor:pointer;font-weight:600}
+    .lnk{background:none;border:0;padding:0;color:var(--primary-text);font:inherit;cursor:pointer;font-weight:600}
     .tile{padding:12px 14px}
     .cardbtn{cursor:pointer;text-align:left;font:inherit;color:inherit;width:100%}
     .cardbtn:hover .big{text-decoration:underline}

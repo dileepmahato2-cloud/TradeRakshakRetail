@@ -26,7 +26,7 @@ import { CHIP_CSS, PRIORITY_LABEL, STATUS_LABEL, priorityTone, statusTone, timeL
     tbody tr:hover,tbody tr.sel{background:rgb(37 99 235 / .07)}
     .layout{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px}
     @media (max-width:1200px){.layout{grid-template-columns:1fr}}
-    .err{color:#DC2626}
+    .err{color:var(--danger-text)}
     .sla input{width:90px}
   `],
   template: `

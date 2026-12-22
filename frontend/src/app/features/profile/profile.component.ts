@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
+import { ThemeChoice, ThemeService } from '../../core/services/theme.service';
 
 @Component({
   selector: 'app-profile',
@@ -11,7 +12,7 @@ import { ApiService } from '../../core/services/api.service';
   styles: [`
     :host { display:block; min-height:100vh; background:var(--bg); color:var(--text); }
     .page { padding:20px; }
-    .alert { border:1px solid var(--bd-9a6a19, #9a6a19); background:var(--border); color:var(--tx-fbbf24, #fbbf24); border-radius:6px; padding:12px 16px; margin-bottom:18px; }
+    .alert { border:1px solid var(--warning-border); background:var(--warning-soft); color:var(--warning-text); border-radius:6px; padding:12px 16px; margin-bottom:18px; }
     .title { font-size:28px; font-weight:900; color:var(--tx-ffffff, #fff); margin:0 0 24px; }
     .grid { display:grid; grid-template-columns:minmax(320px, 1fr) minmax(320px, 1fr); gap:20px; }
     .card { background:var(--card-bg); border:1px solid var(--border); border-radius:var(--radius-lg); box-shadow:var(--shadow-card); padding:24px; }
@@ -27,7 +28,21 @@ import { ApiService } from '../../core/services/api.service';
     .active { background:var(--bg-0d3a2b, #0d3a2b); color:var(--tx-5eead4, #5eead4); border:1px solid var(--bd-17806c, #17806c); }
     .message { margin-top:12px; color:var(--tx-5eead4, #5eead4); font-size:14px; }
     .empty { border:1px solid var(--border); border-radius:7px; color:var(--text-muted); padding:18px; }
-    @media (max-width: 900px) { .grid { grid-template-columns:1fr; } .detail-row { grid-template-columns:1fr; } }
+    .wide { grid-column:1 / -1; }
+    .card-sub { color:var(--text-muted); font-size:13px; margin:-8px 0 16px; }
+    .themes { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:12px; }
+    .theme-card { display:flex; flex-direction:column; gap:10px; text-align:left; padding:12px; border-radius:var(--radius);
+                  border:1px solid var(--border); background:var(--surface-raised); color:var(--text); cursor:pointer; font:inherit; }
+    .theme-card:hover { border-color:var(--primary-text); }
+    .theme-card[aria-checked="true"] { border-color:var(--primary-text); box-shadow:inset 0 0 0 1px var(--primary-text); background:var(--primary-soft); }
+    .theme-card b { font-size:14px; display:flex; justify-content:space-between; gap:8px; }
+    .theme-card small { color:var(--text-muted); font-size:12px; }
+    .preview { height:64px; border-radius:6px; border:1px solid var(--border-strong); display:grid; grid-template-columns:22% 1fr; overflow:hidden; }
+    .preview i { display:block; }
+    .preview .pv-main { display:flex; flex-direction:column; gap:5px; padding:8px; }
+    .preview .pv-main span { height:7px; border-radius:3px; }
+    .theme-note { margin-top:12px; color:var(--text-muted); font-size:12.5px; }
+    @media (max-width: 900px) { .grid { grid-template-columns:1fr; } .detail-row { grid-template-columns:1fr; } .themes { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
   `],
   template: `
 <div class="page">
@@ -67,6 +82,28 @@ import { ApiService } from '../../core/services/api.service';
         <div class="detail-row"><span>Registered</span><strong>{{ shortDate(profile.registered) }}</strong></div>
         <div class="detail-row"><span>Consent At</span><strong>{{ profile.consentAt || '-' }}</strong></div>
       </section>
+
+      <section class="card wide" aria-labelledby="appearance-title">
+        <div class="card-title" id="appearance-title">Appearance</div>
+        <p class="card-sub">Colour theme for every screen and chart. Saved in this browser and applied at once.</p>
+        <div class="themes" role="radiogroup" aria-label="Colour theme">
+          @for (t of themes; track t.value) {
+            <button type="button" class="theme-card" role="radio" [attr.aria-checked]="theme.choice() === t.value" (click)="theme.set(t.value)">
+              <span class="preview" aria-hidden="true">
+                <i [style.background]="t.nav"></i>
+                <span class="pv-main" [style.background]="t.bg">
+                  <span [style.background]="t.line" style="width:70%"></span>
+                  <span [style.background]="t.up" style="width:45%"></span>
+                  <span [style.background]="t.down" style="width:30%"></span>
+                </span>
+              </span>
+              <b>{{ t.label }} @if (theme.choice() === t.value) { <span aria-hidden="true">&#10003;</span> }</b>
+              <small>{{ t.hint }}</small>
+            </button>
+          }
+        </div>
+        <p class="theme-note">Now showing: {{ appliedLabel() }}. The theme menu in the top bar changes the same setting.</p>
+      </section>
     </div>
   }
 </div>
@@ -80,7 +117,19 @@ export class ProfileComponent implements OnInit {
   profile: any = {};
   form = { name: '', email: '', mobile: '' };
 
-  constructor(private api: ApiService) {}
+  readonly themes: { value: ThemeChoice; label: string; hint: string; nav: string; bg: string; line: string; up: string; down: string }[] = [
+    { value: 'dark',     label: 'Dark',          hint: 'Trading terminal, the default', nav: '#0e1829', bg: '#131f32', line: '#38bdf8', up: '#2dd4bf', down: '#fb7185' },
+    { value: 'light',    label: 'Light',         hint: 'Soft white, for daytime',       nav: '#ffffff', bg: '#f0f5fb', line: '#146bd9', up: '#087e5d', down: '#c83353' },
+    { value: 'contrast', label: 'High contrast', hint: 'Black, white and bright lines', nav: '#000000', bg: '#0a0d12', line: '#7dd3fc', up: '#5eead4', down: '#ff8fa3' },
+    { value: 'system',   label: 'System',        hint: 'Light or dark, as this device', nav: '#0e1829', bg: 'linear-gradient(135deg, #f0f5fb 50%, #131f32 50%)', line: '#38bdf8', up: '#2dd4bf', down: '#fb7185' },
+  ];
+
+  constructor(private api: ApiService, public theme: ThemeService) {}
+
+  appliedLabel(): string {
+    const a = this.theme.applied();
+    return a === 'contrast' ? 'High contrast' : a === 'light' ? 'Light' : 'Dark';
+  }
 
   ngOnInit() {
     this.load();

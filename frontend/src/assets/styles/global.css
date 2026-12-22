@@ -31,39 +31,49 @@
      white on #4BA8FF fails AA; the bright blue is --primary-text instead, for links. And the
      light theme's --text-muted is #5C6E89 rather than the prototype's #61748F, which measures
      4.48:1 on --surface-raised and so misses AA by a hair. */
-  --bg-deep:            #080f1d;  --bg-deep-rgb: 8 15 29;            /* deepest wells, footer */
-  --bg:                 #080f1d;  --bg-rgb: 8 15 29;                /* page background */
-  --surface-sunken:     #080f1d;  --surface-sunken-rgb: 8 15 29;    /* wells, inputs, inner panels */
-  --surface:            #111d30;  --surface-rgb: 17 29 48;           /* cards */
-  --surface-raised:     #17253a;  --surface-raised-rgb: 23 37 58;    /* table heads, chips */
-  --surface-hover:      #1e3048;  --surface-hover-rgb: 30 48 72;     /* row / control hover */
-  --table-head:         #17253a;
+  --bg-deep:            #080e1a;  --bg-deep-rgb: 8 14 26;            /* deepest wells, footer */
+  --bg:                 #0b1220;  --bg-rgb: 11 18 32;                /* page background */
+  --surface-sunken:     #0e1829;  --surface-sunken-rgb: 14 24 41;    /* wells, inputs, inner panels */
+  --surface:            #131f32;  --surface-rgb: 19 31 50;           /* cards */
+  --surface-raised:     #1a283f;  --surface-raised-rgb: 26 40 63;    /* table heads, chips */
+  --surface-hover:      #22334f;  --surface-hover-rgb: 34 51 79;     /* row / control hover */
+  --table-head:         #1a283f;
 
   /* Lines. */
-  --border:             #26364e;  --border-rgb: 38 54 78;
-  --border-strong:      #51698f;  --border-strong-rgb: 81 105 143;
+  --border:             #29374c;  --border-rgb: 41 55 76;
+  --border-strong:      #5a7194;  --border-strong-rgb: 90 113 148;
+  --slate-700:          #34455f;  --slate-700-rgb: 52 69 95;        /* Tailwind slate-700: fills under light text */
 
   /* Text. */
-  --text:               #ebf3ff;
-  --text-2:             #c9d4e6;
-  --text-muted:         #96a9c2;
-  --text-faint:         #6f81a0;
+  --text:               #e8eef8;
+  --text-2:             #cbd7e8;
+  --text-muted:         #aabbd0;
+  --text-faint:         #8a9cb6;
 
   /* Brand and intent. --primary is the darker blue so white text on it passes AA.
      Up is the prototype's teal, down its red; colour is always paired with an arrow or a word. */
   --primary:            #2563eb;  --primary-rgb: 37 99 235;
   --primary-hover:      #1d4ed8;
-  --primary-text:       #4ba8ff;
-  --primary-soft:       #16274a;
-  --primary-soft-border:#2a4a8a;
+  --primary-text:       #38bdf8;
+  --primary-soft:       #0f2a44;
+  --primary-soft-border:#1f5f8a;
   --accent:             #fbbf24;  --accent-rgb: 251 191 36;          /* brand amber */
-  --success:            #34d399;  --success-text: #5ee0ab;
-  --success-soft:       #0f2b2a;  --success-border: #1b6f61;
-  --danger:             #fb7185;  --danger-text: #fd94a3;
-  --danger-soft:        #2e1519;  --danger-border: #8a2a30;
+  --success:            #2dd4bf;  --success-text: #5eead4;
+  --success-soft:       #0c2b2d;  --success-border: #167268;
+  --danger:             #fb7185;  --danger-text: #fda4af;
+  --danger-soft:        #2e1520;  --danger-border: #8a2a3b;
   --warning:            #fbbf24;  --warning-text: #fcd34d;
   --warning-soft:       #2e2410;  --warning-border: #8a6416;
   --series-ce:          #3987e5;  --series-pe: #d95926;              /* calls and puts in charts */
+  --analytics:          #a78bfa;  --analytics-text: #c4b5fd;         /* analytic highlights, never up or down */
+  --analytics-soft:     #1f1a3d;  --analytics-border: #4c3d99;
+  --info:               var(--primary-text);
+  --nav-bg:             #0e1829;                                     /* sidebar */
+
+  /* Charts draw on a canvas and cannot read var(); ThemeService.chartPalette() reads these. */
+  --chart-bg:   #131f32;  --chart-text: #aabbd0;  --chart-cross: #8a9cb6;
+  --chart-grid-rgb: 148 163 184;  --chart-grid-alpha: .10;
+  --chart-up:   #2dd4bf;  --chart-down: #fb7185;  --chart-line: #38bdf8;
 
   /* Shape and depth: flat panels with a hairline, as in the prototype. */
   --radius-sm: 6px;
@@ -133,11 +143,12 @@
 
   --border:             #d9e3f1;  --border-rgb: 217 227 241;
   --border-strong:      #c2cde0;  --border-strong-rgb: 194 205 224;
+  --slate-700:          #c2cde0;  --slate-700-rgb: 194 205 224;
 
   --text:               #14253c;
   --text-2:             #26344d;
   --text-muted:         #5c6e89;
-  --text-faint:         #7b889b;
+  --text-faint:         #5f6e84;
 
   --primary:            #146bd9;  --primary-rgb: 20 107 217;
   --primary-hover:      #0f57b0;
@@ -152,6 +163,12 @@
   --warning:            #8f6100;  --warning-text: #7a5200;
   --warning-soft:       #fff7e8;  --warning-border: #f2d08f;
   --series-ce:          #2a78d6;  --series-pe: #eb6834;
+  --analytics:          #6d28d9;  --analytics-text: #6d28d9;
+  --analytics-soft:     #f2edff;  --analytics-border: #cdbdf7;
+  --nav-bg:             #ffffff;
+  --chart-bg:   #ffffff;  --chart-text: #334155;  --chart-cross: #64748b;
+  --chart-grid-rgb: 100 116 139;  --chart-grid-alpha: .12;
+  --chart-up:   #087e5d;  --chart-down: #c83353;  --chart-line: #146bd9;
 
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, .06);
   --shadow:    0 1px 3px rgba(15, 23, 42, .08), 0 1px 2px rgba(15, 23, 42, .05);
@@ -162,10 +179,63 @@
   --shadow-card: none;
   --primary-glow: none;
 }
-:root[data-theme="light"] .nav-link.active { color: var(--tx-ffffff, #fff); }
 :root[data-theme="light"] .text-gold { color: var(--tx-a86c00, #a86c00); }
 :root[data-theme="light"] .btn-green { background: linear-gradient(180deg, var(--bg-16a34a, #16a34a) 0%, var(--bg-15803d, #15803d) 100%); }
-:root[data-theme="light"] .app-sidebar { background: var(--bg-deep); box-shadow: none; }
+:root[data-theme="light"] .app-sidebar { box-shadow: none; }
+
+/* ── High-contrast theme ─────────────────────────────────────────────────────
+   A dark theme with black surfaces, white text, bright lines and a heavier focus ring. It is not
+   [data-theme="light"], so it takes the dark colour maps and dark Tailwind shades and only these
+   tokens change. Every pair here measures at least 7:1 except the status fills (4.5:1 or more). */
+:root[data-theme="contrast"] {
+  color-scheme: dark;
+
+  --bg-deep:            #000000;  --bg-deep-rgb: 0 0 0;
+  --bg:                 #000000;  --bg-rgb: 0 0 0;
+  --surface-sunken:     #000000;  --surface-sunken-rgb: 0 0 0;
+  --surface:            #0a0d12;  --surface-rgb: 10 13 18;
+  --surface-raised:     #151a22;  --surface-raised-rgb: 21 26 34;
+  --surface-hover:      #232b38;  --surface-hover-rgb: 35 43 56;
+  --table-head:         #151a22;
+
+  --border:             #8b97a8;  --border-rgb: 139 151 168;
+  --border-strong:      #d0d7e2;  --border-strong-rgb: 208 215 226;
+  --slate-700:          #2b3442;  --slate-700-rgb: 43 52 66;
+
+  /* Tailwind's grey text shades, brightened for black. */
+  --tw-slate-300: 241 245 249;  --tw-slate-400: 219 227 238;  --tw-slate-500: 195 205 218;
+
+  --text:               #ffffff;
+  --text-2:             #f1f5f9;
+  --text-muted:         #dbe3ee;
+  --text-faint:         #c3cdda;
+
+  --primary:            #1d4ed8;  --primary-rgb: 29 78 216;
+  --primary-hover:      #1e40af;
+  --primary-text:       #7dd3fc;
+  --primary-soft:       #08233a;
+  --primary-soft-border:#7dd3fc;
+  --accent:             #ffd54a;  --accent-rgb: 255 213 74;
+  --success:            #5eead4;  --success-text: #99f6e4;
+  --success-soft:       #00241f;  --success-border: #5eead4;
+  --danger:             #ff8fa3;  --danger-text: #ffb3c1;
+  --danger-soft:        #2b0a12;  --danger-border: #ff8fa3;
+  --warning:            #ffd54a;  --warning-text: #ffe58a;
+  --warning-soft:       #2a2000;  --warning-border: #ffd54a;
+  --analytics:          #c4b5fd;  --analytics-text: #ddd6fe;
+  --analytics-soft:     #1b1236;  --analytics-border: #c4b5fd;
+  --nav-bg:             #000000;
+
+  --chart-bg:   #000000;  --chart-text: #ffffff;  --chart-cross: #ffffff;
+  --chart-grid-rgb: 255 255 255;  --chart-grid-alpha: .22;
+  --chart-up:   #5eead4;  --chart-down: #ff8fa3;  --chart-line: #7dd3fc;
+
+  --focus-ring: 0 0 0 3px #ffd54a;
+  --shadow-lg: 0 0 0 1px #d0d7e2;
+}
+:root[data-theme="contrast"] :focus-visible { outline-width: 3px; outline-color: #ffd54a; }
+:root[data-theme="contrast"] .nav-link.active { outline: 2px solid var(--primary-text); outline-offset: -2px; }
+:root[data-theme="contrast"] .card, :root[data-theme="contrast"] .kpi, :root[data-theme="contrast"] .tcard { border-color: var(--border); }
 
 
 @layer base {
@@ -348,20 +418,21 @@
     transition: background-color .15s, color .15s;
   }
   .nav-link:hover { color: var(--text); background: var(--surface-raised); }
-  .nav-link.active { color: #fff; border-color: var(--primary); background: var(--primary); }
+  .nav-link.active { color: var(--text); border-color: var(--primary-soft-border); background: var(--primary-soft);
+                     box-shadow: inset 3px 0 0 var(--primary-text); }
   /* Pages under a parent entry: indented behind a hairline. The parent is marked, not filled, while
      one of its pages is open - the page itself carries the active style. */
   .nav-sub { margin-left: 1.05rem; padding-left: .5rem; border-left: 1px solid var(--border); }
   .nav-child { min-height: 32px; font-size: .8125rem; }
   .nav-parent-on { color: var(--text); }
   .nav-link .nav-ico { width: 1rem; height: 1rem; flex-shrink: 0; opacity: .8; }
-  .nav-link.active .nav-ico { opacity: 1; color: var(--tx-ffffff, #fff); }
+  .nav-link.active .nav-ico { opacity: 1; color: var(--primary-text); }
   .nav-group { padding: .875rem .625rem .375rem; font-size: .6875rem; font-weight: 600;
     letter-spacing: .06em; text-transform: uppercase; color: var(--text-faint); }
 
   /* ── App shell ───────────────────────────────────────────────────────── */
   .app-sidebar {
-    background: var(--surface);
+    background: var(--nav-bg);
     border-right: 1px solid var(--border);
   }
   .app-topbar {
@@ -385,9 +456,9 @@
     font-size: 11.5px; font-weight: 600; color: var(--text-muted); white-space: nowrap;
   }
   .status-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--text-faint); flex-shrink: 0; }
-  .status-pill.is-connected  { color: var(--tx-86efac, #86efac); border-color: rgba(34, 197, 94, .35); background: rgba(34, 197, 94, .08); }
+  .status-pill.is-connected  { color: var(--success-text); border-color: var(--success-border); background: var(--success-soft); }
   .status-pill.is-connected .status-dot { background: var(--success); box-shadow: 0 0 0 3px rgba(34, 197, 94, .18); animation: tr-pulse 2.4s ease-in-out infinite; }
-  .status-pill.is-connecting { color: var(--tx-fde68a, #fde68a); border-color: rgba(245, 158, 11, .35); background: rgba(245, 158, 11, .08); }
+  .status-pill.is-connecting { color: var(--warning-text); border-color: var(--warning-border); background: var(--warning-soft); }
   .status-pill.is-connecting .status-dot { background: var(--warning); }
 
   /* Theme menu (top bar). */
@@ -411,7 +482,8 @@
   .theme-sub { display: block; font-size: 11px; font-weight: 500; color: var(--text-muted); }
   .theme-swatch { width: 22px; height: 22px; border-radius: 6px; flex-shrink: 0; border: 1px solid var(--border-strong); }
   .theme-swatch.sw-light  { background: linear-gradient(135deg, var(--bg-ffffff, #ffffff) 50%, var(--bg-e8eef6, #e8eef6) 50%); }
-  .theme-swatch.sw-dark   { background: linear-gradient(135deg, var(--bg-0e1627, #0e1627) 50%, var(--bg-05080f, #05080f) 50%); }
+  .theme-swatch.sw-dark   { background: linear-gradient(135deg, #131f32 50%, #0b1220 50%); }
+  .theme-swatch.sw-contrast { background: linear-gradient(135deg, #ffffff 50%, #000000 50%); }
   .theme-swatch.sw-system { background: linear-gradient(135deg, var(--bg-ffffff, #ffffff) 50%, var(--bg-0e1627, #0e1627) 50%); }
   .tabular { font-variant-numeric: tabular-nums; }
 

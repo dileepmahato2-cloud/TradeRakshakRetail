@@ -646,7 +646,7 @@ interface WeightConfig {
                   Heat: 🟢 High · 🟡 Mid · ⚫ Low
                 </td>
                 @for (key of paramKeys; track key) {
-                  <td class="px-2 py-2 text-center text-xs text-slate-600">
+                  <td class="px-2 py-2 text-center text-xs text-slate-500">
                     wt:{{ getParamWeight(key) }}
                   </td>
                 }

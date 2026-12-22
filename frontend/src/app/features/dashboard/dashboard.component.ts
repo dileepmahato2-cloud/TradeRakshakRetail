@@ -437,7 +437,7 @@ interface IndexSR {
                       <div class="absolute top-0 h-full w-0.5 bg-blue-400"
                         [style.left.%]="srCmpPosition(sr)"></div>
                     </div>
-                    <div class="flex justify-between text-xs text-slate-600 mt-1">
+                    <div class="flex justify-between text-xs text-slate-500 mt-1">
                       <span>−{{ sr.nearest_support.dist_pct | number:'1.1-1' }}%</span>
                       <span class="text-slate-400">Price Zone</span>
                       <span>+{{ sr.nearest_resistance.dist_pct | number:'1.1-1' }}%</span>
@@ -464,7 +464,7 @@ interface IndexSR {
                         }
                       </span>
                       <!-- Source chip -->
-                      <span class="text-xs text-slate-600 hidden lg:block flex-shrink-0">{{ lvl.source }}</span>
+                      <span class="text-xs text-slate-500 hidden lg:block flex-shrink-0">{{ lvl.source }}</span>
                       <!-- Distance -->
                       <span class="text-xs text-slate-500 w-12 text-right flex-shrink-0">
                         +{{ lvl.dist_pct | number:'1.1-1' }}%
@@ -508,7 +508,7 @@ interface IndexSR {
                           <span class="text-amber-400 ml-1 font-medium">⚡×{{ lvl.confluence }}</span>
                         }
                       </span>
-                      <span class="text-xs text-slate-600 hidden lg:block flex-shrink-0">{{ lvl.source }}</span>
+                      <span class="text-xs text-slate-500 hidden lg:block flex-shrink-0">{{ lvl.source }}</span>
                       <span class="text-xs text-slate-500 w-12 text-right flex-shrink-0">
                         −{{ lvl.dist_pct | number:'1.1-1' }}%
                       </span>
@@ -680,7 +680,7 @@ interface IndexSR {
                 </span>
               </div>
               <!-- Methods used -->
-              <div class="text-xs text-slate-600 hidden md:flex items-center gap-1">
+              <div class="text-xs text-slate-500 hidden md:flex items-center gap-1">
                 Methods: Pivot (D/W/M) · Fibonacci · Fractal · Volume Profile · Psychological
               </div>
             </div>

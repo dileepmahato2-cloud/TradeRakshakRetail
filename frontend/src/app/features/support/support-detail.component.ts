@@ -21,7 +21,7 @@ import { CHIP_CSS, PRIORITY_LABEL, STATUS_LABEL, priorityTone, statusTone, timeL
     .msg{border:1px solid var(--border);border-radius:10px;padding:8px 10px}
     .msg.internal{border-style:dashed}
     textarea,select,input[type=text]{width:100%}
-    .err{color:#DC2626}
+    .err{color:var(--danger-text)}
   `],
   template: `
 @if (loading()) { <p class="p-4 text-sm muted">Loading…</p> }

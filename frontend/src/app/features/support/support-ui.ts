@@ -30,6 +30,6 @@ export function timeLeft(r: any): string {
 
 export const CHIP_CSS = `
   .chip{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;line-height:1;padding:4px 8px;border-radius:999px;white-space:nowrap;border:1px solid transparent}
-  .chip.red{background:#DC2626;color:#fff}.chip.amber{background:#D97706;color:#fff}.chip.green{background:#16A34A;color:#fff}
+  .chip.red{background:#DC2626;color:#fff}.chip.amber{background:#B45309;color:#fff}.chip.green{background:#15803D;color:#fff}
   .chip.blue{background:#2563EB;color:#fff}.chip.purple{background:#7C3AED;color:#fff}.chip.grey{background:#64748B;color:#fff}
 `;

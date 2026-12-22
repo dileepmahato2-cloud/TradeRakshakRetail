@@ -519,10 +519,10 @@ export class ChartBuilderComponent implements AfterViewInit, OnDestroy {
     this.series = [];
     while (chart.panes().length > 1) chart.removePane(chart.panes().length - 1);
     if (!d) return;
-    const dark = this.theme.applied() === 'dark';
+    const pal = this.theme.chartPalette();
     const candles = chart.addSeries(CandlestickSeries, {
-      upColor: 'rgba(0,0,0,0)', downColor: dark ? '#ef4444' : '#dc2626', borderUpColor: dark ? '#22c55e' : '#16a34a',
-      borderDownColor: dark ? '#ef4444' : '#dc2626', wickUpColor: dark ? '#22c55e' : '#16a34a', wickDownColor: dark ? '#ef4444' : '#dc2626',
+      upColor: 'rgba(0,0,0,0)', downColor: pal.down, borderUpColor: pal.up,
+      borderDownColor: pal.down, wickUpColor: pal.up, wickDownColor: pal.down,
       priceLineVisible: false,
     }, 0);
     candles.setData(d.bars.map((b: any) => ({ time: b.t as UTCTimestamp, open: b.o, high: b.h, low: b.l, close: b.c })));
@@ -543,10 +543,10 @@ export class ChartBuilderComponent implements AfterViewInit, OnDestroy {
   }
 
   private applyTheme(): void {
-    const dark = this.theme.applied() === 'dark';
+    const c = this.theme.chartPalette();
     this.chart?.applyOptions({
-      layout: { background: { type: ColorType.Solid, color: dark ? '#0f172a' : '#ffffff' }, textColor: dark ? '#cbd5e1' : '#334155' },
-      grid: { vertLines: { color: dark ? 'rgba(148,163,184,.10)' : 'rgba(100,116,139,.12)' }, horzLines: { color: dark ? 'rgba(148,163,184,.10)' : 'rgba(100,116,139,.12)' } },
+      layout: { background: { type: ColorType.Solid, color: c.bg }, textColor: c.text },
+      grid: { vertLines: { color: c.grid }, horzLines: { color: c.grid } },
     });
   }
 

@@ -50,8 +50,8 @@ interface AuditEntry {
     </div>
     <div class="flex gap-2 flex-wrap">
       <button (click)="refreshCache()" class="btn-sm bg-blue-600 hover:bg-blue-500">Refresh Cache</button>
-      <button (click)="exportSettings()" class="btn-sm bg-green-600 hover:bg-green-500">Export</button>
-      <label class="btn-sm bg-yellow-600 hover:bg-yellow-500 cursor-pointer">
+      <button (click)="exportSettings()" class="btn-sm bg-green-700 hover:bg-green-600">Export</button>
+      <label class="btn-sm bg-amber-700 hover:bg-amber-600 cursor-pointer">
         Import <input type="file" accept=".json" (change)="importFile($event)" class="hidden" />
       </label>
       @if (auth.isSuperAdmin()) {
@@ -154,7 +154,7 @@ interface AuditEntry {
                           <button (click)="startEdit(s)" class="text-blue-400 hover:text-blue-300 text-xs">Edit</button>
                         }
                       } @else {
-                        <span class="text-slate-600 text-[10px]">Locked</span>
+                        <span class="text-slate-500 text-[10px]">Locked</span>
                       }
                     </td>
                   </tr>
@@ -233,7 +233,7 @@ interface AuditEntry {
                   {{ ex.is_enabled ? 'In use' : 'Not in use' }}
                 </span>
                 @if (auth.isSuperAdmin()) {
-                  <button class="btn-sm" [class]="ex.is_enabled ? 'bg-red-600 hover:bg-red-500' : 'bg-green-600 hover:bg-green-500'"
+                  <button class="btn-sm" [class]="ex.is_enabled ? 'bg-red-600 hover:bg-red-500' : 'bg-green-700 hover:bg-green-600'"
                           [disabled]="marketsSaving" (click)="setExchange(ex)">
                     {{ ex.is_enabled ? 'Switch off' : 'Switch on' }}
                   </button>

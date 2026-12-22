@@ -6,7 +6,7 @@
  * On the dark theme the fallback was used, which kept every screen's own navy shade. The revamp
  * (UI prototype) wants one palette, so this points each dark surface and line colour at the nearest
  * design token. Only dark, low-chroma surfaces (and their tinted cousins) are mapped; bright fills,
- * text colours and chart colours keep their own value.
+ * and chart colours keep their own value; bright status text goes to its meaning's text token.
  *
  * Run after adding colours to a component:  node tools/theme-dark-map.js
  */
@@ -70,18 +70,35 @@ function mapFor(kind, hex) {
     if (s < .45) return nearest(hex, LINES);
     return tint(hex, 'bd');
   }
+  if (kind === 'tx') return textFor(hex);
+  return null;
+}
+
+/**
+ * A bright status text colour (a green, red, amber, blue or purple written directly in a screen)
+ * goes to the theme's text token for that meaning, so one meaning has one colour everywhere.
+ * Greys, whites, dark text on fills and oranges keep their own value.
+ */
+function textFor(hex) {
+  const { h, s, l } = hsl(hex);
+  if (s < .45 || l < .4 || l > .92) return null;
+  if (h < 12 || h >= 340) return 'var(--danger-text)';
+  if (h >= 38 && h < 66) return 'var(--warning-text)';
+  if (h >= 75 && h < 186) return 'var(--success-text)';
+  if (h >= 186 && h < 236) return 'var(--primary-text)';
+  if (h >= 250 && h < 292) return 'var(--analytics-text)';
   return null;
 }
 
 const names = new Set();
 for (const f of walk(root, [])) {
   const src = fs.readFileSync(f, 'utf8');
-  for (const m of src.matchAll(/var\(--(bg|bd|bga)-([0-9a-f]{6})(?:-(\d+))?,/g)) names.add(m[0].slice(4, -1));
+  for (const m of src.matchAll(/var\(--(bg|bd|bga|tx)-([0-9a-f]{6})(?:-(\d+))?,/g)) names.add(m[0].slice(4, -1));
 }
 
 const lines = [];
 for (const n of [...names].sort()) {
-  const m = n.match(/^--(bg|bd|bga)-([0-9a-f]{6})(?:-(\d+))?$/);
+  const m = n.match(/^--(bg|bd|bga|tx)-([0-9a-f]{6})(?:-(\d+))?$/);
   if (!m) continue;
   const [, kind, hex, alpha] = m;
   if (kind === 'bga') {

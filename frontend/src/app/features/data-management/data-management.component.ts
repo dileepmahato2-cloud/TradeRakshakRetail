@@ -130,7 +130,7 @@ export interface DwCentre {
     .btn { border:0; border-radius:6px; padding:8px 12px; font-size:12px; font-weight:700; cursor:pointer; white-space:nowrap; }
     .btn-primary { background:var(--primary); color:#fff; }
     .btn-primary:hover { background:var(--primary-hover); }
-    .btn-secondary { background:var(--border); color:var(--text-2); border:1px solid var(--border-strong); }
+    .btn-secondary { background:var(--surface-raised); color:var(--text-2); border:1px solid var(--border-strong); }
     .btn-danger { background:var(--bg-dc2626, #dc2626); color:#fff; }
     .btn:disabled { opacity:.45; cursor:not-allowed; }
     .chip { display:inline-flex; align-items:center; border-radius:999px; border:1px solid var(--border-strong); padding:3px 8px; color:var(--text-2); font-size:11px; margin:0 4px 4px 0; }

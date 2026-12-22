@@ -13,12 +13,12 @@
      second green here that differed from those showed two greens for one meaning, so these now
      carry the same values. Green and red still never stand alone: a screen adds an arrow or a
      word beside them. */
-  --mk-up:        #34d399;  --mk-up-text:   #5ee0ab;  --mk-up-soft:   #0c2a2a;  --mk-up-line:   #14675a;
-  --mk-down:      #fb7185;  --mk-down-text: #fd94a3;  --mk-down-soft: #2c1316;  --mk-down-line: #7f1d1d;
+  --mk-up:        #2dd4bf;  --mk-up-text:   #5eead4;  --mk-up-soft:   #0c2b2d;  --mk-up-line:   #167268;
+  --mk-down:      #fb7185;  --mk-down-text: #fda4af;  --mk-down-soft: #2e1520;  --mk-down-line: #8a2a3b;
   --mk-warn:      #fbbf24;  --mk-warn-text: #fcd34d;  --mk-warn-soft: #2d2009;  --mk-warn-line: #92400e;
-  --mk-flat:      #94a3b8;  --mk-flat-text: #b6c2d3;  --mk-flat-soft: #172236;  --mk-flat-line: #2f405e;
-  --mk-info:      #3b82f6;  --mk-info-text: #7db0ff;  --mk-info-soft: #13274a;  --mk-info-line: #1e4180;
-  --mk-trade:     #8b5cf6;  --mk-trade-text:#b79bff;  --mk-trade-soft:#1e1638;  --mk-trade-line:#4c2f99;
+  --mk-flat:      #94a3b8;  --mk-flat-text: #b6c2d3;  --mk-flat-soft: #1a283f;  --mk-flat-line: #3a4c68;
+  --mk-info:      #38bdf8;  --mk-info-text: #7dd3fc;  --mk-info-soft: #0f2a44;  --mk-info-line: #1f5f8a;
+  --mk-trade:     #a78bfa;  --mk-trade-text:#c4b5fd;  --mk-trade-soft:#1f1a3d;  --mk-trade-line:#4c3d99;
   --bottomnav-h: 3.5rem;
 }
 :root[data-theme="light"] {
@@ -28,6 +28,14 @@
   --mk-flat:      #56657a;  --mk-flat-text: #475569;  --mk-flat-soft: #f1f4f9;  --mk-flat-line: #cdd6e2;
   --mk-info:      #1d4ed8;  --mk-info-text: #1d4ed8;  --mk-info-soft: #eaf1fe;  --mk-info-line: #bcd2fb;
   --mk-trade:     #6d28d9;  --mk-trade-text:#6d28d9;  --mk-trade-soft:#f2edff;  --mk-trade-line:#cdbdf7;
+}
+:root[data-theme="contrast"] {
+  --mk-up:        #5eead4;  --mk-up-text:   #99f6e4;  --mk-up-soft:   #00241f;  --mk-up-line:   #5eead4;
+  --mk-down:      #ff8fa3;  --mk-down-text: #ffb3c1;  --mk-down-soft: #2b0a12;  --mk-down-line: #ff8fa3;
+  --mk-warn:      #ffd54a;  --mk-warn-text: #ffe58a;  --mk-warn-soft: #2a2000;  --mk-warn-line: #ffd54a;
+  --mk-flat:      #dbe3ee;  --mk-flat-text: #f1f5f9;  --mk-flat-soft: #151a22;  --mk-flat-line: #d0d7e2;
+  --mk-info:      #7dd3fc;  --mk-info-text: #bae6fd;  --mk-info-soft: #08233a;  --mk-info-line: #7dd3fc;
+  --mk-trade:     #c4b5fd;  --mk-trade-text:#ddd6fe;  --mk-trade-soft:#1b1236;  --mk-trade-line:#c4b5fd;
 }
 
   /* ── Market and status chips: icon + word + colour ─────────────────── */

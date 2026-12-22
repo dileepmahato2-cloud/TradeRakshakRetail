@@ -18,10 +18,15 @@ const rgbTriplet = hex => {
 const FAMILIES = ['red', 'orange', 'amber', 'yellow', 'lime', 'green', 'emerald', 'teal', 'cyan', 'sky',
                   'blue', 'indigo', 'violet', 'purple', 'fuchsia', 'pink', 'rose'];
 const LIGHT_SHADE = { 50: 900, 100: 900, 200: 800, 300: 700, 400: 700, 800: 100, 900: 50, 950: 50 };
+// Yellow, amber, orange and lime are bright even at 700, which misses AA on tinted light panels.
+const WARM = ['yellow', 'amber', 'orange', 'lime'];
 
 // Slate: 700-950 are the surface tokens (below). 50-500 are text on dark; on white they become the
 // readable greys. 600 is used for both text and fills and already works on white.
-const SLATE_LIGHT = { 50: '#0f172a', 100: '#0f172a', 200: '#1e293b', 300: '#334155', 400: '#56657a', 500: '#6b7889' };
+const SLATE_LIGHT = { 50: '#0f172a', 100: '#0f172a', 200: '#1e293b', 300: '#334155', 400: '#56657a', 500: '#5a687d' };
+// Dark: Tailwind's 500 is too dim for text on the terminal surfaces (3.5:1), so it takes the
+// theme's faint text grey. High contrast lifts them again in global.css.
+const SLATE_DARK = { 500: '#8a9cb6' };
 
 function themedPalette() {
   const dark = {}, light = {}, extend = {};
@@ -29,12 +34,12 @@ function themedPalette() {
     extend[f] = { ...colors[f] };
     for (const [s, to] of Object.entries(LIGHT_SHADE)) {
       dark[`--tw-${f}-${s}`] = rgbTriplet(colors[f][s]);
-      light[`--tw-${f}-${s}`] = rgbTriplet(colors[f][to]);
+      light[`--tw-${f}-${s}`] = rgbTriplet(colors[f][WARM.includes(f) && to === 700 ? 800 : to]);
       extend[f][s] = shade(f, s);
     }
   }
   for (const [s, hex] of Object.entries(SLATE_LIGHT)) {
-    dark[`--tw-slate-${s}`] = rgbTriplet(colors.slate[s]);
+    dark[`--tw-slate-${s}`] = rgbTriplet(SLATE_DARK[s] || colors.slate[s]);
     light[`--tw-slate-${s}`] = rgbTriplet(hex);
   }
   return { dark, light, extend };
@@ -64,7 +69,7 @@ module.exports = {
         slate: {
           ...colors.slate,
           ...Object.fromEntries(Object.keys(SLATE_LIGHT).map(s => [s, shade('slate', s)])),
-          700: token('border-strong'),
+          700: token('slate-700'),
           800: token('surface-raised'),
           900: token('surface-sunken'),
           950: token('bg-deep'),

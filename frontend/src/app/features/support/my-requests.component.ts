@@ -23,7 +23,7 @@ import { CHIP_CSS, PRIORITY_LABEL, STATUS_LABEL, priorityTone, statusTone, timeL
     .layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
     @media (max-width:1024px){.layout{grid-template-columns:1fr}}
     input[type=text],textarea,select{width:100%}
-    .err{color:#DC2626}
+    .err{color:var(--danger-text)}
   `],
   template: `
 <div class="p-4 sm:p-6 space-y-4">

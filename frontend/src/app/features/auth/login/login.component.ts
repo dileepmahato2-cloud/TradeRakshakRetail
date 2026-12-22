@@ -156,7 +156,7 @@ import { AuthService } from '../../../core/services/auth.service';
     </div>
 
     <!-- SEBI disclaimer footer -->
-    <p class="text-center text-xs text-slate-600 mt-6 px-4 leading-relaxed">
+    <p class="text-center text-xs text-slate-500 mt-6 px-4 leading-relaxed">
       ⚠ TradeRakshak™ is NOT a SEBI-registered Research Analyst or Investment Advisor.
       For educational use only.
     </p>
