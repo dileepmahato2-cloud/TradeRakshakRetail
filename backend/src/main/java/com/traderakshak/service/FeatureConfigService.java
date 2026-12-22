@@ -58,8 +58,11 @@ public class FeatureConfigService {
                      C_START = 5, C_END = 6, C_DAYS = 7, C_TZ = 8,
                      C_MESSAGE = 9, C_MIN_PLAN = 10, C_ROLES = 11, C_HTTP_STATUS = 12;
 
-    /** The column each index above must name. Checked by FeatureConfigColumnsTest. */
+    /** The column each index above must name. Checked against the real table by FeatureConfigSchemaIT. */
     static String columnAt(int index) { return COLUMNS[index]; }
+
+    /** Every column the check reads, for the test that compares them with the real table. */
+    static String[] columns() { return COLUMNS.clone(); }
 
     // ── Check if a feature is allowed for the current user & time ─────────────
 
