@@ -1,0 +1,10 @@
+Signed in as the local Super Admin test login.
+F&O list: 214 stocks. Daily candles: 88950 for 214 stocks. Hourly candles: 220900. No daily data: none.
+Sample hourly candle (IST): ["2026-12-08 15:15",1323.8,1324.5,1321,1322.1,2296451]
+Saved configuration: created id 1, renamed to "Evidence check (edited)", draft kept (config 1).
+Server run 1: DONE in 3.9 s. 96 strategies, 24 profitable, 0 robust.
+Best balanced score: {"id":"cmxye8kac4","on":true,"rules":[{"a":"K","op":"xb","b":"L","lv":50,"j":"AND"}]} -> {"id":"cmxye8kad20","on":true,"rules":[{"a":"K","op":"xb","b":"D","lv":50,"j":"AND"}]}: 467 trades, 38.1% wins, net ₹4,38,435.
+Prototype engine run directly on the same candles: 96 strategies, 96 identical to the server (trades, net, score).
+Best strategy trade by trade: 467 of 467 prototype trades found in the server's stored 467, same stock, entry time and net P&L.
+Five trades written with their candles and charges.
+Stop: run 2 ended STOPPED - "Stopped before any strategy finished.".

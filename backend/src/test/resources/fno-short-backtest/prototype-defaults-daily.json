@@ -1,0 +1,512 @@
+{
+ "name": "Parity check",
+ "product": "fut",
+ "stockMode": "all",
+ "sel": [],
+ "useElig": true,
+ "from": "2025-04-01",
+ "to": "2026-12-04",
+ "lastN": 0,
+ "isPct": 70,
+ "minTrades": 30,
+ "sess": {
+  "start": "09:15",
+  "end": "15:30"
+ },
+ "screen": {
+  "timing": "live",
+  "carry": 0,
+  "conds": [
+   {
+    "on": true,
+    "j": "AND",
+    "a": "vol",
+    "op": ">",
+    "b": "avgVol",
+    "n": 20,
+    "m": 1
+   },
+   {
+    "on": true,
+    "j": "AND",
+    "a": "vol",
+    "op": ">",
+    "b": "prevVol",
+    "n": 20,
+    "m": 1
+   },
+   {
+    "on": true,
+    "j": "AND",
+    "a": "price",
+    "op": "<",
+    "b": "prevClose",
+    "n": 20,
+    "m": 1
+   }
+  ]
+ },
+ "ind": {
+  "rsi": 14,
+  "stoch": 28,
+  "k": 3,
+  "d": 3,
+  "extra": 50
+ },
+ "entry": [
+  {
+   "id": "cmxye8kac1",
+   "on": true,
+   "rules": [
+    {
+     "a": "K",
+     "op": "xb",
+     "b": "L",
+     "lv": 80,
+     "j": "AND"
+    }
+   ]
+  },
+  {
+   "id": "cmxye8kac2",
+   "on": true,
+   "rules": [
+    {
+     "a": "K",
+     "op": "xb",
+     "b": "L",
+     "lv": 70,
+     "j": "AND"
+    }
+   ]
+  },
+  {
+   "id": "cmxye8kac3",
+   "on": true,
+   "rules": [
+    {
+     "a": "K",
+     "op": "xb",
+     "b": "L",
+     "lv": 60,
+     "j": "AND"
+    }
+   ]
+  },
+  {
+   "id": "cmxye8kac4",
+   "on": true,
+   "rules": [
+    {
+     "a": "K",
+     "op": "xb",
+     "b": "L",
+     "lv": 50,
+     "j": "AND"
+    }
+   ]
+  },
+  {
+   "id": "cmxye8kac5",
+   "on": true,
+   "rules": [
+    {
+     "a": "K",
+     "op": "xb",
+     "b": "L",
+     "lv": 40,
+     "j": "AND"
+    }
+   ]
+  },
+  {
+   "id": "cmxye8kac6",
+   "on": true,
+   "rules": [
+    {
+     "a": "K",
+     "op": "xb",
+     "b": "L",
+     "lv": 30,
+     "j": "AND"
+    }
+   ]
+  },
+  {
+   "id": "cmxye8kac7",
+   "on": true,
+   "name": "%K crosses below %D, both above 80",
+   "rules": [
+    {
+     "a": "K",
+     "op": "xb",
+     "b": "D",
+     "lv": 50,
+     "j": "AND"
+    },
+    {
+     "a": "K",
+     "op": "gt",
+     "b": "L",
+     "lv": 80,
+     "j": "AND"
+    },
+    {
+     "a": "D",
+     "op": "gt",
+     "b": "L",
+     "lv": 80,
+     "j": "AND"
+    }
+   ]
+  },
+  {
+   "id": "cmxye8kac8",
+   "on": true,
+   "name": "%K crosses below %D, both above 70",
+   "rules": [
+    {
+     "a": "K",
+     "op": "xb",
+     "b": "D",
+     "lv": 50,
+     "j": "AND"
+    },
+    {
+     "a": "K",
+     "op": "gt",
+     "b": "L",
+     "lv": 70,
+     "j": "AND"
+    },
+    {
+     "a": "D",
+     "op": "gt",
+     "b": "L",
+     "lv": 70,
+     "j": "AND"
+    }
+   ]
+  },
+  {
+   "id": "cmxye8kac9",
+   "on": true,
+   "name": "%K crosses below %D, both above 60",
+   "rules": [
+    {
+     "a": "K",
+     "op": "xb",
+     "b": "D",
+     "lv": 50,
+     "j": "AND"
+    },
+    {
+     "a": "K",
+     "op": "gt",
+     "b": "L",
+     "lv": 60,
+     "j": "AND"
+    },
+    {
+     "a": "D",
+     "op": "gt",
+     "b": "L",
+     "lv": 60,
+     "j": "AND"
+    }
+   ]
+  },
+  {
+   "id": "cmxye8kad10",
+   "on": true,
+   "name": "%K crosses below %D, both above 50",
+   "rules": [
+    {
+     "a": "K",
+     "op": "xb",
+     "b": "D",
+     "lv": 50,
+     "j": "AND"
+    },
+    {
+     "a": "K",
+     "op": "gt",
+     "b": "L",
+     "lv": 50,
+     "j": "AND"
+    },
+    {
+     "a": "D",
+     "op": "gt",
+     "b": "L",
+     "lv": 50,
+     "j": "AND"
+    }
+   ]
+  },
+  {
+   "id": "cmxye8kad11",
+   "on": true,
+   "name": "%K crosses below %D, both above 40",
+   "rules": [
+    {
+     "a": "K",
+     "op": "xb",
+     "b": "D",
+     "lv": 50,
+     "j": "AND"
+    },
+    {
+     "a": "K",
+     "op": "gt",
+     "b": "L",
+     "lv": 40,
+     "j": "AND"
+    },
+    {
+     "a": "D",
+     "op": "gt",
+     "b": "L",
+     "lv": 40,
+     "j": "AND"
+    }
+   ]
+  },
+  {
+   "id": "cmxye8kad12",
+   "on": true,
+   "name": "%K crosses below %D, both above 30",
+   "rules": [
+    {
+     "a": "K",
+     "op": "xb",
+     "b": "D",
+     "lv": 50,
+     "j": "AND"
+    },
+    {
+     "a": "K",
+     "op": "gt",
+     "b": "L",
+     "lv": 30,
+     "j": "AND"
+    },
+    {
+     "a": "D",
+     "op": "gt",
+     "b": "L",
+     "lv": 30,
+     "j": "AND"
+    }
+   ]
+  }
+ ],
+ "exit": [
+  {
+   "id": "cmxye8kad13",
+   "on": true,
+   "rules": [
+    {
+     "a": "K",
+     "op": "xa",
+     "b": "L",
+     "lv": 20,
+     "j": "AND"
+    }
+   ]
+  },
+  {
+   "id": "cmxye8kad14",
+   "on": true,
+   "rules": [
+    {
+     "a": "K",
+     "op": "xa",
+     "b": "L",
+     "lv": 30,
+     "j": "AND"
+    }
+   ]
+  },
+  {
+   "id": "cmxye8kad15",
+   "on": true,
+   "rules": [
+    {
+     "a": "K",
+     "op": "xa",
+     "b": "L",
+     "lv": 40,
+     "j": "AND"
+    }
+   ]
+  },
+  {
+   "id": "cmxye8kad16",
+   "on": true,
+   "rules": [
+    {
+     "a": "K",
+     "op": "xa",
+     "b": "L",
+     "lv": 50,
+     "j": "AND"
+    }
+   ]
+  },
+  {
+   "id": "cmxye8kad17",
+   "on": true,
+   "rules": [
+    {
+     "a": "K",
+     "op": "xa",
+     "b": "L",
+     "lv": 60,
+     "j": "AND"
+    }
+   ]
+  },
+  {
+   "id": "cmxye8kad18",
+   "on": true,
+   "rules": [
+    {
+     "a": "K",
+     "op": "xa",
+     "b": "L",
+     "lv": 70,
+     "j": "AND"
+    }
+   ]
+  },
+  {
+   "id": "cmxye8kad19",
+   "on": true,
+   "rules": [
+    {
+     "a": "K",
+     "op": "xa",
+     "b": "D",
+     "lv": 50,
+     "j": "AND"
+    }
+   ]
+  },
+  {
+   "id": "cmxye8kad20",
+   "on": true,
+   "rules": [
+    {
+     "a": "K",
+     "op": "xb",
+     "b": "D",
+     "lv": 50,
+     "j": "AND"
+    }
+   ]
+  }
+ ],
+ "risk": {
+  "sl": 1,
+  "tp": 2,
+  "maxSess": 0,
+  "maxBars": 0,
+  "eod": true,
+  "sq": "15:15",
+  "cut": "15:00"
+ },
+ "priority": [
+  "SL",
+  "TP",
+  "ST",
+  "MH",
+  "EOD",
+  "CX",
+  "END"
+ ],
+ "tie": "worst",
+ "exec": "open",
+ "slip": 0.02,
+ "skipCross": false,
+ "tfs": [
+  1440
+ ],
+ "cap": {
+  "initial": 2500000,
+  "method": "pct",
+  "pct": 20,
+  "amount": 500000,
+  "qty": 100,
+  "lots": 1,
+  "margin": 20,
+  "maxOpen": 5,
+  "maxDaily": 10,
+  "multi": false
+ },
+ "charges": {
+  "brkFlat": 20,
+  "brkPct": 0.03,
+  "other": 0,
+  "fut": [
+   {
+    "from": "2020-07-01",
+    "stt": 0.01,
+    "exch": 0.0019,
+    "stamp": 0.002,
+    "sebi": 0.0001,
+    "gst": 18
+   },
+   {
+    "from": "2023-04-01",
+    "stt": 0.0125,
+    "exch": 0.0019,
+    "stamp": 0.002,
+    "sebi": 0.0001,
+    "gst": 18
+   },
+   {
+    "from": "2024-10-01",
+    "stt": 0.02,
+    "exch": 0.00173,
+    "stamp": 0.002,
+    "sebi": 0.0001,
+    "gst": 18
+   },
+   {
+    "from": "2026-04-01",
+    "stt": 0.05,
+    "exch": 0.00183,
+    "stamp": 0.002,
+    "sebi": 0.0001,
+    "gst": 18
+   }
+  ],
+  "eq": [
+   {
+    "from": "2020-07-01",
+    "stt": 0.025,
+    "exch": 0.00322,
+    "stamp": 0.003,
+    "sebi": 0.0001,
+    "gst": 18
+   },
+   {
+    "from": "2024-10-01",
+    "stt": 0.025,
+    "exch": 0.00297,
+    "stamp": 0.003,
+    "sebi": 0.0001,
+    "gst": 18
+   },
+   {
+    "from": "2026-04-01",
+    "stt": 0.025,
+    "exch": 0.00307,
+    "stamp": 0.003,
+    "sebi": 0.0001,
+    "gst": 18
+   }
+  ]
+ }
+}
