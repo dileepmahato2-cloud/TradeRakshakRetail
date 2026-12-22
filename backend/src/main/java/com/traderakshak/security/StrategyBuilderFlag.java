@@ -19,11 +19,10 @@ public class StrategyBuilderFlag {
     public static final String KEY = "strategy_builder_v2";
     static final String ROUTE = "/strategy-builder";
 
-    /** The module's screens (INTEGRATION.md section 3). */
+    /** The module's screens (INTEGRATION.md section 3). Create Strategy is left out: Build and Run is where a strategy is made now; /strategy-builder/create still opens for links and edits. */
     /** The first is the one-page builder (Save and run, alert, results) that /strategy-builder itself opens on. */
     static final List<Map<String, Object>> SCREENS = List.of(
         Map.of("label", "Build and Run",   "route", ROUTE),
-        Map.of("label", "Create Strategy", "route", ROUTE + "/create"),
         Map.of("label", "My Strategies",   "route", ROUTE + "/strategies"),
         Map.of("label", "Backtest",        "route", ROUTE + "/backtest"),
         Map.of("label", "Run History",     "route", ROUTE + "/runs"),

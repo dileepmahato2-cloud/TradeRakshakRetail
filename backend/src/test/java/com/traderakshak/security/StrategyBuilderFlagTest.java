@@ -26,7 +26,8 @@ class StrategyBuilderFlagTest {
         assertEquals(Map.of("strategy_builder_v2", true), out.get("features"));
         assertFalse(other.containsKey("children"));
         List<?> children = (List<?>) builder.get("children");
-        assertEquals(8, children.size());
+        assertEquals(7, children.size());
+        assertFalse(children.toString().contains("Create Strategy"));
         // The one-page builder (Save and run) is reachable from the menu, first.
         assertEquals(Map.of("label", "Build and Run", "route", "/strategy-builder"), children.get(0));
         assertFalse(children.toString().contains("scanner"));
