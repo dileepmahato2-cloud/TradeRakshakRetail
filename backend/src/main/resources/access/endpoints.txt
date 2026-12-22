@@ -520,6 +520,7 @@ GET     /api/tracker/export/market-health                 tracker.view
 GET     /api/tracker/opportunity-scanner                  tracker.view
 GET     /api/tracker/fno-volume-sell/**                   fno_signals.view
 *       /api/fno/backtest/**                              fno_signals.view
+*       /api/fno/short-backtest/**                        fno_signals.view
 GET     /api/option-strikes/export/**                     option_strikes.export
 GET     /api/option-strikes/**                            option_strikes.view
 POST    /api/option-strikes/daily/run                     option_strikes.view

@@ -74,15 +74,18 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http.csrf(AbstractHttpConfigurer::disable)
             .headers(h -> h
-                .frameOptions(f -> f.deny())
+                // Framing is refused everywhere except the F&O Short Selling Strategy Backtesting page, which the
+                // app shows inside its own frame (same site only). See FramedPages.
+                .frameOptions(f -> f.disable())
+                .addHeaderWriter((req, res) -> res.setHeader("X-Frame-Options", FramedPages.isFramed(req.getRequestURI()) ? "SAMEORIGIN" : "DENY"))
                 .contentTypeOptions(c -> {})
                 .referrerPolicy(r -> r.policy(
                     ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
                 // Audit B5: limits what an injected script could load or send. app.security.content-security-policy changes it.
                 // Kept before permissionsPolicy, which returns its own config object, not the headers builder.
                 // The public website (/site) runs one inline script; only that path allows it, by its hash.
-                .addHeaderWriter((req, res) -> res.setHeader("Content-Security-Policy",
-                    SitePagePolicy.isSitePath(req.getRequestURI()) ? sitePolicy.policyFor(csp()) : csp()))
+                .addHeaderWriter((req, res) -> res.setHeader("Content-Security-Policy", FramedPages.policy(req.getRequestURI(),
+                    SitePagePolicy.isSitePath(req.getRequestURI()) ? sitePolicy.policyFor(csp()) : csp())))
                 .permissionsPolicy(p -> p.policy("geolocation=(), camera=(), microphone=()")))
             .cors(c -> c.configurationSource(corsSource()))
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
