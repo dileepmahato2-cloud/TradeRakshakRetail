@@ -58,6 +58,7 @@ public class FnoBtRunService {
     private final FnoBtUniverseService universe;
     private final FnoBtBars barsLoader;
     private final BrokerageCalculator charges;
+    private final com.traderakshak.service.AppConfigService appConfig;
     private final ObjectMapper json = new ObjectMapper();
 
     /** Stop flags for runs in flight, by run id. */
@@ -121,6 +122,7 @@ public class FnoBtRunService {
                 finish(runId, "FAILED", e.getMessage());
             } finally {
                 stops.remove(runId);
+                sweepOldTrades(user.getId());
             }
         });
 
@@ -323,6 +325,32 @@ public class FnoBtRunService {
         em.createNativeQuery(
             "UPDATE fno_bt_run SET status=:s, message=:m, finished_at=NOW() WHERE id=:id")
             .setParameter("s", status).setParameter("m", message).setParameter("id", runId)
+            .executeUpdate();
+    }
+
+    /**
+     * Drops the trade rows of this reader's older runs, keeping the most recent ones. The summary
+     * rows stay, so an old run still shows its figures - only its trade-by-trade detail goes.
+     * A failure here must never surface as a failed study, so it is logged and swallowed.
+     */
+    void sweepOldTrades(long ownerUserId) {
+        try {
+            int keep = Math.max(1, appConfig.getInt("fnobt.keepTradeDetailRuns", 10));
+            int gone = pruneTradesOfOlderRuns(ownerUserId, keep);
+            if (gone > 0) log.info("F&O backtest: cleared {} trade rows beyond the newest {} runs", gone, keep);
+        } catch (RuntimeException e) {
+            log.warn("F&O backtest: could not clear old trade rows", e);
+        }
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public int pruneTradesOfOlderRuns(long ownerUserId, int keepRuns) {
+        return em.createNativeQuery(
+            "DELETE FROM fno_bt_trade WHERE combination_id IN ("
+          + "  SELECT c.id FROM fno_bt_combination c WHERE c.run_id IN ("
+          + "    SELECT id FROM fno_bt_run WHERE owner_user_id = :uid AND status <> 'RUNNING' "
+          + "    ORDER BY started_at DESC OFFSET :keep))")
+            .setParameter("uid", ownerUserId).setParameter("keep", Math.max(0, keepRuns))
             .executeUpdate();
     }
 

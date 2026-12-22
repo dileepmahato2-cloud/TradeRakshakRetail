@@ -1,6 +1,7 @@
 import { ChangeDetectorRef, Component, ElementRef, NgZone, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
 
 const STORE_KEY = 'tr_fno_sell_view_v1';
@@ -33,7 +34,7 @@ const STRICT_FILTERS: { key: string; label: string }[] = [
 @Component({
   selector: 'app-fno-volume-sell',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   host: { '(document:keydown.escape)': 'details = false' },
   styles: [`
     :host { display:block; }
@@ -111,6 +112,8 @@ const STRICT_FILTERS: { key: string; label: string }[] = [
       <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
         <span class="section-title">F&amp;O Volume</span>
         <span style="font-size:10.5px; color:var(--text-muted);" title="During the market the latest completed daily candle is the previous session's; today's counts after the close.">Stoch RSI on the Daily candle</span>
+        <a routerLink="/futures-options/backtest" class="btn btn-secondary" style="font-size:11px; padding:4px 10px;"
+           title="Study how these conditions behaved over stored history.">Backtesting study</a>
       </div>
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
         <select class="fno-select" [ngModel]="date" (ngModelChange)="pickDate($event)" aria-label="Trading day"

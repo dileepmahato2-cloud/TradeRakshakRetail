@@ -239,16 +239,6 @@ public class FnoBtResultService {
      * an old run are the bulk and are rebuildable by running it again.
      */
     @Transactional
-    public int pruneTrades(long ownerUserId, int keepRuns) {
-        return em.createNativeQuery(
-            "DELETE FROM fno_bt_trade WHERE combination_id IN ("
-          + "  SELECT c.id FROM fno_bt_combination c WHERE c.run_id IN ("
-          + "    SELECT id FROM fno_bt_run WHERE owner_user_id = :uid "
-          + "    ORDER BY started_at DESC OFFSET :keep))")
-            .setParameter("uid", ownerUserId).setParameter("keep", Math.max(0, keepRuns))
-            .executeUpdate();
-    }
-
     static Map<String, Object> row(Object[] r) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("combinationId", ((Number) r[0]).longValue());

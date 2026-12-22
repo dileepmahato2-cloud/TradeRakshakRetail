@@ -4,6 +4,7 @@ app-accounts
 app-admin-feature-config
 app-agents
 app-auto-trade
+app-backtest-study
 app-backtesting
 app-billing
 app-checklist
