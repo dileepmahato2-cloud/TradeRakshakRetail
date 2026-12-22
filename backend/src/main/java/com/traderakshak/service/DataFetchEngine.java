@@ -43,6 +43,7 @@ public class DataFetchEngine {
 
     private static final DateTimeFormatter ISO = DateTimeFormatter.ISO_LOCAL_DATE;
     private static final DateTimeFormatter DDMMYYYY = DateTimeFormatter.ofPattern("ddMMyyyy");
+    private static final DateTimeFormatter DDMMYY = DateTimeFormatter.ofPattern("ddMMyy");
     private static final DateTimeFormatter NSE_DDMMMYYYY = DateTimeFormatter.ofPattern("ddMMMyyyy", Locale.ENGLISH);
     private static final DateTimeFormatter BASIC = DateTimeFormatter.BASIC_ISO_DATE;
     private static final DateTimeFormatter MONTH_FMT = DateTimeFormatter.ofPattern("MMM", Locale.ENGLISH);
@@ -446,7 +447,7 @@ public class DataFetchEngine {
                     totalBytesDownloaded.addAndGet(bytes.length);
 
                     if (su.url.toLowerCase().endsWith(".zip")) {
-                        byte[] extracted = extractZip(bytes);
+                        byte[] extracted = extractZip(bytes, su.entryPrefix());
                         if (extracted == null) {
                             attempt.put("result", "Corrupt ZIP (CRC failed)");
                             continue;
@@ -561,6 +562,11 @@ public class DataFetchEngine {
             urls.add(new SourceUrl("NSE", "https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_" + ymd + "_F_0000.csv.zip"));
             urls.add(new SourceUrl("NSE Archive", "https://archives.nseindia.com/content/historical/DERIVATIVES/" + yyyy + "/" + mon + "/fo" + ddMonYear + "bhav.csv.zip"));
             urls.add(new SourceUrl("NSE Legacy", "https://nsearchives.nseindia.com/archives/fo/bhav/fo" + ddMonYear + "bhav.csv.zip"));
+        } else if (type.contains("corporate")) {
+            // NSE's daily PR zip carries the corporate actions announced that day in bcddmmyyyy.csv.
+            // Before this branch the type fell through to the equity bhavcopy below, which the
+            // corporate-action reader cannot read, so Fetch never saved a corporate action.
+            urls.add(new SourceUrl("NSE", "https://nsearchives.nseindia.com/archives/equities/bhavcopy/pr/PR" + day.format(DDMMYY) + ".zip", "bc"));
         } else if (type.contains("52w") || type.contains("ath") || type.contains("snapshot")) {
             urls.add(new SourceUrl("NSE", "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_" + ymd + "_F_0000.csv.zip"));
             urls.add(new SourceUrl("NSE Archive", "https://archives.nseindia.com/content/historical/EQUITIES/" + yyyy + "/" + mon + "/cm" + ddMonYear + "bhav.csv.zip"));
@@ -850,11 +856,13 @@ public class DataFetchEngine {
     //  ZIP VALIDATION & EXTRACTION
     // ═══════════════════════════════════════════════════════════════════════════
 
-    private byte[] extractZip(byte[] zipBytes) {
+    private byte[] extractZip(byte[] zipBytes, String entryPrefix) {
         try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(zipBytes))) {
             ZipEntry entry;
             while ((entry = zis.getNextEntry()) != null) {
                 String name = entry.getName().toLowerCase(Locale.ROOT);
+                String base = name.substring(name.lastIndexOf('/') + 1);
+                if (entryPrefix != null && !base.matches(java.util.regex.Pattern.quote(entryPrefix.toLowerCase(Locale.ROOT)) + "\\d{6,8}\\.csv")) continue;
                 if (name.endsWith(".csv") || name.endsWith(".dat") || name.endsWith(".txt")) {
                     byte[] data = zis.readAllBytes();
                     if (data.length == 0) continue;
@@ -908,6 +916,13 @@ public class DataFetchEngine {
      */
     private boolean hasExistingData(LocalDate day, String type) {
         try {
+            // Corporate actions: one file per day, saved by an idempotent upsert, with nothing that
+            // says which day's file a row came from - so always fetch. Before this, these types fell
+            // to the candle check below and every past day was skipped as "already fetched".
+            if (type.contains("corporate") || type.contains("fundamental")) return false;
+            if (type.contains("fii") || type.contains("dii")) {
+                return singleLong("SELECT COUNT(*) FROM fii_dii_data WHERE trade_date = ?", day.toString()) > 0;
+            }
             if (type.contains("delivery")) {
                 return singleLong("SELECT COUNT(*) FROM broker_delivery_volumes WHERE trade_date = ?",
                                   day.toString()) > 0;
@@ -1087,7 +1102,10 @@ public class DataFetchEngine {
     //  INNER CLASSES
     // ═══════════════════════════════════════════════════════════════════════════
 
-    private record SourceUrl(String source, String url) {}
+    /** {@code entryPrefix}: for a zip holding several files, the one to read (e.g. "bc" in NSE's PR zip); null = the first. */
+    private record SourceUrl(String source, String url, String entryPrefix) {
+        SourceUrl(String source, String url) { this(source, url, null); }
+    }
 
     private static class RateLimitException extends Exception {
         RateLimitException(String msg) { super(msg); }
