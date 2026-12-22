@@ -118,7 +118,7 @@ import { ThemeService, ThemeChoice } from './core/services/theme.service';
                   @if (openMenus.has(item.route)) {
                     <div class="nav-sub space-y-0.5" [id]="'nav-sub' + item.route">
                       @for (child of children; track child.route) {
-                        <a [routerLink]="child.route" routerLinkActive="active" class="nav-link nav-child">
+                        <a [routerLink]="child.route" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: child.route === item.route }" class="nav-link nav-child">
                           <span class="truncate">{{ child.label }}</span>
                         </a>
                       }

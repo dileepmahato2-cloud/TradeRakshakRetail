@@ -20,7 +20,9 @@ public class StrategyBuilderFlag {
     static final String ROUTE = "/strategy-builder";
 
     /** The module's screens (INTEGRATION.md section 3). */
+    /** The first is the one-page builder (Save and run, alert, results) that /strategy-builder itself opens on. */
     static final List<Map<String, Object>> SCREENS = List.of(
+        Map.of("label", "Build and Run",   "route", ROUTE),
         Map.of("label", "Create Strategy", "route", ROUTE + "/create"),
         Map.of("label", "My Strategies",   "route", ROUTE + "/strategies"),
         Map.of("label", "Backtest",        "route", ROUTE + "/backtest"),
