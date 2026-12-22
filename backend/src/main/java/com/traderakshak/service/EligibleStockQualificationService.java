@@ -74,6 +74,34 @@ public class EligibleStockQualificationService {
      * before that to settle on the value a chart with full history shows.
      */
     static final int HISTORY_CALENDAR_DAYS = 260;
+    /**
+     * SMA 50 (user's rule of 2026-12-22, added to all the others): the average of the closes of the
+     * last 50 COMPLETED trading sessions. While the market is open today's running bar is not one of
+     * them. Current Price must be at or above it, compared unrounded. 260 calendar days of history
+     * already cover it (about 175 sessions; the rule needs at least 90 calendar days).
+     */
+    static final int SMA_SESSIONS = 50;
+
+    /**
+     * The simple average of the closes of {@code n} completed sessions, newest first, skipping the
+     * first {@code skip} bars (today's running bar while live). Null when fewer than {@code n}
+     * completed closes are stored: such a stock is not qualified, "Insufficient data".
+     */
+    static Double smaOfCompleted(List<StockTrackerService.DayBar> bars, int skip, int n) {
+        if (bars == null || bars.size() - skip < n) return null;
+        double sum = 0;
+        for (int i = skip; i < skip + n; i++) {
+            double c = bars.get(i).close();
+            if (!(c > 0)) return null;
+            sum += c;
+        }
+        return sum / n;
+    }
+
+    /** Current Price at or above SMA 50, unrounded. A missing SMA never passes. */
+    static boolean smaQualifies(double price, Double sma) {
+        return sma != null && price >= sma;
+    }
 
     private final EntityManager em;
     private final StockTrackerService tracker;
@@ -418,6 +446,7 @@ public class EligibleStockQualificationService {
         out.put("month_return_band", "above " + MONTH_RETURN_MIN + "% and below " + MONTH_RETURN_MAX + "%");
         out.put("stochastic", "Stochastic RSI (RSI " + STOCH_RSI_PERIOD + ") " + STOCH_LEN + "," + STOCH_K
             + "," + STOCH_D + " - %K crossed above %D on the session or the one before");
+        out.put("sma_rule", "Current Price >= SMA 50 (average close of the last " + SMA_SESSIONS + " completed sessions)");
 
         if (session == null) {
             out.put("tested", 0);
@@ -512,8 +541,9 @@ public class EligibleStockQualificationService {
             } else if (!completed.isEmpty() && session.equals(completed.get(0).date())) {
                 bars.addAll(completed);
             }
+            boolean running = live && !bars.isEmpty() && bars.size() > completed.size();
             return evaluate(sym, (double) x[1], (double) x[4], (double) x[5], (double) x[6],
-                            bars, monthStart, indicator, session);
+                            bars, monthStart, indicator, session, running);
         }).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
         long indicatorMs = System.currentTimeMillis() - tI;
 
@@ -527,7 +557,7 @@ public class EligibleStockQualificationService {
         }
         markStockType(em, rows);
 
-        int failVol = 0, failRsi = 0, failMonth = 0, failStoch = 0;
+        int failVol = 0, failRsi = 0, failMonth = 0, failStoch = 0, failSma = 0;
         List<Map<String, Object>> finals = new ArrayList<>();
         for (Map<String, Object> r : rows) {
             switch (String.valueOf(r.get("failed_condition"))) {
@@ -535,6 +565,7 @@ public class EligibleStockQualificationService {
                 case "RSI" -> failRsi++;
                 case "MONTH_RETURN" -> failMonth++;
                 case "STOCHASTIC" -> failStoch++;
+                case "SMA50" -> failSma++;
                 default -> finals.add(r);
             }
         }
@@ -561,6 +592,7 @@ public class EligibleStockQualificationService {
         int passRsi = passVol - failRsi;
         int passMonth = passRsi - failMonth;
         int passStoch = passMonth - failStoch;
+        int passSma = passStoch - failSma;
         List<Map<String, Object>> funnel = new ArrayList<>();
         funnel.add(step("Total Stocks Scanned", scanned, scanned, 0, 0,
             "Active uploaded stocks with a base price"));
@@ -579,7 +611,9 @@ public class EligibleStockQualificationService {
             "Above 0% and below 10% from the previous month's last session close"));
         funnel.add(step("Passed Stochastic RSI Condition", passMonth, passStoch, failStoch, 0,
             "Stochastic RSI (RSI 14) 28,3,3: %K crossed above %D on the current session, or on the one before and is still above"));
-        funnel.add(step("Final Eligible Stocks", passStoch, finals.size(), 0, 0,
+        funnel.add(step("Passed SMA 50 Condition", passStoch, passSma, failSma, 0,
+            "Current Price >= SMA 50, the average close of the last 50 completed sessions"));
+        funnel.add(step("Final Eligible Stocks", passSma, finals.size(), 0, 0,
             "Ordered by RS vs Nifty 500, volume ratio breaking ties"));
         out.put("diagnostics", funnel);
 
@@ -683,7 +717,7 @@ public class EligibleStockQualificationService {
         if (at.live() || (!stored.isEmpty() && at.date().equals(stored.get(0).date()))) bars.addAll(stored);
         double ret = Math.round(((price - base) / base) * 10000.0) / 100.0;
         Map<String, Object> e = evaluate(sym, base, price, prev == null ? 0 : prev, ret, bars,
-            LocalDate.parse(at.date()).withDayOfMonth(1), indicator, at.date());
+            LocalDate.parse(at.date()).withDayOfMonth(1), indicator, at.date(), quote != null);
 
         out.put("stoch_k", e.get("stoch_k"));
         out.put("stoch_d", e.get("stoch_d"));
@@ -699,10 +733,14 @@ public class EligibleStockQualificationService {
         rules.add(rule("Stochastic RSI (RSI 14) 28,3,3: %K crossed above %D on this day, or the day before and still above", e.get("stoch_k") == null ? "-"
             : "%K " + e.get("stoch_k") + " / %D " + e.get("stoch_d") + "; day before " + e.get("stoch_k_prev") + " / " + e.get("stoch_d_prev")
                 + (e.get("stoch_last_cross") == null ? "" : "; last crossed on " + e.get("stoch_last_cross")), verdict(e, "stoch_condition_status")));
+        rules.add(rule("Current Price at or above SMA 50 (last 50 completed sessions)", e.get("sma_50") == null
+            ? "Insufficient data: " + e.get("sma50_sessions") + " of 50 completed sessions stored"
+            : money(price) + ", SMA 50 " + e.get("sma_50") + " (" + e.get("price_vs_sma50_pct") + "%)",
+            "INSUFFICIENT_DATA".equals(e.get("sma50_condition_status")) ? Boolean.FALSE : verdict(e, "sma50_condition_status")));
         boolean all = rules.stream().allMatch(r -> "PASS".equals(r.get("result")));
         out.put("rules", rules);
         out.put("eligible", all);
-        out.put("message", all ? key + " meets all seven conditions on " + at.date() + "." : key + " is not in the list of " + at.date() + ": "
+        out.put("message", all ? key + " meets all eight conditions on " + at.date() + "." : key + " is not in the list of " + at.date() + ": "
             + rules.stream().filter(r -> !"PASS".equals(r.get("result"))).count() + " of 7 conditions not met.");
         return out;
     }
@@ -793,6 +831,15 @@ public class EligibleStockQualificationService {
                                         List<StockTrackerService.DayBar> bars,
                                         LocalDate monthStart, TechnicalIndicatorEngine indicator,
                                         String session) {
+        return evaluate(sym, base, price, prevClose, eligibilityReturn, bars, monthStart, indicator, session, false);
+    }
+
+    /** @param runningBarFirst true while live: bars.get(0) is today's running bar, not a completed session. */
+    static Map<String, Object> evaluate(String sym, double base, double price, double prevClose,
+                                        double eligibilityReturn,
+                                        List<StockTrackerService.DayBar> bars,
+                                        LocalDate monthStart, TechnicalIndicatorEngine indicator,
+                                        String session, boolean runningBarFirst) {
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("symbol", sym);
         r.put("qualification_date", session);
@@ -866,9 +913,19 @@ public class EligibleStockQualificationService {
         r.put("stoch_last_cross", crossed);
         r.put("stoch_condition_status", k == null ? "NOT_MEASURABLE" : stochOk ? "PASS" : "FAIL");
 
+        // 7. SMA 50 (added 2026-12-22): Current Price >= the average of the last 50 completed
+        // sessions' closes. Compared unrounded; the two figures are rounded for display only.
+        int completedSessions = Math.max(0, bars.size() - (runningBarFirst ? 1 : 0));
+        Double sma50 = smaOfCompleted(bars, runningBarFirst ? 1 : 0, SMA_SESSIONS);
+        boolean smaOk = smaQualifies(price, sma50);
+        r.put("sma_50", sma50 == null ? null : round2(sma50));
+        r.put("price_vs_sma50_pct", sma50 == null ? null : round2((price - sma50) / sma50 * 100.0));
+        r.put("sma50_sessions", Math.min(completedSessions, SMA_SESSIONS));
+        r.put("sma50_condition_status", sma50 == null ? "INSUFFICIENT_DATA" : smaOk ? "PASS" : "FAIL");
+
         // Judged in the order of the rules: the first condition missed is the reason.
         String failed = !volOk ? "VOLUME" : !rsiOk ? "RSI" : !monthOk ? "MONTH_RETURN"
-            : !stochOk ? "STOCHASTIC" : null;
+            : !stochOk ? "STOCHASTIC" : !smaOk ? "SMA50" : null;
         r.put("failed_condition", failed);
         r.put("existing_conditions_status", volOk ? "PASS" : "FAIL");
         r.put("final_eligibility_status", failed == null ? "ELIGIBLE" : "NOT_ELIGIBLE");
@@ -886,6 +943,9 @@ public class EligibleStockQualificationService {
                 case "MONTH_RETURN" -> ref == null
                     ? "No close stored for the previous month's last session."
                     : "Month return " + monthRet + "% is not above 0% and below 10%.";
+                case "SMA50" -> sma50 == null
+                    ? "Insufficient data: " + completedSessions + " completed session(s) stored; SMA 50 needs 50."
+                    : "Current Price " + round2(price) + " is below SMA 50 " + round2(sma50) + ".";
                 default -> k == null ? "Stochastic RSI could not be measured (too little history)."
                     : k > d && crossed != null
                     ? "Stochastic RSI: %K was already above %D. It crossed on " + crossed + ", earlier than the session before (%K " + k + " / %D " + d
@@ -1100,7 +1160,8 @@ public class EligibleStockQualificationService {
                  + "Eligibility Return 0%-5% inclusive, AND cumulative volume > average of the "
                  + "previous 20 completed sessions, AND daily RSI(14) 45-65 inclusive, AND current "
                  + "month return above 0% and below 10%, AND Stochastic RSI (RSI 14; 28,3,3) %K "
-                 + "crossed above %D on the session, or on the one before and still above. Qualified rows are ordered by RS vs Nifty 500 (55 sessions), volume ratio "
+                 + "crossed above %D on the session, or on the one before and still above, AND Current Price >= SMA 50 "
+                 + "(average close of the last 50 completed sessions). Qualified rows are ordered by RS vs Nifty 500 (55 sessions), volume ratio "
                  + "breaking ties.\n");
         csv.append("Rows: ").append(rows.size())
            .append(includeFailed ? " (qualified and failed)" : " (qualified only)").append("\n");
@@ -1111,7 +1172,7 @@ public class EligibleStockQualificationService {
                  + "Current Price,Eligibility Return %,Volume,20D Avg Volume,Volume Ratio,"
                  + "Daily RSI(14),Previous Month End Close,Current Month Return %,Stoch RSI %K,"
                  + "Stoch RSI %D,RS 55D,Volume Condition,RSI Condition,Month Return Condition,"
-                 + "Stochastic RSI Condition,Final Status,Qualification Reason\n");
+                 + "Stochastic RSI Condition,SMA 50,Price vs SMA 50 (%),SMA 50 Condition,Final Status,Qualification Reason\n");
 
         for (Map<String, Object> r : rows) {
             csv.append(csvCell(r.get("rank"))).append(',')
@@ -1136,6 +1197,9 @@ public class EligibleStockQualificationService {
                .append(csvCell(r.get("rsi_condition_status"))).append(',')
                .append(csvCell(r.get("month_return_condition_status"))).append(',')
                .append(csvCell(r.get("stoch_condition_status"))).append(',')
+               .append(csvCell(r.get("sma_50"))).append(',')
+               .append(csvCell(r.get("price_vs_sma50_pct"))).append(',')
+               .append(csvCell(r.get("sma50_condition_status"))).append(',')
                .append(csvCell(r.get("final_eligibility_status"))).append(',')
                .append(csvCell(r.get("qualification_reason"))).append('\n');
         }
